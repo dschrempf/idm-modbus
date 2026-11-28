@@ -49,7 +49,7 @@ Every channel the new graphs added had points from before them: 213 B45
 from 2026-10-31 23:58. A channel that holds a state answers a point per
 change: 36, 37, 38, 58 and 59 answered a single point, at the time of the
 read, and so did not change in eight days. `HK A und B` holds circuit C
-too; the machine has no circuit B.
+too; B is the machine's internal circuit, which the graphs do not plot.
 
 The samples are sparse and grow sparser with age. In the 30-hour span a
 temperature has a point about every 50 minutes, in the eight-day span
