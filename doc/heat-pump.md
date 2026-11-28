@@ -3,9 +3,15 @@
 How the machine behaves, as far as a consumer of the registers needs to
 know: the compressor's speeds and draws, a start, a hot water charge,
 frost protection, a circuit's pump and mixer. What the PV control adds is
-in [pv-control.md](pv-control.md). The measurements were made on an iDM
-AERO ALM 2-8, R290, with a Navigator 10
-([software-versions.md](software-versions.md)).
+in [pv-control.md](pv-control.md). The measurements were made on the
+machine of [sources.md](sources.md#the-machine), configured with the
+separation heat exchanger kit, `CF085` 2
+`N2_YES_WITHSEPERATIONHEATEXCHANGER_KIT`: the heat pump heats the
+intermediate circuit, its flow B33 and return B34, and a heat exchanger
+passes the heat on to the heat sink, its return B124 and flow B125
+([2026-11-06-frost-protection](verification/2026-11-06-frost-protection.md),
+[2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request](verification/2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request.md)).
+B38 is the heating store's sensor.
 
 ## The compressor's speed and draw
 
@@ -49,7 +55,7 @@ A heating run without the PV loop comes down to the floor on its own once
 the flow nears its target, and held it for seven minutes
 ([2026-11-05-floor](verification/2026-11-05-floor.md)). A circuit requests
 heat once its flow has stood below its set flow for its add-on time, `HKx59`,
-15 min as set; the margin of 1 K is unconfirmed
+15 min as set
 ([2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
 
 The compressor's minimum runtime is 10 minutes (setting 5412, `WP010`) and
@@ -71,7 +77,10 @@ durations. Sampled every 10 s, a charge to 64 °C throttled the compressor from 
 condensation temperature of about 60 °C, held it at 39.9 rps for its last 58
 minutes, and stopped with the condensation temperature at 69.4 °C; nothing
 reported a fault. 812199 limits heating to a flow of 70 °C, falling below -10 °C
-outdoors to 60 °C at -20 °C
+outdoors to 60 °C at -20 °C. The top of the tank ends about ten degrees
+below the limit because the heat passes the intermediate circuit and the
+heat exchanger first; 812199 p. 37 puts the loss at its
+`Sicherheitswärmetauscher` at up to 5 K
 ([2026-10-01-charge](verification/2026-10-01-charge.md)). The charge that took
 the top from 44 to 60 °C gave 2.7 units of heat per unit of electricity.
 
@@ -109,16 +118,19 @@ lets go is open.
 812199 §5.7 describes a second frost protection, of the outdoor unit: below
 the frost protection outdoor temperature, `AE025`, while the heat pump's
 flow is below an adjustable minimum, it starts the charge pump M73. It does
-not key on the heat pump's flow or return, B33 or B34, against `AE026`'s
-20 °C: for five hours at 0.1 to 0.6 °C, with B33 down to 13.9 °C and B34 to
+not key on the intermediate circuit's flow or return, B33 or B34, against
+`AE026`'s 20 °C: for five hours at 0.1 to 0.6 °C, with B33 down to 13.9 °C and B34 to
 8.6 °C, M73 stood, and it ran only for a circuit's heating request, whose
 reason never read `RD_REQ_FROST_PROT`
 ([2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request](verification/2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request.md)).
 812199 §1.8 requires a heating-side minimum of 20 °C for the defrost, which
 is what the web interface says `AE026` secures, so `AE026` is read as the
 heat sink's minimum, B124 and B125; they stayed above 21.4 °C that night,
-so this is not tested. Whether M73 runs is 1074 and the flow at 1072;
-4789's M73 `Ladepumpe Wärmesenke EIN/AUS` reads 100 at rest too.
+so this is not tested. What fills the intermediate circuit, and so
+whether B33 and B34 below `AE026` are a frost risk, is open: 812199 §5.8
+fills it with brine behind an intermediate heat exchanger. Whether M73
+runs is 1074 and the flow at 1072; 4789's M73
+`Ladepumpe Wärmesenke EIN/AUS` reads 100 at rest too.
 
 ## A circuit's pump
 
@@ -126,9 +138,9 @@ A circuit's pump stops while the circuit's flow is above its maximum flow,
 `HSx04`, though the circuit is in "Heizen" with a request, and starts within
 30 s once the maximum is raised above the flow. The set flow does not stop
 it: the pump runs with the flow above the set flow. `HSx04` also caps the
-set flow. With a mixer that lets the buffer through, the flow rises to the
-buffer's temperature, and a maximum below that stops the pump minutes
-after it starts
+set flow. With a mixer that lets the heating store's water through, the
+flow rises to the store's temperature, and a maximum below that stops the
+pump minutes after it starts
 ([2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum](verification/2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum.md)).
 At what flow a stopped pump starts again, and whether the maximum stops a
 circuit's frost protection too, is open.
@@ -140,11 +152,10 @@ against its set flow: "Zu" while the flow is above it, held without a
 break 7.8 K above, with `HSx07` the time of a full stroke and `HSx15` to
 `HSx17` its PI loop. The controller offers no setting that reverses a
 mixer, so the wiring decides which way "Zu" turns it, 812199 §6.8 brown
-"auf" and black "zu". Circuit D's mixer turned the wrong way: it stood
-open after 13 minutes of "Zu", and D's flow stayed 8 to 9 K above the
-buffer's sensor, B38. With its two control wires swapped at the actuator,
-"Zu" closed it, and D's flow fell from 27 °C to its set flow of 19.7 °C in
-about seven minutes
+"auf" and black "zu". With the two reversed at the actuator, "Zu" opened
+a mixer: it stood open after 13 minutes of "Zu", and the flow stayed 8 to
+9 K above the store's sensor, B38. With the two swapped, "Zu" closed it,
+and the flow fell from 27 °C to its set flow of 19.7 °C
 ([2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns](verification/2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns.md)).
 Why M44 stops, "Aus", with the flow still above its set flow, and whether
 the mixer opens in pulses shorter than 10 s, is open.

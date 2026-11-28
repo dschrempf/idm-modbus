@@ -8,8 +8,8 @@ them.
 
 ## The machine
 
-An iDM AERO ALM 2-8, an air-to-water monobloc with an indoor hydraulic module,
-with a Navigator 10 controller; its software is in
+An iDM AERO ALM 2-8, an air-to-water monobloc on R290 with an indoor
+hydraulic module, with a Navigator 10 controller; its software is in
 [software-versions.md](software-versions.md).
 
 `NAV10` in the software string names the controller, and the web interface
