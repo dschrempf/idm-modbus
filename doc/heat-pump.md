@@ -2,8 +2,8 @@
 
 How the machine behaves, as far as a consumer of the registers needs to
 know: its configuration, the compressor's speeds and draws, a start, a hot
-water charge, frost protection, a circuit's pump. What the PV control adds
-is in [pv-control.md](pv-control.md).
+water charge, frost protection, a circuit's pump and mixer. What the PV
+control adds is in [pv-control.md](pv-control.md).
 
 ## The installation
 
@@ -141,9 +141,25 @@ A circuit's pump stops while the circuit's flow is above its maximum flow,
 `HSx04`, though the circuit is in "Heizen" with a request, and starts within
 30 s once the maximum is raised above the flow. The set flow does not stop
 it: the pump runs with the flow above the set flow. `HSx04` also caps the
-set flow. Circuit D's mixer is faulty, so with its pump running D's flow
-rises to the buffer's temperature, and a maximum below that stops the pump
-minutes after it starts
+set flow. With a mixer that lets the buffer through, D's flow rises to the
+buffer's temperature, and a maximum below that stops the pump minutes
+after it starts
 ([2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum](verification/2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum.md)).
 At what flow a stopped pump starts again, and whether the maximum stops a
 circuit's frost protection too, is open.
+
+## A circuit's mixer
+
+A mixed circuit, `HSx01` `N2_HS_REGULATED`, drives its mixer by its flow
+against its set flow: "Zu" while the flow is above it, held without a
+break 7.8 K above, with `HSx07` the time of a full stroke and `HSx15` to
+`HSx17` its PI loop. The controller offers no setting that reverses a
+mixer, so the wiring decides which way "Zu" turns it, 812199 §6.8 brown
+"auf" and black "zu". D's mixer turned the wrong way: once its stuck valve
+was repaired, it stood open after 13 minutes of "Zu", and D's flow
+stayed 8 to 9 K above the buffer's sensor, B38. With its two control wires
+swapped at the actuator, "Zu" closed it, and D's flow fell from 27 °C to
+its set flow of 19.7 °C in about seven minutes
+([2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped](verification/2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped.md)).
+Why M44 stops, "Aus", with the flow still above its set flow, and whether
+the mixer opens in pulses shorter than 10 s, is open.
