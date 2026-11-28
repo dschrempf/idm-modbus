@@ -1,15 +1,15 @@
 # The web backend: its two sources, the probe's fence, and the user level
 
 Read before changing `tools/webprobe.py`, `idm-web` or the
-`IDM.Navigator.Web` modules, or before reading a web capture or the
-hand-written web TSV as evidence.
+`IDM.Navigator.Web` modules, or before reading a web capture or
+`doc/verification/2026-09-20-display.tsv` as evidence.
 
 ## Two web sources
 
-`data/navigator-10-web-*.tsv` is written by hand: what the controller's own
-web pages showed, at the minute they were read. It carries no addresses, so
-the mapping it tests is stated only in the register table; the join is on the
-sensor designator a register name already holds.
+`doc/verification/2026-09-20-display.tsv` is written by hand: what the
+controller's own web pages showed, at the minute they were read. It carries
+no addresses, so the mapping it tests is stated only in the register table;
+the join is on the sensor designator a register name already holds.
 
 `captures/navigator-10-webapi-*.json` is what the controller's web interface
 answered, captured rather than transcribed. It is the stronger witness of the
