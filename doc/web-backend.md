@@ -73,8 +73,8 @@ The controller ends the level sixty minutes after the entry, however often
 it was read meanwhile
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
 [2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
-Anyone else can change the level in the meantime: a person at the display,
-the installer remotely. An entry sent seconds after a leave answers success
+Anyone else can change the level in the meantime: a person at the display
+or a remote session. An entry sent seconds after a leave answers success
 and leaves the level at Kunde; sent again 20 s to 1.5 min later it takes.
 
 `idm-web --watch --fachmann` holds the level for a watch: it reads the
@@ -102,8 +102,8 @@ At rest and in a defrost `info` is absent. A circuit's request read 513, bits
 ([2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md));
 a PV run read 33, `RD_REQ_PV`
 ([2026-11-09-power-limit-floor](verification/2026-11-09-power-limit-floor.md)).
-A second circuit whose flow fell more than 1 K below its target while the
-heat pump ran never added its bit: either a circuit does not request while
+A second circuit whose flow stood below its target for 73 minutes while
+the heat pump ran never added its bit: either a circuit does not request while
 the heat pump runs, or `info` holds only the request that started it.
 
 ## Graphs
