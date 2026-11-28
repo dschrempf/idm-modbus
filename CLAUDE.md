@@ -215,9 +215,9 @@ controller's software, so it says which software a measurement was made on.
   are written and reviewed like source. Plans, TODOs and scratch notes still go
   to the AI directory.
 - A document states what the controller and the model do. The installation
-  they were measured on stays out of the repository: its layout, its defects,
-  repairs and history, and its settings but for those a measurement was made
-  at.
+  they were measured on stays out of the repository: its layout and its
+  settings but for what a finding needs, and its defects, repairs and
+  history.
 - A change a user or consumer can see — a target, a module's exports, an
   executable's arguments or output, a tool — goes into `Changelog.md` under
   "Unreleased", and into `Readme.md` where the README states what it changes:
