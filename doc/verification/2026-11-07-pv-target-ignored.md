@@ -91,11 +91,11 @@ read 0 and 1098 `nicht gesperrt` throughout.
   1.2 kW. A PI controller with an error of 0 holds its output, and its
   output at the end of the start program is the start program's speed.
 - **The stop came without a fall.** In the morning's second run the speed
-  fell to the floor, 24 rps and 0.74 kW, in the 40 s before the minimum
-  runtime ended, 40 to 50 s after 88 went to +1.0, and the compressor
-  stopped 21 s after it. Here 88 stood at 0 and the speed was 50.4 rps up to
-  the stop. Since +1.0 for 3 minutes moved nothing tonight, the morning's
-  fall is not explained by 88 acting on the speed.
+  fell to the floor, 24 rps and 0.74 kW, from 10 to 20 s before the
+  minimum runtime ended to 10 s after, 40 to 50 s after 88 went to +1.0,
+  and the compressor stopped 21 s after it. Here 88 stood at 0 and the
+  speed was 50.4 rps up to the stop. Since +1.0 for 3 minutes moved nothing
+  tonight, the morning's fall is not explained by 88 acting on the speed.
 
 ## What the run does not settle
 

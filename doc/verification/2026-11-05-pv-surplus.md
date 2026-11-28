@@ -61,7 +61,7 @@ from the store; the heat pump had no request of its own.
 | 21:22    | 4122 3.54 to 4.05 kW, 3.65 on average, until the stop               |
 | 21:35:29 | B38 35.0 °C                                                         |
 | 21:35:40 | 1100 `Aus`, 1090 `Standby`, 1091 `Keine Anforderung`, 4122 0.0      |
-| 21:37:51 | 74 written 0.0, after three minutes off with 3.0 standing           |
+| 21:37:51 | 74 written 0.0, after two minutes off with 3.0 standing             |
 
 B38 rose from 27.5 to 35.0 °C. 4122 summed over the run is 0.98 kWh.
 `Wärmepumpe Aufnahmeleistung` on the PV page followed 4122: 1.2 kW at 21:20

@@ -91,7 +91,7 @@ not follow the draw; `mom./prog. Leistung Vorrang` read 1.6 kW throughout.
   once the compressor's minimum runtime has passed and the surplus is below
   the draw. Weighed as written, 1.7 and 0 are both far below 3.9 kW, and
   the run held past `WP010` on both, at 1.7 for 41 s and at 0 for 3 min;
-  on 2026-11-05, at 3.0 against 3.8 kW, it held 9 min past it.
+  on 2026-11-05, at 3.0 against 3.65 kW, it held 9 min past it.
   Weighed as 74 plus the draw, 1.7 is above it, 0 equals it, and -0.5 is
   below it, and the run ended on -0.5 alone.
 - **74 stops a running charge.** On 2026-11-05 the run ended at `PV006`
