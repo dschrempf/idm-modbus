@@ -35,8 +35,7 @@ level, and whether the project's name still fits.
   doubles as a service menu: item "1" is frost protection info, "2" the Fachmann
   code, "3" commissioning (`authentication`/`save` with `userlevel` 4). The
   settings root lists the same entry as `12503 N2_CODE_ENTRY_EXPERT`, type
-  `action`. The code is day and month, `DDMM` (house document
-  `manual/Wärmepumpe iDM AERO ALM 2-8 Fachmann-Code.png`).
+  `action`. The code is day and month, `DDMM`.
 - **No logout.** The JavaScript sends nothing that lowers the level. Unknown
   whether the level is per connection, shared with the display, or times out.
 - **Live values without the graph.** Settings of type `info` are HTML tables
