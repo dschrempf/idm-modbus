@@ -19,9 +19,14 @@ its own note. The PV control comes first, then the rest.
 
 1. `record-the-hot-water-stop-and-circuit-d-of-2026-11-24`: writing only,
    its graphs captured on 2026-11-26.
-2. `what-glt-requests-1710-1712-1713-do-unsettled`: write runs, all
+2. `what-1756-waermemenge-abtauung-counts`: reading only, and it needs
+   defrosts, which the cold weeks bring now.
+3. `whether-the-controller-sees-a-fault-of-the-intermediate-circuits-pump`:
+   reading only, at any season; a watch of 1682 can ride along with the
+   one for 1756.
+4. `what-glt-requests-1710-1712-1713-do-unsettled`: write runs, all
    volatile.
-3. `eeprom-guard-needs-exact-round-trip`: waits for the first EEPROM
+5. `eeprom-guard-needs-exact-round-trip`: waits for the first EEPROM
    target.
-4. `controller-behavior-when-glt-values-stop-unknown`: a register each time
+6. `controller-behavior-when-glt-values-stop-unknown`: a register each time
    one is listed as a target.
