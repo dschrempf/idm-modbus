@@ -99,8 +99,7 @@ not follow the draw; `mom./prog. Leistung Vorrang` read 1.6 kW throughout.
   fell from 120 to 81 rps over 50 s first; the controller acts on 74 while
   it runs.
 - **0 is not "no surplus".** To a running charge it reads as a surplus
-  exactly covering the draw. A consumer writes the meter's export as it is,
-  negative for import, and a value below 0 to end a charge.
+  exactly covering the draw.
 - **A constant surplus does not cap the speed.** With 1.7 written, the run
   went from its start program to 120 rps, as with 3.0 on 2026-11-05: 74 plus
   the draw always exceeds the draw, so the controller climbs.

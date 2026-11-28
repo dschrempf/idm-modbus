@@ -27,10 +27,8 @@ nothing of an update itself:
 The display said the version was invalid and offered an install from USB
 for about a minute. The same `N2_ZEVERSIONNOTVALID` appeared once before, on
 2026-08-20 at 08:47:13, after two `N2_ZENOTCONN`, without any change of
-version. The log kept its history back to 2026-04-14, and the operating hours
-counted on: `Regler Online` read 2202.0 h on 2026-10-01 at 11:58 and 3047.0 h
-at 16:19, the 844 hours between the two. Who started the update is not
-recorded.
+version. The operating hours counted on: `Regler Online` read 2202.0 h on
+2026-10-01 at 11:58 and 3047.0 h at 16:19, the 844 hours between the two.
 
 ## What changed
 

@@ -99,9 +99,9 @@ restarted and came back with 74 at 0
 
 - **A meter-style value against a two-minute mean overshoots.** The value a
   meter reads turns negative as soon as the draw exceeds the PV; the mean
-  follows two minutes later, and in between the controller climbs. A
-  consumer writing the meter's export as it is drives the run from the floor
-  to full speed and back, whatever cadence it writes at.
+  follows two minutes later, and in between the controller climbs. 74
+  written as a meter reads it drives the run from the floor to full speed
+  and back, whatever the cadence of the writes.
 - **The run stopped after 8 minutes 10 seconds, before the minimum runtime
   of 10 minutes**, setting 5412, whose help text excepts only a fault. It
   stopped as the mean came back to zero, after 70 s at the floor.
