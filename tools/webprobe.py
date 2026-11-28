@@ -81,17 +81,18 @@ DRAIN_SECONDS = 5.0
 # the root of the settings tree
 SETTINGS_ROOT = "-1"
 
-# The pages of the web interface, in the order a reader would walk them. A
-# heating circuit is addressed by the letter the manual gives it.
+# The system overview, which lists the heating circuits the controller has
+# configured, each by the letter the manual gives it.
+SYSTEM_OVERVIEW = {"controller": "system", "command": "overview"}
+
+# The pages of the web interface, in the order a reader would walk them. Each
+# circuit the system overview lists is asked its page right after it.
 REQUESTS = [
     {"controller": "status", "command": "overview"},
     {"controller": "home", "command": "overview"},
     {"controller": "home", "command": "detail"},
-    {"controller": "system", "command": "overview"},
+    SYSTEM_OVERVIEW,
     {"controller": "system.freshwater", "command": "detail"},
-    {"controller": "system.heatingcircuit", "command": "detail", "data": {"hcId": "A"}},
-    {"controller": "system.heatingcircuit", "command": "detail", "data": {"hcId": "C"}},
-    {"controller": "system.heatingcircuit", "command": "detail", "data": {"hcId": "D"}},
     {"controller": "system.heatpump.performance", "command": "detail"},
     {"controller": "energyflow", "command": "overview"},
     {"controller": "statistic", "command": "overview"},
@@ -332,6 +333,37 @@ def find_all(node, key):
             yield from find_all(item, key)
 
 
+def heating_circuits(responses):
+    """The letters of the heating circuits a system overview lists, in its
+    order: `system`, `heatingcircuit`, a list of circuits, each with an `id`."""
+    return [
+        circuit["id"]
+        for message in responses
+        if isinstance(message, dict)
+        for circuit in ((message.get("system") or {}).get("heatingcircuit") or [])
+        if isinstance(circuit, dict) and isinstance(circuit.get("id"), str)
+    ]
+
+
+def walk_pages(session):
+    """The pages of REQUESTS, and the page of every circuit the system
+    overview lists."""
+    for request in REQUESTS:
+        responses = session.ask(request)
+        if request is SYSTEM_OVERVIEW:
+            circuits = heating_circuits(responses)
+            if not circuits:
+                print("warning: the system overview lists no heating circuit", file=sys.stderr)
+            for circuit in circuits:
+                session.ask(
+                    {
+                        "controller": "system.heatingcircuit",
+                        "command": "detail",
+                        "data": {"hcId": circuit},
+                    }
+                )
+
+
 def walk_graphs(session):
     """Every graph the controller offers, over every span the interface plots."""
     session.ask({"controller": "graph", "command": "overview"})
@@ -415,8 +447,7 @@ def main(host, pin):
                 f"{SOFTWARE.relative_to(HERE)} states another software",
                 file=sys.stderr,
             )
-        for request in REQUESTS:
-            session.ask(request)
+        walk_pages(session)
         walk_graphs(session)
         walk_settings(session, SETTINGS_ROOT)
         for message in session.drain(DRAIN_SECONDS):
