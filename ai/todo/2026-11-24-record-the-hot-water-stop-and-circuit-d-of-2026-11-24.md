@@ -40,7 +40,7 @@ What is left is below.
   21.6 to 22 °C and `HSD04` 20 °C. D's mixer was reported faulty on
   2026-11-24: its valve was stuck open, and its wiring reversed until
   swapped on 2026-11-28
-  (`2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped`
+  (`2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns`
   in `doc/verification/`). D was shut off by a valve outside the
   controller until that evening, so the pump ran against it and B54 read
   water that did not flow: the figures say nothing about the mixer. The graph's points
