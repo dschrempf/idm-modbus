@@ -108,8 +108,8 @@ At rest and in a defrost `info` is absent. A circuit's request read 513, bits
 a PV run read 33, `RD_REQ_PV`
 ([2026-11-09-power-limit-floor](verification/2026-11-09-power-limit-floor.md)).
 A second circuit whose flow stood below its target for 73 minutes while
-the heat pump ran never added its bit: either a circuit does not request while
-the heat pump runs, or `info` holds only the request that started it.
+the heat pump ran never added its bit
+([2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
 
 ## Graphs
 
@@ -127,9 +127,10 @@ graph ([2026-11-09-graphs-record-every-channel](verification/2026-11-09-graphs-r
 
 **A graph answers the channels of the current level.** At Kunde `traverse`
 lists 37 channels, at Fachmann 54; most of the 17 more are the
-refrigerant circuit's. Read at Kunde, a graph of Fachmann channels answers none, and a
-mixed one its Kunde channels. The built-in graph 2 `Kältewerte`, at level 2,
-is left out of the Kunde `overview` but answers a `detail`
+refrigerant circuit's. Read at Kunde, a graph of Fachmann channels answers
+none, and a mixed one its Kunde channels. The built-in graph 2
+`Kältewerte`, at level 2, is left out of the Kunde `overview` but answers a
+`detail`
 ([2026-11-10-a-graph-answers-the-channels-of-the-current-level](verification/2026-11-10-a-graph-answers-the-channels-of-the-current-level.md)).
 So a run reads the refrigerant circuit live, from 4768 and 5888, not from a
 graph.
@@ -159,3 +160,13 @@ The statistics page books heat, runtime and electrical energy per day, month
 and in total. Its runtime and electrical energy agree with the registers; its
 heat does not, and it books a day without runtime
 ([registers.md](registers.md#the-wärmemenge-counters-1746-to-1762)).
+
+## Open
+
+- **What held the Fachmann level 73 minutes** on 2026-11-06, from 11:04:38
+  to 12:17:36, with `PV006` changed at the display meanwhile, and what
+  returned it to Kunde after 8 and 10 minutes on 2026-11-05
+  ([2026-11-05-software-update](verification/2026-11-05-software-update.md)).
+- **Why a second circuit's request never shows**: either a circuit does not
+  request while the heat pump runs, or `info` holds only the request that
+  started it.

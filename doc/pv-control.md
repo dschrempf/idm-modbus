@@ -148,7 +148,7 @@ The stops measured:
 | [2026-11-08](verification/2026-11-08-power-limit-cap.md)                  | 46 min 30 s | 52–59       | 2.0                                    | the store at `PV006`, 4108 at 1.5         |
 | [2026-11-09, noon](verification/2026-11-09-power-limit-floor.md)          | 17 min 30 s | 38          | 2.0                                    | 4108 at 0.9                               |
 | [2026-11-09, evening](verification/2026-11-09-power-limit-held-at-1-0.md) | 30 min 50 s | 37          | 2.0                                    | ?, 4108 at 1.0, store 2.1 K below `PV006` |
-| [2026-11-10](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)        | 8 min 0 s   | 82, rising  | meter-style, mean -0.18                | ?                                         |
+| [2026-11-10](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)        | 8 min 0 s   | 82, rising  | meter-style, 6 s mean -0.18            | ?                                         |
 | [2026-11-11](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)  | 77 min 3 s  | 34, rising  | +0.255, at +0.1 to +0.3 before         | the store at `PV006`                      |
 
 What they show:

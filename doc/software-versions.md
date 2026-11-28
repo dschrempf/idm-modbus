@@ -18,9 +18,9 @@ made on.
 
 Every session of `idm-dump`, `idm-write`, `idm-drive`, `idm-web` and
 `tools/webprobe.py` reads the version when it opens, over Modbus from 522
-to 526 or over the web from `N2_SYSTEM_INFO`, and every capture since 2026-11-05 records it. The
-software the table describes is stated in `data/navigator-10-software.tsv`,
-and a write goes ahead only on it.
+to 526 or over the web from `N2_SYSTEM_INFO`, and every capture since
+2026-11-05 records it. The software the table describes is stated in
+`data/navigator-10-software.tsv`, and a write goes ahead only on it.
 
 ## Log
 
@@ -43,12 +43,14 @@ and the log keeps every restart: since 2026-09-19 `N2_LOG_HISTORY` shows two
 restarts, on 2026-09-23 at 08:40 after a user shutdown, between two readings
 of 1574, and on 2026-11-05 at 16:09.
 
-The first column was read in `captures/navigator-10-webapi-20.24-1574-2026-09-24-1544.json`,
-`…-20.24-1574-2026-09-29-1333.json` and `…-20.24-1574-2026-10-01-1158.json`, all alike, and the
-software version on 2026-09-19 in
-[2026-09-19-scan](verification/2026-09-19-scan.md). The second was read in
-`captures/navigator-10-webapi-20.24-2608-2026-11-05-1624.json`, and over Modbus in
-`captures/navigator-10-widths-20.24-2608-2026-11-05-1639.json`.
+The first column was read in
+`captures/navigator-10-webapi-20.24-1574-2026-09-24-1544.json`,
+`…-20.24-1574-2026-09-29-1333.json` and
+`…-20.24-1574-2026-10-01-1158.json`, all alike, and the software version on
+2026-09-19 in [2026-09-19-scan](verification/2026-09-19-scan.md). The
+second was read in
+`captures/navigator-10-webapi-20.24-2608-2026-11-05-1624.json`, and over
+Modbus in `captures/navigator-10-widths-20.24-2608-2026-11-05-1639.json`.
 
 ## 2026-11-05: 20.24-1574 to 20.24-2608
 
@@ -71,3 +73,10 @@ The heating floor ([2026-11-05-floor](verification/2026-11-05-floor.md)) and
 the hot water charge
 ([2026-10-01-charge](verification/2026-10-01-charge.md)) stand as measured on
 20.24-1574.
+
+## Open
+
+- **Whether every update restarts the controller and the log keeps every
+  restart**, the assumption that no update went unseen rests on.
+- **The heating floor and a hot water charge on 20.24-2608**, measured on
+  20.24-1574 only.

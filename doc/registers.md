@@ -138,8 +138,7 @@ and only its heat differs. No register carries the page's figure. The page
 has a defect the registers lack — a day booked with hot water heat and no
 runtime — so it is no witness against them
 ([2026-09-20-webapi](verification/2026-09-20-webapi.md),
-[2026-10-01-charge](verification/2026-10-01-charge.md)). What the page
-computes as heat is open.
+[2026-10-01-charge](verification/2026-10-01-charge.md)).
 
 ## Settings and states
 
@@ -199,3 +198,13 @@ as one register or two, by function code 3 and 4
 ([2026-11-09-firmware-register](verification/2026-11-09-firmware-register.md)).
 Where each channel reads the version is in
 [software-versions.md](software-versions.md).
+
+## Open
+
+- **What the statistics page computes as heat**, about 1.19 times the
+  counters'.
+- **What -2 at 1714 and 1715 means**: no external request, or no such pump.
+- **Which register, if any, holds `EV003`'s power limit.**
+- **Why 1104 does not follow M73**: software 20.24 stopped updating it, or
+  this configuration drives M73 through another channel
+  ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md)).
