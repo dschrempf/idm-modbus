@@ -59,7 +59,7 @@ What is left is below.
   7 K above the set flow. This matches 1501 "Aus" at 21:27:20 in
   `2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns`.
   What switches a circuit off with its flow far above its set flow is
-  open. The watch of 2026-11-28 from 22:46 shows whether D stops again
+  open. Graph 104 from 2026-11-28 at 22:00 shows whether D stops again
   with its flow at its set flow.
 - **D's morning run is no evidence, and is not to be written**: B54
   averaged 25.8 to 27.4 °C from 04:57 to 06:39 against a set flow of 21.6
