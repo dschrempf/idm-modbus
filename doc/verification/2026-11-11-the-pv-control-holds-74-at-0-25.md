@@ -1,10 +1,10 @@
 # The PV control holds 74 at +0.25 kW, and below it holds a run at the floor
 
-2026-11-11, evening. One store charge on 74, planned as the clamp run of
-`pv-control-of-74-and-88`: 74 written as the export of a simulated PV,
-clamped to ±0.1 kW, with `PV011` at 0.1 min. The clamp never left its upper
-bound, so 74 stood at +0.1 for 45 minutes, and the run went on from there by
-hand, a value of 74 at a time.
+2026-11-11, evening. One charge of the heating store on 74, planned as the
+clamp run of `pv-control-of-74-and-88`: 74 written as the export of a
+simulated PV, clamped to ±0.1 kW, with `PV011` at 0.1 min. The clamp never
+left its upper bound, so 74 stood at +0.1 for 45 minutes, and the run went
+on from there by hand, a value of 74 at a time.
 
 The speed control holds the mean of 74 at about +0.25 kW, not at 0. Above
 it the speed rose, below it the speed fell, the faster the farther 74 stood
