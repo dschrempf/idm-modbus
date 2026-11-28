@@ -38,9 +38,12 @@ What is left is below.
 - **D's flow overshot its set flow and its maximum while the pump ran**:
   B54 averaged 25.8 to 27.4 °C from 04:57 to 06:39 against a set flow of
   21.6 to 22 °C and `HSD04` 20 °C. D's mixer was reported faulty on
-  2026-11-24, but D was shut off by a valve outside the controller until
-  that evening, so the pump ran against it and B54 read water that did
-  not flow: the figures say nothing about the mixer. The graph's points
+  2026-11-24: its valve was stuck open, and its wiring reversed until
+  swapped on 2026-11-28
+  (`2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped`
+  in `doc/verification/`). D was shut off by a valve outside the
+  controller until that evening, so the pump ran against it and B54 read
+  water that did not flow: the figures say nothing about the mixer. The graph's points
   are about 50 minutes apart besides, each an average over its interval.
   That evening, measurement
   `2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum`
