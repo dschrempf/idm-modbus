@@ -27,5 +27,4 @@ After the store charge questions on 74 are settled:
 2. With the tank below `PV005`, write a surplus above the page's hot water
    threshold every minute, then stop writing once the charge runs. Watch
    1090, 1100, 4122, B48, B41 and the page.
-3. Record it in a dated `doc/`, and restore `PV002` unless the consumer
-   wants it.
+3. Record it in a dated `doc/`, and restore `PV002`.

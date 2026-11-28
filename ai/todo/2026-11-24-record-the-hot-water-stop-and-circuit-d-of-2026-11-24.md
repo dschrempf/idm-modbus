@@ -35,24 +35,14 @@ What is left is below.
   10 and `T25xDES_TEMP_HCD` 0 in Eco all day, at 0.8 °C average outdoors;
   in Normal 14.2 to 15 and 18.5 to 22. The curve would give about 13 °C
   at a room target of 10 °C; why Eco gives 0 is open.
-- **D's flow overshot its set flow and its maximum while the pump ran**:
-  B54 averaged 25.8 to 27.4 °C from 04:57 to 06:39 against a set flow of
-  21.6 to 22 °C and `HSD04` 20 °C. D's mixer was reported faulty on
-  2026-11-24: its valve was stuck open, and its wiring reversed until
-  swapped on 2026-11-28
-  (`2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns`
-  in `doc/verification/`). D was shut off by a valve outside the
-  controller until that evening, so the pump ran against it and B54 read
-  water that did not flow: the figures say nothing about the mixer. The graph's points
-  are about 50 minutes apart besides, each an average over its interval.
-  That evening, measurement
-  `2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum`
-  had M34 stop while B54 stood above `HSD04`. The morning's run does not
-  contradict it: `HSD04` read 40 °C on 2026-11-11 at 22:41, and by the
-  household's account it went to 20 °C only later on 2026-11-24, before
-  21:10, and to 35 °C that evening, so that D runs for sure, a manual
-  frost protection while the mixer is faulty. It stood at 35 °C on
-  2026-11-26. The morning's figures are no evidence about `HSD04`.
+- **D's morning run is no evidence, and is not to be written**: B54
+  averaged 25.8 to 27.4 °C from 04:57 to 06:39 against a set flow of 21.6
+  to 22 °C, but D's water did not flow that morning, held outside the
+  controller, so B54 read standing water. `HSD04`'s value that morning is
+  not recorded. The graph's points are about 50 minutes apart besides,
+  each an average over its interval. The figures say nothing about the
+  mixer or `HSD04`, and do not contradict the evening's measurement
+  `2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum`.
 
 ## What to write
 

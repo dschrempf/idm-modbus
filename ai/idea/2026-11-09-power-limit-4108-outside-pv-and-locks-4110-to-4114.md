@@ -7,7 +7,7 @@ a PV run 4108 is settled
 (`doc/verification/2026-11-09-power-limit-floor.md`,
 `doc/verification/2026-11-09-power-limit-held-at-1-0.md`); the rest needs
 writes of its own, each volatile as far as 4108 shows. No consumer waits on
-it: the house is not dimmed, and the PV control does not need the locks.
+it: the PV control does not need the locks.
 
 The history is in the closed `power-limit-4108-semantics-unknown`, the
 dropped mail to iDM support in
