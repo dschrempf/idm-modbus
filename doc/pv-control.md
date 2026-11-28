@@ -86,8 +86,8 @@ time, and the units of either, no source states.
 
 The runs read as such a controller on the error "mean of 74 over `PV011`
 less 0.25 kW", bounded by the heating floor, 24 rps, and the top, 120 rps,
-which is `IV002` at its 100 %; whether a lower `IV002` caps a PV run is
-untested ([heat-pump.md](heat-pump.md#the-compressors-speed-and-draw)):
+which is `IV002` at its 100 %
+([heat-pump.md](heat-pump.md#the-compressors-speed-and-draw)):
 
 - **The target is +0.25 kW at 74, not 0.** With `PV011` at 0.1 min, past
   the start program, 74 at +0.25 held the speed where it stood, at 26.6,
@@ -123,8 +123,8 @@ untested ([heat-pump.md](heat-pump.md#the-compressors-speed-and-draw)):
   and 95 rps, some 90 s from peak to peak: the lag left is the feed's, 74
   written every 10 s from a 4122 read every 10 s, and the gains are too high
   for it ([2026-11-10-pv-loop-at-0-1-min-swings](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)).
-- **How long the top holds once the mean falls below the target is not
-  explained**: 20 s, 10 s and 100 s in three runs, and a mean of 0 held 120
+- **How long the top holds once the mean falls below the target varies**:
+  20 s, 10 s and 100 s in three runs, and a mean of 0 held 120
   rps for three minutes
   ([2026-11-07-pv-target-ignored](verification/2026-11-07-pv-target-ignored.md)).
 
@@ -169,10 +169,6 @@ What they show:
 - **4108 below 1.0 ends a run at once**, within 9 s, the minimum runtime
   notwithstanding.
 
-Not settled: what "requested" is, why the minimum runtime does not hold, why
-0 held one run and ended another, and what ended the run capped at 1.0
-(`what-ended-the-run-capped-at-1-0-before-pv006`).
-
 ## The PV target at 88
 
 812170 prints 88 as `PV-Zielwert (Smartfox und Solar-Log)`, a volatile
@@ -190,8 +186,7 @@ the speed at the floor and 74 at +0.1, 0.15 below the target, -1.0 for 4
 minutes moved nothing either
 ([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)).
 12763 lists 88 as written, and the PV page prints nothing that follows it.
-On a Navigator 2.0 a user reports no visible effect either. Whether 88
-weighs in the start or the stop is open (`pv-control-of-74-and-88`).
+On a Navigator 2.0 a user reports no visible effect either.
 
 ## The power limit at 4108
 
@@ -213,9 +208,8 @@ a lowered value without a stop; a limit below 1.0 ends the run, however close
 to the draw. The line lies between 0.9 and 1.0, above the heating floor's 0.7
 kW: it is the controller's, not the compressor's. The lowest run it gives is
 about 1.0 kW. A limit of 1.0 to 1.5 does not hold off a start, the request
-coming about 1 min 24 s after the first write as without one; whether one
-below 1.0 does is untested. The forecast on the PV page does not follow the
-limit. What 4108 does outside a PV run is untested.
+coming about 1 min 24 s after the first write as without one. The
+forecast on the PV page does not follow the limit.
 
 ## A value no one renews
 
@@ -228,8 +222,7 @@ delivered any new values for more than 5 hours"; here `SSYSPV031` reads No.
 moved nothing
 ([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)).
 On a Navigator 2.0 the controller kept acting overnight on the last value
-written, by an evcc user's report. What the control does with a stale 74
-is open (`does-the-control-act-on-a-74-no-one-renews`).
+written, by an evcc user's report.
 
 ## Sources
 
@@ -273,12 +266,23 @@ is open (`does-the-control-act-on-a-74-no-one-renews`).
   whether the target is the same with `PV011` at 2.0 min.
 - **Why the start program's speed held 8 minutes** at +0.1 and about 4 at
   +0.8.
-- **A stale 74 overnight**: what the control does once nobody renews it.
+- **How long the top holds** once the mean falls below the target.
+- **What "requested" is** in 812184's stop rule, why the minimum runtime
+  does not hold, and why 0 held one run and ended another.
+- **What ended the run capped at 1.0** before `PV006`
+  (`what-ended-the-run-capped-at-1-0-before-pv006`).
+- **Whether 88 weighs in the start or the stop**
+  (`pv-control-of-74-and-88`).
+- **4108 beyond what was measured**: whether a limit below 1.0 holds off a
+  start, and what 4108 does outside a PV run.
+- **Whether a lower `IV002` caps a PV run.**
+- **A stale 74 overnight**: what the control does once nobody renews it
+  (`does-the-control-act-on-a-74-no-one-renews`).
 - **A PV hot water charge on 74**, which 812184 says runs to its end however
   far the surplus falls (`pv-hot-water-charge-on-74-untested`).
-- **What ended the run capped at 1.0** before `PV006`.
 - **What holds a PV start off for 30 minutes**, and whether the request
   reason shows a start that waits.
+- **What the Smartfox writes to 74**, which no source documents.
 - **The form of `IV017` and `IV018`**, and whether the target of +0.25 is
   `N2_PV_POWERTARGET`; a Fachmann walk during a run, searched for `CA20PV`
   and `POWERTARGET`, would show whether a page lists them.

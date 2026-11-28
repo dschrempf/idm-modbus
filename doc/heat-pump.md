@@ -31,9 +31,9 @@ the inverter's figure ([registers.md](registers.md#4122)).
 
 At the heating floor the compressor gave 2.8 kW of heat, a coefficient of
 performance of about 4.1. Colder air or a warmer flow draws more at the same
-speed; the floor was measured at one point. The heating cap, `IV002`, is
-untested: set to 50 %, 60 rps, it did not bind in the one run that lowered
-it, which never asked for more than the start program's speed.
+speed; the floor was measured at one point. The heating cap, `IV002`, set
+to 50 %, 60 rps, did not bind in the one run that lowered it, which never
+asked for more than the start program's speed.
 
 ## A start and a stop
 
@@ -102,7 +102,6 @@ How often one comes is not the outdoor temperature's. On a day of snow at
 operation, eight of them 53 to 60 minutes after the one before; on the
 seven days before, at -3.9 to 11.7 °C, once in 2.9 to 10.8 hours
 ([2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour](verification/2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour.md)).
-What starts and what ends a defrost is open.
 
 ## Frost protection
 
@@ -113,24 +112,20 @@ switched off ran too, until its `HSx40` was turned off. The target is not
 average at 1002, and asks nothing of the heat pump while the flows stay
 above 10 °C. A circuit not in frost protection reads 0.0 at its target
 ([2026-11-06-frost-protection](verification/2026-11-06-frost-protection.md)).
-Only the system's mode "Aus", -1 at 1005, is documented to stop it. Where it
-lets go is open.
+Only the system's mode "Aus", -1 at 1005, is documented to stop it.
 
 812199 §5.7 describes a second frost protection, of the outdoor unit: below
 the frost protection outdoor temperature, `AE025`, while the heat pump's
 flow is below an adjustable minimum, it starts the charge pump M73. It does
 not key on the intermediate circuit's flow or return, B33 or B34, against
-`AE026`'s 20 °C: for five hours at 0.1 to 0.6 °C, with B33 down to 13.9 °C and B34 to
-8.6 °C, M73 stood, and it ran only for a circuit's heating request, whose
+`AE026`'s 20 °C: for five hours at 0.1 to 0.6 °C, with B33 down to 13.9 °C
+and B34 to 8.6 °C, M73 stood, and it ran only for a circuit's heating request, whose
 reason never read `RD_REQ_FROST_PROT`
 ([2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request](verification/2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request.md)).
 812199 §1.8 requires a heating-side minimum of 20 °C for the defrost, which
 is what the web interface says `AE026` secures, so `AE026` is read as the
 heat sink's minimum, B124 and B125; they stayed above 21.4 °C that night,
-so this is not tested. What fills the intermediate circuit, and so
-whether B33 and B34 below `AE026` are a frost risk, is open: 812199 §5.8
-fills it with brine behind an intermediate heat exchanger. Whether M73
-runs is 1074 and the flow at 1072, not 4789's M73
+so this is not tested. Whether M73 runs is 1074 and the flow at 1072, not 4789's M73
 ([registers.md](registers.md#the-charge-pump-1074-not-1104)).
 
 ## A circuit's pump
@@ -138,13 +133,11 @@ runs is 1074 and the flow at 1072, not 4789's M73
 A circuit's pump stops while the circuit's flow is above its maximum flow,
 `HSx04`, though the circuit is in "Heizen" with a request, and starts by
 the round after the first read of a maximum raised above the flow. The set
-flow does not stop it: the pump runs with the flow above the set flow. `HSx04` also caps the
-set flow. With a mixer that lets the heating store's water through, the
+flow does not stop it: the pump runs with the flow above the set flow.
+`HSx04` also caps the set flow. With a mixer that lets the heating store's water through, the
 flow rises to the store's temperature, and a maximum below that stops the
 pump minutes after it starts
 ([2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum](verification/2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum.md)).
-At what flow a stopped pump starts again, and whether the maximum stops a
-circuit's frost protection too, is open.
 
 ## A circuit's mixer
 
@@ -159,5 +152,21 @@ a mixer: it stood open after 13 minutes of "Zu", and the flow stayed 8 to
 and the flow fell from 27 °C to its set flow of 19.7 °C, seven minutes
 after it began to fall and nine after the first read
 ([2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns](verification/2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns.md)).
-Why M44 stops, "Aus", with the flow still above its set flow, and whether
-the mixer opens in pulses shorter than 10 s, is open.
+
+## Open
+
+- **The heating cap**, `IV002`: how it acts once it binds, and whether a
+  lower one caps a PV run.
+- **The floor elsewhere**: what it draws in colder air or at a warmer flow.
+- **What starts and what ends a defrost.**
+- **Where a circuit's frost protection lets go.**
+- **Whether the frost protection keys on the heat sink**, `AE026` against
+  B124 and B125, which a night below `AE025` with both below 20 °C would
+  show.
+- **What fills the intermediate circuit**, and so whether B33 and B34 below
+  `AE026` are a frost risk: 812199 §5.8 fills it with brine behind an
+  intermediate heat exchanger.
+- **At what flow a stopped circuit pump starts again**, and whether the
+  maximum, `HSx04`, stops a circuit's frost protection too.
+- **Why M44 stops**, "Aus", with the flow still above its set flow, and
+  whether the mixer opens in pulses shorter than 10 s.
