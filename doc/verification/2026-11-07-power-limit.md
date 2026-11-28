@@ -1,4 +1,4 @@
-# A limit at 4108 below the draw ends a PV run at once
+# A limit of 0.8 kW at 4108 ends a PV run at once
 
 2026-11-07, late evening. One store charge on a constant surplus written to
 74, with 4108 `Leistungsbegrenzung Wärmepumpe` written 0.8 kW once the speed

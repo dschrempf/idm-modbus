@@ -1,4 +1,4 @@
-# The update from 20.24-1574 to 20.24-2608
+# The update to 20.24-2608 kept the register map and split 4112
 
 2026-11-05. The controller restarted at 16:09 on a new software; read between
 16:17 and 16:39, the update kept the register map and changed 4110 to 4114,
