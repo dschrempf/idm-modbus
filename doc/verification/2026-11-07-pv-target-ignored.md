@@ -70,17 +70,19 @@ read 0 and 1098 `nicht gesperrt` throughout.
 - **12763** listed 74 and 88 as written, beside a `GLT Value` of the same,
   as in the morning. At 18:44:06, before the first write, 74 read -0.50
   with a `GLT Value` of -0.5: the value written at 12:48:58.
-- **10263** printed 74 as written as `Überschuss`, and nothing that follows 88. `mom./prog. Leistung Heizen` read 0.7 kW before the start and 0.8 from
-  it on; `Wärmepumpe Aufnahmeleistung` 1.0 to 1.2 kW during the run.
+- **10263** printed 74 as written as `Überschuss`, and nothing that
+  follows 88. `mom./prog. Leistung Heizen` read 0.7 kW before the start and
+  0.8 from it on; `Wärmepumpe Aufnahmeleistung` 1.0 to 1.2 kW during the run.
 
 ## What it shows
 
 - **88 at +1.0 does not move a running charge.** For 3 minutes, 5 to 8
   minutes after the start and 1 to 4 minutes past the start program, the
   speed held 50.4 rps. With the morning's -1.0, also 3 minutes past the
-  start program, neither sign of 88 moved the speed with the mean of 74 at 0. The controller does move the speed at that time of a run: in the
-  morning's first run it climbed from 50.4 rps 4 minutes after the start, on
-  a positive mean.
+  start program, neither sign of 88 moved the speed with the mean of 74
+  at 0. The controller does move the speed at that time of a run: in the
+  morning's first run it climbed from 50.4 rps 4 minutes after the start,
+  on a positive mean.
 - **74 at 0 ends a run at the minimum runtime.** The request and the
   compressor went off together, within 20 s of the 10 minutes of 5412, with
   74 and 88 at 0 for 2 minutes and the store 9 K below `PV006`. On the
