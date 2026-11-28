@@ -36,9 +36,10 @@ writes, 21 for the first run and 15 for the second, none failed
 
 ## Before
 
-At 19:47, 74 read -0.5, the value written last at 11:37:15, 8 h 10 min
-before. 1090 `Standby`, 1100 `Aus`, 4122 0.0, 1098 `nicht gesperrt`, B38
-27.3 °C. The PV page read `mom./prog. Leistung Heizen` 0.7 kW.
+At 19:51:50, the watch's first round, 74 read -0.5, the value written last
+at 11:37:15, 8 h 14 min before; 1090 `Standby`, 1100 `Aus`, 4122 0.0, 1098
+`nicht gesperrt`, B38 27.3 °C. At 19:54 the PV page read
+`mom./prog. Leistung Heizen` 0.7 kW.
 
 ## The first run
 
