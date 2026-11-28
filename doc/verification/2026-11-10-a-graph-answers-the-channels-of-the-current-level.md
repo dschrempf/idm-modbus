@@ -35,11 +35,11 @@ The two webgraph captures were sent through `tools/webprobe.py`'s
 
 ## What the graphs answered
 
-| Graph                       | Fachmann, 21:24 (107 again at 21:42)           | Kunde, 21:37   |
-| --------------------------- | ---------------------------------------------- | -------------- |
-| 2 `Kältewerte`              | 23, 91, 145, 146, 188, 10000 to 10004          | 10000 to 10004 |
-| 106 Temperatures (Fachmann) | 23, 26, 28, 91, 145, 146, 149, 182, 188        | none           |
-| 107 Pressures and actuators | 29, 53, 55, 76, 93, 148, 153, 180; 60 at 21:42 | 53             |
+| Graph                       | Fachmann, 21:24 (107 again at 21:42)              | Kunde, 21:37               |
+| --------------------------- | ------------------------------------------------- | -------------------------- |
+| 2 `Kältewerte`              | 23, 91, 145, 146, 188, 10000, 10001, 10003, 10004 | 10000, 10001, 10003, 10004 |
+| 106 Temperatures (Fachmann) | 23, 26, 28, 91, 145, 146, 149, 182, 188           | none                       |
+| 107 Pressures and actuators | 29, 53, 55, 76, 93, 148, 153, 180; 60 at 21:42    | 53                         |
 
 Graph 2 is built in, at user level 2. At Kunde level `graph`/`overview`
 leaves it out of its list, but `detail` with its `id` answers it, with the

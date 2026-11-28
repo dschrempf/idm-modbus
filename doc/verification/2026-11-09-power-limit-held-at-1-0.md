@@ -17,6 +17,12 @@ start, with B38 at 37.9 °C, 2.1 K below `PV006`, where the run on 1.5 of
 2026-11-08 had ended at 40.00 °C. No capture says why. The controller
 named the request PV's throughout.
 
+**Revised on 2026-11-11.** Two of the candidates below are narrowed: a
+run at low speed, held at the floor, went 77 minutes with no stop at 30,
+and B45 and B125 stood above `PV006` for 11 minutes without ending it
+([2026-11-11-the-pv-control-holds-74-at-0-25](2026-11-11-the-pv-control-holds-74-at-0-25.md)).
+What ends a run capped at 1.0 is still open.
+
 ## What was set
 
 As on 2026-11-08 (`doc/verification/2026-11-08-power-limit-cap.md`):

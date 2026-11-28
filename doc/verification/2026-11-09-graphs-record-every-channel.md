@@ -18,7 +18,7 @@ is no graph channel at either level.
 ## What was done
 
 Before: the three graphs of 20.24-2608, `System` (1), `WW` (100) and `PV`
-(101), holding 1, 5, 7, 363, 183, 184 and 10000 to 10004
+(101), holding 1, 5, 7, 363, 183, 184, 10000, 10001, 10003 and 10004
 (`captures/navigator-10-webapi-20.24-2608-2026-11-09-1807.json`, from
 18:07). In the web interface, by hand: `WW` renamed `Warmwasser`, 280 and
 281 added to `PV`, and the graphs `Anlage` (102), `HK A und B` (103), `HK D` (104)
@@ -64,7 +64,8 @@ five minutes before each, 36.25, 37.05 and 37.77, where the watch read 36.6
 and 37.5 at the first two times. On 2026-11-08 the point at 19:26:49 reads
 31.89, where the watch read 36.68 then and 33.27 on average from its start
 at 18:52 (`captures/navigator-10-watch-20.24-2608-2026-11-08-1852.jsonl`):
-the point covers the 50 minutes from 18:34:50, most of them before the run.
+the point covers the 52 minutes from 18:34:50, the first 21 of them
+before the compressor started.
 
 The span does not make the samples denser: the controller thins what it
 keeps. At 18:36 `Anlage` was asked for the last 2 hours, the shortest span

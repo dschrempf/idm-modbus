@@ -126,7 +126,7 @@ the JavaScript does not say. The display was not read beside it.
   the value is. The line lies between 0.9 and 1.0, and holds whether the
   limit is far below the draw (0.8 under 3.1 kW,
   `doc/verification/2026-11-07-power-limit.md`) or just below it. The
-  heating floor, 24 rps and 0.6 to 0.74 kW, lies below it, so it is the
+  heating floor, 24 rps and 0.61 to 0.72 kW, lies below it, so it is the
   controller's line, not the compressor's.
 - **A limit at 1.2 does not hold off a start.** The request came 1 minute
   24 seconds after the first write, the compressor 50 s later, as with 1.5.

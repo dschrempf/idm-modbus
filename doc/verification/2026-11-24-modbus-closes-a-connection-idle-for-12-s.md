@@ -81,8 +81,8 @@ A round now retires a session idle past `pollIdleLimitMicroseconds` and
 opens another ([modbus.md](../modbus.md#an-idle-connection)). The same
 watches read every round: at 13 s, 1008 five times
 (`captures/navigator-10-watch-20.24-2608-2026-11-24-2216.jsonl`); at 20 s,
-the eight registers of the watch that lost rounds, four times
-(`-2217`); and at 60 s, 1008 and 1012 three times (`-2218`).
+the registers of the watch that lost rounds, with 1012 in place of 1090,
+four times (`-2217`); and at 60 s, 1008 and 1012 three times (`-2218`).
 
 ## What it does not settle
 

@@ -89,9 +89,7 @@ Each cell is the lowest to the highest reading of the span.
   pump stood.
 - **4789's M73 is the pump's enable, not its state.** It read 100 with
   the pump stopped and with 33 l/min. Whether M73 runs is 1074's
-  signal, `ffff` for stopped, and the flow at 1072 or B2. The reading of
-  2026-11-24 at 21:07, M73 at 100 with 1074 "not driven" and no flow, was
-  the same state, not a disagreement.
+  signal, `ffff` for stopped, and the flow at 1072 or B2.
 - **Both runs were heating requests.** Their reason was C's, 513; no read
   had 64, `RD_REQ_FROST_PROT`.
 
@@ -108,7 +106,7 @@ Each cell is the lowest to the highest reading of the span.
   lines with brine behind an intermediate heat exchanger, which would make
   B33 and B34 at 8 °C no frost risk; `CF085` names a separation heat
   exchanger kit, but what fills its circuit was not read.
-- **Why B38 rose 2.3 K at rest** once C's pump ran.
+- **Why B38 rose 2.8 K at rest** once C's pump ran.
 
 ## Reproducing
 

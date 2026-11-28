@@ -115,7 +115,7 @@ the end of one defrost at 07:43:31 to the start of the next at 11:03:29,
   mode it interrupted, a hot water charge included.
 - **How often one comes is not the outdoor temperature's.** At 0.5 to
   1.8 °C, eight came 53 to 60 minutes after the one before; at -3.9 to
-  4.2 °C on the days before, 2.9 to 5.9 hours of operation went to one.
+  5.9 °C on the days before, 2.9 to 5.9 hours of operation went to one.
   Snow, or the humidity that came with it, is the likely difference, and
   no channel the controller records measures either.
 - **After a defrost, none came sooner than 53 minutes**, on the day they
