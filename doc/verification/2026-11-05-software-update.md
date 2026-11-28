@@ -59,8 +59,10 @@ completed by `…-1636.json`, is compared with `…-webapi-20.24-1574-2026-10-01
   reads 1.0. `SSYSPV031` `N2_PVStaticHousepwrActive` is No/Yes and reads No.
   The heat pump type list lost twelve `TERRA` variants and gained six. The
   type set, 124 `N2_ALM_2_8`, is in both.
-- **Settings values:** 14 differed from 2026-10-01. None of them is at its
-  default, so none looks like a reset by the update.
+- **Settings values:** 14 differed from 2026-10-01 (the walks
+  `…-webapi-20.24-2608-2026-11-05-1624.json` and `-1636.json` against
+  `…-webapi-20.24-1574-2026-10-01-1158.json`, setting by setting). None
+  of them is at its default, so none looks like a reset by the update.
 - **Graph channels:** the same 59, but 112 and 365, both `T20x_QACT`
   before, are now `N2_THERMAL_PERFORMANCE_POLY` and
   `N2_THERMAL_PERFORMANCE_FLOWSENSOR`.
@@ -96,3 +98,16 @@ completed by `…-1636.json`, is compared with `…-webapi-20.24-1574-2026-10-01
   (`captures/navigator-10-level-20.24-2608-2026-11-06-1104.log`): a web
   watch asked a setting every 10 s to 11:48, a walk followed to 11:59, and
   `PV006` was changed at the display meanwhile.
+
+## Reproducing
+
+    cabal run idm-dump -- HOST --json > captures/navigator-10-scan-SOFTWARE-YYYY-MM-DD-HHMM.json
+    cabal run idm-dump -- HOST --widths ADDRESS... > captures/navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json
+    IDM_PIN=... tools/webprobe.py HOST > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json
+    IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann
+    IDM_PIN=... tools/webprobe.py HOST > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json
+    IDM_PIN=... cabal run idm-web -- HOST --leave-fachmann
+
+after the update, with `ADDRESS...` the addresses of the register page,
+12763; the walk at Kunde level first, then the one at Fachmann. Compare each
+capture with the one of the same kind from the previous software.
