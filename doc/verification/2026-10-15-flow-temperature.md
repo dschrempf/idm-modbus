@@ -67,3 +67,21 @@ of the page and an identifier another row carries already, and, given a
 webapi capture, refuses a join where the tree's value for the identifier
 differs from the page's value for the address. That check is weak where
 circuits share a value, which is why it is a check and not the join.
+
+## Reproducing
+
+    IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann
+    cabal run idm-dump -- HOST --watch 10 1520 1524 1526 1534 1538 1540 \
+      > captures/navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
+    IDM_PIN=... cabal run idm-web -- HOST --watch 10 6966 6980 7862 7876 8310 8324 \
+      > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
+    cabal run idm-dump -- HOST --json > captures/navigator-10-scan-SOFTWARE-YYYY-MM-DD-HHMM.json
+    cabal run idm-dump -- HOST --widths 1520 1522 1524 1526 1528 1530 1532 1534 1536 1538 \
+      1540 1542 1544 1546 > captures/navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json
+    IDM_PIN=... cabal run idm-web -- HOST --leave-fachmann
+
+With both watches running, move one circuit's `HSx04` or `HSx05` at a time at
+the display, to a value no other circuit holds, and wait for both sides to
+show it before the next. Take a scan before the first move, one with the
+settings moved, and one after they are set back; the widths with the first
+two.

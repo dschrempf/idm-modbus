@@ -38,7 +38,8 @@ they were: A and C `Zeitprogramm`, D `Aus` (1393, 1395, 1396; `HKA01`,
 - 21:02 to 21:06, with frost protection on for all three circuits:
   `idm-dump HOST` and `idm-web HOST --show 4789 5748 5755 12664 7092 7988 8436`,
   printed to the terminal and not captured. The values below are quoted from
-  that output.
+  that output, and the readings' 21:02–21:06 column, the finding's before,
+  rests on it alone.
 - 21:20 to 21:23, after the change: a scan
   (`captures/navigator-10-scan-20.24-2608-2026-11-06-2120.json`) and the
   show above, the level changes around it in
@@ -94,8 +95,10 @@ by B32, a circuit whose `Aktive Betriebsart` read "Aus" read 0.00 °C at its
 - Where it lets go: the input, B32 or B37, and any hysteresis above
   `AE025`. A watch across a rise past 3 °C settles both:
 
-      cabal run idm-dump -- HOST --watch 60 1000 1060 1378 1382 1384 > watch.jsonl
-      IDM_PIN=... cabal run idm-web -- HOST --watch 60 4789 > webwatch.jsonl
+      cabal run idm-dump -- HOST --watch 60 1000 1060 1378 1382 1384 \
+        > captures/navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
+      IDM_PIN=... cabal run idm-web -- HOST --watch 60 4789 \
+        > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
 
 - What `AE026`'s 20 °C governs, and whether `AE025` also feeds `CF085`, the
   protection of the separation heat exchanger. Taken up on 2026-11-26: below
@@ -106,3 +109,14 @@ by B32, a circuit whose `Aktive Betriebsart` read "Aus" read 0.00 °C at its
 - Whether the status overview's `frostProtectionInfo` reflects a circuit's
   frost protection. It read `active` false at 11:48, at 7.3 °C; it was not
   read while the pumps ran.
+
+## Reproducing
+
+    IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann
+    cabal run idm-dump -- HOST --json > captures/navigator-10-scan-SOFTWARE-YYYY-MM-DD-HHMM.json
+    IDM_PIN=... cabal run idm-web -- HOST --show 4789 5748 5755 12664 7092 7988 8436 \
+      > captures/navigator-10-show-SOFTWARE-YYYY-MM-DD-HHMM.txt
+    IDM_PIN=... cabal run idm-web -- HOST --leave-fachmann
+
+with B32 below 3 °C and the heat pump at rest, once before and once after
+switching one circuit's `HSx40` off at the display.
