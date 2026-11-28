@@ -114,3 +114,8 @@ sends `graph`/`overview`, `traverse`, `detail` with a graph's `id`, and
 Create the graphs in the web interface, then
 
     IDM_PIN=... tools/webprobe.py HOST > webapi.json
+
+The capture of 18:36 was sent one request at a time through
+`tools/webprobe.py`'s `Session`: `graph`/`detail` of `Anlage`, 102, with
+`fromSecs` 7200, then with `fromSecs` 86400 and `toSecs` 79200, then with
+`fromSecs` 24000 and `toSecs` 21600.

@@ -38,18 +38,15 @@ on again. Nothing was written to a register.
 
 ## What was recorded
 
-    idm-dump HOST --watch 10 1000 1002 1008 1356 1384 1396 1501 1090 1091
-    idm-web HOST --watch 10 --reason --fachmann 4768 4789 8310
-
+The two watches of Reproducing below,
 `captures/navigator-10-watch-20.24-2608-2026-11-28-2113.jsonl` and
-`captures/navigator-10-webwatch-20.24-2608-2026-11-28-2113.jsonl`, both from
-21:13 to 21:43, stopped with SIGTERM. 4768 gives B54 and B38, 4789 M34 and
-M44, and the `system` overview D's set and actual flow. While the heat pump
-was switched off, the Modbus watch lost every read from 21:27:39 to
-21:33:01 and the web watch from 21:27:50 to 21:33:04; each lost one round
-more at about 21:41:30. The web watch held the Fachmann level, entered it again
-at 21:33:22 after the restart, and left it at 21:43:48. The times are the
-host's.
+`captures/navigator-10-webwatch-20.24-2608-2026-11-28-2113.jsonl`, both
+from 21:13 to 21:43, stopped with SIGTERM. 4768 gives B54 and B38, 4789 M34 and M44, and the `system` overview D's set and actual
+flow. While the heat pump was switched off, the Modbus watch lost every
+read from 21:27:39 to 21:33:01 and the web watch from 21:27:50 to 21:33:04;
+each lost one round more at about 21:41:30. The web watch held the Fachmann
+level, entered it again at 21:33:22 after the restart, and left it at
+21:43:48. The times are the host's.
 
 Graphs 1, 102, 104 and 105, six hours back, at 21:14
 (`captures/navigator-10-webgraph-20.24-2608-2026-11-28-2114.json`). A line
@@ -135,9 +132,11 @@ after. M44 read "Aus" in every read from 21:36:10 to 21:43:39.
 
 ## Reproducing
 
-    cabal run idm-dump -- HOST --watch 10 1000 1002 1008 1356 1384 1396 1501 1090 1091 > watch.jsonl
-    IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --fachmann 4768 4789 8310 > webwatch.jsonl
+    idm-dump HOST --watch 10 1000 1002 1008 1356 1384 1396 1501 1090 1091 > watch.jsonl
+    IDM_PIN=... idm-web HOST --watch 10 --reason --fachmann 4768 4789 8310 > webwatch.jsonl
 
-with a circuit's pump running and its flow above its set flow: M44, or
-the circuit's mixer, reads "Zu", and the flow falls within minutes where
-the mixer turns the right way.
+both stopped with SIGTERM, with the binaries `cabal list-bin idm-dump` and
+`cabal list-bin idm-web` name, so that SIGTERM reaches them and not
+`cabal`, and with a circuit's pump running and its flow above its set flow:
+M44, or the circuit's mixer, reads "Zu", and the flow falls within minutes
+where the mixer turns the right way.

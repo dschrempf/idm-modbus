@@ -99,8 +99,11 @@ second of the mode's change.
 
 ## Reproducing
 
-A watch of 1090 and 1100 every 10 s through a defrost, then a walk at
-Fachmann level, or `graph`/`detail` of a graph holding M1 and 10004:
+A watch of 1090 and 1100 every 10 s through a defrost, then a walk:
 
     cabal run idm-dump -- HOST --watch 10 1090 1100 4122 4126 > watch.jsonl
     IDM_PIN=... tools/webprobe.py HOST > webapi.json
+
+and for a circuit's pump, a web watch of 4789 every 30 s and a graph
+holding its pump channel, as in
+[2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum](2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum.md#reproducing).

@@ -159,7 +159,7 @@ interface was only looked at.
 ## Reproducing
 
     IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann
-    cabal run idm-dump -- HOST --watch 10 1090 1091 1100 1072 1074 1104 4122 4126 > watch.jsonl
+    cabal run idm-dump -- HOST --watch 10 74 4108 1008 1090 1091 1100 1004 1098 1072 1074 1104 4122 4126 1746 1748 1750 1754 > watch.jsonl
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason 4782 10263 > webwatch.jsonl
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 6245 > webwatch-6245.jsonl
 

@@ -1,10 +1,11 @@
 # A graph answers the channels of the user level the controller is at
 
 2026-11-10, evening. Two graphs created by hand at Fachmann level to hold
-the 17 channels the Fachmann level adds, the refrigerant circuit's, which
-no graph held (`doc/verification/2026-11-09-graphs-record-every-channel.md`),
-then read at Fachmann and at Kunde level. Times are the controller's clock,
-which ran about 30 s ahead of the host's.
+the 17 channels the Fachmann level adds, refrigerant
+circuit's, which no graph held
+(`doc/verification/2026-11-09-graphs-record-every-channel.md`), then read
+at Fachmann and at Kunde level. Times are the controller's clock, which ran
+about 30 s ahead of the host's.
 
 A graph's channels are not fixed when it is saved: a read answers those
 of them that belong to the level the controller is at when it is read. At
@@ -84,4 +85,8 @@ Create the graphs in the web interface at Fachmann level, then
     IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann
     IDM_PIN=... tools/webprobe.py HOST > webapi-fachmann.json
     IDM_PIN=... cabal run idm-web -- HOST --leave-fachmann
-    IDM_PIN=... tools/webprobe.py HOST > webapi-kunde.json
+
+and, for the Kunde read, `graph`/`detail` of graphs 2, 106 and 107 with
+`fromSecs` 3600, sent through `tools/webprobe.py`'s `Session`: a walk at
+Kunde level asks only the graphs `graph`/`overview` lists, which leaves 2
+out.
