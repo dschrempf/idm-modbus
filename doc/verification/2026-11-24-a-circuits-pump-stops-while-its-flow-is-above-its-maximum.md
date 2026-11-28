@@ -6,13 +6,13 @@ It then stayed off for an hour, while D read "Heizen", a set flow of
 20.00 °C and a request, and its flow B54 stood at 21.9 to 23.4 °C, above
 D's maximum flow, `HSD04` 20 °C. Raising `HSD04` to 35 °C at the display
 started the pump within 30 s, with B54 at 21.9 °C, still above the set
-flow: the pump stops on the maximum, not on the set flow. D's mixer is
-faulty, so while the pump ran, the flow rose to the buffer's temperature
-although the mixer was driven "Zu".
+flow: the pump stops on the maximum, not on the set flow. D's mixer could
+not hold the flow down, so while the pump ran, the flow rose to the
+buffer's temperature although the mixer was driven "Zu".
 
-**Revised on 2026-11-28.** "Faulty" here was D's mixer valve stuck open,
-unable to move at all; its wiring was reversed besides, "Zu" opening it,
-until its two control wires were swapped after the valve's repair
+**Revised on 2026-11-28.** D's mixer valve was stuck open on 2026-11-24
+and its wiring reversed, so this reading says nothing about which way the
+mixer turns
 ([2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns](2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns.md)).
 The findings on the pump and `HSx04` do not depend on either.
 
@@ -27,7 +27,7 @@ The findings on the pump and `HSx04` do not depend on either.
 | `HKD10` `N2_HC_HEATING_SLOPE`            | 0.3                                                             |
 | `HSD04` `N2_HC_MAX_FLOW_TEMP`, 8310      | 20 °C; 35 °C from between 22:41 and 22:44:43                    |
 | `HSD05` `N2_HC_MIN_FLOW_TEMP`            | 12 °C                                                           |
-| `HSD40` `N2_HC_FROST_PROTECTION`, 8436   | `N2_NO`, as since 2026-11-06                                    |
+| `HSD40` `N2_HC_FROST_PROTECTION`, 8436   | `N2_NO`                                                         |
 
 The settings were read with `idm-web --show` at 22:39 at Fachmann level,
 entered by `idm-web --enter-fachmann`, and printed, not captured. `HSD04`
@@ -92,10 +92,11 @@ from 23:01:43, once it was extended. D's set flow, a graph average, read
   the set flow of 20.0 to 20.6 °C.
 - **`HSx04` caps the set flow.** 1384 read exactly 20.00, `HSD04`, until
   the maximum went to 35 °C, and then the curve's 20.2 to 20.6.
-- **With D's mixer faulty, D's flow is the buffer's temperature.** B54 rose
-  from 21.9 to 28.2 °C in 14 minutes with M44 driven "Zu", and ended above
-  B38's 26.2 °C. With a maximum below the buffer's temperature the pump
-  stops minutes after it starts, as at 21:40.
+- **Where the mixer cannot hold the flow down, the flow rises to the
+  buffer's temperature, and a maximum below it stops the pump minutes after
+  it starts.** B54 rose from 21.9 to 28.2 °C in 14 minutes with M44 driven
+  "Zu", and ended above B38's 26.2 °C. The stop at 21:40, about nine
+  minutes after the pump started, was one.
 
 ## Open
 

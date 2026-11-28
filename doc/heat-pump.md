@@ -49,7 +49,7 @@ A heating run without the PV loop comes down to the floor on its own once
 the flow nears its target, and held it for seven minutes
 ([2026-11-05-floor](verification/2026-11-05-floor.md)). A circuit requests
 heat once its flow has stood below its set flow for its add-on time, `HKx59`,
-15 min as set; the operator gives the margin as 1 K
+15 min as set; the margin of 1 K is unconfirmed
 ([2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
 
 The compressor's minimum runtime is 10 minutes (setting 5412, `WP010`) and

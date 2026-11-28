@@ -53,10 +53,8 @@ completed by `…-1636.json`, is compared with `…-webapi-20.24-1574-2026-10-01
   reads 1.0. `SSYSPV031` `N2_PVStaticHousepwrActive` is No/Yes and reads No.
   The heat pump type list lost twelve `TERRA` variants and gained six. The
   type set, 124 `N2_ALM_2_8`, is in both.
-- **Settings values:** 14 changed since 2026-10-01: the room temperature,
-  room factor, maximum and minimum flow temperature and time program of
-  circuits A, C and D, and the holiday mode. None of them is at its default,
-  so none looks like a reset by the update.
+- **Settings values:** 14 differed from 2026-10-01. None of them is at its
+  default, so none looks like a reset by the update.
 - **Graph channels:** the same 59, but 112 and 365, both `T20x_QACT`
   before, are now `N2_THERMAL_PERFORMANCE_POLY` and
   `N2_THERMAL_PERFORMANCE_FLOWSENSOR`.

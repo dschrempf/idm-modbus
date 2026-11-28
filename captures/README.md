@@ -1,9 +1,9 @@
 # Captures
 
-What the house's machine answered, kept here and out of git. A document in
-`doc/` cites a capture by its name here, and `tools/transcribe.py` takes a
-scan to fill the register table's `observed` column, and a webapi capture with
-a widths capture to add the registers the controller's own list names.
+What the machine answered, kept here and out of git. A document in `doc/`
+cites a capture by its name here, and `tools/transcribe.py` takes a scan to
+fill the register table's `observed` column, and a webapi capture with a
+widths capture to add the registers the controller's own list names.
 
 The kind of capture is in the name:
 

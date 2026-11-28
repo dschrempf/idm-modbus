@@ -29,8 +29,8 @@ the eight-day span a temperature's point is the mean over about 1.6 hours
 or the evaporator around a defrost. M1 reads 0 for the first five minutes
 of every defrost, though the compressor runs from about a minute in
 ([2026-11-26-a-graphs-state-channel-keeps-one-point-per-five-minutes](2026-11-26-a-graphs-state-channel-keeps-one-point-per-five-minutes.md));
-it is read here only between defrosts. The snow is the household's
-account; no channel measures snow or humidity.
+it is read here only between defrosts. The snow was observed, not
+measured; no channel measures snow or humidity.
 
 The defrost settings, as the walk read them:
 

@@ -115,8 +115,8 @@ each time.
 Circuit A had `activeMode` 1 and its pump on from 14:59:32, yet `info` never
 carried its bit, 128. A circuit requests heat once its flow has stood 1 K or
 more below its set flow for its add-on time, `HKA59` and `HKC59`
-`N2_HC_ADD_ON_TIME_HEATING`, 15 min for both in the walk; the 1 K is the
-operator's account, and the Kunde walk shows no setting of it. Both
+`N2_HC_ADD_ON_TIME_HEATING`, 15 min for both in the walk; the 1 K is
+unconfirmed, and the Kunde walk shows no setting of it. Both
 circuits' time program starts at 15:00. C's flow, in the overview, stood so
 from 14:59:32 on, 19.9 against 34.2 °C then and 32.3 against 34.2 at
 15:15:32, and the request came at 15:15:42, 16 minutes later. A's flow came
