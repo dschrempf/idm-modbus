@@ -73,20 +73,20 @@ _different_ addresses; several community projects mix the two up.
 ### Revision drift
 
 812663 documents 20.23; the machine runs 20.24
-([software-versions.md](software-versions.md)). Revision 12 of 812170 against revision 10 adds the Smart Grid
-status at 90, the groundwater temperatures at 1086 and 1088, faults at 1680
-to 1683, two boosters at 4001 to 4052, and eight addresses the controller's
-own list shows ([below](#the-controllers-own-list)). It drops 4126 and 4128,
-moves `Smart Grid Status` from 1006 to 90, and reuses 1006 for the
+([software-versions.md](software-versions.md)). Revision 12 of 812170
+against revision 10 adds the Smart Grid status at 90, the groundwater
+temperatures at 1086 and 1088, faults at 1680 to 1683, two boosters at 4001
+to 4052, and eight addresses the controller's own list shows
+([below](#the-controllers-own-list)). It drops 4126 and 4128, moves
+`Smart Grid Status` from 1006 to 90, and reuses 1006 for the
 `Variabler Eingang`. It narrows the bivalence points from -90 to -40, moves
 the -1 of the pump signals from the minimum into the default, and drops the
 cascade block's parameter identifiers.
 
 No revision says what 20.24 added; the controller's list names addresses
 that neither revision 12 nor 812663 prints
-([below](#the-controllers-own-list)). A revision of
-812663 or 812170 for 20.24 is worth asking iDM support for. Revision numbers
-run per document, so 812184 reaching revision 13 says nothing about 812170.
+([below](#the-controllers-own-list)). Revision numbers run per document,
+so 812184 reaching revision 13 says nothing about 812170.
 
 The PV block is stable across two later reprints: 812184 rev. 13 of November
 2024 and the Navigator 10 sheet of January 2026 print 74 to 86 and 4122 with
@@ -230,11 +230,11 @@ the web backend instead of Modbus. For the Navigator 2.0 it logs in on
 4782, 4789 and 4754 and `statistic` `detail`, each answer taken for the next
 frame. Navigator 10 owners failed to set it up over HTTP
 (unbekannter-fehler-during-setup,
-[AndyNew2/hacs-idm-hpweb#8](https://github.com/AndyNew2/hacs-idm-hpweb/issues/8)),
-and whether 20.24-2608 serves the HTTP endpoints is untested here. What its
-README says Modbus lacks — the hot gas temperature, the evaporation and
-condensation pressures — is what [web-backend.md](web-backend.md) lists as
-shown by the web interface alone; the flow rate it lists is at 1072. On the
+[AndyNew2/hacs-idm-hpweb#8](https://github.com/AndyNew2/hacs-idm-hpweb/issues/8)).
+What its README says Modbus lacks — the hot gas temperature, the
+evaporation and condensation pressures — is what
+[web-backend.md](web-backend.md) lists as shown by the web interface alone;
+the flow rate it lists is at 1072. On the
 Navigator 2.0 alone it also writes: the operating mode by a POST to
 `/data/info.php`; `FW027`, `FW028`, `FW048`, `FW044` to `FW046` and the clock
 by a PUT to `/data/settings.php`; and a hot water charge by a PUT to
@@ -445,3 +445,10 @@ revision 10 did not resolve on 2026-11-05. What remains is iDM support.
 - [chincherpa/idm_control](https://github.com/chincherpa/idm_control/blob/master/modbus_tcp_navigator.md)
 - [idm-waermepumpe-einbinden (evcc-io/evcc#11905)](https://github.com/evcc-io/evcc/discussions/11905)
 - [Home Assistant community: IDM heatpump integration via modbus](https://community.home-assistant.io/t/idm-heatpump-integration-via-modbus-pure-ha/701473)
+
+## Open
+
+- **What 20.24 added to the register map**, which no revision of 812663 or
+  812170 prints; a revision for 20.24 is worth asking iDM support for.
+- **Whether 20.24-2608 serves the HTTP endpoints** that
+  AndyNew2/hacs-idm-hpweb reads on a Navigator 2.0.

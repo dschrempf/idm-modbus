@@ -70,14 +70,15 @@ four to ten minutes of a charge; 4126 reads 0 meanwhile. Two charges on
 ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md),
 [2026-10-01-charge](verification/2026-10-01-charge.md)).
 
-**A charge ends at the refrigerant circuit's limit, not at a time limit.** Every
-charge from 2026-09-17 to 09-28 left the top of the tank at 59.0 to 59.7 °C,
-from different starts and against targets of 60 and 62 °C, after different
-durations. Sampled every 10 s, a charge to 64 °C throttled the compressor from a
-condensation temperature of about 60 °C, held it at 39.9 rps for its last 58
-minutes, and stopped with the condensation temperature at 69.4 °C; nothing
-reported a fault. 812199 limits heating to a flow of 70 °C, falling below -10 °C
-outdoors to 60 °C at -20 °C (p. 11). The top of the tank ends about ten
+**A charge ends at the refrigerant circuit's limit, not at a time
+limit.** Every charge from 2026-09-17 to 09-28 left the top of the tank at
+59.0 to 59.7 °C, from different starts and against targets of 60 and 62 °C,
+after different durations. Sampled every 10 s on 2026-10-01, a charge to
+64 °C throttled the compressor from a condensation temperature of about
+60 °C, held it at 39.9 rps for its last 58 minutes, and stopped with the
+condensation temperature at 69.4 °C; nothing reported a fault. 812199
+limits heating to a flow of 70 °C, falling below -10 °C outdoors to 60 °C at
+-20 °C (p. 11). The top of the tank ends about ten
 degrees below the limit because the heat passes the intermediate circuit
 and the heat exchanger first; 812199 p. 37 puts the loss at its
 `Sicherheitswärmetauscher` at up to 5 K

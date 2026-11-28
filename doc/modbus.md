@@ -139,10 +139,10 @@ than lose every other round to a closed connection.
 defining `RO`, `RW` and `W`, does not: the energy management block at 74 to
 88 and every zone module room value. The table reads it as "supplied": the
 building management system may write it and read it back, as the worked
-examples of chapter 4.3 do. For the PV block a menu setting gates it, `PV008`, which is
-not addressable; with `PV008` at "Gebäudeleittechnik/Smartfox" a write to
-74 takes effect ([pv-control.md](pv-control.md)). Whether a write takes
-effect elsewhere without its menu parameter at "Ja" is untested.
+examples of chapter 4.3 do. For the PV block a menu setting gates it,
+`PV008`, which is not addressable; with `PV008` at
+"Gebäudeleittechnik/Smartfox" a write to 74 takes effect
+([pv-control.md](pv-control.md)).
 
 ### EEPROM
 
@@ -161,12 +161,13 @@ had been written ([2026-11-07-restart](verification/2026-11-07-restart.md)).
 A volatile `FLOAT` round-trips byte for byte: 3.0 written to 74 reads back
 `00004040`. A write on its own connection beside a polling watch stalls
 nothing ([2026-11-05-pv-surplus](verification/2026-11-05-pv-surplus.md)).
-The controller does not drop a written value as stale: 74 read -0.5 8 h 10
+The controller does not drop a written value as stale: 74 read -0.5 8 h 14
 min after the last write
 ([2026-11-06-pv-surplus-loop](verification/2026-11-06-pv-surplus-loop.md)),
 and 4108 held 3.0 unrenewed until the restart six minutes later
-([2026-11-07-restart](verification/2026-11-07-restart.md)). What the control does with a value nobody renews is open
-([pv-control.md](pv-control.md#a-value-no-one-renews)).
+([2026-11-07-restart](verification/2026-11-07-restart.md)). What the control
+does with a value nobody renews is open
+([pv-control.md](pv-control.md#open)).
 
 ### A restart
 
@@ -177,3 +178,8 @@ and for another 20 to 30 s answers the sentinels of an unfitted sensor, with
 no exception. Settings stand
 ([2026-11-07-restart](verification/2026-11-07-restart.md)). A consumer that
 wants a written value writes it again after a restart.
+
+## Open
+
+- **Whether a write outside the PV block takes effect** without its menu
+  parameter at "Ja": no other `RW/RO` register was written.
