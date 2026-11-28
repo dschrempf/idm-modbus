@@ -105,10 +105,11 @@ and defaults. In revision 13 the block is a screenshot, so `pdftotext` drops
 it without saying so. What it adds:
 
 - **A second switch gates the PV path.** Besides "Modbus TCP" "Ein" under
-  "Gebäudeleittechnik", `PV008` (`SYSPVSIGNAL`) must read
-  "Gebäudeleittechnik/Smartfox", and the controller needs a static address.
-  `SYSPVSIGNAL` is not in the parameter list, so the switch cannot be thrown
-  over Modbus.
+  "Gebäudeleittechnik", `PV008` must read "Gebäudeleittechnik/Smartfox", and
+  the controller needs a static address. The manual names `PV008`
+  `SYSPVSIGNAL`; this controller's web backend names it `SSYSPVSIGNAL`
+  ([verification/2026-11-05-pv-surplus.md](verification/2026-11-05-pv-surplus.md)).
+  It is not in the parameter list, so the switch cannot be thrown over Modbus.
 - **4122 is a model output**, computed while the machine runs from the
   compressor characteristic, the evaporation and condensation temperature,
   the speed and the fan power, and at standstill a forecast. On this machine
