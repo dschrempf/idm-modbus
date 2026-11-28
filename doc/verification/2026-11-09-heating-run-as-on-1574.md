@@ -20,7 +20,7 @@ watch, as on 20.24-1574.
 | Walk        | `captures/navigator-10-webapi-20.24-2608-2026-11-09-1629.json`, 16:29 to 16:33, after the watches                                                                  |
 | Interval    | 10 s, all three                                                                                                                                                    |
 | User level  | Fachmann, entered at 14:51:05 (`captures/navigator-10-level-20.24-2608-2026-11-09-1451.log`, its write time), not renewed                                          |
-| Span        | 14:50:52 to 16:29:04; 6245 from 14:51:12 to 15:51:22                                                                                                               |
+| Span        | 14:50:52 to 16:29:04; 6245 from 14:51:12 to 15:51:32                                                                                                               |
 
 Times are the laptop's. 590 rounds, 10030 register reads, none failed. 1770
 requests of the first web watch, none failed. 363 of the second: 360
@@ -69,11 +69,11 @@ pump is driven, on both softwares.
 ## 4122 is still the inverter's figure
 
 Each of the 195 readings of 6245 with the drive at `run` is set against the
-nearer 4122 read. They differ by 0.009 kW on average, by at most 0.05 kW in
-90 % of the readings and 0.15 kW in 96 %, the page printing one decimal.
-The four that differ by more, at most 0.23 kW, fall where the power moved
-within a round: 15:21:22 in the ramp, 15:40:32, and 15:48:22 and 15:49:42
-in the defrost.
+nearer 4122 read. 4122 reads 0.009 kW higher on average, and the two differ
+by at most 0.05 kW in 90 % of the readings and 0.15 kW in 96 %, the page
+printing one decimal. The seven that differ by more, 0.18 to 0.23 kW, fall
+where the power moved within a round: 15:17:22 and 15:21:22 in the ramp,
+15:40:32, and 15:46:12, 15:47:02, 15:48:22 and 15:49:42 in the defrost.
 
 | Phase                      | Speed, rps  | `motor power`, kW | 4122, kW  |
 | -------------------------- | ----------- | ----------------- | --------- |
@@ -85,7 +85,7 @@ in the defrost.
 The start program held 50.4 rps for three minutes, as on 20.24-1574. The
 run then rose to about 120 rps, where the run of 2026-10-16 held 101 to 113
 rps. The two days differ in more than the software, so this says nothing
-of a change in the control. In the defrost 4126 fell to -7.12 kW, as it
+of a change in the control. In the defrost 4126 fell to -8.61 kW, as it
 fell to -7.79 then.
 
 10263 `N2_PV_POWER` printed `Wärmepumpe Aufnahmeleistung` within 0.05 kW of the
@@ -131,20 +131,23 @@ heat pump runs, or `info` holds only the request that started it.
 
 Entered at 14:51:05 and not entered again, the level answered 6245 every
 10 s until 15:51:02 and refused it from 15:51:12: sixty minutes, as on
-20.24-1574. On 20.24-2608 it fell back after 8 and 10 minutes on
-2026-11-05 and held 73 minutes on 2026-11-06, left by hand
-(`doc/verification/2026-11-05-software-update.md`), so sixty minutes is not a fixed timeout there
-either. Nothing was set at the display meanwhile; the web interface was
-only looked at.
+20.24-1574. The controller ends the level sixty minutes after an entry on
+20.24-2608 too. The fallbacks after 8 and 10 minutes on 2026-11-05
+(`doc/verification/2026-11-05-software-update.md`) are not a shorter
+timeout. Why the level held 73 minutes on 2026-11-06, until it was left
+by hand, is open. Nothing was set at the display meanwhile; the web
+interface was only looked at.
 
 ## What this does not re-check
 
 - **Graph channels 112 and 365**, `N2_THERMAL_PERFORMANCE_POLY` and
   `…_FLOWSENSOR` since the update. No graph the controller offers holds
   them: the walk's graphs 1, 100 and 101 hold channels 1, 5, 7, 363, 183,
-  184 and 10000 to 10004, and 112 and 365 appear only in the `traverse`
-  group `N2_HEATQUANTITIES`. Plotting them takes a new graph, which is a
-  `save`.
+  184, 10000, 10001, 10003 and 10004, and 112 and 365 appear only in the
+  `traverse` group `N2_HEATQUANTITIES`. Plotting them takes a new graph,
+  which is a `save`. **Since read**, with their history, from a graph
+  created by hand
+  ([2026-11-09-graphs-record-every-channel](2026-11-09-graphs-record-every-channel.md)).
 - **The display.** The request reason was read off the web interface, not
   the display.
 - **The stop.** The run went on past the watches; the stop's order, the

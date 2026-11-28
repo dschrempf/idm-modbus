@@ -44,8 +44,8 @@ writes, 63, each read back, in one log
 
 At 20:57:16, 1090 read `Standby`, 1100 `Aus`, 4122 0.0, 1004 0, 1098
 `nicht gesperrt`, B38 29.6 °C, B45 23.7 °C, B125 27.4 °C, 88 0.0, 4108
--1.0 and 74 -0.5, as the driver had left it on 2026-11-09, more than 30
-minutes after the last PV stop.
+-1.0 and 74 -0.5, as the driver had left it on 2026-11-09 at 18:02, 26 h 55
+min after the last PV stop.
 
 ## The run
 
@@ -53,7 +53,9 @@ minutes after the last PV stop.
 the last 4122 of the watch, the export of 2.0 kW of PV with the pump the
 only load, for 6 minutes after the start, then 1.5 less 4122, to be
 followed by 1.2, 1.0 and 0.8, each for 3 minutes. With `PV011` at 0.1 min
-the mean of 74 is the last value written. The speed is 6245's.
+the mean of 74 is taken over 6 s, so it lies close to the last value
+written; a mean here is `tools/runtable.py`'s over 6 s, from the write
+log. The speed is 6245's.
 
 | Time     | 74    | 4122 (kW) | Speed (rps) | What happened                               |
 | -------- | ----- | --------- | ----------- | ------------------------------------------- |
@@ -75,8 +77,9 @@ the mean of 74 is the last value written. The speed is 6245's.
 The request came 1 minute 17 seconds after the first write, the compressor
 1 minute later. The start program held 50.4 rps at 1.14 to 1.23 kW for
 about 3 minutes 50 seconds, the export at 0.77 to 0.86. From 21:03:48 the
-speed swung: peaks at 94.5 and 89.2 rps, troughs at 51.7 and 34.6, a peak
-following a trough by 50 to 70 s, about 90 s from peak to peak. The swing
+speed swung: peaks at 94.5 and 89.2 rps, troughs at 51.7 and 34.6, a trough
+following a peak by 50 to 60 s and a peak a trough by about 40 s, about
+90 s from peak to peak. The swing
 was not damped by the step down to 1.5 kW. The compressor ran 8 minutes 0
 seconds, to within the 10 s of the watch: it read `Ein` first at 20:59:48
 and last at 21:07:38. The overview cleared `info` between 21:07:37 and
@@ -99,7 +102,9 @@ to 34 °C. 1004 read 0 and 1098 `nicht gesperrt` throughout.
   2026-11-06, 72 s of a negative mean ended one
   (`doc/verification/2026-11-06-pv-surplus-own-draw.md`).
 - **A run ends at about 8 minutes on a mean at or below zero.** This one
-  ended 8 minutes 0 seconds after the start, the mean at -0.18. On
+  ended 8 minutes 0 seconds after the start, the mean at -0.18: -0.15
+  written at 21:07:36 and -0.28 at 21:07:47, a second before 1100 read
+  `Aus`. On
   2026-11-06 one ended after 8 minutes 10 seconds as the mean came back to
   zero from below (`doc/verification/2026-11-06-pv-surplus-loop.md`), and on
   2026-11-07 one after 8 minutes 0 seconds with the mean at -1.23

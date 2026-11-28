@@ -44,16 +44,17 @@ on again. Nothing was written to a register.
 `captures/navigator-10-watch-20.24-2608-2026-11-28-2113.jsonl` and
 `captures/navigator-10-webwatch-20.24-2608-2026-11-28-2113.jsonl`, both from
 21:13 to 21:43, stopped with SIGTERM. 4768 gives B54 and B38, 4789 M34 and
-M44, and the `system` overview D's set and actual flow. Both lost every read
-from 21:27:39 to 21:33:09, while the heat pump was switched off, and one
-round at 21:41:29. The web watch held the Fachmann level, entered it again
+M44, and the `system` overview D's set and actual flow. While the heat pump
+was switched off, the Modbus watch lost every read from 21:27:39 to
+21:33:01 and the web watch from 21:27:50 to 21:33:04; each lost one round
+more at about 21:41:30. The web watch held the Fachmann level, entered it again
 at 21:33:22 after the restart, and left it at 21:43:48. The times are the
 host's.
 
 Graphs 1, 102, 104 and 105, six hours back, at 21:14
 (`captures/navigator-10-webgraph-20.24-2608-2026-11-28-2114.json`). A line
-channel's point there is an average over about 50 minutes before 21:20, and
-five minutes after; its timestamps are the controller's local time
+channel's point there is an average over about 50 minutes before 20:46 by
+the controller's clock, and five minutes after; its timestamps are the controller's local time
 ([web-backend.md](../web-backend.md)).
 
 What the mixer did was read off its scale and watched, not recorded:
@@ -81,7 +82,8 @@ The graph's averages that evening, D's pump running from 17:00 to 17:38,
 | 19:29 | 27.1     | 20.8       |
 | 20:46 | 25.0     | 19.6       |
 
-After the swap:
+After the swap, the first row joining the web watch's reads of 21:33:07
+and 21:33:08 with 1384 of 21:33:10:
 
 | Time     | 1384 set flow | B54 flow | B38 buffer | M34 | M44   |
 | -------- | ------------- | -------- | ---------- | --- | ----- |

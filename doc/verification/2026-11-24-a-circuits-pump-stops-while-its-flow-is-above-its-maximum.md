@@ -1,14 +1,16 @@
 # A circuit's pump stops while its flow is above its maximum, `HSx04`
 
 2026-11-24, evening, on 20.24-2608, at -3.3 °C outdoors. Circuit D's pump
-M34 started when D went into Normal at about 21:31 and stopped at 21:40.
-It then stayed off for an hour, while D read "Heizen", a set flow of
-20.00 °C and a request, and its flow B54 stood at 21.9 to 23.4 °C, above
-D's maximum flow, `HSD04` 20 °C. Raising `HSD04` to 35 °C at the display
-started the pump within 30 s, with B54 at 21.9 °C, still above the set
-flow: the pump stops on the maximum, not on the set flow. D's mixer could
-not hold the flow down, so while the pump ran, the flow rose to the
-buffer's temperature although the mixer was driven "Zu".
+M34 started at about 21:33:40 by the host's clock, two to three minutes
+after D went to `Zeitprogramm` in its Normal window, and stopped at about
+21:40. It then stayed off for an hour, while D read "Heizen", a set flow
+of 20.00 °C and a request, and its flow B54 stood at 21.9 to 23.4 °C,
+above D's maximum flow, `HSD04` 20 °C. `HSD04` was raised to 35 °C at the
+display between 22:41 and 22:44:43, when the first read of it found 35;
+the pump started by the next round, 30 s later, with B54 at 21.9 °C,
+still above the set flow: the pump stops on the maximum, not on the set
+flow. D's mixer could not hold the flow down, so while the pump ran, the
+flow rose to the buffer's temperature although the mixer was driven "Zu".
 
 **Revised on 2026-11-28.** On 2026-11-24 D's mixer did not move, so
 this reading says nothing about which way a mixer turns
@@ -39,7 +41,7 @@ a register.
 - `idm-dump --watch 20` of 1396, 1501, 1384, 1356, 1008, 1002, 1090 and
   1091, 21:29 to 21:31
   (`captures/navigator-10-watch-20.24-2608-2026-11-24-2129.jsonl`), and
-  again 22:17 to 22:18 with 1012
+  again 22:17 to 22:18 with 1012 in place of 1090
   (`captures/navigator-10-watch-20.24-2608-2026-11-24-2217.jsonl`).
 - Circuit D's page, `system.heatingcircuit` `detail` of `D`, at 22:41,
   printed, not captured.
@@ -85,8 +87,9 @@ from 23:01:43, once it was extended. D's set flow, a graph average, read
 
 - **The pump stops while the flow is above `HSx04`.** With `HSD04` at
   20 °C, M34 stayed off with B54 at 21.9 to 23.4 °C and D in "Heizen"
-  with a request. With `HSD04` at 35 °C, it started within 30 s at the
-  same 21.9 °C, the only setting changed.
+  with a request. With `HSD04` at 35 °C, it started at the same 21.9 °C,
+  the only setting changed: within 30 s of the first read of 35, and at
+  most about four minutes after the raise, whose time is not recorded.
 - **The set flow does not stop it.** It started, and ran on, with B54 above
   the set flow of 20.0 to 20.6 °C.
 - **`HSx04` caps the set flow.** 1384 read exactly 20.00, `HSD04`, until
@@ -94,8 +97,8 @@ from 23:01:43, once it was extended. D's set flow, a graph average, read
 - **Where the mixer cannot hold the flow down, the flow rises to the
   buffer's temperature, and a maximum below it stops the pump minutes after
   it starts.** B54 rose from 21.9 to 28.2 °C in 14 minutes with M44 driven
-  "Zu", and ended above B38's 26.2 °C. The stop at 21:40, about nine
-  minutes after the pump started, was one.
+  "Zu", and ended above B38's 26.2 °C. The stop at 21:40, about six and
+  a half minutes after the pump started, was one.
 
 ## Open
 
@@ -106,6 +109,6 @@ from 23:01:43, once it was extended. D's set flow, a graph average, read
   was 40 °C then (`captures/navigator-10-webapi-20.24-2608-2026-11-06-1148.json`).
 - Earlier that day the graph had M34 running from about 04:57 to 06:39
   with B54 averaging 25.8 to 27.4 °C, above the 20 °C `HSD04` read at
-  21:10. Whether `HSD04` was 20 °C that morning is not recorded.
+  22:39. Whether `HSD04` was 20 °C that morning is not recorded.
 - `Manuell Heizen` read a set flow of 0.00 °C for the minute it was held,
   21:29:25 to 21:30:24.
