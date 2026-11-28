@@ -4,9 +4,9 @@ The runs left to do on how a consumer drives the heat pump on a PV surplus
 through 74, the surplus, 88, the target, and 4108, the power limit. What is
 settled, and the open questions, are in `doc/pv-control.md`.
 
-The aim, a PV run held at low power near the heating floor for as long as
-the store takes, is reached: 74 between 0 and +0.25 holds one at 24 rps and
-0.7 kW to `PV006`, since the controller holds 74 at +0.25
+Whether 74 can hold a PV run at low power near the heating floor until
+`PV006` is settled: 74 between 0 and +0.25 holds one at 24 rps and 0.7 kW
+to `PV006`, since the controller holds 74 at +0.25
 (`doc/verification/2026-11-11-the-pv-control-holds-74-at-0-25.md`). What is
 left is a loop fed as a meter would feed it.
 
