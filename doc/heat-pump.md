@@ -40,13 +40,11 @@ it, which never asked for more than the start program's speed.
 On a request 1090 turns to the mode, and in the same round the charge pump's
 signal at 1074 rises to 100. The compressor, 1100, starts 50 s later and the
 signal drops to 60; 4122 leaves 0 a round after that. The start program
-then holds 50.4 rps for three to four minutes, in heating, hot water and PV
-runs alike ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md),
-[2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
-A PV run with 74 below the PV control's target held it 8 min 20 s from the
-compressor's start, and then fell to the floor within 40 s; why it held so
-long is open
-([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)).
+then holds 50.4 rps for three to four minutes in heating and hot water
+runs ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md),
+[2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md));
+how long in a PV run is in
+[pv-control.md](pv-control.md#what-sets-the-speed).
 At a stop the compressor and the mode stop together, and the pump's signal
 goes to -1 a round later, the flow with it
 ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md)).
@@ -59,8 +57,10 @@ heat once its flow has stood below its set flow for its add-on time, `HKx59`,
 ([2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
 
 The compressor's minimum runtime is 10 minutes (setting 5412, `WP010`) and
-its minimum standstill 10 minutes (5419); the PV control does not always
-keep the first ([pv-control.md](pv-control.md#what-stops-a-run)).
+its minimum standstill 10 minutes (5419)
+([2026-11-07-pv-target](verification/2026-11-07-pv-target.md)); the PV
+control does not always keep the first
+([pv-control.md](pv-control.md#what-stops-a-run)).
 
 ## Hot water
 
@@ -72,14 +72,14 @@ four to ten minutes of a charge; 4126 reads 0 meanwhile. Two charges on
 
 **A charge ends at the refrigerant circuit's limit, not at a time limit.** Every
 charge from 2026-09-17 to 09-28 left the top of the tank at 59.0 to 59.7 °C,
-from different starts and against targets of 60 to 64 °C, after different
+from different starts and against targets of 60 and 62 °C, after different
 durations. Sampled every 10 s, a charge to 64 °C throttled the compressor from a
 condensation temperature of about 60 °C, held it at 39.9 rps for its last 58
 minutes, and stopped with the condensation temperature at 69.4 °C; nothing
 reported a fault. 812199 limits heating to a flow of 70 °C, falling below -10 °C
-outdoors to 60 °C at -20 °C. The top of the tank ends about ten degrees
-below the limit because the heat passes the intermediate circuit and the
-heat exchanger first; 812199 p. 37 puts the loss at its
+outdoors to 60 °C at -20 °C (p. 11). The top of the tank ends about ten
+degrees below the limit because the heat passes the intermediate circuit
+and the heat exchanger first; 812199 p. 37 puts the loss at its
 `Sicherheitswärmetauscher` at up to 5 K
 ([2026-10-01-charge](verification/2026-10-01-charge.md)). The charge that took
 the top from 44 to 60 °C gave 2.7 units of heat per unit of electricity.
@@ -88,18 +88,19 @@ the top from 44 to 60 °C gave 2.7 units of heat per unit of electricity.
 
 1090 reads 8 `Abtauung`; the compressor stops, for a minute on
 20.24-2608 and 2 min 20 s on 20.24-1574, then runs up to 78 rps, and 4126
-goes negative, to about -7 to -8 kW, heat taken from the heat sink's water
+goes negative, to -7 to -8.6 kW, heat taken from the heat sink's water
 ([2026-10-16-draw](verification/2026-10-16-draw.md),
 [2026-11-26-a-graphs-state-channel-keeps-one-point-per-five-minutes](verification/2026-11-26-a-graphs-state-channel-keeps-one-point-per-five-minutes.md)).
 The 4-way valve M51 switches 15 to 22 s in and back as the defrost ends.
 On 20.24-2608 a defrost lasts six minutes, and the machine goes back to
-the mode it interrupted, a hot water charge included. The request reason is
-absent during it ([web-backend.md](web-backend.md#the-request-reason)).
+the mode it interrupted, a hot water charge included
+([2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour](verification/2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour.md)).
+The request reason is absent during it ([web-backend.md](web-backend.md#the-request-reason)).
 
 How often one comes is not the outdoor temperature's. On a day of snow at
 0.5 to 1.8 °C the heat pump defrosted ten times in 11.8 hours of
-operation, every 53 to 60 minutes of running; on the seven days before, at
--3.9 to 11.7 °C, once in 2.9 to 10.8 hours
+operation, eight of them 53 to 60 minutes after the one before; on the
+seven days before, at -3.9 to 11.7 °C, once in 2.9 to 10.8 hours
 ([2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour](verification/2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour.md)).
 What starts and what ends a defrost is open.
 
@@ -129,15 +130,15 @@ heat sink's minimum, B124 and B125; they stayed above 21.4 °C that night,
 so this is not tested. What fills the intermediate circuit, and so
 whether B33 and B34 below `AE026` are a frost risk, is open: 812199 §5.8
 fills it with brine behind an intermediate heat exchanger. Whether M73
-runs is 1074 and the flow at 1072; 4789's M73
-`Ladepumpe Wärmesenke EIN/AUS` reads 100 at rest too.
+runs is 1074 and the flow at 1072, not 4789's M73
+([registers.md](registers.md#the-charge-pump-1074-not-1104)).
 
 ## A circuit's pump
 
 A circuit's pump stops while the circuit's flow is above its maximum flow,
-`HSx04`, though the circuit is in "Heizen" with a request, and starts within
-30 s once the maximum is raised above the flow. The set flow does not stop
-it: the pump runs with the flow above the set flow. `HSx04` also caps the
+`HSx04`, though the circuit is in "Heizen" with a request, and starts by
+the round after the first read of a maximum raised above the flow. The set
+flow does not stop it: the pump runs with the flow above the set flow. `HSx04` also caps the
 set flow. With a mixer that lets the heating store's water through, the
 flow rises to the store's temperature, and a maximum below that stops the
 pump minutes after it starts
@@ -155,7 +156,8 @@ mixer, so the wiring decides which way "Zu" turns it, 812199 §6.8 brown
 "auf" and black "zu". With the two reversed at the actuator, "Zu" opened
 a mixer: it stood open after 13 minutes of "Zu", and the flow stayed 8 to
 9 K above the store's sensor, B38. With the two swapped, "Zu" closed it,
-and the flow fell from 27 °C to its set flow of 19.7 °C
+and the flow fell from 27 °C to its set flow of 19.7 °C, seven minutes
+after it began to fall and nine after the first read
 ([2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns](verification/2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns.md)).
 Why M44 stops, "Aus", with the flow still above its set flow, and whether
 the mixer opens in pulses shorter than 10 s, is open.

@@ -16,9 +16,9 @@ made on.
 - Since 20.24-2608, over Modbus: 522 major, 524 minor and 526 patch
   ([registers.md](registers.md#the-software-version)).
 
-Every session of `idm-dump`, `idm-write`, `idm-web` and `tools/webprobe.py`
-reads the version when it opens, over Modbus from 522 to 526 or over the web
-from `N2_SYSTEM_INFO`, and every capture since 2026-11-05 records it. The
+Every session of `idm-dump`, `idm-write`, `idm-drive`, `idm-web` and
+`tools/webprobe.py` reads the version when it opens, over Modbus from 522
+to 526 or over the web from `N2_SYSTEM_INFO`, and every capture since 2026-11-05 records it. The
 software the table describes is stated in `data/navigator-10-software.tsv`,
 and a write goes ahead only on it.
 

@@ -113,9 +113,7 @@ Codes the manual does not print but the machine answers are in
 
 ### Pacing
 
-The Navigator stalls when polled hard: one user's integration, reading in
-blocks of up to 32 registers, failed when it polled more often than every
-22 s, and an iDM service partner advises 60 s
+The Navigator stalls when polled hard, by the community's reports
 ([sources.md](sources.md#community-work)). The library paces single
 reads at `pollIntervalMicroseconds`. Watches here read a dozen registers
 every 10 s, one request each, for hours without a failure, two connections
@@ -164,8 +162,10 @@ A volatile `FLOAT` round-trips byte for byte: 3.0 written to 74 reads back
 `00004040`. A write on its own connection beside a polling watch stalls
 nothing ([2026-11-05-pv-surplus](verification/2026-11-05-pv-surplus.md)).
 The controller does not drop a written value as stale: 74 read -0.5 8 h 10
-min after the last write, and 4108 held 3.0 unrenewed until the restart six
-minutes later. What the control does with a value nobody renews is open
+min after the last write
+([2026-11-06-pv-surplus-loop](verification/2026-11-06-pv-surplus-loop.md)),
+and 4108 held 3.0 unrenewed until the restart six minutes later
+([2026-11-07-restart](verification/2026-11-07-restart.md)). What the control does with a value nobody renews is open
 ([pv-control.md](pv-control.md#a-value-no-one-renews)).
 
 ### A restart

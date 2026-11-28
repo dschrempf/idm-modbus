@@ -41,7 +41,7 @@ started a store charge within two minutes, and the charge ran with 74 at 3.0
 until the store reached `PV006`
 ([2026-11-05-pv-surplus](verification/2026-11-05-pv-surplus.md)).
 
-**The meter's export, as it is.** The controller adds its own draw back to
+**A surplus measured at the grid.** The controller adds its own draw back to
 74, as a surplus measured at the grid needs; the help text of `PV010` says so
 for an "Excess" signal. A running charge held past the minimum runtime with
 1.7 and with 0 written against a draw of 3.9 kW, and stopped within 72 s of
@@ -92,7 +92,7 @@ untested ([heat-pump.md](heat-pump.md#the-compressors-speed-and-draw)):
 - **The target is +0.25 kW at 74, not 0.** With `PV011` at 0.1 min, past
   the start program, 74 at +0.25 held the speed where it stood, at 26.6,
   45.8 and 27.7 rps; above it the speed rose and below it fell, 5.8 to 7.5
-  rps a minute for each 0.01 kW off 0.25, from +0.23 to +0.3 and at any
+  rps a minute for each 0.01 kW off 0.25, from +0.2 to +0.3 and at any
   speed: the integral term
   ([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)).
   Whether 0.25 is a setting, `N2_PV_POWERTARGET` or a constant, no source
@@ -105,9 +105,12 @@ untested ([heat-pump.md](heat-pump.md#the-compressors-speed-and-draw)):
 - **A constant well above +0.25 drives the speed to the top**, from the
   start program to 120 rps
   ([2026-11-06-pv-surplus-own-draw](verification/2026-11-06-pv-surplus-own-draw.md)).
-- **The start program's speed holds for 4 to 8 minutes.** At +0.1 the
+- **The start program's speed holds for 4 to 9 minutes.** At +0.1 the
   speed held 50.4 rps for 8 min 20 s after the start and then fell to the
-  floor; on 2026-11-10 a 74 of about +0.8 raised it after about 4 minutes.
+  floor within 40 s
+  ([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md));
+  on 2026-11-10 a 74 of about +0.8 raised it after about 4 minutes
+  ([2026-11-10-pv-loop-at-0-1-min-swings](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)).
   A mean of 0 held 50.4 for nine minutes, to the minimum runtime
   ([2026-11-07-pv-target-ignored](verification/2026-11-07-pv-target-ignored.md)).
 - **A meter-style 74 overshoots.** Written as a meter reads it, with `PV011`
@@ -174,10 +177,8 @@ Not settled: what "requested" is, why the minimum runtime does not hold, why
 
 812170 prints 88 as `PV-Zielwert (Smartfox und Solar-Log)`, a volatile
 `FLOAT` in kW, default 0, beside 74; the Smartfox, for which this path was
-built, has a setting "Zielwert standardmäßig „0"" for an iDM pump. The
-hypothesis was that 88 is the controller's target, the export it holds the
-mean of 74 at, so that a consumer writes the meter to 74 and its intent to
-88: +0.5 to leave room for another load, -1.0 to charge from the grid.
+built, has a setting "Zielwert standardmäßig „0"" for an iDM pump. Both
+read as though 88 were the export the controller holds the mean of 74 at.
 
 It does not move the speed. With 74 at 0 and the speed steady, 88 at -1.0
 for 3 minutes moved nothing, and +1.0 for 3 minutes moved nothing either; a
@@ -218,15 +219,13 @@ limit. What 4108 does outside a PV run is untested.
 
 ## A value no one renews
 
-The register holds: 74 read -0.5 8 h 10 min after the last write
-([2026-11-06-pv-surplus-own-draw](verification/2026-11-06-pv-surplus-own-draw.md)),
-and a restart drops it to 0 ([modbus.md](modbus.md#a-restart)). 812184 and
+The register holds a value nobody renews
+([modbus.md](modbus.md#what-a-write-does)), and a restart drops it to 0 ([modbus.md](modbus.md#a-restart)). 812184 and
 the help text of `N2D_PVStaticHousepwrActive`, `SSYSPV031`, have a fallback
 house consumption, `SSYSPV030`, take over "when the smart meter hasn't
 delivered any new values for more than 5 hours"; here `SSYSPV031` reads No.
-`SSYSPV030` read 1.0 kW from the update of 2026-11-05 on, against a
-default of 0, and 0 since 2026-11-11: set to 0 under a run with 74 renewed
-every 10 s, it moved nothing
+`SSYSPV030`, set from 1.0 to 0 kW under a run with 74 renewed every 10 s,
+moved nothing
 ([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)).
 On a Navigator 2.0 the controller kept acting overnight on the last value
 written, by an evcc user's report. What the control does with a stale 74

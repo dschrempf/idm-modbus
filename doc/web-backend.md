@@ -28,7 +28,8 @@ with nothing sent between rounds, read every round on one connection
 Timestamps are seconds since 2000-01-01 in the controller's local time; the
 status page's `timestamp` is milliseconds since 1970, also local. The
 controller's clock runs its own course: 82 s ahead of NTP on 2026-10-01, 28 s
-on 2026-11-07.
+on 2026-11-07 ([2026-10-01-charge](verification/2026-10-01-charge.md),
+[2026-11-07-restart](verification/2026-11-07-restart.md)).
 
 ## What it shows that Modbus does not
 
@@ -74,8 +75,12 @@ it was read meanwhile
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
 [2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
 Anyone else can change the level in the meantime: a person at the display
-or a remote session. An entry sent seconds after a leave answers success
-and leaves the level at Kunde; sent again 20 s to 1.5 min later it takes.
+or a remote session. The fallbacks after 8 and 10 minutes on 2026-11-05
+([2026-11-05-software-update](verification/2026-11-05-software-update.md))
+were no shorter timeout: a watch on the same software held sixty minutes.
+An entry sent seconds after a leave answers success and leaves the level
+at Kunde; sent again 20 s to 1.5 min later it takes
+([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md)).
 
 `idm-web --watch --fachmann` holds the level for a watch: it reads the
 level in every round, enters it, renews it 55 minutes from the entry by
@@ -121,8 +126,8 @@ recorded. A graph holds ten channels at most and is created or changed by a
 graph ([2026-11-09-graphs-record-every-channel](verification/2026-11-09-graphs-record-every-channel.md)).
 
 **A graph answers the channels of the current level.** At Kunde `traverse`
-lists 37 channels, at Fachmann 54; the 17 more are the refrigerant
-circuit's. Read at Kunde, a graph of Fachmann channels answers none, and a
+lists 37 channels, at Fachmann 54; most of the 17 more are the
+refrigerant circuit's. Read at Kunde, a graph of Fachmann channels answers none, and a
 mixed one its Kunde channels. The built-in graph 2 `Kältewerte`, at level 2,
 is left out of the Kunde `overview` but answers a `detail`
 ([2026-11-10-a-graph-answers-the-channels-of-the-current-level](verification/2026-11-10-a-graph-answers-the-channels-of-the-current-level.md)).
