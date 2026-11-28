@@ -10,6 +10,17 @@ running charge running, and only a negative value, import, ends it. Before
 that, 1.0 written for 12 minutes did not start the pump from standstill;
 1.7 did.
 
+**Corrected on 2026-11-11.** 0 does not keep every running charge running,
+nor does only a negative value end one. The same evening a run on 74
+written as a meter reads it overshot and stopped with the mean of 74 back
+at 0, before the minimum runtime
+([2026-11-06-pv-surplus-loop](2026-11-06-pv-surplus-loop.md)); 0 from the
+start program on ended a run at the minimum runtime
+([2026-11-07-pv-target-ignored](2026-11-07-pv-target-ignored.md)); and
+the speed control holds the mean of 74 at about +0.25 kW, not at 0
+([2026-11-11-the-pv-control-holds-74-at-0-25](2026-11-11-the-pv-control-holds-74-at-0-25.md)).
+That the controller adds its own draw back stands.
+
 ## What was set
 
 As on 2026-11-05 (`doc/verification/2026-11-05-pv-surplus.md`): `PV008` at
@@ -109,7 +120,11 @@ ended before 11:02 left the pump in standby with 74 at 0 and B38 below
 - **Whether the controller holds a run at a surplus.** Writing the target
   minus 4122 every minute would show whether the draw settles near the
   target; step 2 of `does-a-low-surplus-at-74-cap-the-speed`, not run.
+  Run the same evening: the draw overshot rather than settled
+  ([2026-11-06-pv-surplus-loop](2026-11-06-pv-surplus-loop.md)).
 - **What happens when the writes stop.** 74 stands at -0.5 since 11:37:15.
+  It still read -0.5 at 19:51:50, unrenewed
+  ([2026-11-06-pv-surplus-loop](2026-11-06-pv-surplus-loop.md)).
 
 ## Reproducing
 

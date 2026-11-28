@@ -97,10 +97,19 @@ heat generator's runtime stayed at 0.0 h.
   run holds; in the second it may stop once the draw exceeds the surplus
   and the compressor's minimum runtime has passed. `T25xPV_AVAILPOWER`,
   graph channel 183, may say directly, but no graph holds it.
+  **Settled on 2026-11-06:** the controller adds its own draw back; 1.7 and
+  0 held a running charge past the minimum runtime
+  ([2026-11-06-pv-surplus-own-draw](2026-11-06-pv-surplus-own-draw.md)).
 - **What happens when the writes stop.** 74 was set back to 0 by hand.
+  The register holds a value no one renews: 74 read -0.5 more than eight
+  hours after the last write on 2026-11-06
+  ([2026-11-06-pv-surplus-loop](2026-11-06-pv-surplus-loop.md)); what the
+  control does with it is open.
 - **What a lower surplus does to the speed.** 3.0 kW is above anything the
   machine draws at this lift, so the run says nothing of modulating to a
-  surplus.
+  surplus. **Settled on 2026-11-11:** the speed control holds the mean of 74
+  at about +0.25 kW
+  ([2026-11-11-the-pv-control-holds-74-at-0-25](2026-11-11-the-pv-control-holds-74-at-0-25.md)).
 
 ## Reproducing
 

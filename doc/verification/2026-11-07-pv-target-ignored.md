@@ -106,6 +106,12 @@ read 0 and 1098 `nicht gesperrt` throughout.
 - How to hold a run at low power past the minimum runtime. A mean of 0
   holds the speed and ends the run; a mean above 0, constant, drives the
   speed to the top (`doc/verification/2026-11-06-pv-surplus-own-draw.md`).
+  Settled since: a constant +0.1 held a run at the floor for 45 minutes,
+  and the run went on to `PV006`
+  ([2026-11-11-the-pv-control-holds-74-at-0-25](2026-11-11-the-pv-control-holds-74-at-0-25.md)),
+  and 4108 at 1.0 to 1.5 kW caps a run
+  ([2026-11-08-power-limit-cap](2026-11-08-power-limit-cap.md),
+  [2026-11-09-power-limit-held-at-1-0](2026-11-09-power-limit-held-at-1-0.md)).
 
 ## Reproducing
 
