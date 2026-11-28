@@ -12,8 +12,8 @@ instead of weekly. From 09-17 to 09-23 every run ended at 59.0–59.7 °C on the
 upper sensor and 57.2–58.5 °C on B41, from starting temperatures between 22
 and 48 °C, against a target of 60 °C (`FW045`; 62 °C from some time after
 09-20 until Dominik set it back to 60 on 09-24). A ceiling that does not move
-with the start is a limit or a setup error, not a lack of power, so the
-plumber's `IV022`/`IV023` at 90 % (default 70) is unlikely to be the fix. The
+with the start is a limit or a setup error, not a lack of power, so
+`IV022`/`IV023` at 90 % (default 70) is unlikely to be the fix. The
 run of 09-24 stopped at 54.9/53.6 °C because Dominik had switched the
 legionella function off; it was a normal charge.
 
@@ -72,8 +72,8 @@ Captured and written up 2026-10-01, `doc/verification-2026-10-01-charge.md`:
 a normal charge to 64 stopped after 2 h 19 min of compressor run, at TCOND
 69.4 °C with the inverter at its floor, B45 67.0, top 59.7 (60.1 after
 drift). Not a time limit; the R290 limit of 70 °C, passed down through the
-safety heat exchanger (3.8 K) and the tank side (7.3 K). The plumber's
-one-hour limit is refuted there in detail.
+safety heat exchanger (3.8 K) and the tank side (7.3 K). A one-hour
+limit is refuted there in detail.
 
 `captures/navigator-2.0-webapi-2026-10-01-1158.json`, taken after the run and
 written up in the same doc: the page agrees with the registers on runtime and
