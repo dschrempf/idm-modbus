@@ -131,12 +131,12 @@ heat pump runs, or `info` holds only the request that started it.
 
 Entered at 14:51:05 and not entered again, the level answered 6245 every
 10 s until 15:51:02 and refused it from 15:51:12: sixty minutes, as on
-20.24-1574. The controller ends the level sixty minutes after an entry on
-20.24-2608 too. The fallbacks after 8 and 10 minutes on 2026-11-05
-(`doc/verification/2026-11-05-software-update.md`) are not a shorter
-timeout. Why the level held 73 minutes on 2026-11-06, until it was left
-by hand, is open. Nothing was set at the display meanwhile; the web
-interface was only looked at.
+20.24-1574. Nothing was set at the display meanwhile; the web interface
+was only looked at. The controller ends the level sixty minutes after an
+entry on 20.24-2608 too. The fallbacks after 8 and 10 minutes on
+2026-11-05 (`doc/verification/2026-11-05-software-update.md`) are not a
+shorter timeout. Why the level held 73 minutes on 2026-11-06, until it
+was left by hand, is open.
 
 ## What this does not re-check
 
