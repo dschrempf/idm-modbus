@@ -98,7 +98,11 @@ by B32, a circuit whose `Aktive Betriebsart` read "Aus" read 0.00 °C at its
       IDM_PIN=... cabal run idm-web -- HOST --watch 60 4789 > webwatch.jsonl
 
 - What `AE026`'s 20 °C governs, and whether `AE025` also feeds `CF085`, the
-  protection of the separation heat exchanger.
+  protection of the separation heat exchanger. Taken up on 2026-11-26: below
+  `AE025` the charge pump does not run on the intermediate circuit's flow
+  and return, B33 and B34, falling below `AE026`; whether `AE026` is the
+  heat sink's minimum is open
+  ([2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request](2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request.md)).
 - Whether the status overview's `frostProtectionInfo` reflects a circuit's
   frost protection. It read `active` false at 11:48, at 7.3 °C; it was not
   read while the pumps ran.

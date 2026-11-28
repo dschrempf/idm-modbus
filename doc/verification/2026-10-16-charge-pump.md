@@ -13,13 +13,13 @@ page's -1.0, "not driven", and its 0 the page's 0, minimum speed. 1104 reads
 
 ## What was recorded
 
-|             |                                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+|             |                                                                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Registers   | `captures/navigator-10-watch-20.24-1574-2026-10-16-0745.jsonl`: 1072, 1074, 1090, 1100, 1104, 4108, 4112, 4122, 4126                            |
 | Web backend | `captures/navigator-10-webwatch-20.24-1574-2026-10-16-0748.jsonl`: 4782 `N2_ANALOGUE_OUTPUTS`, 12763 `N2_GLTMON`, 6245 `N2_MODULATION_OVERVIEW` |
-| Interval    | 10 s, both                                                                                                                                       |
+| Interval    | 10 s, both                                                                                                                                      |
 | User level  | Fachmann, entered at 07:47:58, renewed by leaving and entering it again: `captures/navigator-10-level-20.24-1574-2026-10-16-0748.log`           |
-| Span        | 07:45 to 10:30                                                                                                                                   |
+| Span        | 07:45 to 10:30                                                                                                                                  |
 
 Times are the laptop's. None of the 8874 register reads failed. Of the 2910
 web requests, 23 to 12763 and 6245 got no answer, in the two stretches the
@@ -101,6 +101,11 @@ What this does not explain is 2026-09-20, when the page printed M73 at -1.0
 while the `Digitalausgänge` page showed the same pump on: a pump running with
 no control signal. Today the signal rose with the pump in every mode the machine ran.
 
+**Settled on 2026-11-26.** The pump was not shown running on 2026-09-20:
+the `Digitalausgänge` page's M73 reads 100 with the pump stopped too, the
+pump's enable rather than its state
+([2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request](2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request.md)).
+
 ## What follows for the table
 
 Nothing changes yet. The table decodes 1074 as `Count 65535` at rest and
@@ -109,6 +114,11 @@ datatype, a range and a unit its `gltmon` row cannot state, and marking 1104
 as a register that answers without following needs a constructor and a way
 for a watch to enter the table. Both are a question of what
 `tools/transcribe.py` takes in besides the manual.
+
+**Corrected on 2026-11-05.** Revision 12 of 812170 prints 1074, a `WORD`
+from 0 to 100 with a default of -1, and the table, transcribed from it
+since, decodes 1074 as `DriveSignal`, `ffff` as `NotDriven`
+([registers.md](../registers.md#the-charge-pump-1074-not-1104)).
 
 ## Reproducing
 

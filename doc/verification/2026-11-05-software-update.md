@@ -6,6 +6,14 @@ the register page, two PV settings and two graph channels, and the Fachmann
 level stopped lasting sixty minutes. The log of versions is in
 [software-versions.md](../software-versions.md).
 
+**Corrected on 2026-11-09.** The level did not stop lasting sixty minutes:
+the controller ends it sixty minutes after an entry on 20.24-2608 too. The
+fallbacks after 8 and 10 minutes below are not a shorter timeout, since
+anyone else at the display or in a remote session can change the level
+sooner. Why it held 73 minutes on 2026-11-06 is open
+([web-backend.md](../web-backend.md#the-user-level),
+[2026-11-09-heating-run-as-on-1574](2026-11-09-heating-run-as-on-1574.md)).
+
 ## The update
 
 The controller's log, `N2_LOG_HISTORY` in
@@ -84,7 +92,8 @@ completed by `…-1636.json`, is compared with `…-webapi-20.24-1574-2026-10-01
   the sixty minutes measured on 20.24-1574. Entered again for the walk that
   began at 18:59:41 and ended at 19:10:32, it was still Fachmann when left
   after it. What ends the level now is not
-  known. On 2026-11-06 it held from the entry at 11:04:38 to 12:17:36 and
+  known (corrected above: sixty minutes from the entry, the 73 minutes
+  open). On 2026-11-06 it held from the entry at 11:04:38 to 12:17:36 and
   was left by hand after, 73 minutes
   (`captures/navigator-10-level-20.24-2608-2026-11-06-1104.log`): a web
   watch asked a setting every 10 s to 11:48, a walk followed to 11:59, and

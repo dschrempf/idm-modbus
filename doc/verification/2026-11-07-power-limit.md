@@ -13,6 +13,14 @@ it, and 1004 reported nothing. 4108 is the first value written in these runs
 that the controller acted on at once, and the first to end a run before its
 minimum runtime on a surplus that stood.
 
+**Corrected on 2026-11-09.** A limit below the draw does not always end a
+run. 1.5 written before the start capped one near 1.4 kW to `PV006`
+([2026-11-08-power-limit-cap](2026-11-08-power-limit-cap.md)); 1.2 capped
+one, 1.0 written under it brought the draw down to 0.98 kW without a stop,
+and 0.9 ended it within 8 s
+([2026-11-09-power-limit-floor](2026-11-09-power-limit-floor.md)). A limit
+below about 1.0 kW ends a run; 0.8 here was one.
+
 ## What was set
 
 As on 2026-11-06 (`doc/verification/2026-11-06-pv-surplus-own-draw.md`):
@@ -101,7 +109,8 @@ B38 rose to 30.2 °C while the pump circulated before the start and read
   limit here was 0.8 kW, close to the floor, against 3.1 kW. A limit
   written before the start, above the start program's 1.2 kW, would show
   which: a speed that climbs to the limit and holds is a cap, a stop when
-  the draw reaches it a cut-off.
+  the draw reaches it a cut-off. Settled on 2026-11-08 and 2026-11-09: it
+  caps from 1.0 kW up, and ends a run below (see the note above).
 - Whether a limit below the forecast, 0.8 kW here, holds off a start.
 - Why the start came 3 minutes 40 seconds after the request, against 50 s
   in the evening run before (`doc/verification/2026-11-07-pv-target-ignored.md`).

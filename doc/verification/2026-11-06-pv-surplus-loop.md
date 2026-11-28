@@ -77,6 +77,11 @@ switch-on threshold its help text gives. -0.5 was written at 20:24:01; the
 write script, missed by the `kill` meant to end it, wrote 1.7 twice more, at
 20:24:54 and 20:25:56, and -0.5 stands since 20:26:24.
 
+**Corrected on 2026-11-07.** It stood until about 20:41, when the controller
+restarted and came back with 74 at 0
+([2026-11-07-restart](2026-11-07-restart.md),
+[2026-11-07-pv-target](2026-11-07-pv-target.md)).
+
 ## What it shows
 
 - **The speed follows the sign of the mean of 74.** It climbed from the end
@@ -87,6 +92,11 @@ write script, missed by the `kill` meant to end it, wrote 1.7 twice more, at
   `PV011`'s mean and as an export: above zero the controller takes more,
   below zero less. The morning fits, less sharply: 1.7 climbed, 0 held
   120 rps, -0.5 fell.
+
+  **Corrected on 2026-11-11.** The line between more and less is not 0
+  but about +0.25 kW: there the speed held, below it fell, above it rose
+  ([2026-11-11-the-pv-control-holds-74-at-0-25](2026-11-11-the-pv-control-holds-74-at-0-25.md)).
+
 - **A meter-style value against a two-minute mean overshoots.** The value a
   meter reads turns negative as soon as the draw exceeds the PV; the mean
   follows two minutes later, and in between the controller climbs. A
