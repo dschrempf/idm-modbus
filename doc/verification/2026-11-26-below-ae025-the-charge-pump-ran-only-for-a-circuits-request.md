@@ -31,12 +31,10 @@ timetable: C's from 21:35 on, D's in its Normal window.
 
 ## What was recorded
 
-    idm-dump HOST --watch 60 1000 1060 1008 1072 1074 1090 1091 1100 1104 1356 1501
-    idm-web HOST --watch 60 --reason --fachmann 4768 4789
-
-`captures/navigator-10-watch-20.24-2608-2026-11-26-2110.jsonl` and
-`captures/navigator-10-webwatch-20.24-2608-2026-11-26-2110.jsonl`, both
-from 21:10 to 06:13 without a lost read; their `.stderr` files are empty.
+The two watches of Reproducing below, from 21:10 to 06:13 without a lost
+read: `captures/navigator-10-watch-20.24-2608-2026-11-26-2110.jsonl` and
+`captures/navigator-10-webwatch-20.24-2608-2026-11-26-2110.jsonl`; their
+`.stderr` files are empty.
 The web watch held the Fachmann level for 4768's intermediate circuit,
 renewing it every 56 to 57 minutes; its level lines say when. 4768
 `N2_SENSORS` gives B32, B33/B113, B34/B114, B124, B125 and B2; 4789
@@ -76,8 +74,9 @@ Each cell is the lowest to the highest reading of the span.
 - Circuit D's pump M34 ran from 03:59 to 05:58 but for the defrost, its
   Normal window by the controller's clock; D's flow 1356 rose from 20.5 to
   28.6 °C. It started no request: both requests were C's.
-- 1008, B38, rose from 19.7 to 22.5 °C between 21:37 and 22:00 with the
-  heat pump at rest, from two minutes after C's pump started.
+- 1008, B38, rose from 19.7 to 22.5 °C between 21:37
+  and 22:00 with the heat pump at rest, from two minutes after C's pump
+  started.
 
 ## What it shows
 
@@ -110,11 +109,13 @@ Each cell is the lowest to the highest reading of the span.
 
 ## Reproducing
 
-    idm-web HOST --status            # Kunde, below 3 °C at B32
-    cabal run idm-dump -- HOST --watch 60 1000 1060 1008 1072 1074 1090 1091 1100 1104 1356 1501 > watch.jsonl
-    IDM_PIN=... cabal run idm-web -- HOST --watch 60 --reason --fachmann 4768 4789 > webwatch.jsonl
+    IDM_PIN=... cabal run idm-web -- HOST --status   # Kunde, below 3 °C at B32
+    idm-dump HOST --watch 60 1000 1060 1008 1072 1074 1090 1091 1100 1104 1356 1501 > watch.jsonl
+    IDM_PIN=... idm-web HOST --watch 60 --reason --fachmann 4768 4789 > webwatch.jsonl
 
-overnight, both stopped with SIGTERM, then the walk at Fachmann level:
+overnight, both stopped with SIGTERM, with the binaries `cabal list-bin
+idm-dump` and `cabal list-bin idm-web` name, so that SIGTERM reaches them
+and not `cabal`; then the walk at Fachmann level:
 
     IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann
     IDM_PIN=... tools/webprobe.py HOST > webapi.json
