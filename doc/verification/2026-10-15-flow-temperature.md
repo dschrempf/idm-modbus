@@ -46,8 +46,8 @@ address changed status. The circuits the page does not list, B and E to G at
 1522, 1528 to 1532, 1536 and 1542 to 1546, kept 25 and 45 in the widths
 captures before and after: they are not these circuits' settings either.
 
-The maximum now stands at 40 for A, C and D, and the minimum at 22, which
-leaves the six as tied as before.
+The run ended with the six tied again, so the values alone cannot re-check
+the join.
 
 | Address | Parameter                                    |
 | ------- | -------------------------------------------- |
