@@ -82,8 +82,10 @@ ended. `IDM.Navigator.Schedule.Log` says which lines a round leaves.
 A `webui` capture is a directory of the web interface's own files, as the
 controller serves them over HTTP on port 80, each at its path on the server
 and beside a `.headers` file with the response headers it came with. It holds
-only the files a document cites. `index.html` names the script it loads:
+only the files a document cites. The script it loads is a `main-*.js`, as
+`index.html` names it, and its name changes with the software; MAIN is that
+name:
 
-    for p in index.html main-LF3VJISP.js assets/translations/{de,en}.json; do
+    for p in index.html MAIN assets/translations/{de,en}.json; do
       curl -sS -D "DIR/$p.headers" -o "DIR/$p" "http://HOST/$p"
     done
