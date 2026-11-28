@@ -35,6 +35,32 @@ What is left is below.
   10 and `T25xDES_TEMP_HCD` 0 in Eco all day, at 0.8 °C average outdoors;
   in Normal 14.2 to 15 and 18.5 to 22. The curve would give about 13 °C
   at a room target of 10 °C; why Eco gives 0 is open.
+- **Eco gives 0 only at `HKD05`'s minimum, 10 °C**: on 2026-11-28, with
+  `HKD06` Normal from 04:00 to 06:00 and 17:00 to 19:00, graph 104
+  (`captures/navigator-10-webgraph-20.24-2608-2026-11-28-2114.json`)
+  has D in Eco at `T25xDES_ROOM_HCD` 10 with `T25xDES_TEMP_HCD` 0 and
+  M34 off until 17:00, from 19:00 to 19:46 and from 20:25 to 20:55.
+  `HKD05` was raised to 11 °C near 20:55, and M34 started at 20:55:17.
+  In Eco at 11 °C, 1384 read 14.56 °C with 1501 "Heizen", at 22:36 and
+  22:44 (read, not captured). At 10.5 °C it read 13.91 °C, at 0.57 °C
+  on 1002
+  (`captures/navigator-10-watch-20.24-2608-2026-11-28-2246.jsonl`). The
+  step of 0.65 K per 0.5 K is the curve's, which puts 10 °C near 13.3 °C,
+  above `HSD05`'s 12 °C. The cutoff is therefore at 10 °C or between 10
+  and 10.5 °C. That the minimum of the range acts as "off" is the likely
+  reading, not tested. At 10.5 or 11 °C the pump runs through Eco while
+  1002 is below `HKD08`. From 19:46 to 20:25 the graph's room target
+  averages imply 15 °C, Normal, though the schedule had Eco then: most
+  likely set by hand.
+- **D switched off as a whole in Normal**: from 17:38:35 to 18:13:52, inside
+  the schedule's Normal, M34 stood, and `T25xDES_ROOM_HCD` and
+  `T25xDES_TEMP_HCD` averaged 7.4 and 9.67 over 17:48 to 18:39, so both
+  targets read 0 for about 25 minutes. B54 averaged 26.5 °C, about
+  7 K above the set flow. This matches 1501 "Aus" at 21:27:20 in
+  `2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns`.
+  What switches a circuit off with its flow far above its set flow is
+  open. The watch of 2026-11-28 from 22:46 shows whether D stops again
+  with its flow at its set flow.
 - **D's morning run is no evidence, and is not to be written**: B54
   averaged 25.8 to 27.4 °C from 04:57 to 06:39 against a set flow of 21.6
   to 22 °C, but D's water did not flow that morning, held outside the
