@@ -6,7 +6,7 @@
 - `readRegisters` ignores the transaction id of the answer. A caller that
   times a read out and keeps the connection reads the late answer as the
   answer to its next request. `idm-dump --watch` disconnects and so is safe;
-  the exported API invites the mistake, and `~/nix/config` is about to be such
+  the exported API invites the mistake, and a consumer is about to be such
   a caller.
 
 Design questions: where the patience lives (an argument of `connect`, a field
