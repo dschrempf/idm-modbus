@@ -10,6 +10,12 @@ flow: the pump stops on the maximum, not on the set flow. D's mixer is
 faulty, so while the pump ran, the flow rose to the buffer's temperature
 although the mixer was driven "Zu".
 
+**Revised on 2026-11-28.** "Faulty" here was D's mixer valve stuck open,
+unable to move at all; its wiring was reversed besides, "Zu" opening it,
+until its two control wires were swapped after the valve's repair
+([2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped](2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped.md)).
+The findings on the pump and `HSx04` do not depend on either.
+
 ## What was set
 
 | Setting                                  | Value                                                           |
