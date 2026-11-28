@@ -108,8 +108,7 @@ Each cell is the lowest to the highest reading of the span.
   lines with brine behind an intermediate heat exchanger, which would make
   B33 and B34 at 8 °C no frost risk; `CF085` names a separation heat
   exchanger kit, but what fills its circuit was not read.
-- **Why B38 rose 2.3 K at rest** once C's pump ran: the pump drawing on
-  the buffer past its sensor is the likely reading, not checked.
+- **Why B38 rose 2.3 K at rest** once C's pump ran.
 
 ## Reproducing
 

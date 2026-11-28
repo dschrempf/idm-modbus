@@ -11,15 +11,15 @@ The controller offers no setting that reverses a mixer.
 
 ## What was set
 
-| Setting                                    | Value                                        |
-| ------------------------------------------ | -------------------------------------------- |
-| `HKD01` `N2_HC_D_MODE`, 1396               | 2, Normal, set before 21:13                  |
-| `HKD04` room target Normal                 | 15 °C                                        |
-| `HKD10` `N2_HC_HEATING_SLOPE`              | 0.3                                          |
-| `HSD01` `N2_HEATING_CIRCUIT_SYSTEM`        | 2, `N2_HS_REGULATED`                         |
-| `HSD04` `N2_HC_MAX_FLOW_TEMP`, 8310        | 35 °C                                        |
-| `HSD07` `N2_HC_MIXER_RUNTIME`              | 150 s                                        |
-| `HSD15`, `HSD16`, `HSD17` mixer I, P, `Ts` | 60 s, 100, 10 s                              |
+| Setting                                    | Value                       |
+| ------------------------------------------ | --------------------------- |
+| `HKD01` `N2_HC_D_MODE`, 1396               | 2, Normal, set before 21:13 |
+| `HKD04` room target Normal                 | 15 °C                       |
+| `HKD10` `N2_HC_HEATING_SLOPE`              | 0.3                         |
+| `HSD01` `N2_HEATING_CIRCUIT_SYSTEM`        | 2, `N2_HS_REGULATED`        |
+| `HSD04` `N2_HC_MAX_FLOW_TEMP`, 8310        | 35 °C                       |
+| `HSD07` `N2_HC_MIXER_RUNTIME`              | 150 s                       |
+| `HSD15`, `HSD16`, `HSD17` mixer I, P, `Ts` | 60 s, 100, 10 s             |
 
 1396 and 8310 were read during the watch; the rest is as the walk of
 2026-11-26 at 20:36 read it
@@ -31,11 +31,10 @@ at Fachmann level, lists no other setting for a circuit's mixer: `HSx07`,
 reverses one. 812199 §6.8 wires a mixer with three conductors, brown
 "Mischer auf" and black "Mischer zu".
 
-Until that day D's valve had been stuck open; it was freed that day,
-and its wiring was not touched, so the wiring was reversed before too.
-Between 21:27 and 21:33 the heat pump was switched off, the brown and the
-black conductor were swapped at the actuator, and it was switched on
-again. Nothing was written to a register.
+The mixer moved freely throughout the watch: "Zu" closed it after the
+swap. Between 21:27 and 21:33 the heat pump was switched off, the brown
+and the black conductor were swapped at the actuator, and it was switched
+on again. Nothing was written to a register.
 
 ## What was recorded
 
@@ -116,10 +115,6 @@ after. M44 read "Aus" in every read from 21:36:10 to 21:43:39.
   it should leave: open while too warm, closed while too cold. D's flow
   was then bounded only by the buffer and by `HSD04`, which stops the pump
   ([2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum](2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum.md)).
-- **On 2026-11-24 the stuck valve, not the wiring, let the buffer
-  through.** B54 rose from 21.9 to 28.2 °C, above B38, with M44 at "Zu";
-  the valve was stuck open then, so the reading says nothing about which
-  way the wiring turned it.
 
 ## Open
 

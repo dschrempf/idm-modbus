@@ -10,11 +10,10 @@ flow: the pump stops on the maximum, not on the set flow. D's mixer could
 not hold the flow down, so while the pump ran, the flow rose to the
 buffer's temperature although the mixer was driven "Zu".
 
-**Revised on 2026-11-28.** D's mixer valve was stuck open on 2026-11-24
-and its wiring reversed, so this reading says nothing about which way the
-mixer turns
+**Revised on 2026-11-28.** On 2026-11-24 D's mixer did not move, so
+this reading says nothing about which way a mixer turns
 ([2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns](2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns.md)).
-The findings on the pump and `HSx04` do not depend on either.
+The findings on the pump and `HSx04` do not depend on it.
 
 ## What was set
 
