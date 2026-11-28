@@ -114,9 +114,9 @@ PV page ([pv-control.md](pv-control.md)).
 sink: divided by the flow at 1072 and the spread from 1068 to 1070 it gives
 4.12 to 4.26 kJ/(kg·K), median 4.186, the specific heat of water. It reads 0
 while the charge pump stands at its minimum with no flow, though the
-compressor runs, and goes negative in a defrost, to about -7.8 kW
+compressor runs, and goes negative in a defrost
 ([2026-10-15-heat-sink](verification/2026-10-15-heat-sink.md),
-[2026-10-16-draw](verification/2026-10-16-draw.md)). 1790 equals 4126 in every
+[heat-pump.md](heat-pump.md#defrost)). 1790 equals 4126 in every
 read ([2026-10-01-charge](verification/2026-10-01-charge.md)).
 
 ### The Wärmemenge counters, 1746 to 1762

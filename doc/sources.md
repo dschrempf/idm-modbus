@@ -72,8 +72,8 @@ _different_ addresses; several community projects mix the two up.
 
 ### Revision drift
 
-812663 documents 20.23; this machine ran 20.24-1574 and since 2026-11-05 runs
-20.24-2608. Revision 12 of 812170 against revision 10 adds the Smart Grid
+812663 documents 20.23; the machine runs 20.24
+([software-versions.md](software-versions.md)). Revision 12 of 812170 against revision 10 adds the Smart Grid
 status at 90, the groundwater temperatures at 1086 and 1088, faults at 1680
 to 1683, two boosters at 4001 to 4052, and eight addresses the controller's
 own list shows ([below](#the-controllers-own-list)). It drops 4126 and 4128,
@@ -156,7 +156,7 @@ takes its rows with the width measured by `idm-dump --widths` and the rest
 left unstated, and marks them `gltmon`: 30 rows. A row the page prints
 without a name (68, 70, 72, 80, 4111, 4112) or with text for a value (528, 4116) stays out. Where the manual prints an address too, its row stands,
 unless the measured width contradicts its datatype: 1072, a `UCHAR` in the
-manual, reads two registers and fractional litres per minute, so the page's
+manual, reads two registers and fractional liters per minute, so the page's
 row stays; 4112, the manual's `FLOAT` `Leistungsbegrenzung Kaskade`, answers
 one register at a time on 20.24-2608, so its row goes. Identifiers for the
 flow temperature limits were joined by moving the settings, in
