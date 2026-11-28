@@ -13,7 +13,7 @@ although the mixer was driven "Zu".
 **Revised on 2026-11-28.** "Faulty" here was D's mixer valve stuck open,
 unable to move at all; its wiring was reversed besides, "Zu" opening it,
 until its two control wires were swapped after the valve's repair
-([2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped](2026-11-28-circuit-ds-mixer-turned-the-wrong-way-until-its-wires-were-swapped.md)).
+([2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns](2026-11-28-the-wiring-not-a-setting-decides-which-way-a-mixer-turns.md)).
 The findings on the pump and `HSx04` do not depend on either.
 
 ## What was set

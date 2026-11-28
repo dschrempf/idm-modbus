@@ -1,8 +1,8 @@
-# Circuit D's mixer turned the wrong way until its wires were swapped
+# The wiring, not a setting, decides which way a mixer turns
 
-2026-11-28, evening, on 20.24-2608, at -0.2 to -0.1 °C outdoors. After a
-mechanical repair of circuit D's mixer, the controller drove M44 "Zu" for
-the 13 minutes it was watched, with D's flow B54 at 27.4 to 27.6 °C
+2026-11-28, evening, on 20.24-2608, at -0.2 to -0.1 °C outdoors. Circuit
+D's mixer turned the wrong way: the controller drove M44 "Zu" for the
+13 minutes it was watched, with D's flow B54 at 27.4 to 27.6 °C
 against a set flow of 19.7 °C, and the mixer stood fully open. Swapping
 the mixer's two control wires at its actuator reversed it: "Zu" then
 closed the mixer, B54 fell to the set flow nine minutes after the first
@@ -13,7 +13,7 @@ The controller offers no setting that reverses a mixer.
 
 | Setting                                    | Value                                        |
 | ------------------------------------------ | -------------------------------------------- |
-| `HKD01` `N2_HC_D_MODE`, 1396               | 2, Normal, set by the household before 21:13 |
+| `HKD01` `N2_HC_D_MODE`, 1396               | 2, Normal, set before 21:13                  |
 | `HKD04` room target Normal                 | 15 °C                                        |
 | `HKD10` `N2_HC_HEATING_SLOPE`              | 0.3                                          |
 | `HSD01` `N2_HEATING_CIRCUIT_SYSTEM`        | 2, `N2_HS_REGULATED`                         |
@@ -31,13 +31,11 @@ at Fachmann level, lists no other setting for a circuit's mixer: `HSx07`,
 reverses one. 812199 §6.8 wires a mixer with three conductors, brown
 "Mischer auf" and black "Mischer zu".
 
-The mixer had been repaired that day, mechanically, by the household:
-before, its valve was stuck open and could not be moved at all. Its
-wiring was not touched in the repair, so it was reversed before it too.
-Its actuator has a terminal strip 1, 2, 3, A, B. Blue was on 1, brown on
-2 and black on 3. Between 21:27 and 21:33 the heat pump was switched off,
-brown and black were swapped, 2 black and 3 brown, and it was switched
-on again. Nothing was written to a register.
+Until that day D's valve had been stuck open; it was freed that day,
+and its wiring was not touched, so the wiring was reversed before too.
+Between 21:27 and 21:33 the heat pump was switched off, the brown and the
+black conductor were swapped at the actuator, and it was switched on
+again. Nothing was written to a register.
 
 ## What was recorded
 
@@ -59,8 +57,9 @@ channel's point there is an average over about 50 minutes before 21:20, and
 five minutes after; its timestamps are the controller's local time
 ([web-backend.md](../web-backend.md)).
 
-What the mixer did is the household's account, from its scale and from
-watching it: fully open before the swap, closing after the restart, and opening slowly at about 21:43.
+What the mixer did was read off its scale and watched, not recorded:
+fully open before the swap, closing after the restart, and opening slowly
+at about 21:43.
 
 ## The readings
 
@@ -129,7 +128,7 @@ after. M44 read "Aus" in every read from 21:36:10 to 21:43:39.
   likely reading; when the controller started is not recorded, so "Zu" ran
   at least 182 s.
 - **Whether the opening at 21:43 was pulses.** M44 read "Aus" in every
-  10 s read while the household saw the mixer open; pulses shorter than
+  10 s read while the mixer was seen to open; pulses shorter than
   the read interval are the likely reading, not checked.
 - **Why 1501 read "Aus" at 21:27:20**, with 1396 Normal, before the
   controller was switched off.
