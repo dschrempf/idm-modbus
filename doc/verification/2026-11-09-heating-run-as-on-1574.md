@@ -22,7 +22,7 @@ watch, as on 20.24-1574.
 | User level  | Fachmann, entered at 14:51:05 (`captures/navigator-10-level-20.24-2608-2026-11-09-1451.log`, its write time), not renewed                                          |
 | Span        | 14:50:52 to 16:29:04; 6245 from 14:51:12 to 15:51:32                                                                                                               |
 
-Times are the laptop's. 590 rounds, 10030 register reads, none failed. 1770
+Times are the host's. 590 rounds, 10030 register reads, none failed. 1770
 requests of the first web watch, none failed. 363 of the second: 360
 answered, the last three refused, as the level had fallen back. Software
 20.24-2608 on both channels throughout. Nothing was set but the user level;

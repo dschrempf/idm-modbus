@@ -1,10 +1,11 @@
 # With `PV011` at 0.1 min a meter-fed PV run swings and ends after 8 minutes
 
-2026-11-10, evening. One store charge on 74 written as a grid meter's
-export, with `PV011` shortened from 2.0 min to 0.1 min, its minimum, to learn
-whether the PI controller of the PV run settles once the mean of 74 adds no
-lag (`pv-control-of-74-and-88`, step 1). The simulated PV stepped down after
-the start program, to learn the lowest draw such a loop holds.
+2026-11-10, evening. One charge of the heating store on 74 written as a
+grid meter's export, with `PV011` shortened from 2.0 min to 0.1 min, its
+minimum, to learn whether the PI controller of the PV run settles once the
+mean of 74 adds no lag (`pv-control-of-74-and-88`, step 1). The simulated
+PV stepped down after the start program, to learn the lowest draw such a
+loop holds.
 
 It did not settle. After the start program the speed swung between about 35
 and 95 rps, the draw between 0.9 and 2.6 kW, with a period of about 90 s,
@@ -89,13 +90,14 @@ to 34 °C. 1004 read 0 and 1098 `nicht gesperrt` throughout.
 
 ## What it shows
 
-- **The mean's lag was not the whole cause of the overshoot.** With
-  `PV011` at 0.1 min the speed no longer ran to the top and held it, as it
-  did with 2.0 min on 2026-11-07, but it swung between about 35 and 95 rps
-  from the end of the start program on. What lag is left is the feed's: 74
-  is written every 10 s from a 4122 read every 10 s, so the controller sees
-  a change of speed 10 to 20 s late, and the gains, P 5.0 and I 10.0, are
-  too high for that.
+- **The mean's lag was not the whole cause of the overshoot.** With `PV011`
+  at 0.1 min the speed no longer ran to the top and held it, as it did with
+  2.0 min on 2026-11-07, but it swung between about 35 and 95 rps from the
+  end of the start program on. What lag is left is the feed's: 74 is
+  written every 10 s from a 4122 read every 10 s, so the controller sees a
+  change of speed 10 to 20 s late, and the gains, `IV017` P 5.0 and `IV018`
+  I 10.0 ([pv-control.md](../pv-control.md#what-sets-the-speed)), are too
+  high for that.
 - **A short negative mean does not end a run.** The mean stood below zero
   from 21:05:58 to 21:06:38, down to -1.02, 6 to 7 minutes after the start,
   and the run went on. Past the minimum runtime, on the morning of
@@ -135,6 +137,6 @@ With the PV menu as above and `PV011` at 0.1 min:
       1.0-4122/10/+180 0.8-4122/10/aus > write.log
     tools/runtable.py watch.jsonl --web webwatch.jsonl --writes write.log --mean 6
 
-`tools/drivepv.py` was deleted after commit 7bc8367d7f42, the last that has it,
-and `git show 7bc8367d7f42:tools/drivepv.py` recovers it. `idm-drive`, with
-a schedule of `schedules/`, took its place.
+`tools/drivepv.py` is recovered as
+[2026-11-08-power-limit-cap](2026-11-08-power-limit-cap.md#reproducing)
+says.

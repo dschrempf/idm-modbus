@@ -74,7 +74,7 @@ Each cell is the lowest to the highest reading of the span.
 - Circuit D's pump M34 ran from 03:59 to 05:58 but for the defrost, its
   Normal window by the controller's clock; D's flow 1356 rose from 20.5 to
   28.6 °C. It started no request: both requests were C's.
-- 1008, B38, rose from 19.7 to 22.5 °C between 21:37
+- 1008, the heating store's B38, rose from 19.7 to 22.5 °C between 21:37
   and 22:00 with the heat pump at rest, from two minutes after C's pump
   started.
 

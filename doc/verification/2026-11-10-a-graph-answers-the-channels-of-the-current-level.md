@@ -1,7 +1,7 @@
 # A graph answers the channels of the user level the controller is at
 
 2026-11-10, evening. Two graphs created by hand at Fachmann level to hold
-the 17 channels the Fachmann level adds, refrigerant
+the 17 channels the Fachmann level adds, most of them the refrigerant
 circuit's, which no graph held
 (`doc/verification/2026-11-09-graphs-record-every-channel.md`), then read
 at Fachmann and at Kunde level. Times are the controller's clock, which ran

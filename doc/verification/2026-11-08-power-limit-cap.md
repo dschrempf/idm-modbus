@@ -1,10 +1,10 @@
 # A limit at 4108 above the start program's draw caps a PV run
 
-2026-11-08, evening. One store charge on a constant surplus written to 74,
-with 4108 `Leistungsbegrenzung Wärmepumpe` at 1.5 kW from before the start,
-to learn whether 4108 caps the draw of a PV run where the limit lies above
-the start program's 1.2 kW (`power-limit-4108-semantics-unknown`,
-`pv-control-of-74-and-88`).
+2026-11-08, evening. One charge of the heating store on a constant surplus
+written to 74, with 4108 `Leistungsbegrenzung Wärmepumpe` at 1.5 kW from
+before the start, to learn whether 4108 caps the draw of a PV run where the
+limit lies above the start program's 1.2 kW
+(`power-limit-4108-semantics-unknown`, `pv-control-of-74-and-88`).
 
 It does. Once the start program was over, the speed rose from 50.4 to
 58.8 rps in one round of the watch and went no further: for 42 minutes the
@@ -96,7 +96,7 @@ throughout.
   write, the compressor 50 s later.
 - **Read with 2026-11-07,** a limit below the draw ends a run
   (`doc/verification/2026-11-07-power-limit.md`) and one above it caps the
-  climb. Where the line between the two runs, the runs do not say: 0.8 was
+  climb. Where the line lies between the two, the runs do not say: 0.8 was
   2.3 kW below the draw it met, 1.5 never below it.
 
 ## What the run does not settle

@@ -10,7 +10,7 @@ between 22:41 and 22:44:43, when the first read of it found 35; the pump
 started by the next round, 30 s later, with B54 at 21.9 °C, still above the
 set flow: the pump stops on the maximum, not on the set flow. D's mixer
 could not hold the flow down, so while the pump ran, the flow rose to the
-buffer's temperature although the mixer was driven "Zu".
+heating store's temperature although the mixer was driven "Zu".
 
 **Revised on 2026-11-28.** On 2026-11-24 D's mixer did not move, so
 this reading says nothing about which way a mixer turns
@@ -59,22 +59,22 @@ a register.
 
 ## The readings
 
-| Time     | Source        | D's mode                   | 1384 set flow | B54 flow | B38 buffer | M34 | M44   |
-| -------- | ------------- | -------------------------- | ------------- | -------- | ---------- | --- | ----- |
-| 21:29:25 | watch         | `Manuell Heizen`, "Heizen" | 0.00          | 19.27    | 28.23      |     |       |
-| 21:31:04 | watch         | `Zeitprogramm`, "Heizen"   | 0.00          | 19.28    | 28.22      |     |       |
-| 21:33:59 | graph         |                            |               |          |            | 1   |       |
-| 21:40:22 | graph         |                            |               |          |            | 0   |       |
-| 22:17:02 | watch         | `Zeitprogramm`, "Heizen"   | 20.00         | 23.40    | 27.56      |     |       |
-| 22:41    | page, printed | `activeMode` 1, `demand` 1 | 20.0          | 22.1     |            | off |       |
-| 22:44:43 | webwatch      |                            |               | 21.9     | 27.3       | 0   | "Aus" |
-| 22:45:13 | webwatch      |                            |               | 21.9     | 27.3       | 1   | "Aus" |
-| 22:46:43 | webwatch      |                            |               | 22.2     | 27.3       | 1   | "Zu"  |
-| 22:52:14 | webwatch      |                            |               | 26.5     | 26.9       | 1   | "Zu"  |
-| 22:59:14 | webwatch      |                            |               | 28.1     | 26.5       | 1   | "Zu"  |
-| 22:59:43 | webwatch      |                            |               | 28.2     | 26.5       | 0   | "Zu"  |
-| 23:01:43 | webwatch      |                            |               | 28.1     | 26.4       | 1   | "Zu"  |
-| 23:04:44 | webwatch      |                            |               | 28.2     | 26.2       | 1   | "Zu"  |
+| Time     | Source        | D's mode                   | 1384 set flow | B54 flow | B38 store | M34 | M44   |
+| -------- | ------------- | -------------------------- | ------------- | -------- | --------- | --- | ----- |
+| 21:29:25 | watch         | `Manuell Heizen`, "Heizen" | 0.00          | 19.27    | 28.23     |     |       |
+| 21:31:04 | watch         | `Zeitprogramm`, "Heizen"   | 0.00          | 19.28    | 28.22     |     |       |
+| 21:33:59 | graph         |                            |               |          |           | 1   |       |
+| 21:40:22 | graph         |                            |               |          |           | 0   |       |
+| 22:17:02 | watch         | `Zeitprogramm`, "Heizen"   | 20.00         | 23.40    | 27.56     |     |       |
+| 22:41    | page, printed | `activeMode` 1, `demand` 1 | 20.0          | 22.1     |           | off |       |
+| 22:44:43 | webwatch      |                            |               | 21.9     | 27.3      | 0   | "Aus" |
+| 22:45:13 | webwatch      |                            |               | 21.9     | 27.3      | 1   | "Aus" |
+| 22:46:43 | webwatch      |                            |               | 22.2     | 27.3      | 1   | "Zu"  |
+| 22:52:14 | webwatch      |                            |               | 26.5     | 26.9      | 1   | "Zu"  |
+| 22:59:14 | webwatch      |                            |               | 28.1     | 26.5      | 1   | "Zu"  |
+| 22:59:43 | webwatch      |                            |               | 28.2     | 26.5      | 0   | "Zu"  |
+| 23:01:43 | webwatch      |                            |               | 28.1     | 26.4      | 1   | "Zu"  |
+| 23:04:44 | webwatch      |                            |               | 28.2     | 26.2      | 1   | "Zu"  |
 
 The mode is 1396 and 1501, or the page's `mode` and `activeMode`; the page
 reads M34 as `pumpActive` false. At 22:41 the page also read `heatLimit`
@@ -95,7 +95,7 @@ from 23:01:43, once it was extended. D's set flow, a graph average, read
 - **`HSx04` caps the set flow.** 1384 read exactly 20.00, `HSD04`, until
   the maximum went to 35 °C, and then the curve's 20.2 to 20.6.
 - **Where the mixer cannot hold the flow down, the flow rises to the
-  buffer's temperature, and a maximum below it stops the pump minutes after
+  store's temperature, and a maximum below it stops the pump minutes after
   it starts.** B54 rose from 21.9 to 28.2 °C in 14 minutes with M44 driven
   "Zu", and ended above B38's 26.2 °C. The stop at 21:40, about six and
   a half minutes after the pump started, was one.

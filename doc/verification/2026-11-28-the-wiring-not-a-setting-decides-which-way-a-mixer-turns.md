@@ -41,7 +41,8 @@ on again. Nothing was written to a register.
 The two watches of Reproducing below,
 `captures/navigator-10-watch-20.24-2608-2026-11-28-2113.jsonl` and
 `captures/navigator-10-webwatch-20.24-2608-2026-11-28-2113.jsonl`, both
-from 21:13 to 21:43, stopped with SIGTERM. 4768 gives B54 and B38, 4789 M34 and M44, and the `system` overview D's set and actual
+from 21:13 to 21:43, stopped with SIGTERM. 4768 gives B54 and the heating
+store's B38, 4789 M34 and M44, and the `system` overview D's set and actual
 flow. While the heat pump was switched off, the Modbus watch lost every
 read from 21:27:39 to 21:33:01 and the web watch from 21:27:50 to 21:33:04;
 each lost one round more at about 21:41:30. The web watch held the Fachmann
@@ -71,27 +72,27 @@ Before the swap, every 10 s from 21:13:53 to 21:27:20:
 The graph's averages that evening, D's pump running from 17:00 to 17:38,
 18:13 to 19:00, 19:46 to 20:25 and from 20:55:
 
-| Time  | B54 flow | B38 buffer |
-| ----- | -------- | ---------- |
-| 15:15 | 21.4     | 32.8       |
-| 17:47 | 26.5     | 27.7       |
-| 18:38 | 26.5     | 25.0       |
-| 19:29 | 27.1     | 20.8       |
-| 20:46 | 25.0     | 19.6       |
+| Time  | B54 flow | B38 store |
+| ----- | -------- | --------- |
+| 15:15 | 21.4     | 32.8      |
+| 17:47 | 26.5     | 27.7      |
+| 18:38 | 26.5     | 25.0      |
+| 19:29 | 27.1     | 20.8      |
+| 20:46 | 25.0     | 19.6      |
 
 After the swap, the first row joining the web watch's reads of 21:33:07
 and 21:33:08 with 1384 of 21:33:10:
 
-| Time     | 1384 set flow | B54 flow | B38 buffer | M34 | M44   |
-| -------- | ------------- | -------- | ---------- | --- | ----- |
-| 21:33:08 | 19.71         | 26.8     | 18.5       | 1   | "Zu"  |
-| 21:34:19 | 19.70         | 27.1     | 18.5       | 1   | "Zu"  |
-| 21:35:19 | 19.70         | 27.0     | 18.5       | 1   | "Zu"  |
-| 21:36:10 | 19.70         | 26.1     | 18.5       | 1   | "Aus" |
-| 21:38:09 | 19.70         | 22.8     | 18.5       | 1   | "Aus" |
-| 21:40:09 | 19.70         | 20.7     | 18.5       | 1   | "Aus" |
-| 21:42:09 | 19.71         | 19.7     | 18.5       | 1   | "Aus" |
-| 21:43:39 | 19.70         | 19.3     | 18.5       | 1   | "Aus" |
+| Time     | 1384 set flow | B54 flow | B38 store | M34 | M44   |
+| -------- | ------------- | -------- | --------- | --- | ----- |
+| 21:33:08 | 19.71         | 26.8     | 18.5      | 1   | "Zu"  |
+| 21:34:19 | 19.70         | 27.1     | 18.5      | 1   | "Zu"  |
+| 21:35:19 | 19.70         | 27.0     | 18.5      | 1   | "Zu"  |
+| 21:36:10 | 19.70         | 26.1     | 18.5      | 1   | "Aus" |
+| 21:38:09 | 19.70         | 22.8     | 18.5      | 1   | "Aus" |
+| 21:40:09 | 19.70         | 20.7     | 18.5      | 1   | "Aus" |
+| 21:42:09 | 19.71         | 19.7     | 18.5      | 1   | "Aus" |
+| 21:43:39 | 19.70         | 19.3     | 18.5      | 1   | "Aus" |
 
 B54 fell by 0.2 to 0.3 K every 10 s from 21:35:20 to 21:39, and by 0.1 K
 after. M44 read "Aus" in every read from 21:36:10 to 21:43:39.
@@ -102,9 +103,9 @@ after. M44 read "Aus" in every read from 21:36:10 to 21:43:39.
   With B54 7.8 K above 1384 it held M44 at "Zu" without a break.
 - **Before the swap "Zu" opened the mixer.** It stood fully open after
   13 minutes of "Zu", far past `HSD07`'s 150 s for a full stroke, and B54
-  stayed 8 to 9 K above the buffer's sensor. A closed mixer only
+  stayed 8 to 9 K above B38, the store's sensor. A closed mixer only
   recirculates D's return, which gains no heat, so the flow came from the
-  buffer above its sensor, which read 32.8 °C at 15:15 and cooled from
+  store above its sensor, which read 32.8 °C at 15:15 and cooled from
   below as D drew on it.
 - **After the swap "Zu" closed it.** B54 began to fall about two minutes
   after the first "Zu" read, as the water standing in the line reached the
@@ -112,7 +113,7 @@ after. M44 read "Aus" in every read from 21:36:10 to 21:43:39.
 - **The controller cannot correct a mixer turning the wrong way.** No
   setting reverses it, and the PI loop only drives it further to the end
   it should leave: open while too warm, closed while too cold. D's flow
-  was then bounded only by the buffer and by `HSD04`, which stops the pump
+  was then bounded only by the store and by `HSD04`, which stops the pump
   ([2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum](2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum.md)).
 
 ## Open

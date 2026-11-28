@@ -1,9 +1,9 @@
 # A PV run capped at 1.0 kW from the start holds 30 minutes, then ends below `PV006`
 
-2026-11-09, evening. One store charge on a constant surplus written to 74,
-with 4108 `Leistungsbegrenzung Wärmepumpe` at 1.0 kW from before the start
-and held, to learn whether the lowest limit that caps a run lets the start
-program through, and how long a run at that limit holds
+2026-11-09, evening. One charge of the heating store on a constant surplus
+written to 74, with 4108 `Leistungsbegrenzung Wärmepumpe` at 1.0 kW from
+before the start and held, to learn whether the lowest limit that caps a
+run lets the start program through, and how long a run at that limit holds
 (`power-limit-4108-semantics-unknown`, `pv-control-of-74-and-88`). A web
 watch read the controller's reason for the request each round
 (`watch-the-request-reason-pv-in-idm-web`).
@@ -170,6 +170,6 @@ and after the run
 
     IDM_PIN=... tools/webprobe.py HOST > webapi.json
 
-`tools/drivepv.py` was deleted after commit 7bc8367d7f42, the last that has it,
-and `git show 7bc8367d7f42:tools/drivepv.py` recovers it. `idm-drive`, with
-a schedule of `schedules/`, took its place.
+`tools/drivepv.py` is recovered as
+[2026-11-08-power-limit-cap](2026-11-08-power-limit-cap.md#reproducing)
+says.

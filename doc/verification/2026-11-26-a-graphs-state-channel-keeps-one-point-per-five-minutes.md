@@ -1,4 +1,4 @@
-# A graph's state channel keeps one point per five minutes
+# A graph's state channel keeps at most one point per five minutes
 
 2026-11-26, on 20.24-2608, from captures of 2026-11-09, 2026-11-24 and
 2026-11-26. A state channel of a graph does not have a point at every
