@@ -67,6 +67,12 @@ A `level` log is what `idm-web` printed when it changed the user level
 during a watch, each change after the laptop's time. It says which stretch of
 a `webwatch` capture was asked at which level.
 
+A `dump` capture is what `tools/capture-dump` printed: each part after a
+line `# COMMAND, TIME` naming it, `HOST` for the address. A part that failed
+is followed by a line `# COMMAND exited N`, and the parts after it ran all
+the same; a setting the user level does not reach reads `not accessible at
+user level`.
+
 A `show` capture is what `idm-web --show` printed, after the laptop's
 time: the settings as they stood before, during and after an experiment that
 changed them.
