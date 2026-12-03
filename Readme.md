@@ -90,7 +90,8 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   `--fachmann`, after `--reason` if both are given, holds the Fachmann
   level for the watch: it enters the level, renews it before the
   controller's sixty minutes are up, and leaves it when the watch ends,
-  also on Ctrl-C or SIGTERM. Each change of level is a line of its own.
+  also on Ctrl-C, SIGTERM or SIGHUP. Each change of level is a line of its
+  own.
 - `--enter-fachmann` switches to the Fachmann (installer) level, using the
   code derived from the controller's clock. `--leave-fachmann` switches back.
 
@@ -108,9 +109,9 @@ measurements, not for everyday use:
   before the run, in one process and one session: it reads the schedule's
   watch and the compressor's status and draw every round, writes 74, 88 and
   4108 as the current phase says, and writes the schedule's final values to
-  88, 4108 and 74 on every exit, SIGINT and SIGTERM included. On the
-  machine, a SIGTERM ends a run with the finals written and read back, and
-  a second one does not cut them short
+  88, 4108 and 74 on every exit, SIGINT, SIGTERM and SIGHUP included. On
+  the machine, a SIGTERM ends a run with the finals written and read back,
+  and a second one does not cut them short
   (`doc/verification/2026-11-11-idm-drive-writes-its-finals-through-a-second-sigterm.md`).
   Its output is a single JSONL stream, the reads in the format of
   `idm-dump --watch` and the events beside them. `idm-drive --check SCHEDULE`

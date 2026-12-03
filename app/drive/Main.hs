@@ -37,7 +37,7 @@ import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import System.Posix.Process (getProcessID)
-import System.Posix.Signals (Handler (..), installHandler, sigINT, sigTERM)
+import System.Posix.Signals (Handler (..), installHandler, sigHUP, sigINT, sigTERM)
 
 main :: IO ()
 main = do
@@ -57,10 +57,10 @@ usage = do
   putStrLn "  the controller at HOST: every round it reads the registers the"
   putStrLn "  schedule watches and 1100 and 4122, and writes what the current"
   putStrLn "  phase says to 74, 88 and 4108. On every exit, the end of the"
-  putStrLn "  schedule, the compressor's stop, SIGINT, SIGTERM or an error, it"
-  putStrLn "  writes the schedule's final values, to 88, 4108 and 74 in this"
-  putStrLn "  order. It writes nothing unless the controller runs the software"
-  putStrLn "  the table describes, data/navigator-10-software.tsv."
+  putStrLn "  schedule, the compressor's stop, SIGINT, SIGTERM, SIGHUP or an"
+  putStrLn "  error, it writes the schedule's final values, to 88, 4108 and 74"
+  putStrLn "  in this order. It writes nothing unless the controller runs the"
+  putStrLn "  software the table describes, data/navigator-10-software.tsv."
   putStrLn "  It prints one JSONL stream: a line per read, as idm-dump --watch"
   putStrLn "  prints it, and a line per event, with an \"event\" field. The"
   putStrLn "  first event names the pid to send SIGTERM to."
@@ -165,7 +165,8 @@ stepEvent emitAt r e = case e of
     at1100 = maybe getZonedTime (pure . askedAt) (askedOf r 1100) >>= \t -> emitAt t (stepEntry e)
 
 -- | The line of what the drive did: a read as a watch writes it, and the
--- rest as events. The finals ignore SIGINT and SIGTERM from their beginning.
+-- rest as events. The finals ignore SIGINT, SIGTERM and SIGHUP from their
+-- beginning.
 driveEvent :: (String -> IO ()) -> (Entry -> IO ()) -> DriveEvent -> IO ()
 driveEvent line emit e = do
   case e of
@@ -173,8 +174,8 @@ driveEvent line emit e = do
     _ -> pure ()
   either line emit (driveEntry sessionSoftware (isRight . writable) e)
 
--- | On the first SIGINT or SIGTERM, ignore both from then on, write a
--- @signal@ line, and interrupt the drive, whose finals then run under the
+-- | On the first SIGINT, SIGTERM or SIGHUP, ignore all three from then on,
+-- write a @signal@ line, and interrupt the drive, whose finals then run under the
 -- ordinary mask, so that the timeouts of their requests still work. The
 -- drive is interrupted also where the line cannot be written, as when
 -- stdout is a pipe whose reader the same SIGINT ended.
@@ -184,6 +185,9 @@ interruptOnSignals emit mainThread = do
   let on signal name = void (installHandler signal (Catch (once fired signal name)) Nothing)
   on sigINT "SIGINT"
   on sigTERM "SIGTERM"
+  -- a hangup, as where the ssh session the drive runs in drops, would
+  -- otherwise end it without the finals
+  on sigHUP "SIGHUP"
   where
     once fired signal name = do
       first <- atomicModifyIORef' fired (\f -> (True, not f))
@@ -194,8 +198,8 @@ interruptOnSignals emit mainThread = do
           throwTo mainThread (Interruption signal)
         else pure ()
 
--- | Ignore SIGINT and SIGTERM, also for an exit that no signal began: under
+-- | Ignore SIGINT, SIGTERM and SIGHUP, also for an exit that no signal began: under
 -- the ordinary mask, a second interruption would arrive at the first wait
 -- for an answer.
 ignoreSignals :: IO ()
-ignoreSignals = mapM_ (\signal -> void (installHandler signal Ignore Nothing)) [sigINT, sigTERM]
+ignoreSignals = mapM_ (\signal -> void (installHandler signal Ignore Nothing)) [sigINT, sigTERM, sigHUP]

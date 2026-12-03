@@ -29,7 +29,7 @@ import IDM.Navigator.Web.Session
 import System.Environment (getArgs, getProgName, lookupEnv)
 import System.Exit (ExitCode (..), exitFailure)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
-import System.Posix.Signals (Handler (..), Signal, installHandler, sigINT, sigTERM)
+import System.Posix.Signals (Handler (..), Signal, installHandler, sigHUP, sigINT, sigTERM)
 import Text.Printf (printf)
 import Text.Read (readMaybe)
 
@@ -267,8 +267,8 @@ levelText l = case l of
 --
 -- At 'HoldFachmann', the level is read first in every round and 'decide'
 -- says what to do about it; a change of level is a line of its own,
--- 'levelLine'. The level is left on every exit, with SIGINT and SIGTERM
--- ignored from the first of them on.
+-- 'levelLine'. The level is left on every exit, with SIGINT, SIGTERM and
+-- SIGHUP ignored from the first of them on.
 watch :: Host -> Pin -> Period -> [Query] -> Hold -> IO ()
 watch host pin (Period seconds) queries hold = do
   hSetBuffering stdout LineBuffering
@@ -426,27 +426,29 @@ leaveAtExit host pin current = do
               Right (NoNotice l) -> True <$ complain ("the level was not left: " <> noNotice l)
               Left e -> False <$ complain ("the level was not left: " <> show e)
 
--- | Handle SIGINT and SIGTERM, in place of GHC's default for SIGINT. The
--- first of either ignores both from then on and interrupts the watch, whose
--- leave then runs under the ordinary mask, so that its requests' timeouts
--- still work.
+-- | Handle SIGINT, SIGTERM and SIGHUP, in place of GHC's default for SIGINT
+-- and the system's for SIGHUP, which would end the watch without leaving the
+-- level, as where the ssh session it runs in drops. The first of them
+-- ignores all three from then on and interrupts the watch, whose leave then
+-- runs under the ordinary mask, so that its requests' timeouts still work.
 interruptOnSignals :: ThreadId -> IO ()
 interruptOnSignals mainThread = do
   fired <- newIORef False
   let on signal interruption = void (installHandler signal (Catch (once fired interruption)) Nothing)
   on sigINT (throwTo mainThread UserInterrupt)
-  -- the exit status of a process a SIGTERM ended
+  -- the exit status of a process the signal ended
   on sigTERM (throwTo mainThread (ExitFailure (128 + fromIntegral sigTERM)))
+  on sigHUP (throwTo mainThread (ExitFailure (128 + fromIntegral sigHUP)))
   where
     once fired interruption = do
       first <- atomicModifyIORef' fired (\f -> (True, not f))
       if first then ignoreSignals >> interruption else pure ()
 
--- | Ignore SIGINT and SIGTERM, also for an exit that no signal began: under
+-- | Ignore SIGINT, SIGTERM and SIGHUP, also for an exit that no signal began: under
 -- the ordinary mask, a second interruption would arrive at the first wait
 -- for an answer.
 ignoreSignals :: IO ()
-ignoreSignals = mapM_ ignore [sigINT, sigTERM]
+ignoreSignals = mapM_ ignore [sigINT, sigTERM, sigHUP]
   where
     ignore :: Signal -> IO ()
     ignore signal = void (installHandler signal Ignore Nothing)

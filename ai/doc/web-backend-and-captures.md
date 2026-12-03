@@ -87,11 +87,11 @@ take; after `maxTries` of them in a row, `gapSeconds` apart, the watch
 reads on at Kunde and tries no more, so that it cannot run into
 `N2_USERLEVELINPUTBLOCKED`. The module documents the three constants and
 the measurement behind each. Without a `Writable` it tries nothing. It
-leaves the level on every exit, with SIGINT and SIGTERM ignored from the
-first of them on, and at Kunde that leave sends nothing. It exits at once,
-having sent nothing, on other software, at a level neither Kunde nor
-Fachmann, or at Fachmann without the notice. Each change of level is a line
-of the webwatch with `level` and `userLevel`, and no `request`.
+leaves the level on every exit, with SIGINT, SIGTERM and SIGHUP ignored
+from the first of them on, and at Kunde that leave sends nothing. It exits
+at once, having sent nothing, on other software, at a level neither Kunde
+nor Fachmann, or at Fachmann without the notice. Each change of level is a
+line of the webwatch with `level` and `userLevel`, and no `request`.
 On the machine, a 70-minute watch renewed the level at 55 minutes, and the
 entry after the 30 s gap took
 (`doc/verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md`).
