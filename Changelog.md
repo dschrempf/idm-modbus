@@ -152,16 +152,17 @@ Nothing has been released yet; this is the package as it stands.
   every round, enters it, renews it 55 minutes from each entry by leaving
   it and entering 30 s later, enters again where it fell back, reads on at
   Kunde after three entries in a row that did not take, and leaves it on
-  every exit, SIGINT and SIGTERM included. Each change of level is a line
-  of the webwatch.
+  every exit, SIGINT, SIGTERM and SIGHUP included. Each change of level is
+  a line of the webwatch.
 - `idm-drive HOST SCHEDULE` runs a schedule of `schedules/`, fixed before
   the run, on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
   read every round, its writes of 74, 88 and 4108, 74 computed from 4122
   where a phase states its PV, and the finals to 88, 4108 and 74 on every
-  exit. It prints one JSONL stream, the reads as `idm-dump --watch` prints
-  them and a line per event, `begin` with the pid and the schedule's text
-  first and `end` with why last. `idm-drive --check SCHEDULE` prints the
-  schedule's phases and connects to nothing.
+  exit, SIGINT, SIGTERM and SIGHUP included. It prints one JSONL stream,
+  the reads as `idm-dump --watch` prints them and a line per event, `begin`
+  with the pid and the schedule's text first and `end` with why last.
+  `idm-drive --check SCHEDULE` prints the schedule's phases and connects to
+  nothing.
 - Every capture records the software its session read, and a capture's
   name carries it. `captures/README.md` names each kind, among them the
   text of `idm-dump HOST` with `idm-web HOST --status` and `--show`, as
