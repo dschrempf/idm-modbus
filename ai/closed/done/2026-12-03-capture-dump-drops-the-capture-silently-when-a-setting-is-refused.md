@@ -25,3 +25,13 @@ the script does not say.
 - Any other failure after the temporary file exists (a lost connection
   during `idm-dump`) leaves nothing and says nothing too; the same fix
   should cover it.
+
+## Outcome
+
+Closed 2026-12-03. `tools/capture-dump` runs each part under `part`, which
+records a failure in the capture as `# COMMAND exited N` and goes on; the
+capture is kept under its usual name, its path printed, each failure and
+each refusal named on stderr with a pointer to `--enter-fachmann`, and the
+script exits 1. The script's header, `CLAUDE.md`, `captures/README.md` and
+`Changelog.md` say so. Tried against stub binaries, not on the machine: a
+refused setting, and `idm-dump` failing as well.
