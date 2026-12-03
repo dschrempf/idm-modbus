@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Capture a dump: idm-dump HOST as printed, then idm-web HOST --status and
+# --show SETTING... (4768, the sensors, by default), into
+# captures/navigator-10-dump-SOFTWARE-YYYY-MM-DD-HHMM.txt. Prints its path.
+#
+#   IDM_PIN=... tools/capture-dump HOST [SETTING...]
+#
+# Builds first, then runs the binaries themselves: what nix and cabal print
+# goes to the terminal, never into the capture. Run from the repository root,
+# inside `nix develop` or not.
+set -euo pipefail
+
+if [[ $# -lt 1 ]]; then
+  echo "usage: IDM_PIN=... $0 HOST [SETTING...]" >&2
+  exit 2
+fi
+if [[ -z ${IDM_PIN:-} ]]; then
+  echo "$0: IDM_PIN is not set" >&2
+  exit 2
+fi
+if ! command -v cabal >/dev/null; then
+  exec nix develop --quiet -c "$0" "$@"
+fi
+
+host=$1
+shift
+settings=("${@:-4768}")
+
+cabal build -v0 exe:idm-dump exe:idm-web >&2
+dump=$(cabal list-bin -v0 exe:idm-dump)
+web=$(cabal list-bin -v0 exe:idm-web)
+
+start=$(date '+%Y-%m-%d-%H%M')
+tmp=$(mktemp "captures/.capture-dump-$start-XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+stamp() { date '+%Y-%m-%d %H:%M'; }
+{
+  echo "# idm-dump HOST, $(stamp)"
+  "$dump" "$host"
+  echo "# idm-web HOST --status, $(stamp)"
+  "$web" "$host" --status
+  echo "# idm-web HOST --show ${settings[*]}, $(stamp)"
+  "$web" "$host" --show "${settings[@]}"
+} >"$tmp"
+
+# The software as doc/software-versions.md spells it, from the status's line
+# `software    T_NAV10_20.24-2608-g0c686ed41`.
+software=$(sed -n 's/^software *T_NAV10_\([0-9.]*-[0-9]*\)-.*/\1/p' "$tmp" | head -n1)
+if [[ -z $software ]]; then
+  echo "$0: no software line in the capture; left at $tmp" >&2
+  trap - EXIT
+  exit 1
+fi
+
+out="captures/navigator-10-dump-$software-$start.txt"
+if [[ -e $out ]]; then
+  echo "$0: $out exists; left the capture at $tmp" >&2
+  trap - EXIT
+  exit 1
+fi
+mv "$tmp" "$out"
+trap - EXIT
+echo "$out"

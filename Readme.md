@@ -145,6 +145,7 @@ port 502 with unit id 1.
 | `data/navigator-10-software.tsv`              | the controller software the table describes, the only one writes are allowed on; hand-written                                                      |
 | `captures/`                                   | raw answers from a real machine, apart from what the parameter list already says; not in git; `captures/README.md` explains the files              |
 | `tools/transcribe.py`                         | regenerates both TSVs and the targets module from the manual's PDF                                                                                 |
+| `tools/capture-dump`                          | captures a dump, `idm-dump` and the sensors over the web, under the name `captures/README.md` gives                                                |
 | `tools/webprobe.py`                           | records the web backend's answers, using reads only                                                                                                |
 | `schedules/`, `tools/runtable.py`             | the schedules `idm-drive` runs, fixed before a run, and lining a run up with what the controller did                                               |
 | `lib/core/IDM/Modbus/TCP/Internal.hs`         | Modbus framing; `lib/core/IDM/Modbus/TCP.hs` is the part a consumer can use, which can neither connect nor write                                   |
