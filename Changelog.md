@@ -176,6 +176,11 @@ Nothing has been released yet; this is the package as it stands.
   columns `mode`, `info`, `level`, `export` and `written` where its inputs
   hold them. `--writes` reads the write logs of the runs before
   `idm-drive`. `tools/test_runtable.py` tests it on `tools/fixtures/`.
+- `tools/capture-dump`, which builds first and then writes a dump capture
+  under its name, so what nix and cabal print stays out of it. A part that
+  fails, a setting the user level does not reach among them, is recorded
+  in the capture and does not stop the others; the capture is kept, the
+  failures are named on stderr, and the script exits 1.
 - `doc/`, the topic documents listed in `doc/README.md`, and
   `doc/verification/`, the measurements, one per file, that every claim
   about the machine cites.

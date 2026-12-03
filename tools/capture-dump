@@ -8,6 +8,12 @@
 # Builds first, then runs the binaries themselves: what nix and cabal print
 # goes to the terminal, never into the capture. Run from the repository root,
 # inside `nix develop` or not.
+#
+# A setting outside the Kunde level, such as HSx40 or AE025, needs
+# `idm-web HOST --enter-fachmann` first; at Kunde it is refused. A part that
+# fails, a refused setting among them, leaves a line `# ... exited N` in the
+# capture and does not stop the others: the capture is kept and named all the
+# same, the failures are named on stderr, and the script exits 1.
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
@@ -35,14 +41,31 @@ tmp=$(mktemp "captures/.capture-dump-$start-XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 
 stamp() { date '+%Y-%m-%d %H:%M'; }
+failed=()
+# Run a part of the capture under its label; where it fails, record that in
+# the capture and go on.
+part() {
+  local label=$1 status=0
+  shift
+  echo "# $label, $(stamp)"
+  "$@" || status=$?
+  if [[ $status -ne 0 ]]; then
+    echo "# $label exited $status"
+    failed+=("$label exited $status")
+  fi
+}
 {
-  echo "# idm-dump HOST, $(stamp)"
-  "$dump" "$host"
-  echo "# idm-web HOST --status, $(stamp)"
-  "$web" "$host" --status
-  echo "# idm-web HOST --show ${settings[*]}, $(stamp)"
-  "$web" "$host" --show "${settings[@]}"
+  part "idm-dump HOST" "$dump" "$host"
+  part "idm-web HOST --status" "$web" "$host" --status
+  part "idm-web HOST --show ${settings[*]}" "$web" "$host" --show "${settings[@]}"
 } >"$tmp"
+
+for f in "${failed[@]}"; do
+  echo "$0: $f" >&2
+done
+if grep ' not accessible at user level ' "$tmp" >&2; then
+  echo "$0: a refused setting needs a higher user level; \`idm-web HOST --enter-fachmann\` reaches Fachmann" >&2
+fi
 
 # The software as doc/software-versions.md spells it, from the status's line
 # `software    T_NAV10_20.24-2608-g0c686ed41`.
@@ -62,3 +85,6 @@ fi
 mv "$tmp" "$out"
 trap - EXIT
 echo "$out"
+if [[ ${#failed[@]} -ne 0 ]]; then
+  exit 1
+fi
