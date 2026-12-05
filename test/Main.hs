@@ -707,6 +707,11 @@ checks =
             -- a Fachmann level the watch did not enter, as at its beginning
             && at Fachmann Unentered == Renew
     ),
+    ( "a web watch renews the level only with a period shorter than the margin left of the sixty minutes",
+      renewAfterSeconds + renewalMarginSeconds == 60 * 60
+        && periodFits (renewalMarginSeconds - 1)
+        && not (periodFits renewalMarginSeconds)
+    ),
     ( "a level that fell back is entered again at the next round",
       decide CanWrite (Just Customer) (Holding (Tries 0) (Entered 600)) == FellBack
         && decide CanWrite (Just Customer) (Holding (Tries 0) Unentered) == Try

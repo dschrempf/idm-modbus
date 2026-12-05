@@ -74,7 +74,14 @@ modeArg :: [String] -> IO Mode
 modeArg args = case args of
   ["--status"] -> pure Report
   ("--show" : ids@(_ : _)) -> Show <$> traverse settingArg ids
-  ("--watch" : period : rest) -> uncurry . Watch <$> periodArg period <*> watchArgs rest
+  ("--watch" : period : rest) -> do
+    p@(Period n) <- periodArg period
+    (queries, hold) <- watchArgs rest
+    case hold of
+      HoldFachmann
+        | not (periodFits (fromIntegral n)) ->
+            die (period <> ": --fachmann renews the level " <> marginText <> " before it ends, and needs a shorter period")
+      _ -> pure (Watch p queries hold)
   ["--enter-fachmann"] -> pure Enter
   ["--leave-fachmann"] -> pure Leave
   _ -> usage
@@ -125,7 +132,7 @@ usage = do
   hPutStrLn stderr $ "  Fachmann level, renews it " <> show (round (renewAfterSeconds / 60) :: Int) <> " minutes from each entry, and leaves it"
   hPutStrLn stderr "  on every exit where its own entry may stand; a line records each"
   hPutStrLn stderr $ "  change of level. It gives up after " <> show tries <> " entries in a row that did"
-  hPutStrLn stderr "  not take, and reads on."
+  hPutStrLn stderr $ "  not take, and reads on. It needs SECONDS shorter than " <> marginText <> "."
   hPutStrLn stderr "  --enter-fachmann sends the code of the controller's clock, from"
   hPutStrLn stderr "  Kunde only; --leave-fachmann acknowledges the notice that level"
   hPutStrLn stderr "  raises, from Fachmann only. The level holds, for the display as"
@@ -138,6 +145,10 @@ usage = do
   exitFailure
   where
     Tries tries = maxTries
+
+-- | 'renewalMarginSeconds', for a person.
+marginText :: String
+marginText = show (round renewalMarginSeconds :: Int) <> " s"
 
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
