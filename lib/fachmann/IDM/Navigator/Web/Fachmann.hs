@@ -28,6 +28,8 @@ module IDM.Navigator.Web.Fachmann
     Claim (..),
     claimAfter,
     renewAfterSeconds,
+    renewalMarginSeconds,
+    periodFits,
     gapSeconds,
     maxTries,
   )
@@ -175,12 +177,24 @@ claimAfter a = case a of
   Untaken (Declined _) -> Unclaimed
   Preempted -> Unclaimed
 
--- | Seconds from an entry to its renewal, five minutes short of the sixty
--- the controller grants (@doc/verification/2026-11-09-heating-run-as-on-1574.md@),
--- room for a round's period, the pause of 'gapSeconds' and the entry's own
--- wait for the hour to turn.
+-- | Seconds from an entry to its renewal, 'renewalMarginSeconds' short of
+-- the sixty minutes the controller grants
+-- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@).
 renewAfterSeconds :: Double
-renewAfterSeconds = 55 * 60
+renewAfterSeconds = 60 * 60 - renewalMarginSeconds
+
+-- | Seconds from a renewal's due time to the end of the level: room for a
+-- round's period, the pause of 'gapSeconds' and the entry's own wait for the
+-- hour to turn.
+renewalMarginSeconds :: Double
+renewalMarginSeconds = 5 * 60
+
+-- | Whether a watch whose rounds start the seconds apart renews in time: the
+-- round that leaves the level must fall within 'renewalMarginSeconds'. With
+-- a longer period the level ends before the watch renews it, and the pages
+-- of the Fachmann level are refused until a round enters it again.
+periodFits :: Double -> Bool
+periodFits period = period < renewalMarginSeconds
 
 -- | Seconds from a leave to the entry after it, and from a try that did not
 -- take to the next. An entry sent seconds after a leave answered success and

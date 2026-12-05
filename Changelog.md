@@ -165,7 +165,8 @@ Nothing has been released yet; this is the package as it stands.
   Kunde after three entries in a row that did not take, and leaves it on
   every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
   own may stand: a Fachmann level it did not enter it leaves alone then.
-  Each change of level is a line of the webwatch. A `SETTING` is a whole
+  Each change of level is a line of the webwatch. It refuses a period of
+  5 minutes or more, which would miss the renewal. A `SETTING` is a whole
   number, 0 or more.
 - `idm-drive HOST SCHEDULE` runs a schedule of `schedules/`, fixed before
   the run, on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
