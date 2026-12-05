@@ -52,6 +52,7 @@ import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Session (softwareOf)
 import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Write.Core
+import Link (linkChecks)
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS
@@ -71,8 +72,9 @@ main = do
   idles <- idleChecks
   written <- phasesWrittenBack
   web <- webChecks
+  links <- linkChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web)
+  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web <> links)
   if passed then putStrLn "all checks passed" else exitFailure
 
 -- | The checks of a web session against a fake backend on the loopback

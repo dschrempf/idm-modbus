@@ -19,6 +19,7 @@ module IDM.Navigator.Client
     sessionPoll,
     sessionSoftware,
     sessionIdleSeconds,
+    ended,
     open,
     close,
     withSession,
@@ -109,6 +110,11 @@ close = disconnect . sessionConnection
 sessionIdleSeconds :: Session -> IO Double
 sessionIdleSeconds = idleSeconds . sessionConnection
 
+-- | Why the session's connection ended, if it has; every later request on it
+-- fails unsent.
+ended :: Session -> IO (Maybe Ending)
+ended = endedWith . sessionConnection
+
 withSession :: Patience -> Poll -> Host -> Port -> UnitId -> (Session -> IO a) -> IO a
 withSession patience poll host port unit = bracket (open patience poll host port unit) close
 
@@ -119,11 +125,11 @@ readSoftware conn poll = do
   major <- part 522
   minor <- part 524
   patch <- part 526
-  pure $ case mapMaybe ended [major, minor, patch] of
+  pure $ case mapMaybe endedBy [major, minor, patch] of
     why : _ -> Left why
     [] -> Right (ModbusVersion <$> major <*> minor <*> patch)
   where
-    ended r = case r of
+    endedBy r = case r of
       Left (Ended why) -> Just why
       Left (Unsent why) -> Just why
       _ -> Nothing
