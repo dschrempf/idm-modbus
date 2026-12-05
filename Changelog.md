@@ -126,7 +126,8 @@ Nothing has been released yet; this is the package as it stands.
   a `DriveEvent`, handed to a callback. `driveWith` drives over any
   `DriveRequests`, for the test suite.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
-  websocket on port 61220. `Query` has a constructor for each read,
+  websocket on port 61220, `webPort`, which `open` and `withSession` take
+  as the Modbus session takes 502. `Query` has a constructor for each read,
   `overview`, `detail` and `traverse`, and none for `save` or `execute`.
   Settings arrive with the manufacturer's parameter identifier, and info
   pages parse to rows of designator, label, value and unit. A setting the

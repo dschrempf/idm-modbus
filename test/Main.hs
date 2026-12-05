@@ -23,6 +23,7 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (group, isInfixOf, nub, sort)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
@@ -53,6 +54,7 @@ import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Write.Core
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
+import qualified Network.WebSockets as WS
 import System.Directory (listDirectory)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
@@ -68,9 +70,55 @@ main = do
   addresses <- addressChecks
   idles <- idleChecks
   written <- phasesWrittenBack
+  web <- webChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written)
+  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web)
   if passed then putStrLn "all checks passed" else exitFailure
+
+-- | The checks of a web session against a fake backend on the loopback
+-- interface, which takes any PIN, refuses the version read, and answers
+-- nothing after it.
+webChecks :: IO [Check]
+webChecks = do
+  results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
+    port <- N.socketPort lsock
+    let pace = Web.defaultPace {Web.paceIntervalMicroseconds = 0, Web.pacePatienceMicroseconds = 2000000}
+    bracket (forkIO (backend lsock)) killThread $ \_ ->
+      bracket (Web.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin "0000")) (either (const (pure ())) Web.close) $ \case
+        Left e -> pure (Left ("the session did not open: " <> show e))
+        Right s -> do
+          done <- newEmptyMVar
+          asker <- forkIO (try (Web.askStatus s) >>= putMVar done)
+          -- the request is out, and its answer will not come
+          threadDelay 200000
+          throwTo asker Signalled
+          first <- takeMVar done
+          lost <- Web.ended s
+          second <- timeout 1000000 (Web.askStatus s)
+          pure $ do
+            expect (either fromException (const Nothing) first) (Just Signalled)
+            expect lost (Just "an exception interrupted a request")
+            expect second (Just (Left (Web.Lost "an exception interrupted a request")))
+  pure
+    [ ( "an exception that interrupts a web request ends the session, and the next request fails unsent",
+        fromMaybe timedOut results
+      )
+    ]
+  where
+    listener = do
+      sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
+      N.bind sock (N.SockAddrInet 0 (N.tupleToHostAddress (127, 0, 0, 1)))
+      N.listen sock 1
+      pure sock
+    backend lsock = forever $ do
+      (sock, _) <- N.accept lsock
+      forkIO . void $ (try (serve sock) :: IO (Either SomeException ())) `finally` N.close sock
+    serve sock = do
+      conn <- WS.acceptRequest =<< WS.makePendingConnection sock WS.defaultConnectionOptions
+      WS.sendTextData conn (BL.pack "{\"authorized\":true}")
+      _ <- WS.receiveDataMessage conn
+      WS.sendTextData conn (BL.pack "{\"setting\":{\"note\":{\"text\":\"setting item [4754] is not accessible!\"}}}")
+      forever (WS.receiveDataMessage conn)
 
 -- | Each phase of the schedules in @schedules/@, as @idm-drive@'s log and
 -- @--check@ write it, parses again to the same phase.
