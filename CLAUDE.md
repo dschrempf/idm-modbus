@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     nix develop                        # toolchain: cabal, HLS, ormolu, cabal-fmt, pdftotext
     cabal build
     cabal test                         # prints one line per check
+    cabal test --test-options='unit eeprom'   # only the checks whose name contains one of the words
     cabal run idm-dump -- HOST         # read the registers a reference machine answered for
     cabal run idm-dump -- HOST --all   # sweep the whole parameter list
     cabal run idm-dump -- HOST --json > captures/navigator-10-scan-SOFTWARE-YYYY-MM-DD-HHMM.json
@@ -28,8 +29,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 
-The test suite is a list of `(name, Bool)` pairs in `test/Main.hs`; there is no
-per-test selection, and a new invariant is a new entry in `checks`. It needs no
+The test suite is a list of `(name, Outcome)` pairs in `test/Main.hs`, and a
+new invariant is a new entry in `checks`. `test/Check.hs` builds an `Outcome`:
+`expect actual expected` prints both values where they differ, and `that` names
+a condition with nothing worth printing. It needs no
 heat pump: everything is decoded from literal byte strings, but for the checks
 of a connection, which run against a listener on the loopback interface that
 never answers.
