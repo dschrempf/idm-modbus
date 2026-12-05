@@ -285,7 +285,8 @@ levelText l = case l of
 --
 -- At 'HoldFachmann', the level is read first in every round and 'decide'
 -- says what to do about it; a change of level is a line of its own,
--- 'levelLine'. The level is left on every exit where the watch's own entry
+-- 'levelLine'. A Fachmann level the watch did not enter it reads at, and
+-- enters its own once that one falls back. The level is left on every exit where the watch's own entry
 -- may stand, its 'Claim', with SIGINT, SIGTERM and SIGHUP ignored from the
 -- first of them on.
 watch :: Host -> Pin -> Period -> [Query] -> Hold -> IO ()

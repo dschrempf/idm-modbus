@@ -174,7 +174,8 @@ Nothing has been released yet; this is the package as it stands.
   it and entering 30 s later, enters again where it fell back, reads on at
   Kunde after three entries in a row that did not take, and leaves it on
   every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
-  own may stand: a Fachmann level it did not enter it leaves alone then.
+  own may stand. A Fachmann level it did not enter it leaves alone,
+  reading at it until it falls back, and enters its own then.
   After an entry it did not see take, it reads Kunde again a second later
   before it gives up the leave.
   Each change of level is a line of the webwatch. It refuses a period of
