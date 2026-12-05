@@ -192,7 +192,9 @@ Nothing has been released yet; this is the package as it stands.
   text of `idm-dump HOST` with `idm-web HOST --status` and `--show`, as
   `navigator-10-dump-*.txt`.
 - `tools/webprobe.py`, which walks the web backend's pages, settings tree
-  and graphs to a webapi capture, sending only reads.
+  and graphs to a webapi capture, sending only reads. A walk an error stops
+  is written as far as it went, its `incomplete` naming the request in
+  flight and the error, and the script exits 1.
 - `tools/webprobe.py` asks the page of each heating circuit the system
   overview lists, rather than of circuits A, C and D, so a walk covers the
   circuits any controller has configured.
