@@ -8,8 +8,9 @@ compressor's speed and motor power and the PV page's forecast. A webwatch
 with `--reason` adds the heat pump's `operationMode` and the bits of its
 `info`, joined by `+`, whose names per mode `IDM.Navigator.Web` states. A
 webwatch with level lines, from `idm-web --watch --fachmann`, adds the user
-level each round was read at; in a round not at Fachmann, 6245 has no
-answer, and its speed and power are `-` rather than the last ones read.
+level each round was read at, `-` after an entry that failed with an
+error; in a round not known to be at Fachmann, 6245 has no answer, and its
+speed and power are `-` rather than the last ones read.
 
 WATCH is a watch or the drive file of `idm-drive`, which holds the same
 read lines and an event line wherever the drive did something. A drive
@@ -108,8 +109,11 @@ def read_web(path):
 
 
 def fachmann(level):
-    """Whether a level line's `userLevel`, as `idm-web` spells it, is the Fachmann level."""
-    return level.startswith("Fachmann")
+    """Whether a level line's `userLevel`, as `idm-web` spells it, is the Fachmann level.
+
+    It is `null` where an entry failed with an error, and the level is unknown.
+    """
+    return level is not None and level.startswith("Fachmann")
 
 
 def read_writes(path, day):

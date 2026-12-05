@@ -101,8 +101,9 @@ class Drive(unittest.TestCase):
 class Level(unittest.TestCase):
     def test_table(self):
         # Left at 12:00:22 for the renewal, back at 12:00:52; fallen back at
-        # 12:01:02, a failed entry at 12:01:12, entered at 12:01:42 and left
-        # at 12:01:52. 10263 answers at Kunde, 6245 does not.
+        # 12:01:02, a failed entry at 12:01:12, one that failed with an error
+        # at 12:01:32, entered at 12:01:42 and left at 12:01:52. 10263
+        # answers at Kunde, 6245 does not.
         code, out, _ = run(FIXTURES / "watch.jsonl", "--web", FIXTURES / "webwatch.jsonl", "--writes", FIXTURES / "write.log", "--mean", "20")
         self.assertEqual(code, 0)
         rows = [r.split("\t") for r in out.splitlines()]
@@ -120,7 +121,7 @@ class Level(unittest.TestCase):
                 ("12:01:10", "Kunde (0)", "-", "-"),
                 ("12:01:20", "Kunde (0)", "-", "-"),
                 ("12:01:30", "Kunde (0)", "-", "-"),
-                ("12:01:40", "Kunde (0)", "-", "-"),
+                ("12:01:40", "-", "-", "-"),
                 ("12:01:50", "Fachmann (2)", "36.0", "1.5"),
                 ("12:02:00", "Kunde (0)", "-", "-"),
             ],
@@ -143,6 +144,7 @@ class Level(unittest.TestCase):
         self.assertTrue(runtable.fachmann("Fachmann (2)"))
         self.assertFalse(runtable.fachmann("Kunde (0)"))
         self.assertFalse(runtable.fachmann("1"))
+        self.assertFalse(runtable.fachmann(None))
 
 
 class Writes(unittest.TestCase):
