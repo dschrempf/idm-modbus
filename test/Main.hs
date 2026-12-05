@@ -1323,13 +1323,29 @@ connectionChecks = do
       second <- ask conn
       _ <- takeMVar rest
       pure (first == Left (Ended NoAnswer) && second == Left (Unsent NoAnswer))
-    pure (interrupted, unanswered)
+    -- the answer to 522 sends the opening into its pause, where the
+    -- exception lands
+    opening <- answeringFirst lsock $ \(answered, rest) -> do
+      done <- newEmptyMVar
+      let slow = defaultPoll {pollIntervalMicroseconds = 10000000}
+      opener <- forkIO (try (Client.open (Patience 10000000) slow (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)) >>= putMVar done)
+      takeMVar answered
+      threadDelay 100000
+      throwTo opener Signalled
+      thrown <- takeMVar done
+      closed <- timeout 2000000 (takeMVar rest)
+      mapM_ Client.close (either (const Nothing) Just thrown)
+      pure (either fromException (const Nothing) thrown == Just Signalled && closed == Just B.empty)
+    pure (interrupted, unanswered, opening)
   pure
     [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
-        maybe False fst results
+        maybe False (\(i, _, _) -> i) results
       ),
       ( "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
-        maybe False snd results
+        maybe False (\(_, u, _) -> u) results
+      ),
+      ( "an exception during an opening's version read goes on, and closes the connection",
+        maybe False (\(_, _, o) -> o) results
       )
     ]
   where
@@ -1348,6 +1364,18 @@ connectionChecks = do
             recvUpTo sock 12 B.empty >>= putMVar request
             recvUpTo sock maxBound B.empty >>= putMVar rest
       bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (request, rest)))
+    -- Accept one connection, answer its first read request with a register
+    -- of zeros, and say so; then hand over what else arrives until the
+    -- client closes.
+    answeringFirst lsock k = do
+      answered <- newEmptyMVar
+      rest <- newEmptyMVar
+      let serve = bracket (fst <$> N.accept lsock) N.close $ \sock -> do
+            req <- recvUpTo sock 12 B.empty
+            NB.sendAll sock (B.take 4 req <> B.pack [0, 5, B.index req 6, 3, 2, 0, 0])
+            putMVar answered ()
+            recvUpTo sock maxBound B.empty >>= putMVar rest
+      bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (answered, rest)))
     recvUpTo sock n acc
       | B.length acc >= n = pure acc
       | otherwise = do

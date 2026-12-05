@@ -35,7 +35,7 @@ module IDM.Navigator.Client
 where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (bracket)
+import Control.Exception (bracket, onException)
 import qualified Data.ByteString as B
 import Data.Text (Text)
 import IDM.Modbus.TCP.Internal
@@ -90,7 +90,7 @@ data Session = Session
 open :: Patience -> Poll -> Host -> Port -> UnitId -> IO Session
 open patience poll host port unit = do
   conn <- connect patience host port unit
-  Session conn poll <$> readSoftware conn poll
+  Session conn poll <$> readSoftware conn poll `onException` disconnect conn
 
 close :: Session -> IO ()
 close = disconnect . sessionConnection
