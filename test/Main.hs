@@ -18,7 +18,7 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
-import Data.List (group, nub, sort)
+import Data.List (group, isInfixOf, nub, sort)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
@@ -1022,6 +1022,11 @@ driveChecks = do
           && SawNotOpened versionEnded `elem` seenOf c10
           && null (skipped c10)
           && lastOf 1 (requestsOf c10) == [Closing s2]
+      ),
+      ( "the finals wait 10 s before opening in place of a session they lost, and open at once in place of one they retired",
+        isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c4)
+          && isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c6)
+          && isInfixOf [Closing s1, Opening] (requestsOf c9)
       )
     ]
   where
