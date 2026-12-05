@@ -13,7 +13,8 @@ import qualified Check
 import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
 import Control.Exception (Exception, IOException, SomeException, bracket, finally, fromException, throwIO, toException, try)
 import Control.Monad (foldM, forever, join, void, when)
-import Control.Monad.Trans.State.Strict (State, gets, modify, runState, state)
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.State.Strict (State, StateT (..), gets, modify, runState, state)
 import qualified Data.Aeson as A
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
@@ -36,6 +37,7 @@ import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), defaultPoll, s
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), SkipReason (..), driveWith)
 import qualified IDM.Navigator.Drive as Drive
+import IDM.Navigator.Link (LinkRequests (..), LinkState, Writer (..), closeLink, holding, newLink, readStep, sessionRequests, withLinkOn)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
@@ -780,7 +782,7 @@ checks =
                 SawDropped NoAnswer,
                 SawRead (Address 4108) Nothing Nothing
               ]
-            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 74), PauseOn (FakeSession 0), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
+            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 74), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
             expect (map roundSession rs) [Nothing]
             expect (map (map askedMonotonic . roundReads) rs) [[0, 0.25, 0.5]]
             expect
@@ -808,7 +810,7 @@ checks =
                 SawOpened (FakeSession 1),
                 SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
               ]
-            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 1100), Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100), PauseOn (FakeSession 1)]
+            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 1100), Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100)]
             expect (map roundSession rs) [Nothing, Just (FakeSession 1)]
     ),
     ( "a held session idle past its limit is closed before it is asked anything, and the round reads on a new one",
@@ -820,7 +822,7 @@ checks =
                 SawOpened (FakeSession 1),
                 SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
               ]
-            expect (requestsOf c) [Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100), PauseOn (FakeSession 1)]
+            expect (requestsOf c) [Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100)]
             expect (map roundSession rs) [Just (FakeSession 1)]
     ),
     ( "a drive capture records a retired session with the seconds it had been idle",
@@ -839,7 +841,7 @@ checks =
                 SawOpened (FakeSession 1),
                 SawRead (Address 74) (Just (FakeSession 1)) (Just (Right (B.pack [0, 0, 0xbf, 0])))
               ]
-            expect (requestsOf c) [Opening, Opening, ReadOn (FakeSession 1) (Address 74), PauseOn (FakeSession 1)]
+            expect (requestsOf c) [Opening, Opening, ReadOn (FakeSession 1) (Address 74)]
             expect (map roundSession rs) [Nothing, Just (FakeSession 1)]
     ),
     ( "a round reads what every need names, each register once, in the order of first mention",
@@ -1105,7 +1107,6 @@ data RoundRequest
   = Opening
   | ReadOn FakeSession Address
   | Closing FakeSession
-  | PauseOn FakeSession
   | -- | a drive's write
     WriteOn FakeSession Address Value
   | -- | a drive's wait, in seconds
@@ -1138,7 +1139,10 @@ data Controller = Controller
     -- | latest first
     controllerRequests :: [RoundRequest],
     -- | latest first
-    controllerSeen :: [Seen]
+    controllerSeen :: [Seen],
+    -- | the sessions whose connection a request ended, as a connection
+    -- records it
+    controllerEnded :: [(FakeSession, Ending)]
   }
 
 -- | Rounds read one after another off the fake controller, each from the
@@ -1149,25 +1153,47 @@ roundsAgainst = roundsIdle []
 -- | 'roundsAgainst', with the sessions given idle past their limit.
 roundsIdle :: [FakeSession] -> [Either T.Text ()] -> [Either Failure B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
 roundsIdle idle openings answers held regss =
-  let ((done, _), c) = runState (foldM next ([], held) regss) (Controller openings answers 0 idle 0 [] [])
+  let ((done, _), c) = runState (foldM next ([], holding held) regss) (Controller openings answers 0 idle 0 [] [] [])
    in (reverse done, c)
   where
-    next (done, session) regs = do
-      r <- readRound fakeRounds (saw . seenRound) session regs
-      pure (r : done, roundSession r)
+    next (done, st) regs = do
+      (r, st') <- runStateT (readRound fakeRounds (lift . saw . seenRound) regs) st
+      pure (r : done, st')
 
--- | The requests of a round of the fake controller.
-fakeRounds :: RoundRequests (State Controller) FakeSession
+-- | The requests of a round of the fake controller, through a link to it.
+fakeRounds :: RoundRequests (StateT (LinkState FakeSession) (State Controller)) FakeSession
 fakeRounds =
   RoundRequests
+    { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> readStep fakeLink st r),
+      localClock = lift fakeLocalClock,
+      monotonicClock = lift fakeMonotonicClock
+    }
+
+fakeLocalClock :: State Controller ZonedTime
+fakeLocalClock = pure (zoned "2026-11-10T12:00:00.000+01:00")
+
+fakeMonotonicClock :: State Controller Double
+fakeMonotonicClock = state (\c -> (controllerClock c, c {controllerClock = controllerClock c + 0.25}))
+
+-- | A link's requests of the fake controller, which writes nowhere and
+-- does not pause.
+fakeLink :: LinkRequests (State Controller) FakeSession
+fakeLink =
+  LinkRequests
     { openSession = requested Opening >> state opening,
-      readSample = \s r -> requested (ReadOn s (registerAddress r)) >> sampleOf r <$> state answer,
       closeSession = requested . Closing,
+      readSample = \s r -> do
+        requested (ReadOn s (registerAddress r))
+        a <- state answer
+        either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
+        pure (sampleOf r a),
+      writerOn = const Nothing,
+      endedOf = \s -> gets (lookup s . controllerEnded),
       idleFor = \s -> gets (\c -> if s `elem` controllerIdle c then 11 else 0),
       idleLimit = const 10,
-      pauseAfter = requested . PauseOn,
-      localClock = pure (zoned "2026-11-10T12:00:00.000+01:00"),
-      monotonicClock = state (\c -> (controllerClock c, c {controllerClock = controllerClock c + 0.25}))
+      pauseBetween = const 0,
+      pacingClock = pure 0,
+      pacingSleep = requested . SleepFor
     }
   where
     opening c = case controllerOpenings c of
@@ -1176,6 +1202,16 @@ fakeRounds =
     answer c = case controllerAnswers c of
       a : rest -> (a, c {controllerAnswers = rest})
       [] -> (Left (Ended NoAnswer), c)
+
+-- | Why a failure ended the connection, where it did.
+endingOf :: Failure -> Maybe Ending
+endingOf f = case f of
+  Ended why -> Just why
+  Unsent why -> Just why
+  _ -> Nothing
+
+endedWith :: FakeSession -> Ending -> State Controller ()
+endedWith s why = modify (\c -> c {controllerEnded = (s, why) : controllerEnded c})
 
 requested :: RoundRequest -> State Controller ()
 requested q = modify (\c -> c {controllerRequests = q : controllerRequests c})
@@ -1234,35 +1270,41 @@ driveRigged ::
   [Command] ->
   IO (Either SomeException (Finish String), Controller)
 driveRigged rigged writables openings answers regs steps finals = do
-  controller <- newIORef (Controller openings answers 0 (riggedIdle rigged) 0 [] [])
+  controller <- newIORef (Controller openings answers 0 (riggedIdle rigged) 0 [] [] [])
   pending <- newIORef steps
   written <- newIORef (riggedWrites rigged)
   opened <- newIORef (riggedOpenings rigged)
   let run m = atomicModifyIORef' controller (\c -> let (a, c') = runState m c in (c', a))
       next ref end = atomicModifyIORef' ref (\xs -> case xs of x : rest -> (rest, x); [] -> ([], end))
-      writer s (Command t v) = do
+      -- as a connection does, an exception in a write ends it Abandoned
+      writer s = Writer $ \t v -> do
         run (requested (WriteOn s (registerAddress (targetRegister t)) v))
-        next written (Right (Sent Confirmed)) >>= either throwIO pure
+        o <- next written (Right (Sent Confirmed)) >>= either (\e -> run (endedWith s Abandoned) >> throwIO e) pure
+        case o of
+          Failed f -> mapM_ (run . endedWith s) (endingOf f)
+          _ -> pure ()
+        pure $ case o of
+          Sent c -> Sent c
+          Refused r -> Refused r
+          Failed f -> Failed f
       opening =
         next opened Nothing >>= \o -> case o of
           Just e -> run (requested Opening) >> throwIO e
-          Nothing -> run (openSession fakeRounds)
-      requests =
-        DriveRequests
-          { driveRoundRequests =
-              RoundRequests
-                { openSession = opening,
-                  readSample = \s r -> run (readSample fakeRounds s r),
-                  closeSession = run . closeSession fakeRounds,
-                  idleFor = run . idleFor fakeRounds,
-                  idleLimit = idleLimit fakeRounds,
-                  pauseAfter = run . pauseAfter fakeRounds,
-                  localClock = run (localClock fakeRounds),
-                  monotonicClock = run (monotonicClock fakeRounds)
-                },
+          Nothing -> run (openSession fakeLink)
+      linkRequests =
+        LinkRequests
+          { openSession = opening,
+            closeSession = run . closeSession fakeLink,
+            readSample = \s r -> run (readSample fakeLink s r),
             writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing,
-            sleepFor = run . requested . SleepFor
+            endedOf = run . endedOf fakeLink,
+            idleFor = run . idleFor fakeLink,
+            idleLimit = idleLimit fakeLink,
+            pauseBetween = pauseBetween fakeLink,
+            pacingClock = run (pacingClock fakeLink),
+            pacingSleep = run . pacingSleep fakeLink
           }
+      requests link = DriveRequests link (run fakeLocalClock) (run fakeMonotonicClock) (run . requested . SleepFor)
       report e = do
         let seen = case e of
               RoundEvent r -> seenRound r
@@ -1272,7 +1314,7 @@ driveRigged rigged writables openings answers regs steps finals = do
         run (saw seen)
         when (riggedReport rigged seen) (throwIO (userError "report"))
       stepNext _ = join (next pending (pure (Left "no more steps")))
-  finish <- try (driveWith requests report (Period 10) [] (Drive regs stepNext finals))
+  finish <- try (withLinkOn linkRequests (\link -> driveWith (requests link) report (Period 10) [] (Drive regs stepNext finals)))
   (,) finish <$> readIORef controller
 
 -- | What an opening whose version read got no answer comes to through
@@ -1315,7 +1357,7 @@ driveChecks = do
           expect (reason ended) (Just "done")
           expect (writesOf c0) (finalsOn s1)
           expect (dropWhile (/= SawFinals) (seenOf c0)) (SawFinals : [SawWrote cmd (Sent Confirmed) | cmd <- exampleFinals])
-          expect (lastOf 2 (requestsOf c0)) [PauseOn s1, Closing s1]
+          expect (lastOf 1 (requestsOf c0)) [Closing s1]
       ),
       ( "the finals go out after an exception from the step",
         do
@@ -1383,7 +1425,7 @@ driveChecks = do
       ( "the finals wait 10 s before opening in place of a session they lost, and open at once in place of one they retired",
         do
           that ("no wait between the loss and the opening: " <> show (requestsOf c4)) (isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c4))
-          that ("no wait between the abandonment and the opening: " <> show (requestsOf c6)) (isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c6))
+          that ("no wait between the abandonment and the opening: " <> show (requestsOf c6)) (isInfixOf [SleepFor 10, Closing s1, Opening] (requestsOf c6))
           that ("no opening at once after the retirement: " <> show (requestsOf c9)) (isInfixOf [Closing s1, Opening] (requestsOf c9))
       ),
       ( "a report that throws on a round's retirement or loss of a session leaves it closed",
@@ -1872,8 +1914,9 @@ idleChecks = do
           Client.open defaultPatience defaultPoll {pollIntervalMicroseconds = 0, pollIdleLimitMicroseconds = limit} (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)
         reading limit held = do
           seen <- newIORef []
-          r <- readRound (sessionRequests (opening limit)) (\e -> atomicModifyIORef' seen (\es -> (e : es, ()))) held [register 1100]
-          mapM_ Client.close (roundSession r)
+          link <- newLink (sessionRequests (opening limit)) (holding held)
+          r <- readRound (roundRequestsOn link) (\e -> atomicModifyIORef' seen (\es -> (e : es, ()))) [register 1100]
+          closeLink link
           (,) r . reverse <$> readIORef seen
         events = map (\e -> case e of ReadDone _ -> "read"; Opened _ -> "opened"; NotOpened _ -> "unopened"; Dropped _ -> "dropped"; Retired _ _ -> "retired")
         answered r = case [fmap answerRaw . sampleResult <$> askedSample a | a <- roundReads r] of

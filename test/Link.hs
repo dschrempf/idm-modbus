@@ -8,7 +8,7 @@ module Link (linkChecks) where
 import Check (Check, expect, that)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay, throwTo)
 import Control.Exception (Exception, SomeException, onException, try)
-import Control.Monad (forM_, replicateM, when)
+import Control.Monad (replicateM, when)
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
@@ -17,6 +17,7 @@ import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
 import IDM.Navigator.Client (sampleOf)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..))
+import IDM.Navigator.Rounds (readRound, roundRequestsOn)
 import IDM.Navigator.Table (navigator10)
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
@@ -218,22 +219,20 @@ interrupted = do
         expect closed [1]
     )
 
--- | A caller that blocks in reporting what its call returned holds up no
--- other request.
+-- | A round whose report blocks holds up no other request.
 blockedReport :: IO Check
 blockedReport = do
   f <- newFake
   link <- newLink (fakeRequests f 0 (answering 0)) (holding Nothing)
   release <- newEmptyMVar
   reported <- newEmptyMVar
-  blocked <- concurrently $ do
-    r <- readAt link register1100
-    forM_ (replyBefore r) (\_ -> putMVar reported () >> takeMVar release)
+  blocked <- concurrently $ readRound (roundRequestsOn link) (\_ -> putMVar reported () >> takeMVar release) [register1100]
   takeMVar reported
   other <- timeout 1000000 (readAt link register1100)
   putMVar release ()
+  putMVar release ()
   _ <- blocked
   pure
-    ( "a report that blocks, of what a call to a link did, holds up no other request",
+    ( "a round whose report blocks holds up no other request through its link",
       expect (answeredOn <$> other) (Just (Just 1))
     )

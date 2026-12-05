@@ -116,29 +116,31 @@ Nothing has been released yet; this is the package as it stands.
   monad, which the test suite runs against a fake controller. What each
   target did on the machine is in `Readme.md`.
 - `IDM.Navigator.Rounds`: a part of a program names its `Need`, and
-  `rounds` reads the union of the needs once per `Period`, in one session,
-  each register once, and hands each need a `Round` of the reads it named.
-  A lost connection ends the session and the round, and the next round
-  opens a new one; a session idle past its limit is retired before the
-  round asks it anything. The library prints nothing: each read, opening,
-  failed opening, loss and retirement is a `RoundEvent`, handed to a
-  callback. `readRound` reads one round over any `RoundRequests`, and
-  `NeedOn`, `restrict` and `handOver` serve a need on any session.
+  `rounds` reads the union of the needs once per `Period`, through a link
+  of its own, each register once, and hands each need a `Round` of the
+  reads it named. A read that finds no session, or loses it, ends the
+  round, and the next round's first read opens a new one. The library
+  prints nothing: each read, opening, failed opening, loss and retirement
+  is a `RoundEvent`, handed to a callback. `roundsWith` and `readRound` read
+  through any link, or any `RoundRequests`, and `NeedOn`, `restrict` and
+  `handOver` serve a need on any session.
 - `IDM.Navigator.Capture`: the line of a watch capture, `watchLine`, the
   fields the other captures share with it, and `endingText`. Every line is
   JSON: `quote` escapes a string, and `number` and `value` write a NaN or
   an infinity as `null`.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
   after round what its needs and its step name, hands the step its reads,
-  and writes the `Command`s it answers with, each to a `Target 'Free`, on
-  the round's session and only where `writable` gives a `Writable`; a
-  command it cannot send is `Skipped`. On every exit, the step's own end or
-  an exception, a signal's included, it writes the final values in their
-  order, opening a session for them where none is, up to three times, 10 s
-  apart and 10 s after a session they lost, and nothing thrown once they began stops them. It ends with a
-  `Finish`. It prints nothing and installs no signal handler: each event is
-  a `DriveEvent`, handed to a callback. `driveWith` drives over any
-  `DriveRequests`, for the test suite.
+  and writes the `Command`s it answers with, each to a `Target 'Free`,
+  through the same link, after a round that ended with a session and only
+  where its software is the table's; a command it cannot send is
+  `Skipped`. On every exit, the step's own end or an exception, a signal's
+  included, it writes the final values in their order, letting the link
+  open a session for them where none is, up to three times, 10 s apart and
+  10 s after a session they lost, and nothing thrown once they began stops
+  them. It ends with a `Finish`. It prints nothing and installs no signal
+  handler: each event is a `DriveEvent`, handed to a callback. `driveWith`
+  drives through any link, with a `DriveRequests`, so that a program can
+  share the link with other parts, which it stops before the drive exits.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
   websocket on port 61220, `webPort`, which `open` and `withSession` take
   as the Modbus session takes 502. `Query` has a constructor for each read,

@@ -5,15 +5,15 @@
 -- License     :  BSD-3-Clause
 --
 -- A part of a program names its 'Need', the registers it reads. A round reads
--- the union of the needs once, in one session, and hands each part the reads
--- it named, so the controller has one client however many parts there are.
+-- the union of the needs once, through a link ("IDM.Navigator.Link"), and
+-- hands each part the reads it named, so the controller has one client
+-- however many parts there are.
 --
--- A round holds reads only, each with its own time and session. A lost
--- connection ends the session: the rest of the round's reads are not asked,
--- and the next round opens a new session, which reads the software anew.
--- The controller closes a connection idle for some seconds, so a round
--- retires a session held idle past its limit, and opens a new one, rather
--- than lose a read to it.
+-- A round holds reads only, each with its own time and session. Each read
+-- takes the link's lock for itself, so another part of the program may ask
+-- between two of them. The link opens, retires and drops the session; a
+-- round whose read found none, or lost it, asks nothing more, and the next
+-- round's first read opens a new one, which reads the software anew.
 --
 -- Nothing here prints. What a round does as it goes, a read, an opening, a
 -- loss, is a 'RoundEvent', handed to a callback as it happens.
@@ -30,7 +30,8 @@ module IDM.Navigator.Rounds
 
     -- * Reading one round
     RoundRequests (..),
-    sessionRequests,
+    roundRequestsOn,
+    fromLink,
     readRound,
 
     -- * Round after round
@@ -41,21 +42,19 @@ module IDM.Navigator.Rounds
     needed,
     handOver,
     rounds,
+    roundsWith,
   )
 where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (IOException, finally, try)
-import Data.Bifunctor (first)
 import Data.Function (on)
-import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (find, nubBy)
 import Data.Text (Text)
-import qualified Data.Text as T
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
-import IDM.Modbus.TCP (Address, Ending, Failure (..))
-import IDM.Navigator.Client (Poll (..), Sample (..), Session, close, readOne, sessionIdleSeconds, sessionPoll)
+import IDM.Modbus.TCP (Address, Ending)
+import IDM.Navigator.Client (Sample (..), Session)
+import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), readAt, withLink)
 import IDM.Navigator.Register (Register (..))
 
 -- | One read of a round: what was asked, when, on which session, and what
@@ -63,7 +62,9 @@ import IDM.Navigator.Register (Register (..))
 -- round off a fake controller; a program reads it on a 'Session'.
 data AskedOn s = Asked
   { askedRegister :: Register,
-    -- | the local time the read was asked: the stamp of its capture line
+    -- | the local time the read was asked of the link, the stamp of its
+    -- capture line; the link may wait for another request, and the pause
+    -- after it, before it sends
     askedAt :: ZonedTime,
     -- | the same moment on the monotonic clock, in seconds, for durations
     askedMonotonic :: Double,
@@ -78,8 +79,8 @@ type Asked = AskedOn Session
 data RoundOn s = Round
   { -- | every register asked, each once, in the order given
     roundReads :: [AskedOn s],
-    -- | the session still open at the round's end; 'Nothing' if it was lost
-    -- or none could be opened
+    -- | the session the round's last read went out on, where that read did
+    -- not end it; 'Nothing' if it was lost or none could be opened
     roundSession :: Maybe s
   }
 
@@ -111,80 +112,59 @@ data RoundEventOn s
 
 type RoundEvent = RoundEventOn Session
 
+-- | What a link did, as a round reports it.
+fromLink :: LinkEventOn s -> RoundEventOn s
+fromLink e = case e of
+  SessionOpened s -> Opened s
+  SessionNotOpened why -> NotOpened why
+  SessionDropped why -> Dropped why
+  SessionRetired s idle -> Retired s idle
+
 -- | The requests a round is made of.
 data RoundRequests m s = RoundRequests
-  { -- | a new session, or why there is none
-    openSession :: m (Either Text s),
-    readSample :: s -> Register -> m Sample,
-    closeSession :: s -> m (),
-    -- | seconds since the session's last answer, or its opening
-    idleFor :: s -> m Double,
-    -- | the seconds a session may stay idle and still be asked
-    idleLimit :: s -> Double,
-    -- | after a request, so as not to stall the controller
-    pauseAfter :: s -> m (),
+  { -- | a read through the link
+    readThrough :: Register -> m (Reply s Sample),
     localClock :: m ZonedTime,
     -- | seconds
     monotonicClock :: m Double
   }
 
--- | The requests of a round on the controller, a session made by the action
--- given. An opening that throws an 'IOException' opens none, and says why.
-sessionRequests :: IO Session -> RoundRequests IO Session
-sessionRequests opening =
-  RoundRequests
-    { openSession = first (T.pack . show) <$> (try opening :: IO (Either IOException Session)),
-      readSample = readOne,
-      closeSession = close,
-      idleFor = sessionIdleSeconds,
-      idleLimit = (/ 1e6) . fromIntegral . pollIdleLimitMicroseconds . sessionPoll,
-      pauseAfter = threadDelay . pollIntervalMicroseconds . sessionPoll,
-      localClock = getZonedTime,
-      monotonicClock = getMonotonicTime
-    }
+-- | The requests of a round through the link given.
+roundRequestsOn :: LinkOn s -> RoundRequests IO s
+roundRequestsOn link = RoundRequests (readAt link) getZonedTime getMonotonicTime
 
--- | One round: open a session where none is given, or where the one given
--- has been idle past its limit, which is closed; read every register given
--- in order, and report each read as it is made.
+-- | One round: read every register given in order through the link, and
+-- report each read as it is made, after what the link did before it, and
+-- before a loss it caused.
 --
--- A read whose failure ended the connection closes the session, and the
--- reads after it are not asked. A session is closed before its retirement
--- or loss is reported, so that a report that throws leaves none open. The session the round ends with is the
--- caller's, to give to the next round or to close.
-readRound :: (Monad m) => RoundRequests m s -> (RoundEventOn s -> m ()) -> Maybe s -> [Register] -> m (RoundOn s)
-readRound requests report held regs = do
-  session <- maybe opening fresh held
-  go session regs []
+-- A read that found no session, or whose failure ended the connection,
+-- leaves the reads after it unasked.
+readRound :: (Monad m) => RoundRequests m s -> (RoundEventOn s -> m ()) -> [Register] -> m (RoundOn s)
+readRound requests report = go True Nothing []
   where
-    fresh s = do
-      idle <- idleFor requests s
-      if idle > idleLimit requests s
-        then closeSession requests s >> report (Retired s idle) >> opening
-        else pure (Just s)
-    opening =
-      openSession requests >>= \opened -> case opened of
-        Right s -> Just s <$ report (Opened s)
-        Left why -> Nothing <$ report (NotOpened why)
-    go session [] done = pure (Round (reverse done) session)
-    go Nothing (r : rs) done = do
-      a <- asked r Nothing (pure Nothing)
-      go Nothing rs (a : done)
-    go (Just s) (r : rs) done = do
-      a <- asked r (Just s) (Just <$> readSample requests s r)
-      case sampleResult <$> askedSample a of
-        Just (Left (Ended why)) -> lose why a
-        Just (Left (Unsent why)) -> lose why a
-        _ -> pauseAfter requests s >> go (Just s) rs (a : done)
-      where
-        lose why a = do
-          closeSession requests s
-          report (Dropped why)
-          go Nothing rs (a : done)
-    asked r session reading = do
+    go _ held done [] = pure (Round (reverse done) held)
+    go False _ done (r : rs) = do
+      a <- asked r Nothing Nothing
+      go False Nothing (a : done) rs
+    go True _ done (r : rs) = do
       t <- localClock requests
       m <- monotonicClock requests
-      a <- Asked r t m session <$> reading
-      a <$ report (ReadDone a)
+      reply <- readThrough requests r
+      mapM_ (report . fromLink) (replyBefore reply)
+      case replyResult reply of
+        Left _ -> do
+          a <- reported (Asked r t m Nothing Nothing)
+          go False Nothing (a : done) rs
+        Right x -> do
+          a <- reported (Asked r t m (Just (exchangeSession x)) (Just (exchangeResult x)))
+          case exchangeEnded x of
+            Just why -> report (Dropped why) >> go False Nothing (a : done) rs
+            Nothing -> go True (Just (exchangeSession x)) (a : done) rs
+    asked r session sample = do
+      t <- localClock requests
+      m <- monotonicClock requests
+      reported (Asked r t m session sample)
+    reported a = a <$ report (ReadDone a)
 
 -- | Seconds from the start of one round to the start of the next.
 newtype Period = Period Int
@@ -210,27 +190,22 @@ needed needs = nubBy ((==) `on` registerAddress) (concat [regs | Need regs _ <- 
 handOver :: RoundOn s -> NeedOn s -> IO ()
 handOver r (Need named handle) = handle (restrict named r)
 
--- | Round after round, every period, until an exception, which closes the
--- session open at the time.
+-- | Round after round, every period, on a link of its own, until an
+-- exception, which closes the session open at the time.
+rounds :: IO Session -> (RoundEvent -> IO ()) -> Period -> [Need] -> IO a
+rounds opening report period needs = withLink opening (\link -> roundsWith (roundRequestsOn link) report period needs)
+
+-- | Round after round, every period, until an exception.
 --
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
-rounds :: IO Session -> (RoundEvent -> IO ()) -> Period -> [Need] -> IO a
-rounds opening report (Period seconds) needs = do
-  held <- newIORef Nothing
-  let tracked e = do
-        case e of
-          Opened s -> writeIORef held (Just s)
-          Dropped _ -> writeIORef held Nothing
-          Retired _ _ -> writeIORef held Nothing
-          _ -> pure ()
-        report e
-      go session due = do
-        now <- getMonotonicTime
-        threadDelay (round (max 0 (due - now) * 1e6))
-        r <- readRound (sessionRequests opening) tracked session regs
-        mapM_ (handOver r) needs
-        getMonotonicTime >>= go (roundSession r) . max (due + fromIntegral seconds)
-  (getMonotonicTime >>= go Nothing) `finally` (readIORef held >>= mapM_ close)
+roundsWith :: RoundRequests IO s -> (RoundEventOn s -> IO ()) -> Period -> [NeedOn s] -> IO a
+roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go
   where
     regs = needed needs
+    go due = do
+      now <- monotonicClock requests
+      threadDelay (round (max 0 (due - now) * 1e6))
+      r <- readRound requests report regs
+      mapM_ (handOver r) needs
+      monotonicClock requests >>= go . max (due + fromIntegral seconds)
