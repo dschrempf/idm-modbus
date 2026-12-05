@@ -49,6 +49,12 @@ At a stop the compressor and the mode stop together, and the pump's signal
 goes to -1 a round later, the flow with it
 ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md)).
 
+A hot water charge that interrupts a heating run takes the compressor over
+running, but its end stops it, though the mode goes back to heating in the
+same second; the compressor starts again after the minimum standstill,
+10 min 19 s to 10 min 21 s after the stop in six charges
+([2026-11-26-the-end-of-a-hot-water-charge-stops-the-compressor](verification/2026-11-26-the-end-of-a-hot-water-charge-stops-the-compressor.md)).
+
 A heating run without the PV loop comes down to the floor on its own once
 the flow nears its target, and held it for seven minutes
 ([2026-11-05-floor](verification/2026-11-05-floor.md)). A circuit requests
@@ -159,6 +165,8 @@ after it began to fall and nine after the first read
 - **The heating cap**, `IV002`: how it acts once it binds, and whether a
   lower one caps a PV run.
 - **The floor elsewhere**: what it draws in colder air or at a warmer flow.
+- **Why the end of a hot water charge stops the compressor** where heating
+  follows, and a change from heating into a charge does not.
 - **What starts and what ends a defrost.**
 - **Where a circuit's frost protection lets go.**
 - **Whether the frost protection keys on the heat sink**, `AE026` against
