@@ -100,6 +100,24 @@ checks =
           B.pack [0, 7, 0, 0]
         ]
     ),
+    ( "a refusal of another function is no refusal of this request, and leaves the connection open",
+      -- 0x84 refuses function code 4, not the 3 that was sent
+      parseResponse (TransactionId 7) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2])
+        == Left (UnexpectedFunctionCode 0x84)
+        && parseWriteResponse (TransactionId 7) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2])
+          == Left (UnexpectedFunctionCode 0x86)
+    ),
+    ( "a frame of another protocol, or a read whose byte count disagrees with its length, ends the connection",
+      all
+        (\frame -> parseResponse (TransactionId 7) ReadHoldingRegisters frame == Left (Ended (Malformed frame)))
+        [ B.pack [0, 7, 0, 1, 0, 5, 1, 3, 2, 0x12, 0x34],
+          B.pack [0, 7, 0, 0, 0, 5, 1, 3, 4, 0x12, 0x34],
+          B.pack [0, 7, 0, 0, 0, 7, 1, 3, 2, 0x12, 0x34, 0x56, 0x78],
+          B.pack [0, 7, 0, 0, 0, 3, 1, 3, 2]
+        ]
+        && parseWriteResponse (TransactionId 7) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])
+          == Left (Ended (Malformed (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])))
+    ),
     ( "the controller's register page adds to the manual, and states only what it states",
       length gltmon == 30
         && all
