@@ -149,8 +149,10 @@ graph.
 
 **A temperature's point is the mean over the interval it closes**, stamped
 at the interval's end. The controller thins what it keeps: points every 5
-minutes for about the last half hour, then about every 50 minutes, and every
-1.6 hours in the eight-day span, whatever the span asked. A state channel
+minutes for about the last half hour, then by their age, whatever the span
+asked: every 0.85 hours up to a day old, every 1.6 hours to three days and
+every 3.1 hours beyond
+([2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late](verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md#a-temperatures-points)). A state channel
 has a point per change, but at most one per five minutes: a change within
 five minutes of the channel's last point is stamped five minutes after it,
 with the state then. So the compressor's M1 reads 0 for the first five
@@ -163,8 +165,18 @@ replace a watch, and flattens a peak
 [2026-11-09-graphs-record-every-channel](verification/2026-11-09-graphs-record-every-channel.md)).
 On 20.24-1574 before the restart of 2026-09-23 the state channels were
 stamped an hour early; since then their edges match the registers', offset
-by the controller's clock alone. A restart lays the history out anew
-([2026-11-07-restart](verification/2026-11-07-restart.md)).
+by the controller's clock alone.
+
+**A restart lays the history before it out anew**
+([2026-11-07-restart](verification/2026-11-07-restart.md)). A graph read
+after it has the state points from before it 16 to 43 s late, 5:08 to
+5:15 apart where the native record has 5:00, and gains points: M1 a stop
+ten minutes into every defrost, graph 1's channels 10000 to 10004 one
+set of timestamps for all four, each repeating its state. A switch-off
+lost the half hour before it. A temperature's points are spaced as
+before. So a figure to the second from
+before a restart is read from a graph read before it
+([2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late](verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md)).
 
 ## Statistics
 

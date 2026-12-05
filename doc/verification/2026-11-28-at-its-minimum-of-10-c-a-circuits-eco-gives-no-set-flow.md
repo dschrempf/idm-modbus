@@ -54,9 +54,9 @@ read 20 °C and `HKD05` 10 °C at 22:39
 - **The night of 2026-11-28**: graph 104 in the eight-day span of the
   walk of 2026-12-03 at 22:08
   (`captures/navigator-10-webapi-20.24-2608-2026-12-03-2208.json`). The
-  restart of 21:27 laid the history out anew
-  ([web-backend.md](../web-backend.md#graphs)), so its times are about
-  20 s later than those of the graph of 21:14.
+  restart of 21:27 laid the history before it out anew, so its times
+  until then are about 20 s later than those of the graph of 21:14
+  ([2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late](2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md)).
 
 A graph's times are the controller's clock, the watches' the host's.
 
