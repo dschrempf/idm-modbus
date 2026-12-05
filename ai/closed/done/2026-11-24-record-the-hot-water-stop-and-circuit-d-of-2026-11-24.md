@@ -81,7 +81,7 @@ D findings into `doc/web-backend.md` for `demand`, and into
 
 Closed 2026-12-05. Four measurements, each figure read again from the
 captures, and what each changes in `doc/heat-pump.md` and
-`doc/web-backend.md` (812b126 to 02c0396):
+`doc/web-backend.md` (b9a4ffe to 4ea98a0):
 
 - `2026-11-26-the-end-of-a-hot-water-charge-stops-the-compressor`: six
   charges in the eight days of the walk of 2026-11-26 behave alike; the

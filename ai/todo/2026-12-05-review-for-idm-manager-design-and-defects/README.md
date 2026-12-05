@@ -18,15 +18,15 @@ was reproduced, checked by reading the code path, or only reported.
 ## Where it stands
 
 On 2026-12-05 the defects of [defects.md](defects.md) were fixed, each in a
-commit of its own, but for M4, which D1 removes, and M8's unit id, which
-waits on the branch `unit-id-check` for one `idm-dump HOST` showing that the
-Navigator answers with unit 1. The sdist and the bounds of
+commit of its own, and D1 removed M4. The sdist and the bounds of
 [tests-and-packaging.md](tests-and-packaging.md) are fixed too. Each
 defect's **Status** names its commit. None of the fixes ran on the machine;
 the next PV run is their first. What is left of them is the note
 `loose-ends-of-the-review-fixes`.
 
-The design, D1 to D10, is untouched.
+D1, the link, is done (c06ee29 to 1dd868a), but for one departure that
+`loose-ends-of-the-review-fixes` puts to a decision: a session still leaves
+the link. D2 to D10 are untouched.
 
 The library is sound below the session: framing, decoding, the write
 decision and the version guard are well separated and tested against fakes.
@@ -39,7 +39,7 @@ write its own loop, which is the part of the package hardest to get right.
 
 1. Done: **the safety defects** of [defects.md](defects.md), M1, W1 and
    W2, with D3 of [design.md](design.md), their shared cause.
-2. **D1, the link**, which owns a session per channel and serializes every
+2. Done: **D1, the link**, which owns a session per channel and serializes every
    request through it. `Rounds` and `Drive` become its clients. It settles
    defects M4 and M5 by construction.
 3. **D2, the web side** to the same shape, with the Fachmann hold in the
