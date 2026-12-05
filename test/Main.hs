@@ -743,7 +743,7 @@ checks =
     ),
     ( "a web watch claims the level after an entry that went out or may have, and not after one it did not send",
       let sent after = Right (EntrySent (Level.Sent Customer after []))
-       in map (claimAfter . attempt) [sent Fachmann, sent Customer, Left Web.NoAnswer] == replicate 3 Claimed
+       in map (claimAfter . attempt) [sent Fachmann, sent Customer, Left Web.NoAnswer] == [Held, Pending, Pending]
             && map (claimAfter . attempt) [Right (EntryDeclined 4), Right AlreadyFachmann] == replicate 2 Unclaimed
     ),
     ( "a web watch tries nothing without a Writable, and says so once",

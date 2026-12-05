@@ -28,6 +28,7 @@ module IDM.Navigator.Web.Level
     Sent (..),
     enterFachmann,
     leaveFachmann,
+    settleMicroseconds,
   )
 where
 
