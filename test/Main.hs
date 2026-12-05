@@ -9,7 +9,7 @@
 module Main (main) where
 
 import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
-import Control.Exception (Exception, SomeException, bracket, finally, fromException, throwIO, toException, try)
+import Control.Exception (Exception, IOException, SomeException, bracket, finally, fromException, throwIO, toException, try)
 import Control.Monad (foldM, forever, join, void, when)
 import Control.Monad.Trans.State.Strict (State, gets, modify, runState, state)
 import qualified Data.Aeson as A
@@ -25,7 +25,7 @@ import qualified Data.Text.IO as T
 import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
 import GHC.Float (double2Float, float2Double)
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import IDM.Navigator.Capture (quote, value, watchLineOn)
 import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), defaultPoll, sampleOf)
 import qualified IDM.Navigator.Client as Client
@@ -60,8 +60,9 @@ main = do
   drives <- driveChecks
   logs <- logChecks
   connections <- connectionChecks
+  addresses <- addressChecks
   idles <- idleChecks
-  results <- mapM check (checks <> files <> drives <> logs <> connections <> idles)
+  results <- mapM check (checks <> files <> drives <> logs <> connections <> addresses <> idles)
   if and results then putStrLn "all checks passed" else exitFailure
 
 -- | The checks that read the repository's files.
@@ -1479,6 +1480,39 @@ connectionChecks = do
       | otherwise = do
           chunk <- NB.recv sock (min 4096 (n - B.length acc))
           if B.null chunk then pure acc else recvUpTo sock n (acc <> chunk)
+
+-- | The checks of trying the addresses a host resolves to, against a
+-- listener on the loopback interface and a port bound there that refuses.
+-- The whole runs under a time limit.
+addressChecks :: IO [(String, Bool)]
+addressChecks = do
+  results <- timeout 20000000 $ bracket (bound True) N.close $ \listening -> bracket (bound False) N.close $ \refusing -> do
+    open <- addressOf <$> N.socketPort listening
+    refused <- addressOf <$> N.socketPort refusing
+    reached <- try (bracket (openFirst "test" [refused, open]) N.close N.getPeerName)
+    none <- try (openFirst "test" [refused, refused] >>= N.close)
+    unresolved <- try (openFirst "test" [] >>= N.close)
+    pure
+      ( either (const False) (== N.addrAddress open) (reached :: Either IOException N.SockAddr),
+        either (const True) (const False) (none :: Either IOException ())
+          && either (const True) (const False) (unresolved :: Either IOException ())
+      )
+  pure
+    [ ( "a connection tries the next address where one refuses",
+        maybe False fst results
+      ),
+      ( "a connection fails where every address refuses, or there is none",
+        maybe False snd results
+      )
+    ]
+  where
+    loopback = N.tupleToHostAddress (127, 0, 0, 1)
+    bound listening = do
+      sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
+      N.bind sock (N.SockAddrInet 0 loopback)
+      when listening (N.listen sock 1)
+      pure sock
+    addressOf port = N.defaultHints {N.addrFamily = N.AF_INET, N.addrSocketType = N.Stream, N.addrAddress = N.SockAddrInet port loopback}
 
 -- | The checks of rounds against a listener on the loopback interface that
 -- answers every read with zeros and, as the controller does, closes a

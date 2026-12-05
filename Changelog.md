@@ -11,7 +11,9 @@ Nothing has been released yet; this is the package as it stands.
   a mismatch being `UnexpectedEcho`, and a read's `Quantity` is made by
   `quantity`, 1 to 125, so a request Modbus forbids cannot be built. A
   `Patience` bounds connecting and each request; `defaultPatience` is five
-  seconds. `parseResponse` reads a frame as the answer to its request, by
+  seconds. Connecting tries each address the host resolves to in turn; the
+  patience does not bound resolving a name, which a numeric address
+  avoids. `parseResponse` reads a frame as the answer to its request, by
   its transaction id and function code: a refusal of another function code
   is `UnexpectedFunctionCode`. A request that leaves the stream out of step or
   gone ends the connection, and every later request fails unsent: `Failure`
