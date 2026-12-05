@@ -171,7 +171,7 @@ driveWith rq report (Period seconds) needs d = do
         _ -> pure ()
       roundReport e = track e >> report (RoundEvent e)
       skip why c = report (Skipped c why)
-      lose s why = roundReport (Dropped why) >> closeSession rr s
+      lose s why = closeSession rr s >> roundReport (Dropped why)
       go due = do
         now <- monotonicClock rr
         sleepFor rq (max 0 (due - now))

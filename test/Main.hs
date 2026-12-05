@@ -960,6 +960,9 @@ driveChecks = do
   (reopened, c7) <- driveRigged throwing [s1, s2] [] ein [register 1100] done exampleFinals
   (_, c8) <- driveRigged throwing {riggedOpenings = Nothing : replicate 3 (Just signalled)} [s1] [] ein [register 1100] done exampleFinals
   (idled, c9) <- driveRigged (Rigged (const False) [] [] [s1]) [s1, s2] [] ein [register 1100] done exampleFinals
+  let twoRounds = [pure (Right []), pure (Right [])]
+  (_, c11) <- driveRigged (Rigged (== SawRetired s1 11) [] [] [s1]) [s1, s2] [] ein [register 1100] twoRounds exampleFinals
+  (_, c12) <- driveRigged (Rigged (== SawDropped NoAnswer) [] [] []) [s1, s2] [] [Left (Ended NoAnswer)] [register 1100] twoRounds exampleFinals
   (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
@@ -1027,6 +1030,12 @@ driveChecks = do
         isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c4)
           && isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c6)
           && isInfixOf [Closing s1, Opening] (requestsOf c9)
+      ),
+      ( "a report that throws on a round's retirement or loss of a session leaves it closed",
+        Closing s1 `elem` requestsOf c11
+          && SawRetired s1 11 `elem` seenOf c11
+          && Closing s1 `elem` requestsOf c12
+          && SawDropped NoAnswer `elem` seenOf c12
       )
     ]
   where
