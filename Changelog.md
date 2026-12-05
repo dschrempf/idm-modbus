@@ -150,8 +150,8 @@ Nothing has been released yet; this is the package as it stands.
   beside one it does not reach; `--enter-fachmann` and `--leave-fachmann`
   change the level, on the table's software only;
   `--watch SECONDS [--reason] [--fachmann] SETTING...` follows settings
-  round after round. `--reason` asks the `system` overview first in every
-  round. `--fachmann` holds the level for the watch: it reads the level
+  round after round, the two flags in either order. `--reason` asks the
+  `system` overview first in every round. `--fachmann` holds the level for the watch: it reads the level
   every round, enters it, renews it 55 minutes from each entry by leaving
   it and entering 30 s later, enters again where it fell back, reads on at
   Kunde after three entries in a row that did not take, and leaves it on

@@ -86,16 +86,15 @@ periodArg a = case readMaybe a of
 
 -- | The reason is asked first in a round, and makes the settings optional.
 watchArgs :: [String] -> IO ([Query], Hold)
-watchArgs args = case args of
-  ("--reason" : rest) -> (\(qs, h) -> (SystemOverview : qs, h)) <$> held True rest
-  _ -> held False args
+watchArgs = flags [] AsItIs
   where
-    held optional rest = case rest of
-      ("--fachmann" : ids) -> flip (,) HoldFachmann <$> settings optional ids
-      _ -> flip (,) AsItIs <$> settings optional rest
-    settings optional ids
-      | null ids && not optional = usage
-      | otherwise = traverse (fmap SettingDetail . settingArg) ids
+    -- the flags come in either order, each at most once
+    flags reason hold args = case args of
+      ("--reason" : rest) | null reason -> flags [SystemOverview] hold rest
+      ("--fachmann" : rest) | AsItIs <- hold -> flags reason HoldFachmann rest
+      ids
+        | null ids && null reason -> usage
+        | otherwise -> (\qs -> (reason <> qs, hold)) <$> traverse (fmap SettingDetail . settingArg) ids
 
 settingArg :: String -> IO SettingId
 settingArg a = case readMaybe a :: Maybe Int of
