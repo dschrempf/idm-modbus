@@ -53,7 +53,7 @@ the charge's end. The charge of 2026-11-26 held a defrost from 13:12:01
 to 13:18:01, and went on after it
 ([2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour](2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour.md)).
 Through each standstill 80 read 1 and 10001 1: the machine was in heating
-with the compressor stopped. N2_STAGES, 10000, went to 0 and back to 1
+with the compressor stopped. 10000 `N2_STAGES` went to 0 and back to 1
 within two seconds of M1.
 
 On 2026-11-21 the one charge did not interrupt a run: it began at 13:15:04
