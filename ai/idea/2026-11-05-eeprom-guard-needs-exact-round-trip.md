@@ -1,5 +1,9 @@
 # The EEPROM guard needs an exact round trip
 
+An idea since 2026-12-05: it is due with the first EEPROM target, and none
+is planned. The doc `table-transcription`, read before adding a target,
+names this note.
+
 `write` sends nothing to an EEPROM target whose read equals `wire` of the
 encoded value, byte for byte (`writeWith` in
 `lib/core/IDM/Navigator/Write/Core.hs`, the `SEepromCycle` branch). That

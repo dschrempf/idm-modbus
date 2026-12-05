@@ -1,5 +1,12 @@
 # `idm-drive` takes a new value without ending the run
 
+An idea since 2026-12-05: the runs `pv-control-of-74-and-88` plans are
+fixed schedules, and none needs steering by hand. D5, `Drive` for a
+service, of `what-idm-manager-needs-from-the-library` builds the library
+half; it makes the steerable driver interface and leaves a schedule the
+measurement, which answers the first question below for the library but
+not for this executable.
+
 ## The problem
 
 A schedule is fixed when `idm-drive` starts, and every exit writes the

@@ -8,9 +8,9 @@ scan on 20.24-2608
 (`captures/navigator-10-scan-20.24-2608-2026-11-05-1912.json`,
 `…-2026-11-06-2120.json`, `…-2026-11-26-2048.json`), and `idm-dump`
 prints `--` for it in the dumps of 2026-11-11, 11-13 and 11-17. The web
-interface prints M125's control signal, `Ladepumpe 1 Zwischenkreis
-Steuersignal`, as -1.0 (`doc/verification/2026-09-20-display.tsv`), the
-sentinel too. Neither channel shows the controller watching the pump.
+interface prints M125's control signal,
+`Ladepumpe 1 Zwischenkreis Steuersignal`, as -1.0
+(`doc/verification/2026-09-20-display.tsv`), the sentinel too. Neither channel shows the controller watching the pump.
 
 A consumer that reads 1682 as "no fault" would be wrong: the sentinel
 says the controller has no value, not that the pump is sound. Whether

@@ -10,7 +10,12 @@ to `PV006`, since the controller holds 74 at +0.25
 (`doc/verification/2026-11-11-the-pv-control-holds-74-at-0-25.md`). What is
 left is a loop fed as a meter would feed it.
 
-## Next, in order
+## Next
+
+Steps 1 and 2 are a pair, on a sunny day or with a simulated PV; step 3 is
+independent of them and runs any night with the store below `PV006`. Step 3
+comes first where a night allows it: idm-manager's first version writes 74
+only once it is known what a value no one renews does.
 
 1. The clamp around the target: 74 as the export of a simulated PV,
    clamped to +0.15 to +0.35, every 10 s, `PV011` at 0.1 min. The clamp of
@@ -32,6 +37,9 @@ Unranked: `what-ended-the-run-capped-at-1-0-before-pv006.md`.
 - At least 30 minutes since the last PV stop.
 - 88 reads 0.0.
 
+The next run also tries the review's fixes and the link,
+`next-run-tries-the-review-fixes-and-the-link.md`.
+
 At the end the driver writes its finals, 88 to 0 among them. Check that 88
 reads 0.0 and stop the web watch, which leaves the Fachmann level. End a
 schedule on the stop, `until = "stop"`, rather than a time, so the final
@@ -47,6 +55,8 @@ can change.
 
 ## Files
 
+- `next-run-tries-the-review-fixes-and-the-link.md`: what the next run
+  watches for besides its own question.
 - `does-the-control-act-on-a-74-no-one-renews.md`: step 3.
 - `pv-hot-water-charge-on-74-untested.md`: step 4.
 - `what-ended-the-run-capped-at-1-0-before-pv006.md`: the run at 1.0 of
@@ -59,10 +69,11 @@ can change.
   reported in evcc-io/evcc#19002.
 - `todo/README.md`: where this folder stands among the other todos.
 - `idm-drive-replaces-drivepv`, done: `idm-drive` drives every run.
-- `idm-drive-takes-a-new-value-without-ending-the-run`: a run steered by
-  hand, as on 2026-11-11, without a drive per step.
-- `controller-behavior-when-glt-values-stop-unknown`: the question of step
-  3 for every register a building management system writes.
+- `idm-drive-takes-a-new-value-without-ending-the-run`, an idea: a run
+  steered by hand, as on 2026-11-11, without a drive per step; no step here
+  needs it.
+- `controller-behavior-when-glt-values-stop-unknown`, an idea: the question
+  of step 3 for every register a building management system writes.
 - `what-a-power-cycle-does-to-74-and-the-controller`, an idea: open for a
   power cycle and an update; no run here needs it.
 - `power-limit-4108-outside-pv-and-locks-4110-to-4114`, an idea: 4108 for a

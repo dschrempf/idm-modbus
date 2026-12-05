@@ -9,7 +9,17 @@ software of the controller.
 The targets, the registers a write may go to, are a hand-written list,
 `data/navigator-10-targets.tsv`: an address and an English constructor name
 each. Only listed registers can be written, and listing one goes with trying
-on the machine that a write to it takes effect. The script refuses an address
+on the machine that a write to it takes effect. Two kinds of target ask for
+more, each in an idea that says how:
+
+- a register that replaces a sensor or feeds a value, such as 1690 or 1696:
+  what the controller does once the writes stop,
+  `controller-behavior-when-glt-values-stop-unknown`;
+- the first whose write costs an EEPROM cycle: whether the controller
+  hands back the bytes it was sent, on which the guard against a needless
+  cycle rests, `eeprom-guard-needs-exact-round-trip`.
+
+The script refuses an address
 the table lacks or nothing may write, a write-only register whose write costs
 an EEPROM cycle, and a member of a heating circuit or zone module family,
 which would need the circuit or module as an argument and is not generated
