@@ -86,9 +86,13 @@ at Kunde, one declined and one that failed are each a try that did not
 take; after `maxTries` of them in a row, `gapSeconds` apart, the watch
 reads on at Kunde and tries no more, so that it cannot run into
 `N2_USERLEVELINPUTBLOCKED`. The module documents the three constants and
-the measurement behind each. Without a `Writable` it tries nothing. It
-leaves the level on every exit, with SIGINT, SIGTERM and SIGHUP ignored
-from the first of them on, and at Kunde that leave sends nothing. It exits
+the measurement behind each. Without a `Writable` it tries nothing. On
+every exit, with SIGINT, SIGTERM and SIGHUP ignored from the first of them
+on, it leaves the level only where an entry of its own may stand, a `Claim`
+of `fachmann`: a Fachmann level it did not enter it leaves alone there.
+After an entry it did not see take, it reads the level again
+`settleMicroseconds` later before it gives up the leave. `leaveFachmann`
+acts from Fachmann only, and at Kunde it sends nothing. It exits
 at once, having sent nothing, on other software, at a level neither Kunde
 nor Fachmann, or at Fachmann without the notice. Each change of level is a
 line of the webwatch with `level` and `userLevel`, and no `request`.
