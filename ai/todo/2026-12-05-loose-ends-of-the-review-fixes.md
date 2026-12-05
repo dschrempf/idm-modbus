@@ -44,6 +44,9 @@ machine. Watch for:
   writable, in its place. It changes `Asked`, `RoundEvent`, `DriveEvent`,
   `Capture` and `Log`. `sessionConnection` goes with it (what the public
   surface should not expose, D7), which `idm-dump --widths` uses.
+  The same change should let the link hand back when it sent a read: a
+  read's `askedAt` is now taken before the link's pause, up to 150 ms
+  early alone, more behind another thread's request.
 - **Choices of the first fixes, not challenged when shown on 2026-12-05**;
   each is easy to undo before a release:
   - finals skip every command after a version read ended the connection
