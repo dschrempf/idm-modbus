@@ -46,7 +46,8 @@ ran, which is what a rise in a counter has to be attributed to. It reaches back
 about a week, and is exact only back to the controller's last restart, which
 lays out anew the history before it, a state's points some 20 s late
 (doc/web-backend.md, "Graphs"); at Fachmann level the walk reads the log,
-N2_LOG_HISTORY, that dates a restart. `traverse` lists every channel that could be plotted, which is
+N2_LOG_HISTORY, that dates a restart, and a capture with graphs but not the
+log draws a warning. `traverse` lists every channel that could be plotted, which is
 more than any graph holds -- but reading a channel no graph holds would mean
 creating one, and that is a `save`.
 
@@ -86,6 +87,8 @@ HERE = Path(__file__).resolve().parent.parent
 SOFTWARE = HERE / "data" / "navigator-10-software.tsv"
 # N2_SYSTEM_INFO, which Kunde level shows
 SYSTEM_INFO = "4754"
+# the controller's log, which dates a restart and only Fachmann level shows
+LOG_HISTORY = "N2_LOG_HISTORY"
 
 PORT = 61220
 # the least time from a request to the next: the Navigator answers in well
@@ -494,6 +497,16 @@ def walk_settings(session, node_id):
             )
 
 
+def dates_no_restart(capture):
+    """Whether the capture holds a graph's history but not the log,
+    N2_LOG_HISTORY, that dates the restart before which that history is laid
+    out anew; only the Fachmann level shows the log."""
+    responses = [r for entry in capture for r in entry["responses"]]
+    graphs = any((r.get("graphDetail") or {}).get("channels") for r in responses)
+    log = any((r.get("settingDetail") or {}).get("name") == LOG_HISTORY for r in responses)
+    return graphs and not log
+
+
 def read_software(session):
     """The version N2_SYSTEM_INFO prints, or why it could not be read."""
     answer = session.ask(
@@ -551,6 +564,13 @@ def main(host, pin):
         ensure_ascii=False,
     )
     sys.stdout.write("\n")
+    if dates_no_restart(session.capture):
+        print(
+            f"warning: the capture holds graphs but not {LOG_HISTORY}, which only the "
+            "Fachmann level shows, so it cannot date the controller's last restart; "
+            "a graph is exact only back to it (doc/web-backend.md, \"Graphs\")",
+            file=sys.stderr,
+        )
     if incomplete:
         print(
             f"{sys.argv[0]}: the walk stopped at {json.dumps(incomplete['request'])}: "
