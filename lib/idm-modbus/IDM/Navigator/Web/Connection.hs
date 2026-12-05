@@ -30,7 +30,7 @@ where
 import Control.Applicative ((<|>))
 import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay)
 import Control.Concurrent.STM
-import Control.Exception (IOException, SomeException, bracketOnError, catch, fromException, throwIO, try)
+import Control.Exception (IOException, SomeException, bracketOnError, catch, fromException, onException, throwIO, try)
 import Control.Monad (forever)
 import Data.Aeson (Value (..), decodeStrict, encode)
 import qualified Data.Aeson.KeyMap as KM
@@ -215,16 +215,23 @@ decoded :: B.ByteString -> Either Failure Value
 decoded bytes = maybe (Left (Garbled bytes)) Right (decodeStrict bytes)
 
 -- | Run a request, end the session after a failure that leaves it out of
--- step, and pause afterwards, whatever came of it.
+-- step, and pause afterwards, whatever came of it. An exception that
+-- interrupts the request, a signal's or a timeout's, ends the session too,
+-- since it may leave half a frame on the wire or an answer on its way; it
+-- goes on, and the pause is skipped.
 paced :: Session -> IO (Either Failure a) -> IO (Either Failure a)
 paced s action =
   ended s >>= \case
     Just reason -> pure (Left (Lost reason))
     Nothing -> do
-      r <- caught action
+      r <- caught action `onException` loseWith (sessionLost s) interrupted
       mapM_ (loseWith (sessionLost s)) (either ending (const Nothing) r)
       threadDelay (paceIntervalMicroseconds (sessionPace s))
       pure r
+
+-- | Why an exception ended the session.
+interrupted :: String
+interrupted = "an exception interrupted a request"
 
 -- | Why a failure ends the session, if it does.
 ending :: Failure -> Maybe String
