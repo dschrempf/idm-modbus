@@ -411,7 +411,9 @@ leaveAtExit host pin current = do
     writeIORef current Nothing
     void leaveOnce
   where
-    -- whether another session could not do better
+    -- whether another session could not do better: one that could not be
+    -- opened, or whose request failed, could; one on other software, whose
+    -- version read the controller answered, could not
     leaveOnce =
       connected host pin current >>= \case
         Nothing -> False <$ complain "the level was not left: no session"
