@@ -22,13 +22,11 @@ test of the Fachmann level.
 
 ## 3. Questions about the controller, reading only
 
-1. `two-walks-disagree-on-the-graph-history-of-2026-11-26`: no machine, and
-   first, since measurements and two ideas cite the walk it puts in doubt.
-2. `what-1756-waermemenge-abtauung-counts`: it needs defrosts, which the
+1. `what-1756-waermemenge-abtauung-counts`: it needs defrosts, which the
    cold weeks bring now.
-3. `whether-the-controller-sees-a-fault-of-the-intermediate-circuits-pump`:
+2. `whether-the-controller-sees-a-fault-of-the-intermediate-circuits-pump`:
    any season; a watch of 1682 can ride along with the one for 1756.
-4. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
+3. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
    any evening.
 
 ## 4. Writes beyond PV
