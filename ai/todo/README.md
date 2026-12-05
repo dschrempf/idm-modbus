@@ -27,9 +27,11 @@ its own note. The PV control comes first, then the rest.
 2. `whether-the-controller-sees-a-fault-of-the-intermediate-circuits-pump`:
    reading only, at any season; a watch of 1682 can ride along with the
    one for 1756.
-3. `what-glt-requests-1710-1712-1713-do-unsettled`: write runs, all
+3. `what-ends-the-lock-of-the-quick-setback`: reading only, and it needs
+   the change to Eco, any evening.
+4. `what-glt-requests-1710-1712-1713-do-unsettled`: write runs, all
    volatile.
-4. `eeprom-guard-needs-exact-round-trip`: waits for the first EEPROM
+5. `eeprom-guard-needs-exact-round-trip`: waits for the first EEPROM
    target.
-5. `controller-behavior-when-glt-values-stop-unknown`: a register each time
+6. `controller-behavior-when-glt-values-stop-unknown`: a register each time
    one is listed as a target.
