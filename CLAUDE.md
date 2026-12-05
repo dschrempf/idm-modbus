@@ -123,6 +123,15 @@ The modules stack, each refusing to know the next one's business:
   sublibrary `core`, which the library re-exports but for that module and
   `IDM.Modbus.TCP.Internal`: a consumer reaches a register only through a
   target, and a connection only through a session.
+- `IDM.Navigator.Link` — one session per program, shared by its parts from
+  any thread: each read and each write, whole, goes under the link's lock,
+  which drops an ended session, retires an idle one, opens one where none
+  is held, and paces requests by the time of the last answer, whoever
+  asked. It takes reads and writes, never an action on the session. What
+  it did with the session comes back with the call's result, for the
+  caller to report once the lock is released. It is parametric in its
+  session, `LinkOn s` over a `LinkRequests`, so the test suite runs it on
+  a fake from several threads.
 - `IDM.Navigator.Rounds` — reading what each part of a program needs, round
   after round: the union of the `Need`s once per `Period`, in one session,
   and each part handed the reads it named. A lost connection ends the

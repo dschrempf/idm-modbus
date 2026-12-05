@@ -1,0 +1,239 @@
+-- |
+-- Module      :  Link
+-- Description :  Checks of a link, from several threads, against a fake controller
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+module Link (linkChecks) where
+
+import Check (Check, expect, that)
+import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay, throwTo)
+import Control.Exception (Exception, SomeException, onException, try)
+import Control.Monad (forM_, replicateM, when)
+import qualified Data.ByteString as B
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
+import Data.List (sortOn)
+import GHC.Clock (getMonotonicTime)
+import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
+import IDM.Navigator.Client (sampleOf)
+import IDM.Navigator.Link
+import IDM.Navigator.Register (Register (..), Value (..))
+import IDM.Navigator.Table (navigator10)
+import IDM.Navigator.Target (Target (..))
+import IDM.Navigator.Write (Confirmation (..), Outcome (..))
+import System.Timeout (timeout)
+
+-- | What a fake controller has seen, its sessions numbered from 1 in the
+-- order opened.
+data Fake = Fake
+  { fakeOpened :: IORef Int,
+    fakeInFlight :: IORef Int,
+    -- | whether a request arrived while another was in flight
+    fakeOverlapped :: IORef Bool,
+    -- | latest first
+    fakeDone :: IORef [Done],
+    -- | as a connection does: a request's failure, or an exception in one
+    fakeEnded :: IORef [(Int, Ending)],
+    -- | latest first
+    fakeClosed :: IORef [Int],
+    -- | the link's waits, latest first
+    fakeSlept :: IORef [Double]
+  }
+
+-- | When a request the fake answered began and ended, on the monotonic
+-- clock.
+data Done = Done
+  { doneStart :: Double,
+    doneEnd :: Double
+  }
+
+-- | How the fake answers a request on a session.
+data Answers = Answers
+  { readAnswer :: Int -> IO (Either Failure B.ByteString),
+    -- | 'Right' is a write confirmed
+    writeAnswer :: Int -> IO (Either Failure ())
+  }
+
+data Interrupt = Interrupt
+  deriving (Show)
+
+instance Exception Interrupt
+
+newFake :: IO Fake
+newFake = Fake <$> newIORef 0 <*> newIORef 0 <*> newIORef False <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef []
+
+-- | A link's requests of the fake, pausing the seconds given between an
+-- answer and the next request.
+fakeRequests :: Fake -> Double -> Answers -> LinkRequests IO Int
+fakeRequests f pause answers =
+  LinkRequests
+    { openSession = Right <$> atomicModifyIORef' (fakeOpened f) (\n -> (n + 1, n + 1)),
+      closeSession = \s -> atomicModifyIORef' (fakeClosed f) (\ss -> (s : ss, ())),
+      readSample = \s r -> sampleOf r <$> asking f s (readAnswer answers s),
+      writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s))),
+      endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
+      idleFor = const (pure 0),
+      idleLimit = const 10,
+      pauseBetween = const pause,
+      pacingClock = getMonotonicTime,
+      pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> threadDelay (ceiling (t * 1e6))
+    }
+
+-- | A request on a session, as the fake sees it.
+asking :: Fake -> Int -> IO (Either Failure a) -> IO (Either Failure a)
+asking f s act = do
+  start <- getMonotonicTime
+  n <- atomicModifyIORef' (fakeInFlight f) (\k -> (k + 1, k + 1))
+  when (n > 1) (writeIORef (fakeOverlapped f) True)
+  r <- act `onException` (leave >> endWith Abandoned)
+  leave
+  end <- getMonotonicTime
+  atomicModifyIORef' (fakeDone f) (\ds -> (Done start end : ds, ()))
+  case r of
+    Left (Ended why) -> endWith why
+    Left (Unsent why) -> endWith why
+    _ -> pure ()
+  pure r
+  where
+    leave = atomicModifyIORef' (fakeInFlight f) (\k -> (k - 1, ()))
+    endWith why = atomicModifyIORef' (fakeEnded f) (\es -> ((s, why) : es, ()))
+
+-- | Answers every read with a register of 1 after the seconds given, and
+-- confirms every write after them.
+answering :: Double -> Answers
+answering t = Answers (const (wait >> pure (Right (B.pack [0, 1])))) (const (wait >> pure (Right ())))
+  where
+    wait = threadDelay (ceiling (t * 1e6))
+
+-- | Run in a thread of its own; the action given waits for its result.
+concurrently :: IO a -> IO (IO (Either SomeException a))
+concurrently act = do
+  done <- newEmptyMVar
+  _ <- forkIO (try act >>= putMVar done)
+  pure (readMVar done)
+
+-- | The session a reply's request went out on, if it went out.
+answeredOn :: Reply Int a -> Maybe Int
+answeredOn r = either (const Nothing) (Just . exchangeSession) (replyResult r)
+
+register1100 :: Register
+register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
+  r : _ -> r
+  [] -> error "no register 1100"
+
+linkChecks :: IO [Check]
+linkChecks = do
+  results <- timeout 20000000 (sequence [overlap, pacing, endedByWrite, interrupted, blockedReport])
+  pure $ case results of
+    Just cs -> cs
+    Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
+
+-- | Requests from two threads never overlap at the fake.
+overlap :: IO Check
+overlap = do
+  f <- newFake
+  link <- newLink (fakeRequests f 0 (answering 0.002)) (holding Nothing)
+  readers <- concurrently (replicateM 20 (readAt link register1100))
+  writes <- concurrently (replicateM 10 (writeTo link PvSurplus (Real 1) >> readAt link register1100))
+  rs <- readers
+  ws <- writes
+  overlapped <- readIORef (fakeOverlapped f)
+  done <- readIORef (fakeDone f)
+  pure
+    ( "requests from two threads through one link never overlap at the controller",
+      do
+        that "a thread threw" (either (const False) (const True) rs && either (const False) (const True) ws)
+        expect overlapped False
+        expect (length done) 40
+        expect (map answeredOn (either (const []) id rs)) (replicate 20 (Just 1))
+    )
+
+-- | The pause holds across threads, and a lone request does not wait.
+pacing :: IO Check
+pacing = do
+  f <- newFake
+  link <- newLink (fakeRequests f 0.02 (answering 0)) (holding Nothing)
+  a <- concurrently (replicateM 8 (readAt link register1100))
+  b <- concurrently (replicateM 8 (readAt link register1100))
+  _ <- a
+  _ <- b
+  done <- sortOn doneStart <$> readIORef (fakeDone f)
+  let gaps = zipWith (\d d' -> doneStart d' - doneEnd d) done (drop 1 done)
+  threadDelay 50000
+  slept <- length <$> readIORef (fakeSlept f)
+  _ <- readAt link register1100
+  slept' <- length <$> readIORef (fakeSlept f)
+  pure
+    ( "a link pauses between the requests of two threads as for one client, and a lone request does not wait",
+      do
+        expect (length done) 16
+        that ("a gap shorter than the pause: " <> show (minimum gaps)) (all (>= 0.02) gaps)
+        expect slept' slept
+    )
+
+-- | A session that a write ended is dropped before the next read.
+endedByWrite :: IO Check
+endedByWrite = do
+  f <- newFake
+  let answers = (answering 0) {writeAnswer = \s -> pure (if s == 1 then Left (Ended NoAnswer) else Right ())}
+  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  w <- writeTo link PvSurplus (Real 1)
+  closed <- readIORef (fakeClosed f)
+  r <- readAt link register1100
+  pure
+    ( "a session that a write ended is closed with the write, and the next read goes out on a new one",
+      do
+        expect (replyBefore w) [SessionOpened 1]
+        expect (fmap exchangeEnded (replyResult w)) (Right (Just NoAnswer))
+        expect (fmap exchangeResult (replyResult w)) (Right (Failed (Ended NoAnswer)))
+        expect closed [1]
+        expect (replyBefore r) [SessionOpened 2]
+        expect (answeredOn r) (Just 2)
+    )
+
+-- | An exception in one thread's request leaves the link to the other.
+interrupted :: IO Check
+interrupted = do
+  f <- newFake
+  entered <- newEmptyMVar
+  never <- newEmptyMVar
+  let answers = (answering 0) {readAnswer = \s -> if s == 1 then putMVar entered () >> takeMVar never else pure (Right (B.pack [0, 1]))}
+  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  done <- newEmptyMVar
+  reader <- forkIO (try (readAt link register1100) >>= putMVar done)
+  takeMVar entered
+  throwTo reader Interrupt
+  first <- takeMVar done
+  other <- concurrently (readAt link register1100)
+  second <- timeout 1000000 other
+  closed <- readIORef (fakeClosed f)
+  pure
+    ( "an exception in one thread's request leaves the link usable by another, which reports the opening of the interrupted call and drops the session it ended",
+      do
+        that "the interrupted read returned" (either (\Interrupt -> True) (const False) first)
+        case second of
+          Just (Right r) -> do
+            expect (replyBefore r) [SessionOpened 1, SessionDropped Abandoned, SessionOpened 2]
+            expect (answeredOn r) (Just 2)
+          _ -> Left "the other thread's read did not return within 1 s"
+        expect closed [1]
+    )
+
+-- | A caller that blocks in reporting what its call returned holds up no
+-- other request.
+blockedReport :: IO Check
+blockedReport = do
+  f <- newFake
+  link <- newLink (fakeRequests f 0 (answering 0)) (holding Nothing)
+  release <- newEmptyMVar
+  reported <- newEmptyMVar
+  blocked <- concurrently $ do
+    r <- readAt link register1100
+    forM_ (replyBefore r) (\_ -> putMVar reported () >> takeMVar release)
+  takeMVar reported
+  other <- timeout 1000000 (readAt link register1100)
+  putMVar release ()
+  _ <- blocked
+  pure
+    ( "a report that blocks, of what a call to a link did, holds up no other request",
+      expect (answeredOn <$> other) (Just (Just 1))
+    )

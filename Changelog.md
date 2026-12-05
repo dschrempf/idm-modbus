@@ -92,6 +92,19 @@ Nothing has been released yet; this is the package as it stands.
   controller closes a connection. `writable` gives the `Writable` a write
   needs only on the software the table describes. `readOne`, `readMany` and
   `probe` read; `sampleOf` makes a `Sample` from what a read returned.
+  `ended` says why a session's connection ended, if it has.
+- `IDM.Navigator.Link`, one session shared by every part of a program, from
+  any thread. `readAt` and `writeTo` each send under the link's lock, a read
+  one register, a write all its requests, so two threads never interleave on
+  the socket. Before each request the link drops a session whose connection
+  ended, retires one idle past its limit, opens one where none is held, and
+  waits out what is left of the pause since the last answer, whoever asked
+  for it; after it, it drops a session the request ended. A call returns
+  its `Reply`: what it did with the session, as `LinkEvent`s, for the caller
+  to report once the lock is released, and the request's `Exchange` or why
+  it was skipped, a `SkipReason`. `withLink` makes one of the controller,
+  `LinkOn` one of any session, with a `LinkRequests`, and `readStep` makes a
+  read of it in any monad, for the test suite.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or
   `'EepromCycle`, with a constructor per row of
   `data/navigator-10-targets.tsv`: `PvSurplus` at 74, `PvTarget` at 88 and

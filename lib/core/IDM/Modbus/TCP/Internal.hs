@@ -22,6 +22,7 @@ module IDM.Modbus.TCP.Internal
     openFirst,
     disconnect,
     idleSeconds,
+    endedWith,
     FunctionCode (..),
     Address (..),
     Quantity,
@@ -243,6 +244,11 @@ disconnect = N.close . connectionSocket
 -- (@doc\/modbus.md@), and a request after that fails.
 idleSeconds :: Connection -> IO Double
 idleSeconds conn = (-) <$> getMonotonicTime <*> readIORef (connectionLastAnswer conn)
+
+-- | Why the connection ended, if it has: a request's failure, or an
+-- exception that interrupted one.
+endedWith :: Connection -> IO (Maybe Ending)
+endedWith = readIORef . connectionEnded
 
 -- | Read @quantity@ consecutive registers, returning their raw bytes in wire
 -- order. Interpreting them is not this module's business.

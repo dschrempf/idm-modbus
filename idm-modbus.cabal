@@ -86,6 +86,7 @@ library
     IDM.Navigator.Capture
     IDM.Navigator.Client
     IDM.Navigator.Drive
+    IDM.Navigator.Link
     IDM.Navigator.Rounds
     IDM.Navigator.Software
     IDM.Navigator.Table
@@ -195,7 +196,10 @@ test-suite idm-modbus-test
   import:         test
   type:           exitcode-stdio-1.0
   main-is:        Main.hs
-  other-modules:  Check
+  other-modules:
+    Check
+    Link
+
   hs-source-dirs: test
   build-depends:
     , aeson
