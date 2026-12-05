@@ -5,6 +5,10 @@ its own note. The PV control comes first, then the rest.
 
 ## 1. PV control
 
+0. `review-for-idm-manager-design-and-defects`, its safety defects only:
+   the finals and the exit leave of the Fachmann level, which every PV run
+   relies on. Its design part goes with the first and the third below,
+   which it answers.
 1. `idm-drive-takes-a-new-value-without-ending-the-run`: the run of
    2026-11-11 was steered by hand through a drive per step, ended with
    SIGKILL; the next runs on 74 want the same, so it comes first.
