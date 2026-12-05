@@ -861,26 +861,29 @@ def main():
     enums = read_measured_enums(data / "navigator-10-measured-enums.tsv", registers, enums)
     labeled = {a for a, _ in enums}
 
+    rows = [
+        [
+            r["address"], r["datatype"], r["access"], r["persistence"],
+            r["name"], r["parameter"], r["min"], r["max"], r["default"],
+            r["unit"], scale(r, labeled), r["source"],
+            observed.get(a) or "untested",
+        ]
+        for a, r in sorted(registers.items())
+    ]
+    targets = read_targets(data / "navigator-10-targets.tsv", registers)
+    module = target_module(targets, registers)
+
+    # Every refusal has run before the first file is written.
     with table.open("w", newline="") as fh:
         w = csv.writer(fh, delimiter="\t", lineterminator="\n")
         w.writerow(
             "address datatype access persistence name parameter "
             "min max default unit scale source observed".split()
         )
-        for a in sorted(registers):
-            r = registers[a]
-            w.writerow(
-                [
-                    r["address"], r["datatype"], r["access"], r["persistence"],
-                    r["name"], r["parameter"], r["min"], r["max"], r["default"],
-                    r["unit"], scale(r, labeled), r["source"],
-                    observed.get(a) or "untested",
-                ]
-            )
+        w.writerows(rows)
 
-    targets = read_targets(data / "navigator-10-targets.tsv", registers)
     (HERE / "lib" / "idm-modbus" / "IDM" / "Navigator" / "Target.hs").write_text(
-        target_module(targets, registers), encoding="utf-8"
+        module, encoding="utf-8"
     )
 
     with (data / "navigator-10-enums.tsv").open("w", newline="") as fh:
