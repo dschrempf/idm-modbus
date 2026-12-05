@@ -9,6 +9,7 @@
 module Main (main) where
 
 import Check (Check, expect, runChecks, that)
+import qualified Check
 import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
 import Control.Exception (Exception, IOException, SomeException, bracket, finally, fromException, throwIO, toException, try)
 import Control.Monad (foldM, forever, join, void, when)
@@ -68,7 +69,7 @@ main = do
   idles <- idleChecks
   written <- phasesWrittenBack
   patterns <- getArgs
-  passed <- runChecks patterns (map (fmap (that "it does not hold")) (checks <> files <> drives <> logs <> connections <> addresses <> idles) <> writeArguments <> written)
+  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written)
   if passed then putStrLn "all checks passed" else exitFailure
 
 -- | Each phase of the schedules in @schedules/@, as @idm-drive@'s log and
@@ -137,31 +138,35 @@ writeArguments =
     notAValue = ("not a value", \case NotAValue _ _ -> True; _ -> False)
 
 -- | The checks that read the repository's files.
-scheduleFiles :: IO [(String, Bool)]
+scheduleFiles :: IO [Check]
 scheduleFiles = do
   names <- filter ((== ".toml") . takeExtension) <$> listDirectory "schedules"
   texts <- mapM (T.readFile . ("schedules" </>)) names
   pure
     [ ( "every file in schedules/ parses",
-        not (null names) && all (either (const False) (const True) . parseSchedule) texts
+        do
+          that "schedules/ holds no schedule" (not (null names))
+          mapM_ (\(name, text) -> inCase name (parses (parseSchedule text))) (zip names texts)
       )
     ]
 
-checks :: [(String, Bool)]
+checks :: [Check]
 checks =
   [ ( "an answer is read only as the answer to its own request",
       -- transaction 7, unit 1, two bytes from function code 3
       let frame = B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12, 0x34]
-       in parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame == Right (B.pack [0x12, 0x34])
-            && parseResponse (TransactionId 8) (UnitId 1) ReadHoldingRegisters frame == Left (Ended (UnexpectedTransaction (TransactionId 7)))
+       in do
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame) (Right (B.pack [0x12, 0x34]))
+            expect (parseResponse (TransactionId 8) (UnitId 1) ReadHoldingRegisters frame) (Left (Ended (UnexpectedTransaction (TransactionId 7))))
     ),
     ( "a refusal is the device's, and leaves the connection open",
-      parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2])
-        == Left (DeviceException IllegalDataAddress)
+      expect
+        (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2]))
+        (Left (DeviceException IllegalDataAddress))
     ),
     ( "a frame whose length field disagrees with its length ends the connection",
-      all
-        (\frame -> parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame == Left (Ended (Malformed frame)))
+      mapM_
+        (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame) (Left (Ended (Malformed frame))))
         [ B.pack [0, 7, 0, 0, 0, 1, 1, 3],
           B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12],
           B.pack [0, 7, 0, 0]
@@ -169,103 +174,129 @@ checks =
     ),
     ( "a refusal of another function is no refusal of this request, and leaves the connection open",
       -- 0x84 refuses function code 4, not the 3 that was sent
-      parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2])
-        == Left (UnexpectedFunctionCode 0x84)
-        && parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2])
-          == Left (UnexpectedFunctionCode 0x86)
+      do
+        expect
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2]))
+          (Left (UnexpectedFunctionCode 0x84))
+        expect
+          (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2]))
+          (Left (UnexpectedFunctionCode 0x86))
     ),
     ( "an answer from another unit is refused, and leaves the connection open",
-      parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 5, 2, 3, 2, 0x12, 0x34])
-        == Left (UnexpectedUnit (UnitId 2))
-        && parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 0, 0x83, 2])
-          == Left (UnexpectedUnit (UnitId 0))
-        && parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0, 0, 0, 6, 2, 6, 0x06, 0xAE, 0, 1])
-          == Left (UnexpectedUnit (UnitId 2))
+      do
+        expect
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 5, 2, 3, 2, 0x12, 0x34]))
+          (Left (UnexpectedUnit (UnitId 2)))
+        expect
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 0, 0x83, 2]))
+          (Left (UnexpectedUnit (UnitId 0)))
+        expect
+          (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0, 0, 0, 6, 2, 6, 0x06, 0xAE, 0, 1]))
+          (Left (UnexpectedUnit (UnitId 2)))
     ),
     ( "a frame of another protocol, or a read whose byte count disagrees with its length, ends the connection",
-      all
-        (\frame -> parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame == Left (Ended (Malformed frame)))
-        [ B.pack [0, 7, 0, 1, 0, 5, 1, 3, 2, 0x12, 0x34],
-          B.pack [0, 7, 0, 0, 0, 5, 1, 3, 4, 0x12, 0x34],
-          B.pack [0, 7, 0, 0, 0, 7, 1, 3, 2, 0x12, 0x34, 0x56, 0x78],
-          B.pack [0, 7, 0, 0, 0, 3, 1, 3, 2]
-        ]
-        && parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])
-          == Left (Ended (Malformed (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])))
+      do
+        mapM_
+          (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame) (Left (Ended (Malformed frame))))
+          [ B.pack [0, 7, 0, 1, 0, 5, 1, 3, 2, 0x12, 0x34],
+            B.pack [0, 7, 0, 0, 0, 5, 1, 3, 4, 0x12, 0x34],
+            B.pack [0, 7, 0, 0, 0, 7, 1, 3, 2, 0x12, 0x34, 0x56, 0x78],
+            B.pack [0, 7, 0, 0, 0, 3, 1, 3, 2]
+          ]
+        expect
+          (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1]))
+          (Left (Ended (Malformed (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1]))))
     ),
     ( "the controller's register page adds to the manual, and states only what it states",
-      length gltmon == 30
-        && all
-          ( \r ->
-              registerPersistence r == UnknownPersistence
-                && registerRange r == Nothing
-                && registerDefault r == Nothing
+      do
+        expect (length gltmon) 30
+        mapM_
+          ( \r -> inCase (show (registerAddress r)) $ do
+              expect (registerPersistence r) UnknownPersistence
+              expect (registerRange r) Nothing
+              expect (registerDefault r) Nothing
           )
           gltmon
-        && all ((/= UnknownPersistence) . registerPersistence) (filter ((== Manual) . registerSource) Table.navigator10)
+        mapM_
+          (\r -> that (show (registerAddress r) <> " of the manual has no persistence") (registerPersistence r /= UnknownPersistence))
+          (filter ((== Manual) . registerSource) Table.navigator10)
     ),
     ( "the maximum flow temperature is a float the manual does not list",
       -- 45.0, as circuit A read on 2026-10-14
-      registerSource (register 1534) == GltMonitor
-        && decodeAt 1534 (B.pack [0x00, 0x00, 0x42, 0x34]) `approximately` 45
+      do
+        expect (registerSource (register 1534)) GltMonitor
+        decodeAt 1534 (B.pack [0x00, 0x00, 0x42, 0x34]) `approximately` 45
     ),
     ( "of the page's rows, only the flow temperatures a moved setting joined carry an identifier",
-      [(registerAddress r, p) | r <- gltmon, Just p <- [registerParameter r]]
-        == zip
-          (map Address [1520, 1524, 1526, 1534, 1538, 1540])
-          (map T.pack ["HSA05", "HSC05", "HSD05", "HSA04", "HSC04", "HSD04"])
+      expect
+        [(registerAddress r, p) | r <- gltmon, Just p <- [registerParameter r]]
+        ( zip
+            (map Address [1520, 1524, 1526, 1534, 1538, 1540])
+            (map T.pack ["HSA05", "HSC05", "HSD05", "HSA04", "HSC04", "HSD04"])
+        )
     ),
     ( "a register of unstated encoding is read as it came, never as absence",
-      decodeRaw 504 (B.pack [0xff, 0xff]) == Just (Measured (Count 65535))
-        && registerWidth (registerDatatype (register 504)) == singleRegister
+      do
+        expect (decodeRaw 504 (B.pack [0xff, 0xff])) (Just (Measured (Count 65535)))
+        expect (registerWidth (registerDatatype (register 504))) singleRegister
     ),
     ( "the page's row stands where the manual's datatype contradicts the width read",
       -- revision 12 prints the flow at 1072 as a UCHAR; it reads two registers
-      registerSource (register 1072) == GltMonitor
-        && registerDatatype (register 1072) == Float32
+      do
+        expect (registerSource (register 1072)) GltMonitor
+        expect (registerDatatype (register 1072)) Float32
     ),
     ( "a manual row the width read contradicts goes, even where the page names nothing",
       -- revision 12 prints 4112 as a FLOAT; on 20.24-2608 4112 and 4113 each
       -- answer alone, and the page lists 4112 without a name
-      M.notMember (Address 4112) Table.byAddress
-        && registerSource (register 4113) == GltMonitor
-        && registerWidth (registerDatatype (register 4113)) == singleRegister
+      do
+        that "the table lists 4112" (M.notMember (Address 4112) Table.byAddress)
+        expect (registerSource (register 4113)) GltMonitor
+        expect (registerWidth (registerDatatype (register 4113))) singleRegister
     ),
     ( "a name the page prints without a unit keeps its parentheses",
-      registerName (register 520) == T.pack "Softwaretype (bitcodiert)"
-        && registerUnit (register 520) == Nothing
-        && registerUnit (register 4126) == Just Kilowatt
+      do
+        expect (registerName (register 520)) (T.pack "Softwaretype (bitcodiert)")
+        expect (registerUnit (register 520)) Nothing
+        expect (registerUnit (register 4126)) (Just Kilowatt)
     ),
     ( "addresses are unique",
-      all ((== 1) . length) (group (sort (map registerAddress Table.navigator10)))
+      -- a group of equal addresses is unique where it is its first alone
+      mapM_ (\g -> expect g (take 1 g)) (group (sort (map registerAddress Table.navigator10)))
     ),
     ( "every register has a name",
-      all (not . T.null . registerName) Table.navigator10
+      mapM_ (\r -> that (show (registerAddress r) <> " has no name") (not (T.null (registerName r)))) Table.navigator10
     ),
     ( "a name carries its sensor designator whole",
-      all (balanced . registerName) Table.navigator10
+      mapM_
+        (\r -> that (show (registerAddress r) <> "'s name is unbalanced: " <> show (registerName r)) (balanced (registerName r)))
+        Table.navigator10
     ),
     ( "a documented range is well ordered",
-      all wellOrdered Table.navigator10
+      mapM_
+        (\r -> that (show (registerAddress r) <> "'s range is not well ordered: " <> show (registerRange r)) (wellOrdered r))
+        Table.navigator10
     ),
     ( "write-only registers are not offered for reading",
-      all ((/= WriteOnly) . registerAccess) Table.readable
+      mapM_ (\r -> that (show (registerAddress r) <> " is write-only") (registerAccess r /= WriteOnly)) Table.readable
     ),
     ( "every unit the table states is known",
-      null [u | r <- Table.navigator10, Just (UnknownUnit u) <- [registerUnit r]]
+      expect [u | r <- Table.navigator10, Just (UnknownUnit u) <- [registerUnit r]] []
     ),
     ( "enumerations resolve",
-      Table.enumLabel (Address 1005) 4 == Just (T.pack "Nur Warmwasser")
+      expect (Table.enumLabel (Address 1005) 4) (Just (T.pack "Nur Warmwasser"))
     ),
     ( "an enumeration printed once reaches every circuit it describes",
       -- the list prints the operating modes beside heating circuit A only
-      Table.enumLabel (Address 1395) 1 == Just (T.pack "Zeitprogramm")
-        && Table.enumLabel (Address 1504) 0 == Just (T.pack "Aus")
-        && Table.enumLabel (Address 1103) 1 == Just (T.pack "Ein")
+      do
+        expect (Table.enumLabel (Address 1395) 1) (Just (T.pack "Zeitprogramm"))
+        expect (Table.enumLabel (Address 1504) 0) (Just (T.pack "Aus"))
+        expect (Table.enumLabel (Address 1103) 1) (Just (T.pack "Ein"))
     ),
     ( "an enumeration printed for zone module 1 reaches the other nine",
-      Table.enumLabel (Address 2072) 1 == Just (T.pack "Automatik")
-        && Table.enumLabel (Address 2585) 1 == Just (T.pack "Heizen")
+      do
+        expect (Table.enumLabel (Address 2072) 1) (Just (T.pack "Automatik"))
+        expect (Table.enumLabel (Address 2585) 1) (Just (T.pack "Heizen"))
     ),
     ( "a float arrives low word first",
       -- 0x41ab4a89 is 21.41; the machine sends 4a89 41ab
@@ -274,86 +305,102 @@ checks =
     ( "minus one degree is no value or a temperature",
       -- an unfitted sensor answers -1.0, and so does an outdoor temperature
       -- averaged to hundredths when it stands at -1 degree
-      decodeRaw 1000 (B.pack [0x00, 0x00, 0xbf, 0x80]) == Just (NoValueOr (Real (-1)))
-        && decodeRaw 1002 (B.pack [0x00, 0x00, 0xbf, 0x80]) == Just (NoValueOr (Real (-1)))
+      do
+        expect (decodeRaw 1000 (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just (NoValueOr (Real (-1))))
+        expect (decodeRaw 1002 (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just (NoValueOr (Real (-1))))
     ),
     ( "a float documented above minus one has no value at minus one",
       -- a room temperature supplied from 15 to 30 degrees, a humidity from 0
-      decodeRaw 1650 (B.pack [0x00, 0x00, 0xbf, 0x80]) == Just NoValue
-        && decodeRaw 1392 (B.pack [0x00, 0x00, 0xbf, 0x80]) == Just NoValue
+      do
+        expect (decodeRaw 1650 (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just NoValue)
+        expect (decodeRaw 1392 (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just NoValue)
     ),
     ( "a word documented below zero is signed",
       -- 65531 is the documented -5 degree bivalence point
-      decodeRaw 1120 (B.pack [0xff, 0xfb]) == Just (Measured (Count (-5)))
+      expect (decodeRaw 1120 (B.pack [0xff, 0xfb])) (Just (Measured (Count (-5))))
     ),
     ( "a bivalence point may be set to minus one",
       -- documented down to -40, so all ones is in range and cannot be absence
-      decodeRaw 1120 (B.pack [0xff, 0xff]) == Just (Measured (Count (-1)))
+      expect (decodeRaw 1120 (B.pack [0xff, 0xff])) (Just (Measured (Count (-1))))
     ),
     ( "a capture records the number, not the reading",
-      asWritten (register 1120) (B.pack [0xff, 0xfb]) == Just (Count 65531)
-        && asWritten (register 1000) (B.pack [0x00, 0x00, 0xbf, 0x80]) == Just (Real (-1))
+      do
+        expect (asWritten (register 1120) (B.pack [0xff, 0xfb])) (Just (Count 65531))
+        expect (asWritten (register 1000) (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just (Real (-1)))
     ),
     ( "a pump that is not driven is not a pump that is missing",
       -- the list documents the control signal with a default of -1, so all
       -- ones is -1, at the charge pump's status and at its signal alike
-      decodeRaw 1104 (B.pack [0xff, 0xff]) == Just (Measured (DriveSignal NotDriven))
-        && decodeRaw 1074 (B.pack [0xff, 0xff]) == Just (Measured (DriveSignal NotDriven))
+      do
+        expect (decodeRaw 1104 (B.pack [0xff, 0xff])) (Just (Measured (DriveSignal NotDriven)))
+        expect (decodeRaw 1074 (B.pack [0xff, 0xff])) (Just (Measured (DriveSignal NotDriven)))
     ),
     ( "a pump at its minimum speed is not a pump at rest",
-      decodeRaw 1104 (B.pack [0x00, 0x00]) == Just (Measured (DriveSignal (Driven 0)))
-        && decodeRaw 1104 (B.pack [0x00, 0x64]) == Just (Measured (DriveSignal (Driven 100)))
+      do
+        expect (decodeRaw 1104 (B.pack [0x00, 0x00])) (Just (Measured (DriveSignal (Driven 0))))
+        expect (decodeRaw 1104 (B.pack [0x00, 0x64])) (Just (Measured (DriveSignal (Driven 100))))
     ),
     ( "a word documented from zero up keeps the sentinel",
-      -- the circulation pump runs or does not; a percentage it is not
-      decodeRaw 1118 (B.pack [0xff, 0xff]) == Just NoValue
+      do
+        -- the circulation pump runs or does not; a percentage it is not
+        expect (decodeRaw 1118 (B.pack [0xff, 0xff])) (Just NoValue)
         -- and a battery charge level is not a pump, for all it is in per cent
-        && decodeRaw 86 (B.pack [0xff, 0xff]) == Just NoValue
+        expect (decodeRaw 86 (B.pack [0xff, 0xff])) (Just NoValue)
     ),
     ( "a byte-sized register reads the whole word, signed",
-      decodeRaw 1032 (B.pack [0x00, 0x2e]) == Just (Measured (Count 46))
+      do
+        expect (decodeRaw 1032 (B.pack [0x00, 0x2e])) (Just (Measured (Count 46)))
         -- the controller's own page prints 1714's fffe as -2
-        && asWritten (register 1714) (B.pack [0xff, 0xfe]) == Just (Count (-2))
-        && asWritten (register 1006) (B.pack [0xff, 0xff]) == Just (Count (-1))
+        expect (asWritten (register 1714) (B.pack [0xff, 0xfe])) (Just (Count (-2)))
+        expect (asWritten (register 1006) (B.pack [0xff, 0xff])) (Just (Count (-1)))
     ),
     ( "a byte-sized register answers -1 and -2 for no value",
-      decodeRaw 1006 (B.pack [0xff, 0xff]) == Just NoValue
-        && decodeRaw 1714 (B.pack [0xff, 0xfe]) == Just NoValue
+      do
+        expect (decodeRaw 1006 (B.pack [0xff, 0xff])) (Just NoValue)
+        expect (decodeRaw 1714 (B.pack [0xff, 0xfe])) (Just NoValue)
     ),
     ( "a machine switched off holds a code, not no value",
       -- 1005 read ffff in "Aus" and 0003 in "Urlaub", which the manual does
       -- not print, so its range reaches down to the measured -1
-      decodeRaw 1005 (B.pack [0xff, 0xff]) == Just (Measured (Code (-1)))
-        && Table.enumLabel (Address 1005) (-1) == Just (T.pack "Aus")
-        && decodeRaw 1005 (B.pack [0x00, 0x03]) == Just (Measured (Code 3))
-        && Table.enumLabel (Address 1005) 3 == Just (T.pack "Urlaub")
+      do
+        expect (decodeRaw 1005 (B.pack [0xff, 0xff])) (Just (Measured (Code (-1))))
+        expect (Table.enumLabel (Address 1005) (-1)) (Just (T.pack "Aus"))
+        expect (decodeRaw 1005 (B.pack [0x00, 0x03])) (Just (Measured (Code 3)))
+        expect (Table.enumLabel (Address 1005) 3) (Just (T.pack "Urlaub"))
     ),
     ( "a code is not a count, and a scale's labeled points are neither",
-      decodeRaw 1110 (B.pack [0x00, 0x01]) == Just (Measured (Code 1))
-        && decodeRaw 1032 (B.pack [0x00, 0x2e]) == Just (Measured (Count 46))
-        && registerScale (register 1104) == Magnitude
-        && registerScale (register 1712) == Magnitude
+      do
+        expect (decodeRaw 1110 (B.pack [0x00, 0x01])) (Just (Measured (Code 1)))
+        expect (decodeRaw 1032 (B.pack [0x00, 0x2e])) (Just (Measured (Count 46)))
+        expect (registerScale (register 1104)) Magnitude
+        expect (registerScale (register 1712)) Magnitude
     ),
     ( "an enumeration is written from a code, and a count from a count",
-      encode (register 1005) (Code (-1)) == Right (One 0xFFFF)
-        && encode (register 1005) (Count 1) == Left (Mismatch UChar (Count 1))
-        && encode (register 1032) (Code 46) == Left (Mismatch UChar (Code 46))
+      do
+        expect (encode (register 1005) (Code (-1))) (Right (One 0xFFFF))
+        expect (encode (register 1005) (Count 1)) (Left (Mismatch UChar (Count 1)))
+        expect (encode (register 1032) (Code 46)) (Left (Mismatch UChar (Code 46)))
     ),
     ( "widths match the datatypes",
-      registerWidth Float32 == registerPair && registerWidth UChar == singleRegister
+      do
+        expect (registerWidth Float32) registerPair
+        expect (registerWidth UChar) singleRegister
     ),
     ( "presence was recorded for every register",
-      null [r | r <- Table.navigator10, registerPresence r == Untested]
+      expect [registerAddress r | r <- Table.navigator10, registerPresence r == Untested] []
     ),
     ( "a setting is asked for by its id as a string",
-      queryJSON (SettingDetail (SettingId (T.pack "4768")))
-        == json "{\"controller\":\"setting\",\"command\":\"detail\",\"data\":{\"settingId\":\"4768\"}}"
-        && queryJSON StatusOverview == json "{\"controller\":\"status\",\"command\":\"overview\"}"
+      do
+        expect
+          (queryJSON (SettingDetail (SettingId (T.pack "4768"))))
+          (json "{\"controller\":\"setting\",\"command\":\"detail\",\"data\":{\"settingId\":\"4768\"}}")
+        expect (queryJSON StatusOverview) (json "{\"controller\":\"status\",\"command\":\"overview\"}")
     ),
     ( "an answer is found under its key",
-      replyTo (SettingDetail settingsRoot) (json "{\"settingDetail\":{\"id\":\"-1\"}}") == Just (Answered (json "{\"id\":\"-1\"}"))
-        && replyTo (SettingDetail settingsRoot) (json "{\"setting\":{\"id\":\"-1\"}}") == Nothing
-        && replyTo StatusOverview (json "{\"status\":{}}") == Just (Answered (json "{}"))
+      do
+        expect (replyTo (SettingDetail settingsRoot) (json "{\"settingDetail\":{\"id\":\"-1\"}}")) (Just (Answered (json "{\"id\":\"-1\"}")))
+        expect (replyTo (SettingDetail settingsRoot) (json "{\"setting\":{\"id\":\"-1\"}}")) Nothing
+        expect (replyTo StatusOverview (json "{\"status\":{}}")) (Just (Answered (json "{}")))
     ),
     ( "a refusal replies to the setting it names, a detail or an overview",
       let refusal n =
@@ -362,10 +409,11 @@ checks =
                 <> n
                 <> "] is not accessible!\",\"type\":\"danger\"},\"redirect\":{\"command\":\"overview\",\"controller\":\"setting\",\"data\":{\"settingId\":\"10508\"}}}}"
           gltmon = SettingId (T.pack "12763")
-       in replyTo (SettingDetail gltmon) (refusal "12763") == Just (Inaccessible gltmon)
-            && replyTo (SettingOverview gltmon) (refusal "12763") == Just (Inaccessible gltmon)
-            && replyTo (SettingDetail gltmon) (refusal "10564") == Nothing
-            && replyTo StatusOverview (refusal "12763") == Nothing
+       in do
+            expect (replyTo (SettingDetail gltmon) (refusal "12763")) (Just (Inaccessible gltmon))
+            expect (replyTo (SettingOverview gltmon) (refusal "12763")) (Just (Inaccessible gltmon))
+            expect (replyTo (SettingDetail gltmon) (refusal "10564")) Nothing
+            expect (replyTo StatusOverview (refusal "12763")) Nothing
     ),
     ( "a graph's answer is its own only if it names the graph and the span",
       let detail name from to =
@@ -378,89 +426,118 @@ checks =
                 <> show (to :: Int)
                 <> ",\"step\":0}}}"
           asked = GraphDetail (GraphId 1) (Span 108000 0)
-       in replyTo asked (detail "System" 844063227 844171227) /= Nothing
-            && replyTo asked (detail "WW" 844063227 844171227) == Nothing
-            && replyTo asked (detail "System" 843480027 844171227) == Nothing
+       in do
+            that "the graph's own answer is no reply" (replyTo asked (detail "System" 844063227 844171227) /= Nothing)
+            expect (replyTo asked (detail "WW" 844063227 844171227)) Nothing
+            expect (replyTo asked (detail "System" 843480027 844171227)) Nothing
     ),
     ( "a setting's answer is its own only if it names the setting",
-      replyTo (SettingDetail (SettingId (T.pack "4768"))) (json "{\"settingDetail\":{\"id\":\"5888\"}}") == Nothing
-        && replyTo (SettingOverview settingsRoot) (json "{\"setting\":{}}") == Nothing
+      do
+        expect (replyTo (SettingDetail (SettingId (T.pack "4768"))) (json "{\"settingDetail\":{\"id\":\"5888\"}}")) Nothing
+        expect (replyTo (SettingOverview settingsRoot) (json "{\"setting\":{}}")) Nothing
     ),
     ( "the status carries the level and the controller's clock",
       -- the controller sends its wall clock as if it were UTC
-      fmap (\st -> (statusUserLevel st, show (statusClock st), statusProtocol st)) (status statusPayload)
-        == Just (Fachmann, "2026-09-29 13:34:38", 11)
+      expect
+        (fmap (\st -> (statusUserLevel st, show (statusClock st), statusProtocol st)) (status statusPayload))
+        (Just (Fachmann, "2026-09-29 13:34:38", 11))
     ),
     ( "a status without a level is not read as one",
-      status (json "{\"jsonVersion\":11,\"timestamp\":1790688878000}") == Nothing
+      expect (status (json "{\"jsonVersion\":11,\"timestamp\":1790688878000}")) Nothing
     ),
     ( "the code is spelled from the controller's clock",
-      -- the two examples of the house document, and the code of 2026-09-29 15:52
-      map (fmap (fachmannCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000] == [Just 31314, Just 51699]
+      do
+        -- the two examples of the house document, and the code of 2026-09-29 15:52
+        expect (map (fmap (fachmannCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000]) [Just 31314, Just 51699]
         -- a number, as the web interface sends it: 01294
-        && (fachmannCode . statusClock <$> status (clockedAt 1663150560000)) == Just 1294
+        expect (fachmannCode . statusClock <$> status (clockedAt 1663150560000)) (Just 1294)
     ),
     ( "the notice of an open level is found by its text",
-      notifications (json "{\"current\":[{\"code\":\"20005\",\"dateTime\":\"2026-09-29 13:34:19\",\"index\":0,\"level\":1,\"quitType\":2,\"textEnum\":\"N2_USERLEVELACTIVE\",\"textEnum2\":\"\"}]}")
-        == Just [Notification (NotificationCode (T.pack "20005")) userLevelNotice 2]
+      expect
+        (notifications (json "{\"current\":[{\"code\":\"20005\",\"dateTime\":\"2026-09-29 13:34:19\",\"index\":0,\"level\":1,\"quitType\":2,\"textEnum\":\"N2_USERLEVELACTIVE\",\"textEnum2\":\"\"}]}"))
+        (Just [Notification (NotificationCode (T.pack "20005")) userLevelNotice 2])
     ),
     ( "the system overview names a PV request, and keeps the bit it does not name",
       -- the heat pump of the system overview during the PV run of 2026-11-09
       let hp = "\"heatpump\":{\"active\":true,\"info\":33,\"operationMode\":1,\"systemMode\":1}"
-       in fmap (replyTo SystemOverview) [json ("{\"system\":{" <> hp <> "}}")] == [Just (Answered (json ("{" <> hp <> "}")))]
-            && operation (json ("{" <> hp <> "}")) == Just (Operation Heating [Unnamed 1, PV])
+       in do
+            expect (fmap (replyTo SystemOverview) [json ("{\"system\":{" <> hp <> "}}")]) [Just (Answered (json ("{" <> hp <> "}")))]
+            expect (operation (json ("{" <> hp <> "}"))) (Just (Operation Heating [Unnamed 1, PV]))
     ),
     ( "a heat pump at rest sends no reason, and a circuit's request is lettered",
-      operation (json "{\"heatpump\":{\"active\":false,\"operationMode\":0,\"systemMode\":1}}") == Just (Operation Ready [])
+      do
+        expect (operation (json "{\"heatpump\":{\"active\":false,\"operationMode\":0,\"systemMode\":1}}")) (Just (Operation Ready []))
         -- 2026-11-05 16:24
-        && operation (json "{\"heatpump\":{\"active\":true,\"info\":513,\"operationMode\":1}}") == Just (Operation Heating [Unnamed 1, CircuitRequest CircuitC])
-        && fmap (map reasonKey . operationReasons) (operation (json "{\"heatpump\":{\"info\":513,\"operationMode\":1}}")) == Just [Nothing, Just (T.pack "RD_REQ_HK_C")]
+        expect (operation (json "{\"heatpump\":{\"active\":true,\"info\":513,\"operationMode\":1}}")) (Just (Operation Heating [Unnamed 1, CircuitRequest CircuitC]))
+        expect
+          (fmap (map reasonKey . operationReasons) (operation (json "{\"heatpump\":{\"info\":513,\"operationMode\":1}}")))
+          (Just [Nothing, Just (T.pack "RD_REQ_HK_C")])
     ),
     ( "a bit names a reason by the mode, and none in a mode without a table",
       let reasons mode info = operationReasons <$> operation (json ("{\"heatpump\":{\"info\":" <> show (info :: Int) <> ",\"operationMode\":" <> show (mode :: Int) <> "}}"))
-       in reasons 2 16 == Just [PV]
-            && reasons 4 32 == Just [PV]
-            && reasons 4 16 == Just [ExternalBus]
-            && reasons 2 64 == Just [Unnamed 64]
-            && reasons 8 32 == Just [Unnamed 32]
-            && fmap operationMode (operation (json "{\"heatpump\":{\"operationMode\":3}}")) == Just (OtherMode 3)
+       in do
+            expect (reasons 2 16) (Just [PV])
+            expect (reasons 4 32) (Just [PV])
+            expect (reasons 4 16) (Just [ExternalBus])
+            expect (reasons 2 64) (Just [Unnamed 64])
+            expect (reasons 8 32) (Just [Unnamed 32])
+            expect (fmap operationMode (operation (json "{\"heatpump\":{\"operationMode\":3}}"))) (Just (OtherMode 3))
     ),
     ( "each mode names a bit once, each a single bit, by a key of its own",
       let modes = [Ready, Heating, Cooling, HotWater, Defrost]
           single b = b > 0 && (b :: Int) `elem` takeWhile (<= b) (iterate (* 2) 1)
-          keys = [reasonKey r | m <- modes, (_, r) <- reasonBits m]
-       in and [all single bits && unique bits && unique (map snd (reasonBits m)) | m <- modes, let bits = map fst (reasonBits m)]
-            && all (/= Nothing) keys
-            && length (group (sort keys)) == length (group (sort [show r | m <- modes, (_, r) <- reasonBits m]))
+          reasons = [r | m <- modes, (_, r) <- reasonBits m]
+          keys = map reasonKey reasons
+       in do
+            mapM_
+              ( \m ->
+                  let bits = map fst (reasonBits m)
+                   in inCase (show m) $ do
+                        mapM_ (\b -> that (show b <> " is not a single bit") (single b)) bits
+                        that "a bit is named twice" (unique bits)
+                        that "a reason is named twice" (unique (map snd (reasonBits m)))
+              )
+              modes
+            mapM_ (\r -> that (show r <> " has no key") (reasonKey r /= Nothing)) reasons
+            expect (length (group (sort keys))) (length (group (sort (map show reasons))))
     ),
     ( "a setting carries the parameter identifier and the double as sent",
-      fmap (\st -> (settingParameter st, settingValue st)) (setting (json "{\"id\":\"6784\",\"name\":\"N2_HEATCURVE\",\"param\":\"HKA10\",\"type\":\"float\",\"value\":0.4000000059604645}"))
-        == Just (Just (ParameterId (T.pack "HKA10")), SettingFloat 0.4000000059604645)
+      expect
+        (fmap (\st -> (settingParameter st, settingValue st)) (setting (json "{\"id\":\"6784\",\"name\":\"N2_HEATCURVE\",\"param\":\"HKA10\",\"type\":\"float\",\"value\":0.4000000059604645}")))
+        (Just (Just (ParameterId (T.pack "HKA10")), SettingFloat 0.4000000059604645))
     ),
     ( "a choice is a number or, for the language, a key",
-      fmap settingValue (setting (json "{\"id\":\"1\",\"name\":\"N2_X\",\"type\":\"chooselist\",\"value\":3}")) == Just (SettingChoice (ChoiceIndex 3))
-        && fmap settingValue (setting (json "{\"id\":\"4530\",\"name\":\"N2_LANGUAGE\",\"type\":\"chooselist\",\"value\":\"de\"}")) == Just (SettingChoice (ChoiceKey (T.pack "de")))
+      do
+        expect (fmap settingValue (setting (json "{\"id\":\"1\",\"name\":\"N2_X\",\"type\":\"chooselist\",\"value\":3}"))) (Just (SettingChoice (ChoiceIndex 3)))
+        expect
+          (fmap settingValue (setting (json "{\"id\":\"4530\",\"name\":\"N2_LANGUAGE\",\"type\":\"chooselist\",\"value\":\"de\"}")))
+          (Just (SettingChoice (ChoiceKey (T.pack "de"))))
     ),
     ( "a setting of a type not known keeps the whole detail",
       case setting (json "{\"id\":\"4537\",\"name\":\"N2_SETDATETIME\",\"type\":\"setdt\",\"value\":\"2026-09-29 13:35:36\"}") of
-        Just st | SettingOther kind (A.Object o) <- settingValue st -> kind == T.pack "setdt" && KM.member (K.fromString "value") o
-        _ -> False
+        Just st | SettingOther kind (A.Object o) <- settingValue st -> do
+          expect kind (T.pack "setdt")
+          that "the detail has no value" (KM.member (K.fromString "value") o)
+        other -> Left ("expected a setting of another type, with its detail\n      got " <> show (settingValue <$> other))
     ),
     ( "an info table reads a sensor per row",
-      infoRows sensorTable
-        == [ InfoCells [T.pack "K1:"],
-             InfoReading Nothing (T.pack "Überhitzung 1") (InfoNumber 20.7) (T.pack "K"),
-             InfoReading (Just (T.pack "B86v")) (T.pack "Kondensationstemp. 1") (InfoNumber 22.8) (T.pack "°C"),
-             InfoCells [T.pack ""]
-           ]
+      expect
+        (infoRows sensorTable)
+        [ InfoCells [T.pack "K1:"],
+          InfoReading Nothing (T.pack "Überhitzung 1") (InfoNumber 20.7) (T.pack "K"),
+          InfoReading (Just (T.pack "B86v")) (T.pack "Kondensationstemp. 1") (InfoNumber 22.8) (T.pack "°C"),
+          InfoCells [T.pack ""]
+        ]
     ),
     ( "what names the machine is redacted, and nothing else",
-      redact (json "{\"remoteSessionId\":\"x\",\"a\":{\"param\":\"SSYSLPIN\",\"value\":\"1234\"},\"b\":\"MAC 00:1A:2B:3C:4D:5E, m42@0a1b idm\",\"myidmInfo\":{\"k\":1},\"c\":\"B32 21.5\"}")
-        == json "{\"a\":{\"param\":\"SSYSLPIN\",\"value\":\"<redacted>\"},\"b\":\"MAC <redacted>, <redacted> idm\",\"myidmInfo\":\"<redacted>\",\"c\":\"B32 21.5\"}"
+      expect
+        (redact (json "{\"remoteSessionId\":\"x\",\"a\":{\"param\":\"SSYSLPIN\",\"value\":\"1234\"},\"b\":\"MAC 00:1A:2B:3C:4D:5E, m42@0a1b idm\",\"myidmInfo\":{\"k\":1},\"c\":\"B32 21.5\"}"))
+        (json "{\"a\":{\"param\":\"SSYSLPIN\",\"value\":\"<redacted>\"},\"b\":\"MAC <redacted>, <redacted> idm\",\"myidmInfo\":\"<redacted>\",\"c\":\"B32 21.5\"}")
     ),
     ( "redaction reaches keys, any depth, and hex in either case",
-      redact (json "{\"a\":{\"remoteSessionId\":\"x\",\"00-1a-2b-3c-4d-5e\":\"m42@0A1B\"},\"b\":[\"ff:ee:dd:cc:bb:aa\",\"12:34\"]}")
-        == json "{\"a\":{\"<redacted>\":\"<redacted>\"},\"b\":[\"<redacted>\",\"12:34\"]}"
+      expect
+        (redact (json "{\"a\":{\"remoteSessionId\":\"x\",\"00-1a-2b-3c-4d-5e\":\"m42@0A1B\"},\"b\":[\"ff:ee:dd:cc:bb:aa\",\"12:34\"]}"))
+        (json "{\"a\":{\"<redacted>\":\"<redacted>\"},\"b\":[\"<redacted>\",\"12:34\"]}")
     ),
     ( "the page of the GLT values loses the value of 500, and only that",
       let page v5000 v500 =
@@ -470,107 +547,128 @@ checks =
                 <> "</td><td></td></tr><tr><td>500</td><td>myiDM-ID </td><td>RO</td><td align=\\\"center\\\">"
                 <> v500
                 <> "</td><td align=\\\"right\\\"></td></tr></table>\"}"
-       in redact (page "123456.0" "123456.0") == page "123456.0" "<redacted>"
+       in expect (redact (page "123456.0" "123456.0")) (page "123456.0" "<redacted>")
     ),
     ( "a read takes in the myiDM identifier where it covers either of its two registers",
-      Table.readsMyIdm (Address 500) singleRegister
-        && Table.readsMyIdm (Address 501) singleRegister
-        && Table.readsMyIdm (Address 499) registerPair
-        && not (Table.readsMyIdm (Address 498) registerPair)
-        && not (Table.readsMyIdm (Address 502) singleRegister)
+      do
+        that "a read of 500 misses it" (Table.readsMyIdm (Address 500) singleRegister)
+        that "a read of 501 misses it" (Table.readsMyIdm (Address 501) singleRegister)
+        that "a read of 499 and 500 misses it" (Table.readsMyIdm (Address 499) registerPair)
+        that "a read of 498 and 499 takes it in" (not (Table.readsMyIdm (Address 498) registerPair))
+        that "a read of 502 takes it in" (not (Table.readsMyIdm (Address 502) singleRegister))
     ),
     ( "an info cell decodes the entities the controller writes",
-      infoRows (T.pack "<tr><td>B5</td><td>Taupunktwächter&nbsp;Heizkreis A</td><td>1</td><td></td></tr><tr><td>Laufzeit Stufe&nbsp1</td><td>39.9h</td></tr><tr><td>a &amp; b &#x41;&#66; &copy; &</td></tr>")
-        == [ InfoReading (Just (T.pack "B5")) (T.pack "Taupunktwächter Heizkreis A") (InfoNumber 1) T.empty,
-             InfoCells [T.pack "Laufzeit Stufe 1", T.pack "39.9h"],
-             InfoCells [T.pack "a & b AB &copy; &"]
-           ]
+      expect
+        (infoRows (T.pack "<tr><td>B5</td><td>Taupunktwächter&nbsp;Heizkreis A</td><td>1</td><td></td></tr><tr><td>Laufzeit Stufe&nbsp1</td><td>39.9h</td></tr><tr><td>a &amp; b &#x41;&#66; &copy; &</td></tr>"))
+        [ InfoReading (Just (T.pack "B5")) (T.pack "Taupunktwächter Heizkreis A") (InfoNumber 1) T.empty,
+          InfoCells [T.pack "Laufzeit Stufe 1", T.pack "39.9h"],
+          InfoCells [T.pack "a & b AB &copy; &"]
+        ]
     ),
     ( "a write of one register is acknowledged by its echo, and only by it",
       let w = Write (Address 1710) (One 1)
-       in parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1]) == Right ()
-            && parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 0])
-              == Left (UnexpectedEcho (B.pack [0x06, 0xAE, 0, 0]))
-            && parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2])
-              == Left (DeviceException IllegalDataAddress)
+       in do
+            expect (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])) (Right ())
+            expect
+              (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 0]))
+              (Left (UnexpectedEcho (B.pack [0x06, 0xAE, 0, 0])))
+            expect
+              (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2]))
+              (Left (DeviceException IllegalDataAddress))
     ),
     ( "a write of several registers is acknowledged by its address and quantity",
       let w = Write (Address 74) (Two 0 0x4040)
-       in parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 2]) == Right ()
-            && parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 1])
-              == Left (UnexpectedEcho (B.pack [0, 74, 0, 1]))
+       in do
+            expect (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 2])) (Right ())
+            expect
+              (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 1]))
+              (Left (UnexpectedEcho (B.pack [0, 74, 0, 1])))
     ),
     ( "a FLOAT is written low word first",
-      encode (register 74) (Real 3.0) == Right (Two 0 0x4040)
+      expect (encode (register 74) (Real 3.0)) (Right (Two 0 0x4040))
     ),
     ( "every writable register reads back what encode writes",
-      all roundTrips (filter ((/= ReadOnly) . registerAccess) Table.navigator10)
+      mapM_ roundTrips (filter ((/= ReadOnly) . registerAccess) Table.navigator10)
     ),
     ( "a write the register cannot hold is refused before anything is sent",
-      encode (register 1694) (Count 70) == Left (OutOfRange (Range 20 65) 70)
-        && encode (register 1694) (Real 40) == Left (Mismatch UChar (Real 40))
-        && either isNotFinite (const False) (encode (register 74) (Real (0 / 0)))
-        && encode (register 74) (Real 1e39) == Left (NotFinite 1e39)
-        && encode (register 1000) (Real 1) == Left (NotWritable ReadOnly)
-        && encode (register 1710) (Count 1) == Left (Mismatch Boolean (Count 1))
+      let nan = encode (register 74) (Real (0 / 0))
+       in do
+            expect (encode (register 1694) (Count 70)) (Left (OutOfRange (Range 20 65) 70))
+            expect (encode (register 1694) (Real 40)) (Left (Mismatch UChar (Real 40)))
+            that ("NaN is not refused as not finite: " <> show nan) (either isNotFinite (const False) nan)
+            expect (encode (register 74) (Real 1e39)) (Left (NotFinite 1e39))
+            expect (encode (register 1000) (Real 1)) (Left (NotWritable ReadOnly))
+            expect (encode (register 1710) (Count 1)) (Left (Mismatch Boolean (Count 1)))
     ),
     ( "a target is the table's register, at the cost its persistence implies",
-      all
+      mapM_
         ( \(SomeTarget t) ->
             let r = targetRegister t
-             in M.lookup (registerAddress r) Table.byAddress == Just r
-                  && sameCost (targetCost t) (costOf (registerPersistence r))
+             in inCase (show t) $ do
+                  expect (M.lookup (registerAddress r) Table.byAddress) (Just r)
+                  that ("its cost is not that of " <> show (registerPersistence r)) (sameCost (targetCost t) (costOf (registerPersistence r)))
         )
         targets
     ),
     ( "a read asks for 1 to 125 registers, as Modbus allows",
-      quantity 0 == Nothing
-        && fmap quantityCount (quantity 1) == Just 1
-        && fmap quantityCount (quantity 125) == Just 125
-        && quantity 126 == Nothing
+      do
+        expect (quantity 0) Nothing
+        expect (fmap quantityCount (quantity 1)) (Just 1)
+        expect (fmap quantityCount (quantity 125)) (Just 125)
+        expect (quantity 126) Nothing
     ),
     ( "an EEPROM write sends nothing to a register that holds the value already",
-      writeAgainst [Right (B.pack [0, 46])] [] SEepromCycle (register 1032) (Count 46)
-        == (Unchanged, [ReadOf (Address 1032) singleRegister])
+      expect
+        (writeAgainst [Right (B.pack [0, 46])] [] SEepromCycle (register 1032) (Count 46))
+        (Unchanged, [ReadOf (Address 1032) singleRegister])
     ),
     ( "an EEPROM write that changes the value reads, writes and reads back, pausing between",
-      writeAgainst [Right (B.pack [0, 45]), Right (B.pack [0, 46])] [Right ()] SEepromCycle (register 1032) (Count 46)
-        == ( Sent Confirmed,
-             [ ReadOf (Address 1032) singleRegister,
-               Pause,
-               WriteOf (Write (Address 1032) (One 46)),
-               Pause,
-               ReadOf (Address 1032) singleRegister
-             ]
-           )
+      expect
+        (writeAgainst [Right (B.pack [0, 45]), Right (B.pack [0, 46])] [Right ()] SEepromCycle (register 1032) (Count 46))
+        ( Sent Confirmed,
+          [ ReadOf (Address 1032) singleRegister,
+            Pause,
+            WriteOf (Write (Address 1032) (One 46)),
+            Pause,
+            ReadOf (Address 1032) singleRegister
+          ]
+        )
     ),
     ( "an EEPROM write whose check fails sends nothing",
-      writeAgainst [Left (DeviceException ServerDeviceFailure)] [] SEepromCycle (register 1032) (Count 46)
-        == (CheckFailed (DeviceException ServerDeviceFailure), [ReadOf (Address 1032) singleRegister])
+      expect
+        (writeAgainst [Left (DeviceException ServerDeviceFailure)] [] SEepromCycle (register 1032) (Count 46))
+        (CheckFailed (DeviceException ServerDeviceFailure), [ReadOf (Address 1032) singleRegister])
     ),
     ( "a volatile write is sent without a check, and read back",
-      writeAgainst [Right (B.pack [0, 0, 0x40, 0x40])] [Right ()] SFree (register 74) (Real 3.0)
-        == ( Sent Confirmed,
-             [WriteOf (Write (Address 74) (Two 0 0x4040)), Pause, ReadOf (Address 74) registerPair]
-           )
+      expect
+        (writeAgainst [Right (B.pack [0, 0, 0x40, 0x40])] [Right ()] SFree (register 74) (Real 3.0))
+        ( Sent Confirmed,
+          [WriteOf (Write (Address 74) (Two 0 0x4040)), Pause, ReadOf (Address 74) registerPair]
+        )
     ),
     ( "a read-back tells another value from a failure",
-      fst (writeAgainst [Right (B.pack [0, 0, 0x40, 0])] [Right ()] SFree (register 74) (Real 3.0))
-        == Sent (DidNotStick (B.pack [0, 0, 0x40, 0]))
-        && fst (writeAgainst [Left (Ended NoAnswer)] [Right ()] SFree (register 74) (Real 3.0))
-          == Sent (ReadBackFailed (Ended NoAnswer))
+      do
+        expect
+          (fst (writeAgainst [Right (B.pack [0, 0, 0x40, 0])] [Right ()] SFree (register 74) (Real 3.0)))
+          (Sent (DidNotStick (B.pack [0, 0, 0x40, 0])))
+        expect
+          (fst (writeAgainst [Left (Ended NoAnswer)] [Right ()] SFree (register 74) (Real 3.0)))
+          (Sent (ReadBackFailed (Ended NoAnswer)))
     ),
     ( "a write that fails is not read back",
-      writeAgainst [] [Left (Ended NoAnswer)] SFree (register 74) (Real 3.0)
-        == (Failed (Ended NoAnswer), [WriteOf (Write (Address 74) (Two 0 0x4040))])
+      expect
+        (writeAgainst [] [Left (Ended NoAnswer)] SFree (register 74) (Real 3.0))
+        (Failed (Ended NoAnswer), [WriteOf (Write (Address 74) (Two 0 0x4040))])
     ),
     ( "a write-only register is not read back",
-      writeAgainst [] [Right ()] SFree (register 1650) (Real 21.5)
-        == (Sent Unconfirmed, [WriteOf (Write (Address 1650) (Two 0 0x41AC))])
+      expect
+        (writeAgainst [] [Right ()] SFree (register 1650) (Real 21.5))
+        (Sent Unconfirmed, [WriteOf (Write (Address 1650) (Two 0 0x41AC))])
     ),
     ( "a value the register cannot hold sends nothing, not even a check",
-      writeAgainst [] [] SEepromCycle (register 1032) (Count 20)
-        == (Refused (OutOfRange (Range 35 95) 20), [])
+      expect
+        (writeAgainst [] [] SEepromCycle (register 1032) (Count 20))
+        (Refused (OutOfRange (Range 35 95) 20), [])
     ),
     ( "the system page's version reads as series, major and minor",
       -- N2_SYSTEM_INFO as 20.24-2608 printed it on 2026-11-05, ASCII rows only
@@ -580,100 +678,119 @@ checks =
               \\"<table id=\\\"idm_info\\\"><tr><td>Software Version</td><td>T_NAV10_20.24-2608-g0c686ed41</td></tr>\
               \<tr><td>myIDMID</td><td><redacted></td></tr><tr><td>Regler Online</td><td>3047.0h</td></tr></table>\"}"
           version = T.pack "T_NAV10_20.24-2608-g0c686ed41"
-       in fmap softwareOf (setting page) == Just (Right (WebVersion version 20 24 2608))
-            && webVersion (T.pack "T_NAV10_20.24") == Nothing
-            && webVersion (T.pack "T_NAV10_20.x-2608-g0") == Nothing
+       in do
+            expect (fmap softwareOf (setting page)) (Just (Right (WebVersion version 20 24 2608)))
+            expect (webVersion (T.pack "T_NAV10_20.24")) Nothing
+            expect (webVersion (T.pack "T_NAV10_20.x-2608-g0")) Nothing
     ),
     ( "over Modbus, a version agrees in major, minor and patch",
       let expected = Software 20 24 2608 (Patch 0)
-       in modbusAgreement expected (ModbusVersion 24 2608 0) == Agrees
-            && modbusAgreement expected (ModbusVersion 24 2608 1) == Disagrees
-            && modbusAgreement expected (ModbusVersion 24 1574 0) == Disagrees
-            && modbusAgreement expected (ModbusVersion 25 2608 0) == Disagrees
+       in do
+            expect (modbusAgreement expected (ModbusVersion 24 2608 0)) Agrees
+            expect (modbusAgreement expected (ModbusVersion 24 2608 1)) Disagrees
+            expect (modbusAgreement expected (ModbusVersion 24 1574 0)) Disagrees
+            expect (modbusAgreement expected (ModbusVersion 25 2608 0)) Disagrees
     ),
     ( "an unknown patch confirms no version, but refutes one of another minor",
       let expected = Software 20 24 1574 UnknownPatch
-       in modbusAgreement expected (ModbusVersion 24 1574 0) == Undecided
-            && modbusAgreement expected (ModbusVersion 24 2608 0) == Disagrees
-            && checked modbusAgreement expected (Right (ModbusVersion 24 1574 0) :: Either () ModbusVersion)
-              == Left (Unconfirmable (ModbusVersion 24 1574 0))
+       in do
+            expect (modbusAgreement expected (ModbusVersion 24 1574 0)) Undecided
+            expect (modbusAgreement expected (ModbusVersion 24 2608 0)) Disagrees
+            expect
+              (checked modbusAgreement expected (Right (ModbusVersion 24 1574 0) :: Either () ModbusVersion))
+              (Left (Unconfirmable (ModbusVersion 24 1574 0)))
     ),
     ( "over the web, a version agrees in series, major and minor",
       let expected = Software 20 24 2608 UnknownPatch
           at s ma mi = WebVersion (T.pack "") s ma mi
-       in webAgreement expected (at 20 24 2608) == Agrees
-            && webAgreement expected (at 21 24 2608) == Disagrees
-            && webAgreement expected (at 20 24 1574) == Disagrees
+       in do
+            expect (webAgreement expected (at 20 24 2608)) Agrees
+            expect (webAgreement expected (at 21 24 2608)) Disagrees
+            expect (webAgreement expected (at 20 24 1574)) Disagrees
     ),
     ( "a version that could not be read refuses a write",
-      checked modbusAgreement (Software 20 24 2608 (Patch 0)) (Left (Ended NoAnswer))
-        == Left (NotRead (Ended NoAnswer) :: Mismatch Failure ModbusVersion)
+      expect
+        (checked modbusAgreement (Software 20 24 2608 (Patch 0)) (Left (Ended NoAnswer)))
+        (Left (NotRead (Ended NoAnswer) :: Mismatch Failure ModbusVersion))
     ),
     ( "a loss in mid-round closes the session and asks nothing more",
       let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0]), Left (Ended NoAnswer)] (Just (FakeSession 0)) [[register 74, register 88, register 4108]]
           s0 = Just (FakeSession 0)
-       in seenOf c
-            == [ SawRead (Address 74) s0 (Just (Right (B.pack [0, 0, 0xbf, 0]))),
-                 SawRead (Address 88) s0 (Just (Left (Ended NoAnswer))),
-                 SawDropped NoAnswer,
-                 SawRead (Address 4108) Nothing Nothing
-               ]
-            && requestsOf c == [ReadOn (FakeSession 0) (Address 74), PauseOn (FakeSession 0), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
-            && map roundSession rs == [Nothing]
-            && map (map askedMonotonic . roundReads) rs == [[0, 0.25, 0.5]]
-            && [fmap answerRaw . sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
-              == [Just (Left (Ended NoAnswer)), Nothing]
+       in do
+            expect
+              (seenOf c)
+              [ SawRead (Address 74) s0 (Just (Right (B.pack [0, 0, 0xbf, 0]))),
+                SawRead (Address 88) s0 (Just (Left (Ended NoAnswer))),
+                SawDropped NoAnswer,
+                SawRead (Address 4108) Nothing Nothing
+              ]
+            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 74), PauseOn (FakeSession 0), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
+            expect (map roundSession rs) [Nothing]
+            expect (map (map askedMonotonic . roundReads) rs) [[0, 0.25, 0.5]]
+            expect
+              [fmap answerRaw . sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
+              [Just (Left (Ended NoAnswer)), Nothing]
     ),
     ( "a request left unsent ends the session as a loss does",
       let (_, c) = roundsAgainst [] [Left (Unsent ConnectionClosed)] (Just (FakeSession 0)) [[register 74, register 88]]
-       in seenOf c
-            == [ SawRead (Address 74) (Just (FakeSession 0)) (Just (Left (Unsent ConnectionClosed))),
-                 SawDropped ConnectionClosed,
-                 SawRead (Address 88) Nothing Nothing
-               ]
-            && requestsOf c == [ReadOn (FakeSession 0) (Address 74), Closing (FakeSession 0)]
+       in do
+            expect
+              (seenOf c)
+              [ SawRead (Address 74) (Just (FakeSession 0)) (Just (Left (Unsent ConnectionClosed))),
+                SawDropped ConnectionClosed,
+                SawRead (Address 88) Nothing Nothing
+              ]
+            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 74), Closing (FakeSession 0)]
     ),
     ( "the round after a loss opens a session anew, reports it, and reads on it",
       let (rs, c) = roundsAgainst [] [Left (Ended NoAnswer), Right (B.pack [0, 1])] (Just (FakeSession 0)) [[register 1100], [register 1100]]
-       in seenOf c
-            == [ SawRead (Address 1100) (Just (FakeSession 0)) (Just (Left (Ended NoAnswer))),
-                 SawDropped NoAnswer,
-                 SawOpened (FakeSession 1),
-                 SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
-               ]
-            && requestsOf c == [ReadOn (FakeSession 0) (Address 1100), Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100), PauseOn (FakeSession 1)]
-            && map roundSession rs == [Nothing, Just (FakeSession 1)]
+       in do
+            expect
+              (seenOf c)
+              [ SawRead (Address 1100) (Just (FakeSession 0)) (Just (Left (Ended NoAnswer))),
+                SawDropped NoAnswer,
+                SawOpened (FakeSession 1),
+                SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
+              ]
+            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 1100), Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100), PauseOn (FakeSession 1)]
+            expect (map roundSession rs) [Nothing, Just (FakeSession 1)]
     ),
     ( "a held session idle past its limit is closed before it is asked anything, and the round reads on a new one",
       let (rs, c) = roundsIdle [FakeSession 0] [] [Right (B.pack [0, 1])] (Just (FakeSession 0)) [[register 1100]]
-       in seenOf c
-            == [ SawRetired (FakeSession 0) 11,
-                 SawOpened (FakeSession 1),
-                 SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
-               ]
-            && requestsOf c == [Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100), PauseOn (FakeSession 1)]
-            && map roundSession rs == [Just (FakeSession 1)]
+       in do
+            expect
+              (seenOf c)
+              [ SawRetired (FakeSession 0) 11,
+                SawOpened (FakeSession 1),
+                SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
+              ]
+            expect (requestsOf c) [Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100), PauseOn (FakeSession 1)]
+            expect (map roundSession rs) [Just (FakeSession 1)]
     ),
     ( "a drive capture records a retired session with the seconds it had been idle",
-      Log.driveEntry (const (Left (Ended NoAnswer))) (const False) (RoundEvent (Retired (FakeSession 1) 11))
-        == Right (Log.Entry "retired" [("idle", "11.0")])
+      expect
+        (Log.driveEntry (const (Left (Ended NoAnswer))) (const False) (RoundEvent (Retired (FakeSession 1) 11)))
+        (Right (Log.Entry "retired" [("idle", "11.0")]))
     ),
     ( "a session that does not open asks nothing, and the next round tries again",
       let (rs, c) = roundsAgainst [Left (T.pack "refused")] [Right (B.pack [0, 0, 0xbf, 0])] Nothing [[register 74, register 88], [register 74]]
-       in seenOf c
-            == [ SawNotOpened (T.pack "refused"),
-                 SawRead (Address 74) Nothing Nothing,
-                 SawRead (Address 88) Nothing Nothing,
-                 SawOpened (FakeSession 1),
-                 SawRead (Address 74) (Just (FakeSession 1)) (Just (Right (B.pack [0, 0, 0xbf, 0])))
-               ]
-            && requestsOf c == [Opening, Opening, ReadOn (FakeSession 1) (Address 74), PauseOn (FakeSession 1)]
-            && map roundSession rs == [Nothing, Just (FakeSession 1)]
+       in do
+            expect
+              (seenOf c)
+              [ SawNotOpened (T.pack "refused"),
+                SawRead (Address 74) Nothing Nothing,
+                SawRead (Address 88) Nothing Nothing,
+                SawOpened (FakeSession 1),
+                SawRead (Address 74) (Just (FakeSession 1)) (Just (Right (B.pack [0, 0, 0xbf, 0])))
+              ]
+            expect (requestsOf c) [Opening, Opening, ReadOn (FakeSession 1) (Address 74), PauseOn (FakeSession 1)]
+            expect (map roundSession rs) [Nothing, Just (FakeSession 1)]
     ),
     ( "a round reads what every need names, each register once, in the order of first mention",
       let ignore = const (pure ())
-       in map registerAddress (needed [need [register 74, register 88] ignore, need [register 4108, register 74] ignore, need [register 88, register 1100] ignore])
-            == map Address [74, 88, 4108, 1100]
+       in expect
+            (map registerAddress (needed [need [register 74, register 88] ignore, need [register 4108, register 74] ignore, need [register 88, register 1100] ignore]))
+            (map Address [74, 88, 4108, 1100])
     ),
     ( "a watch line is the line of a capture, byte for byte",
       -- lines of captures/navigator-10-watch-20.24-2608-2026-11-09-1235.jsonl
@@ -681,22 +798,31 @@ checks =
       -- rounds
       let ok = Just (Right (ModbusVersion 24 2608 0))
           okText = "{\"status\": \"ok\", \"exception\": null, \"major\": 24, \"minor\": 2608, \"patch\": 0}"
-       in watchLineAt "2026-11-09T12:38:34.026+01:00" ok 4122 (Just (Right (B.pack [0x3d, 0x65, 0x3e, 0x0a])))
-            == "{\"time\": \"2026-11-09T12:38:34.026+01:00\", \"software\": " <> okText <> ", \"address\": 4122, \"status\": \"ok\", \"exception\": null, \"raw\": \"3d653e0a\", \"value\": 0.1349998265504837}"
-            && watchLineAt "2026-11-09T12:38:33.709+01:00" ok 1100 (Just (Right (B.pack [0, 1])))
-              == "{\"time\": \"2026-11-09T12:38:33.709+01:00\", \"software\": " <> okText <> ", \"address\": 1100, \"status\": \"ok\", \"exception\": null, \"raw\": \"0001\", \"value\": 1}"
-            && watchLineAt "2026-11-07T21:20:51.605+01:00" ok 1074 (Just (Right (B.pack [0xff, 0xff])))
-              == "{\"time\": \"2026-11-07T21:20:51.605+01:00\", \"software\": " <> okText <> ", \"address\": 1074, \"status\": \"ok\", \"exception\": null, \"raw\": \"ffff\", \"value\": 65535}"
-            && watchLineAt "2026-11-07T21:39:39.960+01:00" ok 74 (Just (Left (Ended NoAnswer)))
-              == "{\"time\": \"2026-11-07T21:39:39.960+01:00\", \"software\": " <> okText <> ", \"address\": 74, \"status\": \"error\", \"exception\": null, \"raw\": null, \"value\": null}"
-            && watchLineAt "2026-11-07T21:39:41.735+01:00" Nothing 88 Nothing
-              == "{\"time\": \"2026-11-07T21:39:41.735+01:00\", \"software\": null, \"address\": 88, \"status\": \"error\", \"exception\": null, \"raw\": null, \"value\": null}"
+       in do
+            expect
+              (watchLineAt "2026-11-09T12:38:34.026+01:00" ok 4122 (Just (Right (B.pack [0x3d, 0x65, 0x3e, 0x0a]))))
+              ("{\"time\": \"2026-11-09T12:38:34.026+01:00\", \"software\": " <> okText <> ", \"address\": 4122, \"status\": \"ok\", \"exception\": null, \"raw\": \"3d653e0a\", \"value\": 0.1349998265504837}")
+            expect
+              (watchLineAt "2026-11-09T12:38:33.709+01:00" ok 1100 (Just (Right (B.pack [0, 1]))))
+              ("{\"time\": \"2026-11-09T12:38:33.709+01:00\", \"software\": " <> okText <> ", \"address\": 1100, \"status\": \"ok\", \"exception\": null, \"raw\": \"0001\", \"value\": 1}")
+            expect
+              (watchLineAt "2026-11-07T21:20:51.605+01:00" ok 1074 (Just (Right (B.pack [0xff, 0xff]))))
+              ("{\"time\": \"2026-11-07T21:20:51.605+01:00\", \"software\": " <> okText <> ", \"address\": 1074, \"status\": \"ok\", \"exception\": null, \"raw\": \"ffff\", \"value\": 65535}")
+            expect
+              (watchLineAt "2026-11-07T21:39:39.960+01:00" ok 74 (Just (Left (Ended NoAnswer))))
+              ("{\"time\": \"2026-11-07T21:39:39.960+01:00\", \"software\": " <> okText <> ", \"address\": 74, \"status\": \"error\", \"exception\": null, \"raw\": null, \"value\": null}")
+            expect
+              (watchLineAt "2026-11-07T21:39:41.735+01:00" Nothing 88 Nothing)
+              "{\"time\": \"2026-11-07T21:39:41.735+01:00\", \"software\": null, \"address\": 88, \"status\": \"error\", \"exception\": null, \"raw\": null, \"value\": null}"
     ),
     ( "a watch line states a refusal's code, a software not read, and hides the myiDM identifier",
-      watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (DeviceException IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress)))
-        == "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"exception\", \"exception\": 2}, \"address\": 1110, \"status\": \"exception\", \"exception\": 2, \"raw\": null, \"value\": null}"
-        && watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (Ended NoAnswer))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34])))
-          == "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"error\", \"exception\": null}, \"address\": 500, \"status\": \"ok\", \"exception\": null, \"raw\": \"<redacted>\", \"value\": \"<redacted>\"}"
+      do
+        expect
+          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (DeviceException IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))))
+          "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"exception\", \"exception\": 2}, \"address\": 1110, \"status\": \"exception\", \"exception\": 2, \"raw\": null, \"value\": null}"
+        expect
+          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (Ended NoAnswer))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34]))))
+          "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"error\", \"exception\": null}, \"address\": 500, \"status\": \"ok\", \"exception\": null, \"raw\": \"<redacted>\", \"value\": \"<redacted>\"}"
     ),
     ( "every watch line is JSON, and a NaN or an infinity is a null value with its raw bytes",
       -- a FLOAT arrives low word first: 7fc00000, 7f800000, ff800000, ffc00001
@@ -713,10 +839,16 @@ checks =
           fieldOf k l = case A.decode (BL.pack l) of
             Just (A.Object o) -> KM.lookup (K.fromString k) o
             _ -> Nothing
-       in all (\l -> (A.decode (BL.pack l) :: Maybe A.Value) /= Nothing) (others <> map lineOf nonFinite)
-            && all (\raw -> fieldOf "value" (lineOf raw) == Just A.Null && fieldOf "status" (lineOf raw) == Just (A.String (T.pack "ok"))) nonFinite
-            && map (fieldOf "raw" . lineOf) nonFinite == map (Just . A.String . T.pack) ["00007fc0", "00007f80", "0000ff80", "0001ffc0"]
-            && map value [Real (0 / 0), Real (1 / 0), Real (-1 / 0), Real 0.5] == ["null", "null", "null", "0.5"]
+       in do
+            mapM_ (\l -> that ("not JSON: " <> l) ((A.decode (BL.pack l) :: Maybe A.Value) /= Nothing)) (others <> map lineOf nonFinite)
+            mapM_
+              ( \raw -> inCase (lineOf raw) $ do
+                  expect (fieldOf "value" (lineOf raw)) (Just A.Null)
+                  expect (fieldOf "status" (lineOf raw)) (Just (A.String (T.pack "ok")))
+              )
+              nonFinite
+            expect (map (fieldOf "raw" . lineOf) nonFinite) (map (Just . A.String . T.pack) ["00007fc0", "00007f80", "0000ff80", "0001ffc0"])
+            expect (map value [Real (0 / 0), Real (1 / 0), Real (-1 / 0), Real 0.5]) ["null", "null", "null", "0.5"]
     ),
     ( "the phases advance on each kind of end, and several in one round",
       let ends =
@@ -731,18 +863,20 @@ checks =
             stepping
               [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"start\""], ["surplus = 3.0", "for = 20"]]
               [running t Ein | t <- [0, 10, 20]]
-       in map (began . fst) ends == [[0], [1], [], [], [2], [], [3], []]
-            && map snd (drop 7 ends) == [Left Stopped]
-            && map (began . fst) several == [[0, 1, 2], [], []]
-            && map snd several == [Right [surplusOf 3], Right [surplusOf 3], Left ScheduleDone]
+       in do
+            expect (map (began . fst) ends) [[0], [1], [], [], [2], [], [3], []]
+            expect (map snd (drop 7 ends)) [Left Stopped]
+            expect (map (began . fst) several) [[0, 1, 2], [], []]
+            expect (map snd several) [Right [surplusOf 3], Right [surplusOf 3], Left ScheduleDone]
     ),
     ( "a span passes at a round that comes a moment early",
       let rs =
             stepping
               [["surplus = 1.0", "for = 30"], ["surplus = 2.0", "until = \"stop\""]]
               [running t Ein | t <- [0.3, 10.2, 19.9, 30.1, 39.8]]
-       in map snd rs == map (Right . pure . surplusOf) [1, 1, 1, 2, 2]
-            && map (began . fst) rs == [[0], [], [], [1], []]
+       in do
+            expect (map snd rs) (map (Right . pure . surplusOf) [1, 1, 1, 2, 2])
+            expect (map (began . fst) rs) [[0], [], [], [1], []]
     ),
     ( "the start in a first round that reads Ein; a round without 1100 changes nothing",
       let first' = stepping [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]] [running 0 Ein]
@@ -750,30 +884,34 @@ checks =
             stepping
               [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]]
               [Observation (Instant t) c Nothing | (t, c) <- [(0, Nothing), (10, Just Ein), (20, Nothing), (30, Just Aus)]]
-       in map fst first' == [[CompressorStarted, BeganPhase 0 constantUntilStart, BeganPhase 1 constantUntilStop]]
-            && map (filter (`elem` [CompressorStarted, CompressorStopped]) . fst) without == [[], [CompressorStarted], [], [CompressorStopped]]
-            && map (began . fst) without == [[0], [1], [], []]
-            && map snd without == [Right [surplusOf 1], Right [surplusOf 2], Right [surplusOf 2], Left Stopped]
+       in do
+            expect (map fst first') [[CompressorStarted, BeganPhase 0 constantUntilStart, BeganPhase 1 constantUntilStop]]
+            expect (map (filter (`elem` [CompressorStarted, CompressorStopped]) . fst) without) [[], [CompressorStarted], [], [CompressorStopped]]
+            expect (map (began . fst) without) [[0], [1], [], []]
+            expect (map snd without) [Right [surplusOf 1], Right [surplusOf 2], Right [surplusOf 2], Left Stopped]
     ),
     ( "88 goes before the phase's first 74, only once, and also when that 74 is skipped",
       let pv = ["pv = 2.0", "target = 0.5", "until = \"stop\""]
           skipped = stepping [pv] [drawing 0 Nothing, drawing 10 (Just 1.5), drawing 20 (Just 1.5)]
           written = stepping [pv] [drawing 0 (Just 1.5), drawing 10 (Just 1.5)]
-       in map snd skipped == [Right [targetOf 0.5], Right [surplusOf 0.5], Right [surplusOf 0.5]]
-            && map (elem (NoDraw PvSurplus) . fst) skipped == [True, False, False]
-            && map snd written == [Right [targetOf 0.5, surplusOf 0.5], Right [surplusOf 0.5]]
+       in do
+            expect (map snd skipped) [Right [targetOf 0.5], Right [surplusOf 0.5], Right [surplusOf 0.5]]
+            expect (map (elem (NoDraw PvSurplus) . fst) skipped) [True, False, False]
+            expect (map snd written) [Right [targetOf 0.5, surplusOf 0.5], Right [surplusOf 0.5]]
     ),
     ( "4108 goes before each 74, and not with a skipped one",
-      map snd (stepping [["pv = 2.0", "limit = 1.0", "until = \"stop\""]] [drawing 0 (Just 1.0), drawing 10 Nothing, drawing 20 (Just 1.5)])
-        == [Right [limitOf 1, surplusOf 1], Right [], Right [limitOf 1, surplusOf 0.5]]
+      expect
+        (map snd (stepping [["pv = 2.0", "limit = 1.0", "until = \"stop\""]] [drawing 0 (Just 1.0), drawing 10 Nothing, drawing 20 (Just 1.5)]))
+        [Right [limitOf 1, surplusOf 1], Right [], Right [limitOf 1, surplusOf 0.5]]
     ),
     ( "the bounds clamp the export, after it is rounded to 0.01 kW",
       let rs =
             stepping
               [["pv = 2.0", "min = -0.1", "max = 0.105", "until = \"stop\""]]
               [drawing 0 (Just 1.88), drawing 10 (Just 2.5), drawing 20 (Just 1.9667)]
-       in map snd rs == map (Right . pure . surplusOf) [0.105, -0.1, 0.03]
-            && [computationWritten e | (es, _) <- rs, Exported e <- es] == [0.105, -0.1, 0.03]
+       in do
+            expect (map snd rs) (map (Right . pure . surplusOf) [0.105, -0.1, 0.03])
+            expect [computationWritten e | (es, _) <- rs, Exported e <- es] [0.105, -0.1, 0.03]
     ),
     ( "a round without 4122, or with -1.0 there, writes no 74 in a pv phase, and the write stays due",
       let sentinel = drawOf =<< decodeRaw 4122 (B.pack [0x00, 0x00, 0xbf, 0x80])
@@ -781,20 +919,22 @@ checks =
             stepping
               [["pv = 2.0", "every = 30", "until = \"stop\""]]
               [drawing 0 Nothing, drawing 10 sentinel, drawing 20 (Just 1.0), drawing 30 (Just 1.0), drawing 50 (Just 1.0)]
-       in decodeRaw 4122 (B.pack [0x00, 0x00, 0xbf, 0x80]) == Just (NoValueOr (Real (-1)))
-            && map snd rs == [Right [], Right [], Right [surplusOf 1], Right [], Right [surplusOf 1]]
-            && map (elem (NoDraw PvSurplus) . fst) rs == [True, True, False, False, False]
+       in do
+            expect (decodeRaw 4122 (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just (NoValueOr (Real (-1))))
+            expect (map snd rs) [Right [], Right [], Right [surplusOf 1], Right [], Right [surplusOf 1]]
+            expect (map (elem (NoDraw PvSurplus) . fst) rs) [True, True, False, False, False]
     ),
     ( "an Aus after an Ein ends the drive, and one before an Ein does not",
-      map snd (stepping [["surplus = 1.0", "until = \"stop\""]] [running t c | (t, c) <- [(0, Aus), (10, Aus), (20, Ein), (30, Aus)]])
-        == [Right [surplusOf 1], Right [surplusOf 1], Right [surplusOf 1], Left Stopped]
+      expect
+        (map snd (stepping [["surplus = 1.0", "until = \"stop\""]] [running t c | (t, c) <- [(0, Aus), (10, Aus), (20, Ein), (30, Aus)]]))
+        [Right [surplusOf 1], Right [surplusOf 1], Right [surplusOf 1], Left Stopped]
     ),
     ( "the parser refuses an unknown key, two ends, a bound beside surplus, min above max, every below round, and a phase after until = \"stop\"",
       let stop = ["surplus = 1.0", "until = \"stop\""]
-          refused = either (const True) (const False) . parseSchedule . T.pack
-       in not (refused (withPhases [stop]))
-            && all
-              refused
+       in do
+            parses (parseSchedule (T.pack (withPhases [stop])))
+            mapM_
+              (\t -> inCase t (refuses (parseSchedule (T.pack t))))
               [ "colour = 1\n" <> withPhases [stop],
                 withPhases [stop <> ["colour = 1"]],
                 withPhases [["surplus = 1.0", "for = 60", "until = \"stop\""]],
@@ -806,32 +946,36 @@ checks =
     ),
     ( "a schedule watches only readable addresses of the parameter list",
       let watching w = parseSchedule (T.pack ("watch = " <> w <> "\n" <> withPhases [["surplus = 1.0", "until = \"stop\""]]))
-       in fmap (map registerAddress . scheduleWatch) (watching "[74, 1100]") == Right [Address 74, Address 1100]
-            && all (either (const True) (const False) . watching) ["[1]", "[70000]", "[-74]"]
-            && Table.readableAt 1 == Left Table.Unlisted
-            && Table.readableAt 65536 == Left Table.Unlisted
+       in do
+            expect (fmap (map registerAddress . scheduleWatch) (watching "[74, 1100]")) (Right [Address 74, Address 1100])
+            mapM_ (\w -> inCase ("watch = " <> w) (refuses (watching w))) ["[1]", "[70000]", "[-74]"]
+            expect (Table.readableAt 1) (Left Table.Unlisted)
+            expect (Table.readableAt 65536) (Left Table.Unlisted)
     ),
     ( "a web watch renews the level 55 minutes from its entry, entering 30 s after the leave",
       let at level = decide CanWrite (Just level) . Holding (Tries 0)
-       in at Fachmann (Entered (55 * 60 - 1)) == Hold
-            && at Fachmann (Entered (55 * 60)) == Renew
-            && at Customer (Paused 29) == Hold
-            && at Customer (Paused 30) == Try
+       in do
+            expect (at Fachmann (Entered (55 * 60 - 1))) Hold
+            expect (at Fachmann (Entered (55 * 60))) Renew
+            expect (at Customer (Paused 29)) Hold
+            expect (at Customer (Paused 30)) Try
             -- an entry of the watch that took late
-            && at Fachmann (Tried 40) == Renew
+            expect (at Fachmann (Tried 40)) Renew
     ),
     ( "a web watch sends nothing at a Fachmann level it did not enter",
       let at = decide CanWrite (Just Fachmann) . Holding (Tries 0)
-       in all ((== Hold) . at) [Unentered, Barred, Paused 30]
+       in mapM_ (\since -> inCase (show since) (expect (at since) Hold)) [Unentered, Barred, Paused 30]
     ),
     ( "a web watch renews the level only with a period shorter than the margin left of the sixty minutes",
-      renewAfterSeconds + renewalMarginSeconds == 60 * 60
-        && periodFits (renewalMarginSeconds - 1)
-        && not (periodFits renewalMarginSeconds)
+      do
+        expect (renewAfterSeconds + renewalMarginSeconds) (60 * 60)
+        that "a period a second shorter than the margin does not fit" (periodFits (renewalMarginSeconds - 1))
+        that "a period of the margin fits" (not (periodFits renewalMarginSeconds))
     ),
     ( "a level that fell back is entered again at the next round",
-      decide CanWrite (Just Customer) (Holding (Tries 0) (Entered 600)) == FellBack
-        && decide CanWrite (Just Customer) (Holding (Tries 0) Unentered) == Try
+      do
+        expect (decide CanWrite (Just Customer) (Holding (Tries 0) (Entered 600))) FellBack
+        expect (decide CanWrite (Just Customer) (Holding (Tries 0) Unentered)) Try
     ),
     ( "an entry that answered but left the level at Kunde is a failed try, as one declined or failed",
       -- the answer of 2026-11-10 20:56, seconds after a leave
@@ -843,31 +987,49 @@ checks =
                   [json "{\"settingSave\":{\"note\":{\"text\":\"action has been executed successfully!\",\"type\":\"success\"}}}"]
               )
           untaken = [Right ignored, Right (EntryDeclined 4), Left Web.NoAnswer]
-       in all (\r -> afterTry (60 :: Int) (Tries 1) (attempt r) == Holding (Tries 2) (Tried 60)) untaken
-            && attempt (Right ignored) == Untaken (AnsweredAt Customer)
-            && afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.Sent Customer Fachmann []))))
-              == Holding (Tries 0) (Entered 60)
+       in do
+            mapM_ (\r -> inCase (show r) (expect (afterTry (60 :: Int) (Tries 1) (attempt r)) (Holding (Tries 2) (Tried 60)))) untaken
+            expect (attempt (Right ignored)) (Untaken (AnsweredAt Customer))
+            expect
+              (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.Sent Customer Fachmann [])))))
+              (Holding (Tries 0) (Entered 60))
     ),
     ( "a web watch tries 30 s apart, gives up after three, and tries no more",
       let failed = Untaken (AnsweredAt Customer)
           third = foldl (\h t -> afterTry t (holdingTries h) failed) (Holding (Tries 0) Unentered) [0, 30, 60 :: Double]
           sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40, Barred]
           levels = [Nothing, Just Customer, Just Fachmann, Just (OtherLevel 4)]
-       in decide CanWrite (Just Customer) (Holding (Tries 2) (Tried 29)) == Hold
-            && decide CanWrite (Just Customer) (Holding (Tries 2) (Tried 30)) == Try
-            && holdingTries third == maxTries
-            && and [decide w l (Holding (Tries n) s) == GiveUp | w <- [CanWrite, CannotWrite], l <- levels, s <- sinces, n <- [3, 4]]
+       in do
+            expect (decide CanWrite (Just Customer) (Holding (Tries 2) (Tried 29))) Hold
+            expect (decide CanWrite (Just Customer) (Holding (Tries 2) (Tried 30))) Try
+            expect (holdingTries third) maxTries
+            sequence_
+              [ inCase (unwords [show w, show l, show h]) (expect (decide w l h) GiveUp)
+              | w <- [CanWrite, CannotWrite],
+                l <- levels,
+                s <- sinces,
+                n <- [3, 4],
+                let h = Holding (Tries n) s
+              ]
     ),
     ( "a web watch claims the level after an entry that went out or may have, and not after one it did not send",
       let sent after = Right (EntrySent (Level.Sent Customer after []))
-       in map (claimAfter . attempt) [sent Fachmann, sent Customer, Left Web.NoAnswer] == [Held, Pending, Pending]
-            && map (claimAfter . attempt) [Right (EntryDeclined 4), Right AlreadyFachmann] == replicate 2 Unclaimed
+       in do
+            expect (map (claimAfter . attempt) [sent Fachmann, sent Customer, Left Web.NoAnswer]) [Held, Pending, Pending]
+            expect (map (claimAfter . attempt) [Right (EntryDeclined 4), Right AlreadyFachmann]) (replicate 2 Unclaimed)
     ),
     ( "a web watch tries nothing without a Writable, and says so once",
       let sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40]
           levels = [Nothing, Just Customer, Just Fachmann, Just (OtherLevel 4)]
-       in and [decide CannotWrite l (Holding (Tries n) s) == Unwritable | l <- levels, s <- sinces, n <- [0, 2]]
-            && and [decide CannotWrite l (Holding (Tries 0) Barred) == Hold | l <- levels]
+       in do
+            sequence_
+              [ inCase (unwords [show l, show h]) (expect (decide CannotWrite l h) Unwritable)
+              | l <- levels,
+                s <- sinces,
+                n <- [0, 2],
+                let h = Holding (Tries n) s
+              ]
+            sequence_ [inCase (show l) (expect (decide CannotWrite l (Holding (Tries 0) Barred)) Hold) | l <- levels]
     )
   ]
 
@@ -1071,7 +1233,7 @@ exampleFinals :: [Command]
 exampleFinals = finalCommands (Finals (-0.5) 0 (-1))
 
 -- | The checks of a drive against the fake controller.
-driveChecks :: IO [(String, Bool)]
+driveChecks :: IO [Check]
 driveChecks = do
   (ended, c0) <- driveAgainst [s1] [] ein [] [register 1100] [pure (Left "done")] exampleFinals
   (thrown, c1) <- driveAgainst [s1] [] ein [] [register 1100] [pure (Right [surplusOf 1]), throwIO (userError "step")] exampleFinals
@@ -1093,76 +1255,87 @@ driveChecks = do
   (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
-        reason ended == Just "done"
-          && writesOf c0 == finalsOn s1
-          && dropWhile (/= SawFinals) (seenOf c0) == SawFinals : [SawWrote cmd (Sent Confirmed) | cmd <- exampleFinals]
-          && lastOf 2 (requestsOf c0) == [PauseOn s1, Closing s1]
+        do
+          expect (reason ended) (Just "done")
+          expect (writesOf c0) (finalsOn s1)
+          expect (dropWhile (/= SawFinals) (seenOf c0)) (SawFinals : [SawWrote cmd (Sent Confirmed) | cmd <- exampleFinals])
+          expect (lastOf 2 (requestsOf c0)) [PauseOn s1, Closing s1]
       ),
       ( "the finals go out after an exception from the step",
-        thrownBy thrown == Just (userError "step")
-          && writesOf c1 == (s1, 74, Real 1) : finalsOn s1
-          && SawFinals `elem` seenOf c1
+        do
+          expect (thrownBy thrown) (Just (userError "step"))
+          expect (writesOf c1) ((s1, 74, Real 1) : finalsOn s1)
+          that "no finals were reported" (SawFinals `elem` seenOf c1)
       ),
       ( "a write with no session, or on a session of other software, is skipped; the finals try three openings, 10 s apart",
-        reason unopened == Just "no more steps"
-          && null (writesOf c2)
-          && skipped c2 == (PvSurplus, NoSession) : [(t, NoSession) | Command t _ <- exampleFinals]
-          && length [() | SawNotOpened _ <- seenOf c2] == 5
-          && lastOf 5 (requestsOf c2) == [Opening, SleepFor 10, Opening, SleepFor 10, Opening]
-          && reason other == Just "no more steps"
-          && null (writesOf c3)
-          && skipped c3 == (PvSurplus, SoftwareDiffers) : [(t, SoftwareDiffers) | Command t _ <- exampleFinals]
-          && lastOf 1 (requestsOf c3) == [Closing s1]
+        do
+          expect (reason unopened) (Just "no more steps")
+          expect (writesOf c2) []
+          expect (skipped c2) ((PvSurplus, NoSession) : [(t, NoSession) | Command t _ <- exampleFinals])
+          expect (length [() | SawNotOpened _ <- seenOf c2]) 5
+          expect (lastOf 5 (requestsOf c2)) [Opening, SleepFor 10, Opening, SleepFor 10, Opening]
+          expect (reason other) (Just "no more steps")
+          expect (writesOf c3) []
+          expect (skipped c3) ((PvSurplus, SoftwareDiffers) : [(t, SoftwareDiffers) | Command t _ <- exampleFinals])
+          expect (lastOf 1 (requestsOf c3)) [Closing s1]
       ),
       ( "a final whose write lost the session goes again on a session the finals open",
-        writesOf c4 == (s1, 88, Real 0) : finalsOn s2
-          && SawDropped NoAnswer `elem` seenOf c4
-          && Closing s1 `elem` requestsOf c4
-          && lastOf 1 (requestsOf c4) == [Closing s2]
+        do
+          expect (writesOf c4) ((s1, 88, Real 0) : finalsOn s2)
+          that "no loss was reported" (SawDropped NoAnswer `elem` seenOf c4)
+          that "the lost session was not closed" (Closing s1 `elem` requestsOf c4)
+          expect (lastOf 1 (requestsOf c4)) [Closing s2]
       ),
       ( "a report that throws in the finals stops none of them, and is thrown again after them",
-        either fromException (const Nothing) reported == Just (userError "report")
-          && writesOf c5 == finalsOn s1
-          && lastOf 1 (requestsOf c5) == [Closing s1]
+        do
+          expect (either fromException (const Nothing) reported) (Just (userError "report"))
+          expect (writesOf c5) (finalsOn s1)
+          expect (lastOf 1 (requestsOf c5)) [Closing s1]
       ),
       ( "a final whose write throws, as where a signal lands in its wait, goes again on a new session, and the drive ends Interrupted",
-        signalledBy interrupted
-          && writesOf c6 == (s1, 88, Real 0) : finalsOn s2
-          && SawDropped Abandoned `elem` seenOf c6
-          && Closing s1 `elem` requestsOf c6
+        do
+          signalledBy interrupted
+          expect (writesOf c6) ((s1, 88, Real 0) : finalsOn s2)
+          that "no abandoned session was reported" (SawDropped Abandoned `elem` seenOf c6)
+          that "the abandoned session was not closed" (Closing s1 `elem` requestsOf c6)
       ),
       ( "an opening in the finals that throws is a failed one, within the three",
-        signalledBy reopened
-          && writesOf c7 == (s1, 88, Real 0) : finalsOn s2
-          && length [() | SawNotOpened _ <- seenOf c7] == 2
-          && length [() | Opening <- requestsOf c7] == 4
-          && length [() | Opening <- requestsOf c8] == 4
-          && writesOf c8 == [(s1, 88, Real 0)]
-          && skipped c8 == [(t, NoSession) | Command t _ <- exampleFinals]
+        do
+          signalledBy reopened
+          expect (writesOf c7) ((s1, 88, Real 0) : finalsOn s2)
+          expect (length [() | SawNotOpened _ <- seenOf c7]) 2
+          expect (length [() | Opening <- requestsOf c7]) 4
+          expect (length [() | Opening <- requestsOf c8]) 4
+          expect (writesOf c8) [(s1, 88, Real 0)]
+          expect (skipped c8) [(t, NoSession) | Command t _ <- exampleFinals]
       ),
       ( "the finals retire a session idle past its limit, and write on a new one",
-        either (const False) ((== Just "done") . reason) idled
-          && writesOf c9 == finalsOn s2
-          && SawRetired s1 11 `elem` seenOf c9
-          && Closing s1 `elem` requestsOf c9
-          && lastOf 1 (requestsOf c9) == [Closing s2]
+        do
+          either (\e -> Left ("threw " <> show e)) (\f -> expect (reason f) (Just "done")) idled
+          expect (writesOf c9) (finalsOn s2)
+          that "no retirement was reported" (SawRetired s1 11 `elem` seenOf c9)
+          that "the retired session was not closed" (Closing s1 `elem` requestsOf c9)
+          expect (lastOf 1 (requestsOf c9)) [Closing s2]
       ),
       ( "the finals count a session whose version read ended the connection as a failed opening, and write on the next",
-        writesOf c10 == (s1, 88, Real 0) : finalsOn s2
-          && SawNotOpened versionEnded `elem` seenOf c10
-          && null (skipped c10)
-          && lastOf 1 (requestsOf c10) == [Closing s2]
+        do
+          expect (writesOf c10) ((s1, 88, Real 0) : finalsOn s2)
+          that "the failed opening was not reported" (SawNotOpened versionEnded `elem` seenOf c10)
+          expect (skipped c10) []
+          expect (lastOf 1 (requestsOf c10)) [Closing s2]
       ),
       ( "the finals wait 10 s before opening in place of a session they lost, and open at once in place of one they retired",
-        isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c4)
-          && isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c6)
-          && isInfixOf [Closing s1, Opening] (requestsOf c9)
+        do
+          that ("no wait between the loss and the opening: " <> show (requestsOf c4)) (isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c4))
+          that ("no wait between the abandonment and the opening: " <> show (requestsOf c6)) (isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c6))
+          that ("no opening at once after the retirement: " <> show (requestsOf c9)) (isInfixOf [Closing s1, Opening] (requestsOf c9))
       ),
       ( "a report that throws on a round's retirement or loss of a session leaves it closed",
-        Closing s1 `elem` requestsOf c11
-          && SawRetired s1 11 `elem` seenOf c11
-          && Closing s1 `elem` requestsOf c12
-          && SawDropped NoAnswer `elem` seenOf c12
+        do
+          that "the retired session was not closed" (Closing s1 `elem` requestsOf c11)
+          that "no retirement was reported" (SawRetired s1 11 `elem` seenOf c11)
+          that "the lost session was not closed" (Closing s1 `elem` requestsOf c12)
+          that "no loss was reported" (SawDropped NoAnswer `elem` seenOf c12)
       )
     ]
   where
@@ -1177,8 +1350,8 @@ driveChecks = do
       Finished _ -> Nothing
       Interrupted e -> fromException e
     signalledBy r = case r of
-      Right (Interrupted e) -> fromException e == Just Signalled
-      _ -> False
+      Right (Interrupted e) -> expect (fromException e) (Just Signalled)
+      _ -> Left ("expected Interrupted by Signalled\n      got " <> show r)
     skipped c = [(t, why) | SawSkipped (Command t _) why <- seenOf c]
     lastOf n xs = drop (length xs - n) xs
 
@@ -1280,19 +1453,19 @@ writeAgainst reads writes cost reg v =
 -- | 'encode' then 'decode' gives the value back, for a value the register's
 -- range allows: its maximum, or a value of the datatype where none is
 -- documented.
-roundTrips :: Register -> Bool
-roundTrips r = case registerDatatype r of
+roundTrips :: Register -> Check.Outcome
+roundTrips r = inCase (show (registerAddress r)) $ case registerDatatype r of
   Float32 ->
     let x = maybe 21.5 rangeMaximum (registerRange r)
-     in back (Real x) == Right (Just (Measured (Real (float2Double (double2Float x)))))
-  Boolean -> back (Flag True) == Right (Just (Measured (Flag True)))
+     in expect (back (Real x)) (Right (Just (Measured (Real (float2Double (double2Float x))))))
+  Boolean -> expect (back (Flag True)) (Right (Just (Measured (Flag True))))
   _ ->
     let n = maybe 1 (round . rangeMaximum) (registerRange r)
         v
           | registerUnit r == Just Percent && maybe False ((< 0) . rangeMinimum) (registerRange r) = DriveSignal (Driven n)
           | registerScale r == Enumeration = Code n
           | otherwise = Count n
-     in back v == Right (Just (Measured v))
+     in expect (back v) (Right (Just (Measured v)))
   where
     back v = decode r . wire <$> encode r v
 
@@ -1341,9 +1514,27 @@ decodeAt a bs = case decodeRaw a bs of
   Just (Measured (Real x)) -> Just x
   _ -> Nothing
 
-approximately :: Maybe Double -> Double -> Bool
-approximately (Just x) y = abs (x - y) < 0.01
-approximately Nothing _ = False
+-- | Within 0.01 of the value expected, as 'expect' takes its arguments.
+approximately :: Maybe Double -> Double -> Check.Outcome
+approximately actual expected = case actual of
+  Just x | abs (x - expected) < 0.01 -> Right ()
+  _ -> Left ("expected about " <> show expected <> "\n      got " <> show actual)
+
+-- | The outcome, its failure preceded by the case it failed in.
+inCase :: String -> Check.Outcome -> Check.Outcome
+inCase what = either (Left . ((what <> "\n") <>)) Right
+
+-- | A schedule that parses; one refused fails with the parser's reasons.
+parses :: Either [String] Schedule -> Check.Outcome
+parses = either (Left . unlines) (const (Right ()))
+
+-- | A schedule refused; one that parses fails with what it parsed as.
+refuses :: Either [String] Schedule -> Check.Outcome
+refuses = either (const (Right ())) (\s -> Left ("parsed as " <> show s))
+
+-- | Checks against a listener that did not finish within their time limit.
+timedOut :: Check.Outcome
+timedOut = Left "the checks did not finish in their time limit"
 
 -- | The parameter list prints a footnote marker exactly like the tail of a
 -- sensor designator, so a transcription that confuses the two leaves
@@ -1362,18 +1553,18 @@ unique xs = length (nub xs) == length xs
 -- | The checks of the lines idm-drive writes: each event kind built from
 -- literal values, against the line of @tools/fixtures/drive.jsonl@ that
 -- @tools/runtable.py@ is tested on, where it has one.
-logChecks :: IO [(String, Bool)]
+logChecks :: IO [Check]
 logChecks = do
   fixture <- lines <$> readFile "tools/fixtures/drive.jsonl"
   let at t name = [l | l <- fixture, ("{\"time\": \"" <> t <> "\", \"event\": \"" <> name <> "\"") `isPrefixOf'` l]
       -- the line, as the fixture has it
-      exactly t e = at t (Log.entryName e) == [Log.eventLine (zoned t) e]
+      exactly t e = expect (at t (Log.entryName e)) [Log.eventLine (zoned t) e]
       -- the line, as JSON, where a number is spelled otherwise
-      asJSON t e = map parsed (at t (Log.entryName e)) == [parsed (Log.eventLine (zoned t) e)]
+      asJSON t e = expect (map parsed (at t (Log.entryName e))) [parsed (Log.eventLine (zoned t) e)]
       t' = ("2026-11-10T12:" <>) . (<> "+01:00")
       version = Right (ModbusVersion 24 2608 0)
       entry = Log.driveEntry (const version) (const True)
-      event e = either (const Nothing) Just (entry e)
+      event e = either (Left . ("a watch line, not an entry: " <>)) Right (entry e)
       writeOf c o = event (Wrote c o)
       phase0 = Phase (Constant 2.0) Nothing (Just 0.0) Nothing AtStart
       phase1 = Phase (Export 2.0 (Bounds (Just (-0.1)) (Just 0.1))) Nothing Nothing Nothing AtStop
@@ -1384,62 +1575,77 @@ logChecks = do
         \[[phase]]\nsurplus = 2.0\ntarget = 0.0\nuntil = \"start\"\n\n\
         \[[phase]]\npv = 2.0\nmin = -0.1\nmax = 0.1\nuntil = \"stop\"\n"
       escaped = "a\"b\\c\n\t\r\x01\x7f é ∑ 😀"
+      kinds = ["begin", "session", "unopened", "lost", "phase", "start", "stop", "export", "skip", "write", "signal", "final", "end"]
   pure
     [ ( "idm-drive's begin, session, unopened and lost lines are the fixture's",
-        exactly (t' "00:00.000") (Log.beginEntry 4242 "schedules/example.toml" (T.pack text))
-          && maybe False (exactly (t' "00:00.100")) (event (RoundEvent (Opened (FakeSession 1))))
-          && maybe False (exactly (t' "00:51.000")) (event (RoundEvent (NotOpened (T.pack "connect: does not exist (Connection refused)"))))
-          && maybe False (exactly (t' "00:46.600")) (event (RoundEvent (Dropped NoAnswer)))
-          && fmap (Log.eventLine (zoned (t' "00:00.100"))) (Log.driveEntry (const version) (const False) (RoundEvent (Opened (FakeSession 1))))
-            == Right (line' (t' "00:00.100") "session" [("software", "{\"status\": \"ok\", \"exception\": null, \"major\": 24, \"minor\": 2608, \"patch\": 0}"), ("writable", "false")])
+        do
+          exactly (t' "00:00.000") (Log.beginEntry 4242 "schedules/example.toml" (T.pack text))
+          event (RoundEvent (Opened (FakeSession 1))) >>= exactly (t' "00:00.100")
+          event (RoundEvent (NotOpened (T.pack "connect: does not exist (Connection refused)"))) >>= exactly (t' "00:51.000")
+          event (RoundEvent (Dropped NoAnswer)) >>= exactly (t' "00:46.600")
+          expect
+            (fmap (Log.eventLine (zoned (t' "00:00.100"))) (Log.driveEntry (const version) (const False) (RoundEvent (Opened (FakeSession 1)))))
+            (Right (line' (t' "00:00.100") "session" [("software", "{\"status\": \"ok\", \"exception\": null, \"major\": 24, \"minor\": 2608, \"patch\": 0}"), ("writable", "false")]))
       ),
       ( "idm-drive writes a read as the watch line, and it is the fixture's",
-        either (\l -> l `elem` fixture) (const False) (entry (RoundEvent (ReadDone readOf)))
+        either
+          (\l -> that ("not in the fixture: " <> l) (l `elem` fixture))
+          (\e -> Left ("expected a watch line\n      got " <> show e))
+          (entry (RoundEvent (ReadDone readOf)))
       ),
       ( "idm-drive's phase, start, stop, export and skip lines of the step are the fixture's",
-        exactly (t' "00:01.450") (Log.stepEntry (BeganPhase 0 phase0))
-          && exactly (t' "00:11.500") (Log.stepEntry (BeganPhase 1 phase1))
-          && exactly (t' "00:11.200") (Log.stepEntry CompressorStarted)
-          && exactly (t' "01:01.200") (Log.stepEntry CompressorStopped)
-          && exactly (t' "00:11.500") (Log.stepEntry (Exported (Computation 2.0 1.85 0.15 0.1)))
-          && asJSON (t' "00:21.500") (Log.stepEntry (Exported (Computation 2.0 2.03 (-0.03) (-0.03))))
-          && exactly (t' "00:31.500") (Log.stepEntry (NoDraw PvSurplus))
+        do
+          exactly (t' "00:01.450") (Log.stepEntry (BeganPhase 0 phase0))
+          exactly (t' "00:11.500") (Log.stepEntry (BeganPhase 1 phase1))
+          exactly (t' "00:11.200") (Log.stepEntry CompressorStarted)
+          exactly (t' "01:01.200") (Log.stepEntry CompressorStopped)
+          exactly (t' "00:11.500") (Log.stepEntry (Exported (Computation 2.0 1.85 0.15 0.1)))
+          asJSON (t' "00:21.500") (Log.stepEntry (Exported (Computation 2.0 2.03 (-0.03) (-0.03))))
+          exactly (t' "00:31.500") (Log.stepEntry (NoDraw PvSurplus))
       ),
       ( "idm-drive's write lines of each outcome in the fixture are the fixture's",
-        maybe False (exactly (t' "00:01.500")) (writeOf (targetOf 0) (Sent Confirmed))
-          && maybe False (exactly (t' "00:01.600")) (writeOf (surplusOf 2) (Sent Confirmed))
-          && maybe False (asJSON (t' "00:21.600")) (writeOf (surplusOf (-0.03)) (Sent (DidNotStick (B.pack [0, 0, 0xbf, 0]))))
-          && maybe False (exactly (t' "00:41.600")) (writeOf (surplusOf (-0.1)) (Failed (Ended NoAnswer)))
-          && maybe False (exactly (t' "01:01.700")) (writeOf (limitOf (-1)) (Sent Confirmed))
-          && maybe False (exactly (t' "01:01.800")) (writeOf (surplusOf (-0.5)) (Sent (ReadBackFailed (DeviceException ServerDeviceFailure))))
+        do
+          writeOf (targetOf 0) (Sent Confirmed) >>= exactly (t' "00:01.500")
+          writeOf (surplusOf 2) (Sent Confirmed) >>= exactly (t' "00:01.600")
+          writeOf (surplusOf (-0.03)) (Sent (DidNotStick (B.pack [0, 0, 0xbf, 0]))) >>= asJSON (t' "00:21.600")
+          writeOf (surplusOf (-0.1)) (Failed (Ended NoAnswer)) >>= exactly (t' "00:41.600")
+          writeOf (limitOf (-1)) (Sent Confirmed) >>= exactly (t' "01:01.700")
+          writeOf (surplusOf (-0.5)) (Sent (ReadBackFailed (DeviceException ServerDeviceFailure))) >>= exactly (t' "01:01.800")
       ),
       ( "idm-drive's write lines of the outcomes the fixture lacks have its fields, and the outcomes tools/runtable.py reads",
-        fmap (Log.eventLine (zoned (t' "00:00.000"))) (writeOf (surplusOf 1) (Sent Unconfirmed))
-          == Just (line' (t' "00:00.000") "write" [("address", "74"), ("value", "1.0"), ("outcome", "\"unconfirmed\""), ("detail", "null")])
-          && fmap (Log.eventLine (zoned (t' "00:00.000"))) (writeOf (surplusOf (1 / 0)) (Refused (NotFinite (1 / 0))))
-            == Just (line' (t' "00:00.000") "write" [("address", "74"), ("value", "null"), ("outcome", "\"refused\""), ("detail", "\"NotFinite Infinity\"")])
-          && fmap (Log.eventLine (zoned (t' "00:00.000"))) (writeOf (surplusOf 1) (Failed (Unsent ConnectionClosed)))
-            == Just (line' (t' "00:00.000") "write" [("address", "74"), ("value", "1.0"), ("outcome", "\"failed\""), ("detail", "\"Unsent ConnectionClosed; nothing was sent\"")])
+        do
+          expect
+            (fmap (Log.eventLine (zoned (t' "00:00.000"))) (writeOf (surplusOf 1) (Sent Unconfirmed)))
+            (Right (line' (t' "00:00.000") "write" [("address", "74"), ("value", "1.0"), ("outcome", "\"unconfirmed\""), ("detail", "null")]))
+          expect
+            (fmap (Log.eventLine (zoned (t' "00:00.000"))) (writeOf (surplusOf (1 / 0)) (Refused (NotFinite (1 / 0)))))
+            (Right (line' (t' "00:00.000") "write" [("address", "74"), ("value", "null"), ("outcome", "\"refused\""), ("detail", "\"NotFinite Infinity\"")]))
+          expect
+            (fmap (Log.eventLine (zoned (t' "00:00.000"))) (writeOf (surplusOf 1) (Failed (Unsent ConnectionClosed))))
+            (Right (line' (t' "00:00.000") "write" [("address", "74"), ("value", "1.0"), ("outcome", "\"failed\""), ("detail", "\"Unsent ConnectionClosed; nothing was sent\"")]))
       ),
       ( "idm-drive's skip lines name the target and why",
-        event (Skipped (surplusOf 1) NoSession) == Just (Log.Entry "skip" [("address", "74"), ("why", "\"no-session\"")])
-          && event (Skipped (limitOf 1) SoftwareDiffers) == Just (Log.Entry "skip" [("address", "4108"), ("why", "\"not-writable\"")])
+        do
+          expect (event (Skipped (surplusOf 1) NoSession)) (Right (Log.Entry "skip" [("address", "74"), ("why", "\"no-session\"")]))
+          expect (event (Skipped (limitOf 1) SoftwareDiffers)) (Right (Log.Entry "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
       ),
       ( "idm-drive's signal, final and end lines are the fixture's, and an end names a signal or an error",
-        exactly (t' "01:01.450") (Log.signalEntry "SIGTERM")
-          && maybe False (exactly (t' "01:01.500")) (event Drive.Finals)
-          && exactly (t' "01:01.900") (Log.endEntry (Finished Stopped))
-          && Log.endEntry (Finished ScheduleDone) == Log.Entry "end" [("why", "\"schedule\""), ("detail", "null")]
-          && Log.endEntry (Interrupted (toException (Log.Interruption 15))) == Log.Entry "end" [("why", "\"signal\""), ("detail", "null")]
-          && Log.endEntry (Interrupted (toException (userError "step"))) == Log.Entry "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")]
+        do
+          exactly (t' "01:01.450") (Log.signalEntry "SIGTERM")
+          event Drive.Finals >>= exactly (t' "01:01.500")
+          exactly (t' "01:01.900") (Log.endEntry (Finished Stopped))
+          expect (Log.endEntry (Finished ScheduleDone)) (Log.Entry "end" [("why", "\"schedule\""), ("detail", "null")])
+          expect (Log.endEntry (Interrupted (toException (Log.Interruption 15)))) (Log.Entry "end" [("why", "\"signal\""), ("detail", "null")])
+          expect (Log.endEntry (Interrupted (toException (userError "step")))) (Log.Entry "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
       ),
       ( "a capture's and idm-drive's JSON strings are ASCII, and read back as the text they escape",
-        all (< '\x80') (quote escaped)
-          && A.decode (BL.pack (quote escaped)) == Just (A.String (T.pack escaped))
+        do
+          that ("not ASCII: " <> show (quote escaped)) (all (< '\x80') (quote escaped))
+          expect (A.decode (BL.pack (quote escaped))) (Just (A.String (T.pack escaped)))
       ),
       ( "the drive fixture has no line of a kind IDM.Navigator.Schedule.Log does not write",
-        all
-          (`elem` ["begin", "session", "unopened", "lost", "phase", "start", "stop", "export", "skip", "write", "signal", "final", "end"])
+        mapM_
+          (\k -> that ("a line of the kind " <> show k <> ", which the log does not write") (k `elem` kinds))
           [T.unpack k | Just (A.Object o) <- map parsed fixture, Just (A.String k) <- [KM.lookup (K.fromString "event") o]]
       )
     ]
@@ -1451,7 +1657,7 @@ logChecks = do
 -- | The checks of a connection against a listener on the loopback interface
 -- that accepts and never answers. The whole runs under a time limit, so a
 -- defect fails the checks rather than hanging the suite.
-connectionChecks :: IO [(String, Bool)]
+connectionChecks :: IO [Check]
 connectionChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
@@ -1465,17 +1671,18 @@ connectionChecks = do
       first <- takeMVar done
       second <- ask conn
       after <- takeMVar rest
-      pure
-        ( B.length sent == 12
-            && either fromException (const Nothing) first == Just Signalled
-            && second == Left (Unsent Abandoned)
-            && B.null after
-        )
+      pure $ do
+        expect (B.length sent) 12
+        expect (either fromException (const Nothing) first) (Just Signalled)
+        expect second (Left (Unsent Abandoned))
+        expect after B.empty
     unanswered <- serving lsock $ \(_, rest) -> bracket (open 200000) disconnect $ \conn -> do
       first <- ask conn
       second <- ask conn
       _ <- takeMVar rest
-      pure (first == Left (Ended NoAnswer) && second == Left (Unsent NoAnswer))
+      pure $ do
+        expect first (Left (Ended NoAnswer))
+        expect second (Left (Unsent NoAnswer))
     -- the answer to 522 sends the opening into its pause, where the
     -- exception lands
     opening <- answeringFirst lsock $ \(answered, rest) -> do
@@ -1488,32 +1695,37 @@ connectionChecks = do
       thrown <- takeMVar done
       closed <- timeout 2000000 (takeMVar rest)
       mapM_ Client.close (either (const Nothing) Just thrown)
-      pure (either fromException (const Nothing) thrown == Just Signalled && closed == Just B.empty)
+      pure $ do
+        expect (either fromException (const Nothing) thrown) (Just Signalled)
+        expect closed (Just B.empty)
     let opened p = openSession (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)))
     ended <- serving lsock $ \(_, rest) -> do
       o <- opened 200000
       after <- takeMVar rest
       mapM_ Client.close (either (const Nothing) Just o)
-      pure (either (== versionEnded) (const False) o && B.null after)
+      pure $ do
+        either (\why -> expect why versionEnded) (const (Left "the session opened")) o
+        expect after B.empty
     refused <- refusing lsock $ do
       o <- opened 10000000
       mapM_ Client.close (either (const Nothing) Just o)
       pure $ case Client.writable <$> o of
-        Right (Left (NotRead (DeviceException IllegalDataAddress))) -> True
-        _ -> False
-    pure (interrupted, unanswered, opening, ended && refused)
+        Right (Left m) -> expect m (NotRead (DeviceException IllegalDataAddress))
+        Right (Right _) -> Left "the session can write"
+        Left why -> Left ("the session did not open: " <> T.unpack why)
+    pure (interrupted, unanswered, opening, ended >> refused)
   pure
     [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
-        maybe False (\(i, _, _, _) -> i) results
+        maybe timedOut (\(i, _, _, _) -> i) results
       ),
       ( "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
-        maybe False (\(_, u, _, _) -> u) results
+        maybe timedOut (\(_, u, _, _) -> u) results
       ),
       ( "an exception during an opening's version read goes on, and closes the connection",
-        maybe False (\(_, _, o, _) -> o) results
+        maybe timedOut (\(_, _, o, _) -> o) results
       ),
       ( "a version read that ends the connection is a failed opening, and closes it; a refused one opens a session that cannot write",
-        maybe False (\(_, _, _, v) -> v) results
+        maybe timedOut (\(_, _, _, v) -> v) results
       )
     ]
   where
@@ -1562,7 +1774,7 @@ connectionChecks = do
 -- | The checks of trying the addresses a host resolves to, against a
 -- listener on the loopback interface and a port bound there that refuses.
 -- The whole runs under a time limit.
-addressChecks :: IO [(String, Bool)]
+addressChecks :: IO [Check]
 addressChecks = do
   results <- timeout 20000000 $ bracket (bound True) N.close $ \listening -> bracket (bound False) N.close $ \refusing -> do
     open <- addressOf <$> N.socketPort listening
@@ -1571,16 +1783,17 @@ addressChecks = do
     none <- try (openFirst "test" [refused, refused] >>= N.close)
     unresolved <- try (openFirst "test" [] >>= N.close)
     pure
-      ( either (const False) (== N.addrAddress open) (reached :: Either IOException N.SockAddr),
-        either (const True) (const False) (none :: Either IOException ())
-          && either (const True) (const False) (unresolved :: Either IOException ())
+      ( either (\e -> Left ("no address connected: " <> show e)) (\a -> expect a (N.addrAddress open)) (reached :: Either IOException N.SockAddr),
+        do
+          either (const (Right ())) (const (Left "it connected where every address refuses")) (none :: Either IOException ())
+          either (const (Right ())) (const (Left "it connected where there is no address")) (unresolved :: Either IOException ())
       )
   pure
     [ ( "a connection tries the next address where one refuses",
-        maybe False fst results
+        maybe timedOut fst results
       ),
       ( "a connection fails where every address refuses, or there is none",
-        maybe False snd results
+        maybe timedOut snd results
       )
     ]
   where
@@ -1595,7 +1808,7 @@ addressChecks = do
 -- | The checks of rounds against a listener on the loopback interface that
 -- answers every read with zeros and, as the controller does, closes a
 -- connection idle for 0.3 s. The whole runs under a time limit.
-idleChecks :: IO [(String, Bool)]
+idleChecks :: IO [Check]
 idleChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
@@ -1607,7 +1820,9 @@ idleChecks = do
           mapM_ Client.close (roundSession r)
           (,) r . reverse <$> readIORef seen
         events = map (\e -> case e of ReadDone _ -> "read"; Opened _ -> "opened"; NotOpened _ -> "unopened"; Dropped _ -> "dropped"; Retired _ _ -> "retired")
-        answered r = [either (const False) (const True) . sampleResult <$> askedSample a | a <- roundReads r] == [Just True]
+        answered r = case [fmap answerRaw . sampleResult <$> askedSample a | a <- roundReads r] of
+          [Just (Right _)] -> Right ()
+          other -> Left ("expected one read, answered\n      got " <> show other)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
       kept <- opening 200000
       (rKept, eKept) <- reading 200000 (Just kept)
@@ -1618,20 +1833,25 @@ idleChecks = do
       threadDelay 500000
       (rRetired, eRetired) <- reading 200000 (Just retired)
       pure
-        ( answered rKept && events eKept == ["read"],
-          map (fmap (fmap answerRaw . sampleResult) . askedSample) (roundReads rLost) == [Just (Left (Ended ConnectionClosed))]
-            && events eLost == ["read", "dropped"],
-          answered rRetired && events eRetired == ["retired", "opened", "read"]
+        ( do
+            answered rKept
+            expect (events eKept) ["read"],
+          do
+            expect (map (fmap (fmap answerRaw . sampleResult) . askedSample) (roundReads rLost)) [Just (Left (Ended ConnectionClosed))]
+            expect (events eLost) ["read", "dropped"],
+          do
+            answered rRetired
+            expect (events eRetired) ["retired", "opened", "read"]
         )
   pure
     [ ( "a session asked within its idle limit is kept",
-        maybe False (\(k, _, _) -> k) results
+        maybe timedOut (\(k, _, _) -> k) results
       ),
       ( "a held session past the time the listener closes it loses the round's read, where its limit is longer",
-        maybe False (\(_, l, _) -> l) results
+        maybe timedOut (\(_, l, _) -> l) results
       ),
       ( "a held session idle past its limit is retired, and the round reads on a new one",
-        maybe False (\(_, _, r) -> r) results
+        maybe timedOut (\(_, _, r) -> r) results
       )
     ]
   where
