@@ -82,16 +82,16 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
 - `--show SETTING...` reads settings by their ID in the settings tree. For
   example, 4768 holds the sensor values the web interface lists, including
   the refrigerant side, which Modbus does not expose.
-- `--watch SECONDS [--reason] SETTING...` polls the given settings
-  repeatedly and prints one line per request. The answers are printed as
-  received, except that anything identifying the machine is redacted.
-  `--reason` also asks for the system overview each round, which holds the
-  heat pump's mode and request reason; with it, the settings are optional.
-  `--fachmann`, after `--reason` if both are given, holds the Fachmann
-  level for the watch: it enters the level, renews it before the
-  controller's sixty minutes are up, and leaves it when the watch ends,
-  also on Ctrl-C, SIGTERM or SIGHUP. Each change of level is a line of its
-  own.
+- `--watch SECONDS [--reason] [--fachmann] SETTING...` polls the given
+  settings repeatedly and prints one line per request. The answers are
+  printed as received, except that anything identifying the machine is
+  redacted. `--reason` also asks for the system overview each round, which
+  holds the heat pump's mode and request reason; with it, the settings are
+  optional. `--fachmann` holds the Fachmann level for the watch: it enters
+  the level, renews it before the controller's sixty minutes are up, and
+  leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP. Each
+  change of level is a line of its own. The two flags may come in either
+  order.
 - `--enter-fachmann` switches to the Fachmann (installer) level, using the
   code derived from the controller's clock. `--leave-fachmann` switches back.
 
