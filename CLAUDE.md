@@ -164,7 +164,8 @@ The web backend has a stack of its own beside it, joined to the first only by
 
 Writing some registers wears out an EEPROM (a register's `Persistence`), so
 the cost is in the type of every target and every outcome rather than in an
-extra argument, and `idm-write` refuses an EEPROM target without `--eeprom`.
+extra argument, and `idm-write` refuses an EEPROM target without `--eeprom`:
+the private sublibrary `cli` decides that, so that the test suite reaches it.
 A confirmed write says the register stored the value, not that the controller
 acts on it; checking that is the consumer's concern.
 

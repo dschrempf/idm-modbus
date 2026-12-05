@@ -37,6 +37,7 @@ module IDM.Navigator.Register
     asWritten,
     decode,
     Refusal (..),
+    parseValue,
     encode,
     wire,
   )
@@ -46,10 +47,12 @@ import Data.Bits (shiftL, shiftR, (.&.), (.|.))
 import qualified Data.ByteString as B
 import Data.Int (Int16)
 import Data.Text (Text)
+import qualified Data.Text as T
 import Data.Word (Word16, Word32)
 import GHC.Float (castFloatToWord32, castWord32ToFloat, double2Float, float2Double)
 import IDM.Modbus.TCP (Address, Quantity, Registers (..), registerPair, singleRegister)
 import Language.Haskell.TH.Syntax (Lift)
+import Text.Read (readMaybe)
 
 -- | Datatype as printed in the parameter list, or as far as a read measured it
 -- where the list does not name the address.
@@ -356,6 +359,23 @@ data Refusal
   | -- | a register nothing may write
     NotWritable Access
   deriving (Show, Eq)
+
+-- | A value spelled as the register's datatype reads it: a number for a
+-- @FLOAT@, a whole number for the integral datatypes, a code for an
+-- enumeration, 0 or 1 for a @BOOL@. Whether the register takes it is
+-- 'encode''s to say.
+parseValue :: Register -> Text -> Maybe Value
+parseValue reg t = case registerDatatype reg of
+  Float32 -> Real <$> readMaybe s
+  Boolean -> case s of
+    "0" -> Just (Flag False)
+    "1" -> Just (Flag True)
+    _ -> Nothing
+  _ -> case registerScale reg of
+    Magnitude -> Count <$> readMaybe s
+    Enumeration -> Code <$> readMaybe s
+  where
+    s = T.unpack t
 
 -- | The registers that write a value, as 'wire' sends them: the inverse of
 -- 'asWritten', so a @FLOAT@ goes low word first and a @UCHAR@ or a signed

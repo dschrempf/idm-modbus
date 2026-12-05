@@ -10,6 +10,7 @@ module Main (main) where
 import qualified Data.ByteString as B
 import qualified Data.Text as T
 import IDM.Modbus.TCP
+import IDM.Navigator.Cli.Write (Consent (..), Plan (..), Unplanned (..), plan)
 import IDM.Navigator.Client (defaultPoll, withSession, writable)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (mismatchText, modbusVersionText)
@@ -20,10 +21,6 @@ import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
-import Text.Read (readMaybe)
-
--- | Whether the caller has said that a write may cost an EEPROM cycle.
-data Consent = Consented | NotConsented
 
 main :: IO ()
 main = do
@@ -58,48 +55,25 @@ usage = do
     costText SEepromCycle = " (EEPROM)"
 
 run :: String -> String -> String -> Consent -> IO ()
-run host addrArg valueArg consent = case find addrArg of
-  Nothing -> die (addrArg <> ": not a target; see the usage for the list")
-  Just (SomeTarget t) -> do
+run host addrArg valueArg consent = case plan addrArg valueArg consent of
+  Left (NotATarget a) -> die (a <> ": not a target; see the usage for the list")
+  Left (NotAValue a reg) -> die (a <> ": not a value of " <> describe reg)
+  Left (NeedsConsent reg) ->
+    die $
+      describe reg
+        <> " is stored in EEPROM; a write that changes it costs one of"
+        <> " 300000 cycles. Repeat with --eeprom."
+  Right (Plan t v) -> do
     let reg = targetRegister t
-    v <- maybe (die (valueArg <> ": not a value of " <> describe reg)) pure (parseValue reg valueArg)
-    case (targetCost t, consent) of
-      (SEepromCycle, NotConsented) ->
-        die $
-          describe reg
-            <> " is stored in EEPROM; a write that changes it costs one of"
-            <> " 300000 cycles. Repeat with --eeprom."
-      _ -> do
-        outcome <- withSession defaultPatience defaultPoll (Host host) (Port 502) (UnitId 1) $ \s ->
-          either (die . refusal) (\w -> write w t v) (writable s)
-        let (line, ok) = report reg (targetCost t) v outcome
-        putStrLn (describe reg <> ": " <> line)
-        if ok then pure () else exitFailure
+    outcome <- withSession defaultPatience defaultPoll (Host host) (Port 502) (UnitId 1) $ \s ->
+      either (die . refusal) (\w -> write w t v) (writable s)
+    let (line, ok) = report reg (targetCost t) v outcome
+    putStrLn (describe reg <> ": " <> line)
+    if ok then pure () else exitFailure
   where
     refusal m =
       "refused, nothing written: "
         <> T.unpack (mismatchText (T.pack . show) modbusVersionText navigator10Software m)
-    find a = case readMaybe a :: Maybe Integer of
-      Just n
-        | n >= 0 && n <= 65535 ->
-            case [s | s@(SomeTarget t) <- targets, registerAddress (targetRegister t) == Address (fromInteger n)] of
-              s : _ -> Just s
-              [] -> Nothing
-      _ -> Nothing
-
--- | A value as the register's datatype reads it: a number for a @FLOAT@, a
--- whole number for the integral datatypes, a code for an enumeration, 0 or 1
--- for a @BOOL@.
-parseValue :: Register -> String -> Maybe Value
-parseValue reg s = case registerDatatype reg of
-  Float32 -> Real <$> readMaybe s
-  Boolean -> case s of
-    "0" -> Just (Flag False)
-    "1" -> Just (Flag True)
-    _ -> Nothing
-  _ -> case registerScale reg of
-    Magnitude -> Count <$> readMaybe s
-    Enumeration -> Code <$> readMaybe s
 
 -- | A line for a person, and whether the write did what was asked.
 report :: Register -> SCost c -> Value -> Outcome c -> (String, Bool)
