@@ -74,13 +74,15 @@ data Holding t = Holding
 
 -- | What the watch does in a round, after reading the level.
 data Decision
-  = -- | send nothing
+  = -- | send nothing. Also where the level is Fachmann and the watch has no
+    -- entry of its own that may stand: a person's at the display or another
+    -- session's, which the watch reads at until it falls back.
     Hold
   | -- | try an entry
     Try
   | -- | leave the level, to enter it again 'gapSeconds' later. Also where
-    -- the level is Fachmann and the watch did not enter it, so that it knows
-    -- when the sixty minutes began.
+    -- an entry of the watch that did not take at once turned Fachmann, so
+    -- that it knows when the sixty minutes began.
     Renew
   | -- | the level is not Fachmann where an entry took; the next round tries
     FellBack
@@ -108,9 +110,10 @@ decide writability level (Holding tries since)
       (Just Fachmann, Entered t)
         | t >= renewAfterSeconds -> Renew
         | otherwise -> Hold
-      -- not the watch's entry, or one that took late: when the sixty
-      -- minutes began is not known
-      (Just Fachmann, _) -> Renew
+      -- an entry that took late: when the sixty minutes began is not known
+      (Just Fachmann, Tried _) -> Renew
+      -- not the watch's: it sends nothing
+      (Just Fachmann, _) -> Hold
       (Just _, Entered _) -> FellBack
       (Just _, Paused t) -> after t
       (Just _, Tried t) -> after t
@@ -125,7 +128,7 @@ data Attempt
     Took
   | Untaken Untaken
   | -- | Fachmann already, though the round read another level; nothing was
-    -- sent, and the next round renews
+    -- sent, and the level is not the watch's
     Preempted
   deriving (Show, Eq)
 

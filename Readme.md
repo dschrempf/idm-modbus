@@ -89,8 +89,9 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   holds the heat pump's mode and request reason; with it, the settings are
   optional. `--fachmann` holds the Fachmann level for the watch: it enters
   the level, renews it before the controller's sixty minutes are up, and
-  leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP, unless
-  the level there is not its own. Each change of level is a line of its
+  leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP. A
+  Fachmann level it did not enter it leaves alone, reading at it until it
+  falls back. Each change of level is a line of its
   own; it needs a period shorter than 5 minutes, or it would miss the
   renewal. The two flags may come in either order.
 - `--enter-fachmann` switches to the Fachmann (installer) level, using the

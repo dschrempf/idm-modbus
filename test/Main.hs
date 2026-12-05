@@ -749,8 +749,12 @@ checks =
             && at Fachmann (Entered (55 * 60)) == Renew
             && at Customer (Paused 29) == Hold
             && at Customer (Paused 30) == Try
-            -- a Fachmann level the watch did not enter, as at its beginning
-            && at Fachmann Unentered == Renew
+            -- an entry of the watch that took late
+            && at Fachmann (Tried 40) == Renew
+    ),
+    ( "a web watch sends nothing at a Fachmann level it did not enter",
+      let at = decide CanWrite (Just Fachmann) . Holding (Tries 0)
+       in all ((== Hold) . at) [Unentered, Barred, Paused 30]
     ),
     ( "a web watch renews the level only with a period shorter than the margin left of the sixty minutes",
       renewAfterSeconds + renewalMarginSeconds == 60 * 60
