@@ -204,17 +204,17 @@ checks =
       -- transaction 7, unit 1, two bytes from function code 3
       let frame = B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12, 0x34]
        in do
-            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame) (Right (B.pack [0x12, 0x34]))
-            expect (parseResponse (TransactionId 8) (UnitId 1) ReadHoldingRegisters frame) (Left (Ended (UnexpectedTransaction (TransactionId 7))))
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Right (B.pack [0x12, 0x34]))
+            expect (parseResponse (TransactionId 8) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (Ended (UnexpectedTransaction (TransactionId 7))))
     ),
     ( "a refusal is the device's, and leaves the connection open",
       expect
-        (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2]))
+        (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2]))
         (Left (DeviceException IllegalDataAddress))
     ),
     ( "a frame whose length field disagrees with its length ends the connection",
       mapM_
-        (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame) (Left (Ended (Malformed frame))))
+        (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (Ended (Malformed frame))))
         [ B.pack [0, 7, 0, 0, 0, 1, 1, 3],
           B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12],
           B.pack [0, 7, 0, 0]
@@ -224,7 +224,7 @@ checks =
       -- 0x84 refuses function code 4, not the 3 that was sent
       do
         expect
-          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2]))
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2]))
           (Left (UnexpectedFunctionCode 0x84))
         expect
           (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2]))
@@ -233,19 +233,25 @@ checks =
     ( "an answer from another unit is refused, and leaves the connection open",
       do
         expect
-          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 5, 2, 3, 2, 0x12, 0x34]))
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 5, 2, 3, 2, 0x12, 0x34]))
           (Left (UnexpectedUnit (UnitId 2)))
         expect
-          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 0, 0x83, 2]))
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 0, 0x83, 2]))
           (Left (UnexpectedUnit (UnitId 0)))
         expect
           (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0, 0, 0, 6, 2, 6, 0x06, 0xAE, 0, 1]))
           (Left (UnexpectedUnit (UnitId 2)))
     ),
+    ( "a read answered with another number of registers than asked is refused, and leaves the connection open",
+      let frame = B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x12, 0x34, 0x56, 0x78]
+       in do
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (UnexpectedCount 4))
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters registerPair frame) (Right (B.pack [0x12, 0x34, 0x56, 0x78]))
+    ),
     ( "a frame of another protocol, or a read whose byte count disagrees with its length, ends the connection",
       do
         mapM_
-          (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame) (Left (Ended (Malformed frame))))
+          (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (Ended (Malformed frame))))
           [ B.pack [0, 7, 0, 1, 0, 5, 1, 3, 2, 0x12, 0x34],
             B.pack [0, 7, 0, 0, 0, 5, 1, 3, 4, 0x12, 0x34],
             B.pack [0, 7, 0, 0, 0, 7, 1, 3, 2, 0x12, 0x34, 0x56, 0x78],
