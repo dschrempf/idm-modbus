@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- |
@@ -58,9 +59,13 @@ data Session = Session
     sessionSoftware :: Either Unread WebVersion
   }
 
--- | Why the version could not be read off @N2_SYSTEM_INFO@.
+-- | Why the version could not be read off @N2_SYSTEM_INFO@, the controller
+-- having answered: a version read that ended the connection is no session
+-- (see 'open').
 data Unread
-  = Failed Failure
+  = -- | a failure that left the connection open: a refusal, or an answer the
+    -- parsers of "IDM.Navigator.Web" do not read
+    Failed Failure
   | -- | the page, without a row @Software Version@
     NoVersionRow Setting
   | -- | the row, in a spelling 'webVersion' does not read
@@ -68,9 +73,19 @@ data Unread
   deriving (Show, Eq)
 
 -- | Connect, wait for the controller to accept the PIN, and read the
--- version. A version that cannot be read leaves the session open for reads.
+-- version. A version the controller answered for but that cannot be read
+-- leaves the session open for reads. A version read that ended the
+-- connection, as one that got no answer in time does, fails the opening, so
+-- that a caller tells a controller it may ask again from one on other
+-- software: the connection is closed, and its failure returned.
 open :: Pace -> Host -> Pin -> IO (Either Failure Session)
-open pace host pin = C.open pace host pin >>= traverse (\l -> Session l <$> readSoftware l)
+open pace host pin = andThen (C.open pace host pin) $ \l ->
+  readSoftware l >>= \case
+    Left (Failed e) ->
+      C.ended l >>= \case
+        Just _ -> Left e <$ C.close l
+        Nothing -> pure (Right (Session l (Left (Failed e))))
+    v -> pure (Right (Session l v))
 
 close :: Session -> IO ()
 close = C.close . sessionLink
@@ -104,7 +119,9 @@ softwareOf st = case settingValue st of
 newtype Writable = Writable {writableSession :: Session}
 
 -- | The session, if it read the software the table describes, series, major
--- and minor; the page states no patch.
+-- and minor; the page states no patch. Another session would answer the
+-- same: the controller answered the version read, or 'open' would have
+-- failed.
 writable :: Session -> Either (Mismatch Unread WebVersion) Writable
 writable s = Writable s <$ checked webAgreement navigator10Software (sessionSoftware s)
 
