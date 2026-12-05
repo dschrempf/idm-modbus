@@ -55,9 +55,9 @@ def as_drive(watch, log, out):
 
 class Drive(unittest.TestCase):
     def test_table(self):
-        # The skip and the missing 4122 cost the round at 12:00:31 its row,
-        # and the unopened session that at 12:00:51. The export of 12:00:41
-        # was clamped, and its write failed, so the mean does not take it.
+        # The read of 4122 failed at 12:00:31, and every read at 12:00:51,
+        # where the session did not open. The export of 12:00:41 was
+        # clamped, and its write failed, so the mean does not take it.
         code, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10")
         self.assertEqual(code, 0)
         self.assertEqual(
@@ -68,7 +68,9 @@ class Drive(unittest.TestCase):
                 12:00:01  -0.50  0     0.00  -       -       -
                 12:00:11  2.00   1     1.85  -       0.15    0.10
                 12:00:21  0.10   1     2.03  0.14    -0.03   -0.03
+                12:00:31  -0.50  1     error -0.03   -       -
                 12:00:41  -0.50  1     2.20  -0.03   -0.20   -0.10
+                12:00:51  error  error error -0.03   -       -
                 12:01:01  0.10   0     0.00  -0.03   -       -
                 """
             ),
@@ -83,6 +85,21 @@ class Drive(unittest.TestCase):
         events.append((t, {"event": "write", "address": 88, "value": 9.0, "outcome": "confirmed", "detail": None}))
         events.append((t, {"event": "export", "pv": 2.0, "draw": 1.0, "export": 1.0, "written": 0.1}))
         self.assertEqual([v for _, v in runtable.drive_writes(events)], [0.0, 1.0, 2.0, 3.0])
+
+    def test_refused(self):
+        # A read the controller refused shows `exception`, not the value
+        # before it, and the mean of 74 takes only the reads that answered.
+        with tempfile.TemporaryDirectory() as d:
+            watch = Path(d) / "watch.jsonl"
+            lines = (FIXTURES / "watch.jsonl").read_text().splitlines()
+            refused = json.loads(lines[2])
+            refused.update(status="exception", exception=2, raw=None, value=None)
+            lines[2] = json.dumps(refused)
+            watch.write_text("\n".join(lines) + "\n")
+            _, out, _ = run(watch, "--mean", "20")
+        rows = [r.split("\t") for r in out.splitlines()]
+        self.assertEqual(rows[2][:2], ["12:00:10", "exception"])
+        self.assertEqual(rows[3][3], "-0.46")
 
     def test_last(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--last")
