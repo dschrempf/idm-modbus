@@ -100,8 +100,8 @@ watchArgs args = case args of
 settingArg :: String -> IO SettingId
 settingArg a = case readMaybe a :: Maybe Int of
   -- the controller names a setting in its answer as it spells the id
-  Just n -> pure (SettingId (T.pack (show n)))
-  Nothing -> die (a <> ": not a setting id")
+  Just n | n >= 0 -> pure (SettingId (T.pack (show n)))
+  _ -> die (a <> ": not a setting id")
 
 usage :: IO a
 usage = do
