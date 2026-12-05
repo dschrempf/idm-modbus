@@ -158,6 +158,12 @@ flow rises to the store's temperature, and a maximum below that stops the
 pump minutes after it starts
 ([2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum](verification/2026-11-24-a-circuits-pump-stops-while-its-flow-is-above-its-maximum.md)).
 
+A circuit can also switch off as a whole inside its Normal window: its
+pump stood, and its room target and set flow read 0, for 35 minutes, with
+its flow about 7 K above its set flow and 8.5 K below `HSx04`. What
+switches it off is open
+([2026-11-28-in-its-normal-window-a-circuit-switched-off-for-35-minutes](verification/2026-11-28-in-its-normal-window-a-circuit-switched-off-for-35-minutes.md)).
+
 ## A circuit's mixer
 
 A mixed circuit, `HSx01` `N2_HS_REGULATED`, drives its mixer by its flow
@@ -189,6 +195,8 @@ after it began to fall and nine after the first read
   intermediate heat exchanger.
 - **Where Eco's cutoff lies**, between 10 and 10.5 °C of `HKx05`, and
   whether it is the range's minimum or the set flow below `HSx05`.
+- **What switches a circuit off inside its Normal window**, and whether
+  it does so with its flow at its set flow.
 - **At what flow a stopped circuit pump starts again**, and whether the
   maximum, `HSx04`, stops a circuit's frost protection too.
 - **Why M44 stops**, "Aus", with the flow still above its set flow, and
