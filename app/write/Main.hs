@@ -38,19 +38,19 @@ main = do
 usage :: IO ()
 usage = do
   name <- getProgName
-  putStrLn $ "usage: " <> name <> " HOST ADDRESS VALUE [--eeprom]"
-  putStrLn ""
-  putStrLn "  Writes VALUE to the register at ADDRESS and reads it back."
-  putStrLn "  Only the targets of data/navigator-10-targets.tsv may be"
-  putStrLn "  written. A write that changes a register stored in the EEPROM"
-  putStrLn "  costs one of the controller's 300000 EEPROM cycles, so without"
-  putStrLn "  --eeprom nothing is done for one, not even a read. With it, the"
-  putStrLn "  register is read first and left alone if it holds VALUE already."
-  putStrLn "  Nothing is written unless the controller runs the software the"
-  putStrLn "  table describes, data/navigator-10-software.tsv."
-  putStrLn ""
-  putStrLn "  Targets:"
-  mapM_ (\(SomeTarget t) -> putStrLn ("    " <> describe (targetRegister t) <> costText (targetCost t))) targets
+  hPutStrLn stderr $ "usage: " <> name <> " HOST ADDRESS VALUE [--eeprom]"
+  hPutStrLn stderr ""
+  hPutStrLn stderr "  Writes VALUE to the register at ADDRESS and reads it back."
+  hPutStrLn stderr "  Only the targets of data/navigator-10-targets.tsv may be"
+  hPutStrLn stderr "  written. A write that changes a register stored in the EEPROM"
+  hPutStrLn stderr "  costs one of the controller's 300000 EEPROM cycles, so without"
+  hPutStrLn stderr "  --eeprom nothing is done for one, not even a read. With it, the"
+  hPutStrLn stderr "  register is read first and left alone if it holds VALUE already."
+  hPutStrLn stderr "  Nothing is written unless the controller runs the software the"
+  hPutStrLn stderr "  table describes, data/navigator-10-software.tsv."
+  hPutStrLn stderr ""
+  hPutStrLn stderr "  Targets:"
+  mapM_ (\(SomeTarget t) -> hPutStrLn stderr ("    " <> describe (targetRegister t) <> costText (targetCost t))) targets
   exitFailure
   where
     costText :: SCost c -> String

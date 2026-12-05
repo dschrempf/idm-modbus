@@ -52,22 +52,22 @@ main = do
 usage :: IO ()
 usage = do
   name <- getProgName
-  putStrLn $ "usage: " <> name <> " HOST SCHEDULE"
-  putStrLn $ "       " <> name <> " --check SCHEDULE"
-  putStrLn ""
-  putStrLn "  Runs the schedule, a TOML file such as those in schedules/, on"
-  putStrLn "  the controller at HOST: every round it reads the registers the"
-  putStrLn "  schedule watches and 1100 and 4122, and writes what the current"
-  putStrLn "  phase says to 74, 88 and 4108. On every exit, the end of the"
-  putStrLn "  schedule, the compressor's stop, SIGINT, SIGTERM, SIGHUP or an"
-  putStrLn "  error, it writes the schedule's final values, to 88, 4108 and 74"
-  putStrLn "  in this order. It writes nothing unless the controller runs the"
-  putStrLn "  software the table describes, data/navigator-10-software.tsv."
-  putStrLn "  It prints one JSONL stream: a line per read, as idm-dump --watch"
-  putStrLn "  prints it, and a line per event, with an \"event\" field. The"
-  putStrLn "  first event names the pid to send SIGTERM to."
-  putStrLn "  --check reads the schedule and prints its phases, and connects"
-  putStrLn "  to nothing."
+  hPutStrLn stderr $ "usage: " <> name <> " HOST SCHEDULE"
+  hPutStrLn stderr $ "       " <> name <> " --check SCHEDULE"
+  hPutStrLn stderr ""
+  hPutStrLn stderr "  Runs the schedule, a TOML file such as those in schedules/, on"
+  hPutStrLn stderr "  the controller at HOST: every round it reads the registers the"
+  hPutStrLn stderr "  schedule watches and 1100 and 4122, and writes what the current"
+  hPutStrLn stderr "  phase says to 74, 88 and 4108. On every exit, the end of the"
+  hPutStrLn stderr "  schedule, the compressor's stop, SIGINT, SIGTERM, SIGHUP or an"
+  hPutStrLn stderr "  error, it writes the schedule's final values, to 88, 4108 and 74"
+  hPutStrLn stderr "  in this order. It writes nothing unless the controller runs the"
+  hPutStrLn stderr "  software the table describes, data/navigator-10-software.tsv."
+  hPutStrLn stderr "  It prints one JSONL stream: a line per read, as idm-dump --watch"
+  hPutStrLn stderr "  prints it, and a line per event, with an \"event\" field. The"
+  hPutStrLn stderr "  first event names the pid to send SIGTERM to."
+  hPutStrLn stderr "  --check reads the schedule and prints its phases, and connects"
+  hPutStrLn stderr "  to nothing."
   exitFailure
 
 -- | The file as read, and the schedule it holds; or the reasons it holds
