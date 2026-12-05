@@ -133,21 +133,20 @@ The modules stack, each refusing to know the next one's business:
   session, `LinkOn s` over a `LinkRequests`, so the test suite runs it on
   a fake from several threads.
 - `IDM.Navigator.Rounds` — reading what each part of a program needs, round
-  after round: the union of the `Need`s once per `Period`, in one session,
-  and each part handed the reads it named. A lost connection ends the
-  session and the round, and the next round opens a new one. A session
-  idle past its limit, which the controller would have closed, is retired
-  before the round asks it anything, and a new one opened. Nothing prints:
-  a read, an opening, a loss and a retirement are each a `RoundEvent`,
-  handed to a callback.
+  after round: the union of the `Need`s once per `Period`, through a link,
+  and each part handed the reads it named. A read that finds no session,
+  or loses it, ends the round, and the next round's first read has the
+  link open a new one. Nothing prints: a read, and what the link did with
+  its session, an opening, a loss and a retirement, are each a
+  `RoundEvent`, handed to a callback.
 - `IDM.Navigator.Capture` — the line of a watch capture, `watchLine`, and the
   fields the other captures share with it.
 - `IDM.Navigator.Drive` — the loop every driver shares: after each round it
-  writes the `Command`s its step answers with, to a `Target 'Free` only and
-  only where `writable` gives a `Writable`, and on every exit the final
-  values, which nothing thrown once they began stops. The step is where a
-  strategy goes, so the module holds none, and it installs no signal
-  handler.
+  writes through the link the `Command`s its step answers with, to a
+  `Target 'Free` only and only where the link's session runs the table's
+  software, and on every exit the final values, which nothing thrown once
+  they began stops. The step is where a strategy goes, so the module holds
+  none, and it installs no signal handler.
 
 The web backend has a stack of its own beside it, joined to the first only by
 `Host` and by the parameter identifier:

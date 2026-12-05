@@ -18,7 +18,8 @@
 -- @session@, @lost@ or @unopened@ line implies it. A @retired@ line, with the
 -- seconds the session had been idle, precedes the @session@ line of the one
 -- opened in its place. Outside the finals, a
--- @skip@ with @no-session@ follows only a write that lost the session, and
+-- @skip@ with @no-session@ follows only a write that lost the session, or
+-- an @unopened@ line where the link could not open one for a write, and
 -- one with @not-writable@ does not occur. In the finals, @not-writable@
 -- says the controller runs other software, or refused its version read: a
 -- version read that ended the connection is an @unopened@ line, and the
