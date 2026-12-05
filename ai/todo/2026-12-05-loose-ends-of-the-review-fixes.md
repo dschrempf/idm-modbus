@@ -5,8 +5,8 @@ A handoff. On 2026-12-05 sub-agents fixed the defects of
 `record-the-hot-water-stop-and-circuit-d-of-2026-11-24`, now closed, in
 34 commits from 214d0e4 to 9c820b0. A second session the same day took up
 what they left: it merged the unit id check after a read on the machine,
-made the suite say why a check failed, built D1, the link (c06ee29 to
-1dd868a), and closed the smaller items; the review's files give each its
+made the suite say why a check failed, built the link (one owner per
+connection, D1; c06ee29 to 1dd868a), and closed the smaller items; the review's files give each its
 commit. What follows is left. Each item says whether it needs the machine
 or a decision.
 
@@ -34,36 +34,41 @@ machine. Watch for:
 
 ## Decisions for you
 
-- **The session leaves the link.** design.md's D1 says it never does, but
+- **The session leaves the link; decided 2026-12-05: fix it later**, with
+  the web link (D2). design.md's one owner per connection (D1) says it
+  never does, but
   `Reply`, `LinkEvent`, `AskedOn` and `RoundEvent` carry the `Session`, so
   that a capture records each read's software. A consumer can call
   `readOne`, `close` or `writable` on it and bypass the lock. The link's
   author proposes a view type, the software and whether the session is
   writable, in its place. It changes `Asked`, `RoundEvent`, `DriveEvent`,
-  `Capture` and `Log`. `sessionConnection` (D7) goes with it, which
-  `idm-dump --widths` uses.
+  `Capture` and `Log`. `sessionConnection` goes with it (what the public
+  surface should not expose, D7), which `idm-dump --widths` uses.
 - **Choices of the first fixes, not challenged when shown on 2026-12-05**;
   each is easy to undo before a release:
-  - M1, 6770cb5: `Client.open` throws an `IOException` where the version
+  - finals skip every command after a version read ended the connection
+    (M1), 6770cb5: `Client.open` throws an `IOException` where the version
     read ended the connection. `sessionSoftware` keeps its type, though it
     can no longer hold `Ended` or `Unsent`; the narrowing is documented,
     not typed.
-  - W3, c828647: an entry that answered at Kunde or failed counts as a
+  - an entry in flight lost to a signal (W3), c828647: an entry that answered at Kunde or failed counts as a
     `Pending` claim, since it may take late.
-  - M3, acecab2: `IDM.Navigator.Capture` exports `quote`, `number` and
+  - a NaN makes a capture line invalid JSON (M3), acecab2: `IDM.Navigator.Capture` exports `quote`, `number` and
     `value`; a capture line keeps `"status": "ok"` with `"value": null`
     for a NaN.
-  - W8, 3ba6039: `webprobe.py` names 500 rather than derive it.
+  - `webprobe.py` hard-codes 500 (W8), 3ba6039: `webprobe.py` names 500 rather than derive it.
 
 ## Without the machine
 
-- **W1 has no check.** It waits for D2, which moves the exit leave into the
-  library; W4's check (5a41df3) runs a fake backend on the loopback
+- **The exit leave giving up on an unread software (W1) has no check.** It
+  waits for the web link (D2), which moves the exit leave into the library;
+  the check that an exception ends the web session (W4, 5a41df3) runs a fake backend on the loopback
   interface that D2's checks can reuse.
-- **D2 to D10**: untouched; the review's README gives the order, D2 next.
+- **The rest of the design, D2 to D10**: untouched; the review's README
+  gives the order, the web link (D2) next.
 - **Invariants still unchecked**, in the review's `tests-and-packaging.md`:
   the lines of `idm-web` and `idm-dump` against `tools/`, which waits for
-  D6.
+  the captures' private sublibrary (D6).
 
 ## Leads from the captures
 
