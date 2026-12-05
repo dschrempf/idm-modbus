@@ -140,6 +140,9 @@ data Failure
     UnexpectedFunctionCode Word8
   | -- | the unit that answered, where it is not the one asked
     UnexpectedUnit UnitId
+  | -- | a read answered with another number of registers than asked: the
+    -- bytes it carries
+    UnexpectedCount Int
   | -- | a write acknowledged with another address, value or quantity than
     -- was sent, as received
     UnexpectedEcho B.ByteString
@@ -252,8 +255,8 @@ readRegisters ::
   Address ->
   Quantity ->
   IO (Either Failure B.ByteString)
-readRegisters conn fc (Address addr) (Quantity n) =
-  transact conn pdu (\tid -> parseResponse tid (connectionUnitId conn) fc)
+readRegisters conn fc (Address addr) q@(Quantity n) =
+  transact conn pdu (\tid -> parseResponse tid (connectionUnitId conn) fc q)
   where
     pdu = B.pack [functionCodeByte fc] <> word16BE addr <> word16BE n
 
@@ -351,12 +354,13 @@ exchange conn adu = do
 
 -- | Read a frame, header and body, as the answer to the request with this
 -- transaction id, to this unit, and with this function code.
-parseResponse :: TransactionId -> UnitId -> FunctionCode -> B.ByteString -> Either Failure B.ByteString
-parseResponse expected unit fc frame =
+parseResponse :: TransactionId -> UnitId -> FunctionCode -> Quantity -> B.ByteString -> Either Failure B.ByteString
+parseResponse expected unit fc (Quantity n) frame =
   frameBody expected unit (functionCodeByte fc) frame >>= \body -> case B.uncons body of
     Just (count, payload)
-      | fromIntegral count == B.length payload -> Right payload
-      | otherwise -> Left (Ended (Malformed frame))
+      | fromIntegral count /= B.length payload -> Left (Ended (Malformed frame))
+      | fromIntegral count /= 2 * n -> Left (UnexpectedCount (fromIntegral count))
+      | otherwise -> Right payload
     Nothing -> Left (ShortResponse 0)
 
 -- | The PDU after the function code of a frame answering the request with

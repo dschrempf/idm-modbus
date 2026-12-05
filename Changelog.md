@@ -15,8 +15,9 @@ Nothing has been released yet; this is the package as it stands.
   patience does not bound resolving a name, which a numeric address
   avoids. `parseResponse` reads a frame as the answer to its request, by
   its transaction id, unit id and function code: an answer from another
-  unit is `UnexpectedUnit`, and a refusal of another function code
-  `UnexpectedFunctionCode`. A request that leaves the stream out of step or
+  unit is `UnexpectedUnit`, a refusal of another function code
+  `UnexpectedFunctionCode`, and a read answered with another number of
+  registers than its `Quantity` asks `UnexpectedCount`. A request that leaves the stream out of step or
   gone ends the connection, and every later request fails unsent: `Failure`
   says which, `Ended` or `Unsent`, and why, an `Ending` — `NoAnswer`,
   `UnexpectedTransaction`, `Malformed` for a frame whose protocol id is not
