@@ -29,8 +29,9 @@ is the mean over the interval it closes, about 50 minutes before 20:46;
 M34's are its changes. The times are the controller's clock. The walk of
 2026-12-03 at 22:08
 (`captures/navigator-10-webapi-20.24-2608-2026-12-03-2208.json`) has the
-same changes of M34 about 20 s later, its history laid out anew by the
-restart of 21:27.
+same changes of M34 16 to 31 s later, its history laid out anew by the
+restart of 21:27
+([2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late](2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md)).
 
 ## The readings
 
@@ -80,7 +81,7 @@ The heat pump stood throughout: graph 1's 10001 `N2_HEATING` went to 0 at
   a limit on the difference, or a time the mixer stood at an end. Graph
   104 after the mixer's wires were swapped shows whether D switches off
   again with its flow at its set flow; the walk of 2026-12-03 holds it
-  from 2026-11-28 on, as means over 1.6 hours.
+  from 2026-11-28 21:33 on, as means over 1.6 to 3.1 hours.
 - **What 1501 reads** while it is off; no register was read then.
 
 ## Reproducing
