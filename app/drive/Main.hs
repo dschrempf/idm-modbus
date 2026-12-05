@@ -35,12 +35,14 @@ import IDM.Navigator.Schedule.Step
 import qualified IDM.Navigator.Table as Table
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
-import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
+import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import System.Posix.Process (getProcessID)
 import System.Posix.Signals (Handler (..), installHandler, sigHUP, sigINT, sigTERM)
 
 main :: IO ()
 main = do
+  -- names and units are German, which a locale such as C cannot encode
+  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
   case args of
     ["--check", path] -> readSchedule path >>= check . snd

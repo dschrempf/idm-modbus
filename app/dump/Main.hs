@@ -19,7 +19,7 @@ import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web (redacted)
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
-import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
+import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
 import Text.Read (readMaybe)
 
@@ -45,6 +45,8 @@ data Scope
 
 main :: IO ()
 main = do
+  -- names and units are German, which a locale such as C cannot encode
+  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
   case args of
     [host] -> run host (Report Fitted)
