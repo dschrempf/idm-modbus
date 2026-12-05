@@ -26,6 +26,8 @@ extra-source-files:
   data/navigator-10-enums.tsv
   data/navigator-10-registers.tsv
   data/navigator-10-software.tsv
+  schedules/*.toml
+  tools/fixtures/drive.jsonl
 
 source-repository head
   location: https://github.com/dschrempf/idm-modbus
