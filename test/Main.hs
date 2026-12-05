@@ -20,6 +20,7 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (group, isInfixOf, nub, sort)
+import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
@@ -65,9 +66,33 @@ main = do
   connections <- connectionChecks
   addresses <- addressChecks
   idles <- idleChecks
+  written <- phasesWrittenBack
   patterns <- getArgs
-  passed <- runChecks patterns (map (fmap (that "it does not hold")) (checks <> files <> drives <> logs <> connections <> addresses <> idles) <> writeArguments)
+  passed <- runChecks patterns (map (fmap (that "it does not hold")) (checks <> files <> drives <> logs <> connections <> addresses <> idles) <> writeArguments <> written)
   if passed then putStrLn "all checks passed" else exitFailure
+
+-- | Each phase of the schedules in @schedules/@, as @idm-drive@'s log and
+-- @--check@ write it, parses again to the same phase.
+phasesWrittenBack :: IO [Check]
+phasesWrittenBack = do
+  names <- filter ((== ".toml") . takeExtension) <$> listDirectory "schedules"
+  texts <- mapM (T.readFile . ("schedules" </>)) names
+  pure
+    [ ( "a phase written back as its keys parses again to the same phase",
+        do
+          that "schedules/ holds a schedule" (not (null names))
+          mapM_ phasesOf (zip names texts)
+      )
+    ]
+  where
+    phasesOf (name, text) = case parseSchedule text of
+      Left e -> Left (name <> ": " <> show e)
+      Right sch -> mapM_ (again name) (NE.toList (schedulePhases sch))
+    again name p =
+      let keys = [k <> " = " <> v | (k, v) <- Log.phaseKeys p]
+       in case parseSchedule (T.pack (withPhases [keys])) of
+            Left e -> Left (name <> ": " <> unwords keys <> ": " <> show e)
+            Right sch -> expect (NE.toList (schedulePhases sch)) [p]
 
 -- | What @idm-write@ decides before it connects.
 writeArguments :: [Check]
