@@ -148,7 +148,8 @@ sessionRequests opening =
 -- in order, and report each read as it is made.
 --
 -- A read whose failure ended the connection closes the session, and the
--- reads after it are not asked. The session the round ends with is the
+-- reads after it are not asked. A session is closed before its retirement
+-- or loss is reported, so that a report that throws leaves none open. The session the round ends with is the
 -- caller's, to give to the next round or to close.
 readRound :: (Monad m) => RoundRequests m s -> (RoundEventOn s -> m ()) -> Maybe s -> [Register] -> m (RoundOn s)
 readRound requests report held regs = do
@@ -158,7 +159,7 @@ readRound requests report held regs = do
     fresh s = do
       idle <- idleFor requests s
       if idle > idleLimit requests s
-        then report (Retired s idle) >> closeSession requests s >> opening
+        then closeSession requests s >> report (Retired s idle) >> opening
         else pure (Just s)
     opening =
       openSession requests >>= \opened -> case opened of
@@ -176,8 +177,8 @@ readRound requests report held regs = do
         _ -> pauseAfter requests s >> go (Just s) rs (a : done)
       where
         lose why a = do
-          report (Dropped why)
           closeSession requests s
+          report (Dropped why)
           go Nothing rs (a : done)
     asked r session reading = do
       t <- localClock requests
