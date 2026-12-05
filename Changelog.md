@@ -198,7 +198,8 @@ Nothing has been released yet; this is the package as it stands.
 - `tools/runtable.py`, which lines up a watch or a drive capture with a web
   watch by time, with the mean of 74 the controller weighs, and the
   columns `mode`, `info`, `level`, `export` and `written` where its inputs
-  hold them. `--writes` reads the write logs of the runs before
+  hold them; `level` is `-` after an entry that failed with an error.
+  `--writes` reads the write logs of the runs before
   `idm-drive`. `tools/test_runtable.py` tests it on `tools/fixtures/`.
 - `tools/capture-dump`, which builds first and then writes a dump capture
   under its name, so what nix and cabal print stays out of it. A part that
