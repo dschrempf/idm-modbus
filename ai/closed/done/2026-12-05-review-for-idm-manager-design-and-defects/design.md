@@ -124,6 +124,24 @@ strategy, and the `fachmann` sublibrary can become public or fold into
 `IDM.Navigator.Web.Level`. `idm-drive-reads-the-web-watch-too` then
 becomes two links in one process.
 
+**Goes with it.**
+
+- **The session leaves the Modbus link; decided 2026-12-05: fix it with
+  D2.** D1 makes the link the only way to its session, but `Reply`,
+  `LinkEvent`, `AskedOn` and `RoundEvent` carry the `Session`, so that a
+  capture records each read's software. A consumer can call `readOne`,
+  `close` or `writable` on it and bypass the lock. The link's author
+  proposes a view type in its place: the software, and whether the session
+  is writable. It changes `Asked`, `RoundEvent`, `DriveEvent`, `Capture`
+  and `Log`. `sessionConnection` goes with it (D7), which `idm-dump
+  --widths` uses. The same change should let the link hand back when it
+  sent a read: a read's `askedAt` is taken before the link's pause, up to
+  150 ms early alone, more behind another thread's request.
+- **A check of W1** of [defects.md](defects.md), the exit leave giving up
+  on an unread software. D2 moves the exit leave into the library; W4's
+  check (5a41df3) runs a fake backend on the loopback interface that the
+  check can reuse.
+
 ## D3. "Not read" is not "other software"
 
 **Now.** `Client.open` (`Client.hs:91`) and `Web.Session.open` return a

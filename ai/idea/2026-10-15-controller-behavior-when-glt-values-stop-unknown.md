@@ -1,5 +1,10 @@
 # What the controller does when written values stop arriving is unknown
 
+An idea since 2026-12-05: it is due register by register, as each is
+listed as a target, and none is planned; idm-manager's first version
+writes 74 only. The doc `table-transcription`, read before adding a
+target, names this note.
+
 ## The question
 
 Several registers let a building management system replace a sensor or feed a

@@ -21,7 +21,10 @@ during a stall or a restart. The connect succeeds, the read of 522 gets
 `NoAnswer`, and 74 and 4108 are not reset. `Schedule/Log.hs:22` says
 `not-writable` does not occur in the finals; this is how it does. Cause and
 fix: D3 of [design.md](design.md).
-**Status.** Fixed in 6770cb5: `open` throws where the version read ended the connection, so the finals count a try and go on.
+**Status.** Fixed in 6770cb5: `open` throws where the version read ended the connection, so the finals count a try and go on. Not challenged when shown on
+2026-12-05, and easy to undo before a release: `sessionSoftware` keeps its
+type, though it can no longer hold `Ended` or `Unsent`; the narrowing is
+documented, not typed.
 
 **M2. `open` leaks the socket when an exception lands during the version
 read.** Risk, read. `Client.hs:91-93`. Nothing closes the connection between
@@ -40,7 +43,10 @@ word is `7f80`-`7fff` or `ff80`-`ffff`, as after an update moves a register.
 The line holds `"value": NaN`, which jq rejects. Python accepts it, so
 `transcribe.py` and `runtable.py` hide it. `Schedule/Log.hs:214` already maps
 it to `null`. No capture holds one yet.
-**Status.** Fixed in acecab2, which also makes `quote` escape.
+**Status.** Fixed in acecab2, which also makes `quote` escape. Not
+challenged when shown on 2026-12-05: `IDM.Navigator.Capture` exports
+`quote`, `number` and `value`, and a capture line keeps `"status": "ok"`
+with `"value": null` for a NaN.
 
 **M4. `Drive` writes its commands without an idle check after the step.**
 Risk, read. `Drive.hs:176-181`. A step that blocks past the idle limit (an
@@ -106,7 +112,9 @@ level then turns Fachmann for 60 minutes. Whether the controller applies an
 entry before its next `status` answer is unmeasured. Guard: after an
 unconfirmed entry, read the level again once `settleMicroseconds` has
 passed.
-**Status.** Guarded in c828647, as proposed.
+**Status.** Guarded in c828647, as proposed. Not challenged when shown on
+2026-12-05: an entry that answered at Kunde or failed counts as a `Pending`
+claim, since it may take late.
 
 **W4. An asynchronous exception does not end the web session.** Nit,
 reported. `Web/Connection.hs:224-225, 245-252`. `caught` rethrows
@@ -136,7 +144,8 @@ claims it does too.
 
 **W8. `webprobe.py` hard-codes 500.** Nit, reported. `webprobe.py:156-159`
 repeats `myIdmAddress`.
-**Status.** Named and cross-referenced in 3ba6039, not derived: the probe needs 500 before the table has it.
+**Status.** Named and cross-referenced in 3ba6039, not derived: the probe needs 500 before the table has it. Not challenged when shown on
+2026-12-05.
 
 ## Executables and tools
 

@@ -1,16 +1,39 @@
 # What ends the lock of the quick setback
 
-Named by the house, in its archive's note on the installation: what ends
-the lock of the quick setback, `HSx42`, a controller question for a
-session here.
+Named by the house, in its archive's note on the installation, as a
+controller question for a session here; reading only.
+
+## The question
+
+`HSx42` `N2_QUICK_REDUCTION`, on for circuits A and C (the walk of
+2026-11-27), switches the circuit's pump off at the change from Normal to
+Eco if the room is warmer than the Eco target, by the controller's help
+text `N2D_QUICK_REDUCTION` (in the translations of the web UI capture of
+2026-11-05). The circuit then reads "Heizen" at 1498
+or 1500, a set flow of 0 and its pump off; since it does not read "Aus",
+its frost protection does not act. What ends the lock the help text does
+not say.
+
+The house's note has three changes to Eco: A left the lock after five
+minutes at about 1.0 K above its Eco target, and after 58 minutes at 1.9 K;
+C stayed in it at about 1.0 K, on the same heating curve and in a similar
+outdoor temperature. The candidates: the room falling below the Eco target,
+a time, the next change of mode.
+
+Circuit D has no room sensor (`HSD02` 0) and no `HSD42`, so its Eco at
+10 °C, `doc/heat-pump.md` "A circuit's Eco", is not this lock.
 
 ## How to answer it
 
-A watch across the change to Eco, reading only:
+A watch across the change to Eco, until each circuit's pump runs again or
+Normal begins:
 
-- Modbus: 1364, 1368, 1378, 1382, 1498, 1500, and the pumps;
-- web: `HSx42` of each circuit that has one, at Fachmann level where the
-  page needs it (`idm-web --watch --fachmann`).
+- Modbus: 1364 and 1368, the rooms; 1378 and 1382, the set flows; 1498 and
+  1500, the active modes;
+- web: each circuit's pump, which no register reads, and its Eco target
+  `HKx05`, at Fachmann level where the page needs it
+  (`idm-web --watch --fachmann`).
 
-The finding goes into `doc/verification/`, what it changes into the topic
-documents; the house's note then cites the measurement by its path.
+The finding goes into `doc/verification/`, what it changes into
+`doc/heat-pump.md`; the house's note then cites the measurement by its
+path.

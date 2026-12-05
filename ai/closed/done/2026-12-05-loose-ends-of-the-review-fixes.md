@@ -86,3 +86,26 @@ outcome of `record-the-hot-water-stop-and-circuit-d-of-2026-11-24`:
 - A hot water charge from rest on 2026-11-21 started M1 2 min 20 s after
   it began, against the 50 s `doc/heat-pump.md` documents for a heating
   start.
+
+## Outcome
+
+Closed 2026-12-05, every item handed on; nothing here could be done
+without the machine or D2 but the leads.
+
+- **On the machine**: the checks of the first PV run moved into
+  `pv-control-of-74-and-88`, for whichever of its runs comes next.
+- **The session leaves the link** and **the check of W1**: into D2 of the
+  review's `design.md`, which the next session takes up.
+- **The choices of the first fixes** stand; each defect's status in the
+  review's `defects.md` records that it was not challenged.
+- **D2 to D10** stay in the review's README, and **the invariants still
+  unchecked** in its `tests-and-packaging.md`, where they were.
+- **The leads**, checked against the captures:
+  - the charge from rest of 2026-11-21 started M1 2 min 20 s after the
+    charge, against 51 to 54 s in nine heating starts from rest in the same
+    walks: `does-a-hot-water-charge-from-rest-start-the-compressor-late`;
+  - the Eco cutoff below 10.1 °C stays a lead, as no capture reads
+    `HKD05` that day: `whether-eco-cuts-off-below-a-room-target-of-10-1-c`;
+  - checking them showed that the walk of 2026-12-03 disagrees with the
+    two before it on 2026-11-26:
+    `two-walks-disagree-on-the-graph-history-of-2026-11-26`.

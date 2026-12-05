@@ -21,12 +21,13 @@ On 2026-12-05 the defects of [defects.md](defects.md) were fixed, each in a
 commit of its own, and D1 removed M4. The sdist and the bounds of
 [tests-and-packaging.md](tests-and-packaging.md) are fixed too. Each
 defect's **Status** names its commit. None of the fixes ran on the machine;
-the next PV run is their first. What is left of them is the note
-`loose-ends-of-the-review-fixes`.
+the next PV run tries them, with the checks `pv-control-of-74-and-88`
+lists.
 
-D1, the link, is done (c06ee29 to 1dd868a), but for one departure that
-`loose-ends-of-the-review-fixes` puts to a decision: a session still leaves
-the link. D2 to D10 are untouched.
+D1, the link, is done (c06ee29 to 1dd868a), but for one departure, to be
+fixed with D2 (decided 2026-12-05): a session still leaves the link. D2 to
+D10 are untouched; D2 takes along that departure and a check of W1
+([design.md](design.md)).
 
 The library is sound below the session: framing, decoding, the write
 decision and the version guard are well separated and tested against fakes.
@@ -87,5 +88,26 @@ All three on 2026-12-05.
   scenario.
 - [tests-and-packaging.md](tests-and-packaging.md): the sdist, the suite's
   diagnostics, the invariants it does not check, the bounds.
-- [consumer-sketch.md](consumer-sketch.md): what the throwaway consumer hit,
-  and what it could not express.
+- `consumer-sketch.md`: what the throwaway consumer hit, and what it could
+  not express; moved to `what-idm-manager-needs-from-the-library` at the
+  close.
+
+## Outcome
+
+Closed 2026-12-05 in a triage of the todos: what was left is library work,
+which reads better from a note of its own than from a review that is mostly
+history.
+
+- **Done:** every defect of [defects.md](defects.md), each status naming its
+  commit; D1, the link (c06ee29 to 1dd868a); D3 but for its reads; the
+  sdist, the suite's diagnostics and the bounds of
+  [tests-and-packaging.md](tests-and-packaging.md).
+- **Handed on to `what-idm-manager-needs-from-the-library`:** D2, D3's
+  reads and D4 to D10, decisions 1 and 2, the session leaving the link, the
+  check of W1, and the invariants still unchecked, which D2 and D6 make
+  possible.
+- **Handed on to `pv-control-of-74-and-88`:** trying the fixes and the link
+  on the machine, in its `next-run-tries-the-review-fixes-and-the-link.md`.
+- **To idea:** `idm-drive-reads-the-web-watch-too` and
+  `idm-drive-takes-a-new-value-without-ending-the-run`, which the
+  recommended order had D2 and D5 answer; no planned run needs either.
