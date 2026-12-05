@@ -12,9 +12,17 @@ Every request this sends is a read: `overview`, `detail` or `traverse`, which is
 the whole read side of the protocol -- the controller's own JavaScript names
 these three and nothing else. It also has `save` and `execute`; this script must
 never learn to send them. Nothing it writes is interpreted either -- the
-response goes into the capture verbatim, under the request that provoked it --
-so a correction to the register table cannot leave a capture asserting something
-else. The PIN stays out of the capture.
+response goes into the capture verbatim -- so a correction to the register
+table cannot leave a capture asserting something else. The PIN stays out of the
+capture.
+
+A response is filed under the request it answers, as IDM.Navigator.Web matches
+them: by the key it arrives under, which the request's controller and command
+name, and, for a setting or a graph, by the setting or graph and span it names.
+An answer that comes after the next request went out is filed under its own
+all the same, and a walk goes on only from the answer it waited for. A message
+that answers no request still waiting is filed under the request in flight, or
+on its own after the last one.
 
 Three kinds of request. The pages of the web interface answer with whatever they
 display, keyed by their own names. The settings tree answers with the
@@ -77,9 +85,12 @@ SOFTWARE = HERE / "data" / "navigator-10-software.tsv"
 SYSTEM_INFO = "4754"
 
 PORT = 61220
-# how long to wait for a response, which is also the pause before the next
-# request: the Navigator answers in well under a second
+# the least time from a request to the next: the Navigator answers in well
+# under a second
 REQUEST_INTERVAL_SECONDS = 2.0
+# how long to wait for an answer before the walk goes on without it, the
+# patience of IDM.Navigator.Web.Connection's defaultPace
+REQUEST_PATIENCE_SECONDS = 5.0
 # how long to keep listening after the last request
 DRAIN_SECONDS = 5.0
 # the root of the settings tree
@@ -297,6 +308,43 @@ def now():
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
+def answer_key(request):
+    """The key the answer to a request arrives under: `settingDetail` for a
+    `setting` `detail`, `heatingcircuitDetail` for a `system.heatingcircuit`
+    one, `graphTraverse` for a `graph` `traverse`."""
+    suffix = {"overview": "", "detail": "Detail", "traverse": "Traverse"}[request["command"]]
+    return request["controller"].rsplit(".", 1)[-1] + suffix
+
+
+def answers(request, message):
+    """Whether the message is the answer to the request, as `replyTo` of
+    IDM.Navigator.Web decides it."""
+    if not isinstance(message, dict):
+        return False
+    payload = message.get(answer_key(request))
+    data = request.get("data") or {}
+    if request["controller"] == "setting":
+        setting = str(data.get("settingId"))
+        named = isinstance(payload, dict) and str(payload.get("id")) == setting
+        # a setting the user level does not reach answers under `setting`,
+        # for a detail as well, and only the note's text names it
+        note = ((message.get("setting") or {}).get("note") or {}).get("text")
+        return named or note == f"setting item [{setting}] is not accessible!"
+    if request["controller"] == "graph" and request["command"] == "detail":
+        if not isinstance(payload, dict):
+            return False
+        # the answer names its graph only by the name `graphs` gives the id,
+        # and its span by the instants it reaches from and to
+        navigation = payload.get("navigation") or {}
+        ids = [g.get("id") for g in payload.get("graphs") or [] if g.get("name") == payload.get("name")]
+        return (
+            ids == [data.get("id")]
+            and navigation.get("to", 0) - navigation.get("from", 0) == data.get("fromSecs")
+            and navigation.get("step") == data.get("stepSecs")
+        )
+    return payload is not None
+
+
 class Session:
     """One connection, and the capture it fills."""
 
@@ -305,25 +353,56 @@ class Session:
         self.capture = []
         # the request in flight, if any
         self.asking = None
+        # the entries whose answer has not come yet, oldest first
+        self.unanswered = []
 
     def ask(self, request):
+        """Send the request and wait for its answer, which this returns, or
+        None if it did not come in time."""
         if request["command"] not in READ_COMMANDS:
             raise SystemExit(f"refusing to send a non-read command: {request}")
         if request["controller"] in FORBIDDEN_CONTROLLERS:
             raise SystemExit(f"refusing to send: {request}")
         self.asking = request
         self.ws.send_text(json.dumps(request))
+        sent = time.monotonic()
         entry = {"request": request, "captured": now(), "responses": []}
         self.capture.append(entry)
-        self.drain(REQUEST_INTERVAL_SECONDS, entry["responses"].append)
+        self.unanswered.append(entry)
+        answer = None
+        while True:
+            wait = REQUEST_INTERVAL_SECONDS if answer else REQUEST_PATIENCE_SECONDS
+            text = self.ws.recv_text(sent + wait)
+            if text is None:
+                break
+            message = redact(json.loads(text))
+            if self.file(message, entry) is entry:
+                answer = message
+        if answer is None:
+            print(f"warning: no answer in time to {json.dumps(request)}", file=sys.stderr)
         self.asking = None
-        return entry["responses"]
+        return answer
 
-    def drain(self, seconds, keep):
-        """Hand each message that arrives within the seconds to keep, as it arrives."""
+    def file(self, message, current):
+        """File the message under the oldest request still waiting that it
+        answers, and return that entry; otherwise under the current entry, or
+        on its own where there is none."""
+        for entry in self.unanswered:
+            if answers(entry["request"], message):
+                self.unanswered.remove(entry)
+                entry["responses"].append(message)
+                return entry
+        if current is None:
+            self.capture.append({"request": None, "captured": now(), "responses": [message]})
+        else:
+            current["responses"].append(message)
+        return None
+
+    def drain(self, seconds):
+        """File every message that arrives within the seconds."""
         deadline = time.monotonic() + seconds
         while (text := self.ws.recv_text(deadline)) is not None:
-            keep(redact(json.loads(text)))
+            self.file(redact(json.loads(text)), None)
 
 
 def find_all(node, key):
@@ -338,14 +417,12 @@ def find_all(node, key):
             yield from find_all(item, key)
 
 
-def heating_circuits(responses):
+def heating_circuits(answer):
     """The letters of the heating circuits a system overview lists, in its
     order: `system`, `heatingcircuit`, a list of circuits, each with an `id`."""
     return [
         circuit["id"]
-        for message in responses
-        if isinstance(message, dict)
-        for circuit in ((message.get("system") or {}).get("heatingcircuit") or [])
+        for circuit in ((answer.get("system") or {}).get("heatingcircuit") or [])
         if isinstance(circuit, dict) and isinstance(circuit.get("id"), str)
     ]
 
@@ -354,9 +431,9 @@ def walk_pages(session):
     """The pages of REQUESTS, and the page of every circuit the system
     overview lists."""
     for request in REQUESTS:
-        responses = session.ask(request)
+        answer = session.ask(request)
         if request is SYSTEM_OVERVIEW:
-            circuits = heating_circuits(responses)
+            circuits = heating_circuits(answer or {})
             if not circuits:
                 print("warning: the system overview lists no heating circuit", file=sys.stderr)
             for circuit in circuits:
@@ -371,12 +448,12 @@ def walk_pages(session):
 
 def walk_graphs(session):
     """Every graph the controller offers, over every span the interface plots."""
-    session.ask({"controller": "graph", "command": "overview"})
+    overview = session.ask({"controller": "graph", "command": "overview"})
     # the channels that could be plotted, whether or not a graph uses them
     session.ask({"controller": "graph", "command": "traverse"})
     ids = {
         graph["id"]
-        for graphs in find_all(session.capture, "graphs")
+        for graphs in find_all(overview or {}, "graphs")
         for graph in graphs
     }
     for graph_id in sorted(ids):
@@ -392,13 +469,10 @@ def walk_graphs(session):
 
 def walk_settings(session, node_id):
     """Depth-first over the settings tree, reading every value it exposes."""
-    responses = session.ask(
+    answer = session.ask(
         {"controller": "setting", "command": "overview", "data": {"settingId": node_id}}
     )
-    items = []
-    for message in responses:
-        items += (message.get("setting") or {}).get("items") or []
-    for item in items:
+    for item in ((answer or {}).get("setting") or {}).get("items") or []:
         if item.get("type") == "sub":
             if item.get("name") not in CLOSED_MENUS:
                 walk_settings(session, item["id"])
@@ -414,15 +488,14 @@ def walk_settings(session, node_id):
 
 def read_software(session):
     """The version N2_SYSTEM_INFO prints, or why it could not be read."""
-    responses = session.ask(
+    answer = session.ask(
         {"controller": "setting", "command": "detail", "data": {"settingId": SYSTEM_INFO}}
     )
-    for r in responses:
-        page = r.get("settingDetail") or {}
-        if page.get("id") == SYSTEM_INFO:
-            m = re.search(r"<td>Software Version</td><td>([^<]*)</td>", page.get("value", ""))
-            return m.group(1) if m else {"error": "no row Software Version"}
-    return {"error": "no answer"}
+    page = (answer or {}).get("settingDetail")
+    if page is None:
+        return {"error": "no answer"}
+    m = re.search(r"<td>Software Version</td><td>([^<]*)</td>", page.get("value", ""))
+    return m.group(1) if m else {"error": "no row Software Version"}
 
 
 def described():
@@ -457,12 +530,7 @@ def main(host, pin):
         walk_pages(session)
         walk_graphs(session)
         walk_settings(session, SETTINGS_ROOT)
-        session.drain(
-            DRAIN_SECONDS,
-            lambda message: session.capture.append(
-                {"request": None, "captured": now(), "responses": [message]}
-            ),
-        )
+        session.drain(DRAIN_SECONDS)
     except (Exception, KeyboardInterrupt) as e:
         # what was walked is kept, with where the walk stopped
         incomplete = {"request": session.asking, "error": f"{type(e).__name__}: {e}"}
