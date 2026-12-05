@@ -225,7 +225,10 @@ Nothing has been released yet; this is the package as it stands.
   under the request it answers, as `IDM.Navigator.Web` matches them, so a
   late one is not taken for the next request's. A walk an error stops
   is written as far as it went, its `incomplete` naming the request in
-  flight and the error, and the script exits 1.
+  flight and the error, and the script exits 1. A capture that holds
+  graphs but not the log `N2_LOG_HISTORY`, which only the Fachmann level
+  shows, draws a warning: a graph is exact only back to the controller's
+  last restart, and the capture cannot date it.
 - `tools/webprobe.py` asks the page of each heating circuit the system
   overview lists, rather than of circuits A, C and D, so a walk covers the
   circuits any controller has configured.
