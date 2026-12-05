@@ -55,7 +55,7 @@ the four means as 10 and 0, 11.95 and 14.93, 7.36 and 9.67, 12.08 and
 through the stop gives 14.71 and 18.55 for the point of 17:47:56, and
 15.0 and 19.7 for that of 18:38:51, against 7.40 and 9.67.
 
-The heat pump stood throughout: graph 1's N2_HEATING went to 0 at
+The heat pump stood throughout: graph 1's 10001 `N2_HEATING` went to 0 at
 16:02:13 and has no later point to 21:15. Graph 1's outdoor means were
 0.1 to 0.5 °C.
 
