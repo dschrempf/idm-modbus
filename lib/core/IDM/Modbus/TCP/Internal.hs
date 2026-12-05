@@ -138,6 +138,8 @@ data Failure
   | -- | the function code answered, where it is not the request's, nor the
     -- request's with bit 7 set, a refusal
     UnexpectedFunctionCode Word8
+  | -- | the unit that answered, where it is not the one asked
+    UnexpectedUnit UnitId
   | -- | a write acknowledged with another address, value or quantity than
     -- was sent, as received
     UnexpectedEcho B.ByteString
@@ -251,7 +253,7 @@ readRegisters ::
   Quantity ->
   IO (Either Failure B.ByteString)
 readRegisters conn fc (Address addr) (Quantity n) =
-  transact conn pdu (\tid -> parseResponse tid fc)
+  transact conn pdu (\tid -> parseResponse tid (connectionUnitId conn) fc)
   where
     pdu = B.pack [functionCodeByte fc] <> word16BE addr <> word16BE n
 
@@ -275,7 +277,7 @@ data Write = Write
 -- A write that ends the connection may have reached the device, and taken
 -- effect, before the answer was lost.
 writeRegisters :: Connection -> Write -> IO (Either Failure ())
-writeRegisters conn w = transact conn (writePdu w) (`parseWriteResponse` w)
+writeRegisters conn w = transact conn (writePdu w) (\tid -> parseWriteResponse tid (connectionUnitId conn) w)
 
 writePdu :: Write -> B.ByteString
 writePdu (Write (Address addr) rs) = case rs of
@@ -284,9 +286,9 @@ writePdu (Write (Address addr) rs) = case rs of
 
 -- | Read a frame as the acknowledgement of this write: the device echoes the
 -- address and the value, or the address and the quantity.
-parseWriteResponse :: TransactionId -> Write -> B.ByteString -> Either Failure ()
-parseWriteResponse expected w frame = do
-  body <- frameBody expected fc frame
+parseWriteResponse :: TransactionId -> UnitId -> Write -> B.ByteString -> Either Failure ()
+parseWriteResponse expected unit w frame = do
+  body <- frameBody expected unit fc frame
   if body == echo then Right () else Left (UnexpectedEcho body)
   where
     Address addr = writeAddress w
@@ -348,25 +350,26 @@ exchange conn adu = do
             len = lengthField h
 
 -- | Read a frame, header and body, as the answer to the request with this
--- transaction id and function code.
-parseResponse :: TransactionId -> FunctionCode -> B.ByteString -> Either Failure B.ByteString
-parseResponse expected fc frame =
-  frameBody expected (functionCodeByte fc) frame >>= \body -> case B.uncons body of
+-- transaction id, to this unit, and with this function code.
+parseResponse :: TransactionId -> UnitId -> FunctionCode -> B.ByteString -> Either Failure B.ByteString
+parseResponse expected unit fc frame =
+  frameBody expected unit (functionCodeByte fc) frame >>= \body -> case B.uncons body of
     Just (count, payload)
       | fromIntegral count == B.length payload -> Right payload
       | otherwise -> Left (Ended (Malformed frame))
     Nothing -> Left (ShortResponse 0)
 
 -- | The PDU after the function code of a frame answering the request with
--- this transaction id and function code.
-frameBody :: TransactionId -> Word8 -> B.ByteString -> Either Failure B.ByteString
-frameBody expected fc frame
+-- this transaction id, to this unit, and with this function code.
+frameBody :: TransactionId -> UnitId -> Word8 -> B.ByteString -> Either Failure B.ByteString
+frameBody expected unit fc frame
   | B.length frame < headerLength
       || B.length frame /= headerLength - 2 + lengthField frame
       || lengthField frame > maxLength
       || protocol /= 0 =
       Left (Ended (Malformed frame))
   | answered /= expected = Left (Ended (UnexpectedTransaction answered))
+  | answeredBy /= unit = Left (UnexpectedUnit answeredBy)
   | returned == fc .|. 0x80 = case B.uncons body of
       Just (c, _) -> Left (DeviceException (exceptionCode c))
       Nothing -> Left (ShortResponse 0)
@@ -375,6 +378,7 @@ frameBody expected fc frame
   where
     answered = TransactionId (beWord16 (B.take 2 frame))
     protocol = beWord16 (B.take 2 (B.drop 2 frame))
+    answeredBy = UnitId (B.index frame 6)
     returned = B.index frame 7
     body = B.drop headerLength frame
 

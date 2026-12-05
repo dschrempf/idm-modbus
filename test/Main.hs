@@ -86,16 +86,16 @@ checks =
   [ ( "an answer is read only as the answer to its own request",
       -- transaction 7, unit 1, two bytes from function code 3
       let frame = B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12, 0x34]
-       in parseResponse (TransactionId 7) ReadHoldingRegisters frame == Right (B.pack [0x12, 0x34])
-            && parseResponse (TransactionId 8) ReadHoldingRegisters frame == Left (Ended (UnexpectedTransaction (TransactionId 7)))
+       in parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame == Right (B.pack [0x12, 0x34])
+            && parseResponse (TransactionId 8) (UnitId 1) ReadHoldingRegisters frame == Left (Ended (UnexpectedTransaction (TransactionId 7)))
     ),
     ( "a refusal is the device's, and leaves the connection open",
-      parseResponse (TransactionId 7) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2])
+      parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2])
         == Left (DeviceException IllegalDataAddress)
     ),
     ( "a frame whose length field disagrees with its length ends the connection",
       all
-        (\frame -> parseResponse (TransactionId 7) ReadHoldingRegisters frame == Left (Ended (Malformed frame)))
+        (\frame -> parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame == Left (Ended (Malformed frame)))
         [ B.pack [0, 7, 0, 0, 0, 1, 1, 3],
           B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12],
           B.pack [0, 7, 0, 0]
@@ -103,20 +103,28 @@ checks =
     ),
     ( "a refusal of another function is no refusal of this request, and leaves the connection open",
       -- 0x84 refuses function code 4, not the 3 that was sent
-      parseResponse (TransactionId 7) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2])
+      parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2])
         == Left (UnexpectedFunctionCode 0x84)
-        && parseWriteResponse (TransactionId 7) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2])
+        && parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2])
           == Left (UnexpectedFunctionCode 0x86)
+    ),
+    ( "an answer from another unit is refused, and leaves the connection open",
+      parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 5, 2, 3, 2, 0x12, 0x34])
+        == Left (UnexpectedUnit (UnitId 2))
+        && parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters (B.pack [0, 7, 0, 0, 0, 3, 0, 0x83, 2])
+          == Left (UnexpectedUnit (UnitId 0))
+        && parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0, 0, 0, 6, 2, 6, 0x06, 0xAE, 0, 1])
+          == Left (UnexpectedUnit (UnitId 2))
     ),
     ( "a frame of another protocol, or a read whose byte count disagrees with its length, ends the connection",
       all
-        (\frame -> parseResponse (TransactionId 7) ReadHoldingRegisters frame == Left (Ended (Malformed frame)))
+        (\frame -> parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters frame == Left (Ended (Malformed frame)))
         [ B.pack [0, 7, 0, 1, 0, 5, 1, 3, 2, 0x12, 0x34],
           B.pack [0, 7, 0, 0, 0, 5, 1, 3, 4, 0x12, 0x34],
           B.pack [0, 7, 0, 0, 0, 7, 1, 3, 2, 0x12, 0x34, 0x56, 0x78],
           B.pack [0, 7, 0, 0, 0, 3, 1, 3, 2]
         ]
-        && parseWriteResponse (TransactionId 7) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])
+        && parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])
           == Left (Ended (Malformed (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])))
     ),
     ( "the controller's register page adds to the manual, and states only what it states",
@@ -414,16 +422,16 @@ checks =
     ),
     ( "a write of one register is acknowledged by its echo, and only by it",
       let w = Write (Address 1710) (One 1)
-       in parseWriteResponse (TransactionId 7) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1]) == Right ()
-            && parseWriteResponse (TransactionId 7) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 0])
+       in parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1]) == Right ()
+            && parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 0])
               == Left (UnexpectedEcho (B.pack [0x06, 0xAE, 0, 0]))
-            && parseWriteResponse (TransactionId 7) w (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2])
+            && parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2])
               == Left (DeviceException IllegalDataAddress)
     ),
     ( "a write of several registers is acknowledged by its address and quantity",
       let w = Write (Address 74) (Two 0 0x4040)
-       in parseWriteResponse (TransactionId 7) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 2]) == Right ()
-            && parseWriteResponse (TransactionId 7) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 1])
+       in parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 2]) == Right ()
+            && parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 1])
               == Left (UnexpectedEcho (B.pack [0, 74, 0, 1]))
     ),
     ( "a FLOAT is written low word first",
