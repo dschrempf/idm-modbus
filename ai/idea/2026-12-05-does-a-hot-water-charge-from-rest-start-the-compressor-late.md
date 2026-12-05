@@ -20,5 +20,9 @@ guess). Charges began at 13:00 on most days of the walks, so a watch from
 12:55 on a day the pump rests at noon catches one.
 
 The walk of 2026-12-03 has a heating start from rest on 2026-11-29 at
-3 min 40 s; that walk's times are suspect,
-`two-walks-disagree-on-the-graph-history-of-2026-11-26`.
+05:15:01 with M1 at 05:18:41, 3 min 40 s; that part of the walk holds
+(`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`),
+and from 2026-11-30 on it shows 51 to 54 s again. It is the first start
+after the switch-off of 2026-11-28 21:27 to 21:33: whether the first start
+after a power-on waits longer is a question of its own. The same walk's
+starts before that restart, at 31 s, do not count.

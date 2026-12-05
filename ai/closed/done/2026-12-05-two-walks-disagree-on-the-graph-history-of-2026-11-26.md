@@ -35,3 +35,22 @@ points moving and multiplying between two reads of the same day.
 - Tell the ideas that rest on that walk what holds:
   `does-a-hot-water-charge-from-rest-start-the-compressor-late` and
   `whether-eco-cuts-off-below-a-room-target-of-10-1-c`.
+
+## Outcome
+
+Done 2026-12-05, from the captures alone:
+`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`.
+The walks of 2026-11-26 and 2026-11-27 hold what happened; the overnight
+watch of 2026-11-26 puts every edge of the second within its minute, and
+four of the walk of 2026-12-03 after it. The heat pump was switched off
+on 2026-11-28 from 21:27 to 21:33 for the mixer's wiring, and the walk of
+2026-12-03 holds the history before that as a restart lays it out: points
+16 to 43 s late, M1 a stop ten minutes into every defrost, graph 1's
+binary channels on shared timestamps, the half hour before the switch-off
+lost. Its history after 21:33 holds. The same shared timestamps show at
+the restarts of 2026-11-06 and 2026-11-07. `doc/web-backend.md` says so,
+and states the thinning of a temperature by age, which was wrong there.
+The two measurements of 2026-11-28 that cite the walk keep their figures:
+their pre-restart uses are to the minute, the rest after 21:33; they now
+cite the new measurement. Both ideas read 2026-11-29, after the restart,
+and were told so.

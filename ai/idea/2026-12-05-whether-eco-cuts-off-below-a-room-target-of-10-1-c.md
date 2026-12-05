@@ -9,9 +9,10 @@ cutoff at 10 °C of `HKx05` or between 10 and 10.5 °C. The walk of
 has circuit D on 2026-11-29 at a room target mean of exactly 10.1 °C for
 six hours, its set flow near 13.1 °C and its pump running. With an Eco
 target of 10.1 °C that would put the cutoff between 10 and 10.1 °C. No
-capture reads `HKD05` that day, so the target is inferred from a mean, and
-that walk's history is suspect,
-`two-walks-disagree-on-the-graph-history-of-2026-11-26`.
+capture reads `HKD05` that day, so the target is inferred from a mean.
+That walk's history holds from 2026-11-28 21:33 on, after the restart of
+21:27, so 2026-11-29 is read as from any graph
+(`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`).
 
 The same walk has D's pump M34 stopping about nine minutes every two hours
 that day; nothing explains it yet.
