@@ -8,7 +8,7 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
-import Check (runChecks, that)
+import Check (Check, expect, runChecks, that)
 import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
 import Control.Exception (Exception, IOException, SomeException, bracket, finally, fromException, throwIO, toException, try)
 import Control.Monad (foldM, forever, join, void, when)
@@ -28,6 +28,7 @@ import Data.Word (Word16)
 import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import IDM.Navigator.Capture (quote, value, watchLineOn)
+import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), defaultPoll, sampleOf)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), SkipReason (..), driveWith)
@@ -65,8 +66,50 @@ main = do
   addresses <- addressChecks
   idles <- idleChecks
   patterns <- getArgs
-  passed <- runChecks patterns (map (fmap (that "it does not hold")) (checks <> files <> drives <> logs <> connections <> addresses <> idles))
+  passed <- runChecks patterns (map (fmap (that "it does not hold")) (checks <> files <> drives <> logs <> connections <> addresses <> idles) <> writeArguments)
   if passed then putStrLn "all checks passed" else exitFailure
+
+-- | What @idm-write@ decides before it connects.
+writeArguments :: [Check]
+writeArguments =
+  [ ( "idm-write sends nothing for an EEPROM target without --eeprom, and needs it for no other",
+      do
+        expect (consentFor NotConsented SEepromCycle) (Left MissingConsent)
+        expect (consentFor Consented SEepromCycle) (Right ())
+        expect (consentFor NotConsented SFree) (Right ())
+        expect (consentFor Consented SFree) (Right ())
+    ),
+    ( "idm-write takes a target's address and a value its datatype spells",
+      do
+        planned "74" "3.0" (Address 74, Real 3)
+        planned "74" "-0.5" (Address 74, Real (-0.5))
+        planned "4108" "2" (Address 4108, Real 2)
+        refused "75" "3.0" notATarget
+        refused "-74" "3.0" notATarget
+        refused "74" "three" notAValue
+    ),
+    ( "a value is parsed as its register's datatype spells it",
+      let at a = case filter ((== Address a) . registerAddress) Table.navigator10 of
+            r : _ -> r
+            [] -> error ("no register at " <> show a)
+       in do
+            -- 1005, the operating mode, an enumeration; 1710, a BOOL request
+            expect (registerScale (at 1005)) Enumeration
+            expect (parseValue (at 1005) (T.pack "2")) (Just (Code 2))
+            expect (registerDatatype (at 1710)) Boolean
+            expect (map (parseValue (at 1710) . T.pack) ["0", "1", "2", "true"]) [Just (Flag False), Just (Flag True), Nothing, Nothing]
+            expect (parseValue (at 74) (T.pack "1")) (Just (Real 1))
+    )
+  ]
+  where
+    planned a v expected = case plan a v NotConsented of
+      Right (Plan t x) -> expect (registerAddress (targetRegister t), x) expected
+      Left u -> Left ("refused: " <> show u)
+    refused a v (what, kind) = case plan a v NotConsented of
+      Right (Plan t x) -> Left ("planned " <> show (registerAddress (targetRegister t), x) <> ", expected " <> what)
+      Left u -> that ("expected " <> what <> ", got " <> show u) (kind u)
+    notATarget = ("not a target", \case NotATarget _ -> True; _ -> False)
+    notAValue = ("not a value", \case NotAValue _ _ -> True; _ -> False)
 
 -- | The checks that read the repository's files.
 scheduleFiles :: IO [(String, Bool)]
