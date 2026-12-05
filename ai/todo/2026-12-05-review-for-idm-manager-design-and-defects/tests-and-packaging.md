@@ -2,7 +2,7 @@
 
 ## The sdist cannot run its own tests
 
-Bug, reproduced. The test suite reads two inputs that the cabal file does not
+Fixed in a1c1e8a. Bug, reproduced. The test suite reads two inputs that the cabal file does not
 list in `extra-source-files` (`idm-modbus.cabal:24-27`):
 
 - `schedules/*.toml`, at `test/Main.hs:70`;
@@ -59,3 +59,8 @@ a Hackage upload but not the flake:
 `toml-parser >=2.0` may admit versions without the warning on an unknown
 key that `Schedule/Parse.hs:112-115` relies on, which came in 2.0.2.0; not
 checked against 2.0.0 or 2.0.1.
+
+Fixed in 7ec39f1, each bound below the next major version after the flake's;
+`cabal check` is clean. The claim on `toml-parser` was wrong: the warning is
+the same code in 2.0.0.0, and the suite passes against it, so the bound
+stays `>=2.0`; the module comment that named 2.0.2.0 says 2.0 now.
