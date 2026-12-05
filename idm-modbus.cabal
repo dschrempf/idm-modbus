@@ -61,10 +61,10 @@ library core
   hs-source-dirs:  lib/core
   build-depends:
     , base              >=4.7 && <5
-    , bytestring
-    , network
-    , template-haskell
-    , text
+    , bytestring        <0.13
+    , network           <3.3
+    , template-haskell  <2.24
+    , text              <2.2
 
 -- What idm-web's watch decides about the Fachmann level, where the test
 -- suite reaches it: a test suite cannot import a module of an executable.
@@ -102,17 +102,17 @@ library
 
   hs-source-dirs:     lib/idm-modbus
   build-depends:
-    , aeson
+    , aeson             <2.3
     , base              >=4.7 && <5
-    , bytestring
-    , containers
+    , bytestring        <0.13
+    , containers        <0.8
     , idm-modbus:core
-    , network
-    , stm
-    , template-haskell
-    , text
-    , time
-    , websockets
+    , network           <3.3
+    , stm               <2.6
+    , template-haskell  <2.24
+    , text              <2.2
+    , time              <1.15
+    , websockets        <0.14
 
 -- The schedule @idm-drive@ runs: a measurement, fixed before a run, and no
 -- interface, so a consumer does not reach it.
@@ -128,8 +128,8 @@ library schedule
   build-depends:
     , base         >=4.7 && <5
     , idm-modbus
-    , text
-    , time
+    , text         <2.2
+    , time         <1.15
     , toml-parser  >=2.0 && <2.1
 
 executable idm-dump
@@ -138,9 +138,9 @@ executable idm-dump
   hs-source-dirs: app/dump
   build-depends:
     , base        >=4.7 && <5
-    , bytestring
+    , bytestring  <0.13
     , idm-modbus
-    , text
+    , text        <2.2
 
 executable idm-drive
   import:         exec
@@ -148,26 +148,26 @@ executable idm-drive
   hs-source-dirs: app/drive
   build-depends:
     , base                 >=4.7 && <5
-    , bytestring
+    , bytestring           <0.13
     , idm-modbus
     , idm-modbus:schedule
-    , text
-    , time
-    , unix
+    , text                 <2.2
+    , time                 <1.15
+    , unix                 <2.9
 
 executable idm-web
   import:         exec
   main-is:        Main.hs
   hs-source-dirs: app/web
   build-depends:
-    , aeson
+    , aeson                <2.3
     , base                 >=4.7 && <5
-    , bytestring
+    , bytestring           <0.13
     , idm-modbus
     , idm-modbus:fachmann
-    , text
-    , time
-    , unix
+    , text                 <2.2
+    , time                 <1.15
+    , unix                 <2.9
 
 executable idm-write
   import:         exec
@@ -175,9 +175,9 @@ executable idm-write
   hs-source-dirs: app/write
   build-depends:
     , base        >=4.7 && <5
-    , bytestring
+    , bytestring  <0.13
     , idm-modbus
-    , text
+    , text        <2.2
 
 test-suite idm-modbus-test
   import:         test
