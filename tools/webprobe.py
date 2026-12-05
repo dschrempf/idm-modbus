@@ -167,10 +167,15 @@ IDENTIFIERS = [
     re.compile(r"m[0-9]+@[0-9A-Fa-f]+"),  # the myIDM identifier
     re.compile(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"),  # the MAC address
 ]
+# The register of the myIDM identifier: `myIdmAddress` of IDM.Navigator.Table,
+# the one statement of it, which this repeats. The register table's TSV holds
+# it only as a row taken from N2_GLTMON, whose capture this script makes, so it
+# cannot be read from there before the probe redacts it.
+MYIDM_ADDRESS = 500
 # N2_GLTMON prints the myIDM identifier as a number, in the value cell of the
-# row of register 500: address, name, access, value
+# row of its register: address, name, access, value
 GLTMON_MYIDM = re.compile(
-    r"(<tr><td>500</td><td>[^<]*</td><td>[^<]*</td><td[^>]*>)[^<]*(</td>)"
+    rf"(<tr><td>{MYIDM_ADDRESS}</td><td>[^<]*</td><td>[^<]*</td><td[^>]*>)[^<]*(</td>)"
 )
 
 

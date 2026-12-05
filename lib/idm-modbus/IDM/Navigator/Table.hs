@@ -91,7 +91,8 @@ enumLabel :: Address -> Int -> Maybe Text
 enumLabel addr code = M.lookup (addr, code) navigator10Enums
 
 -- | Where the controller serves its myiDM identifier, which names the machine.
--- No capture holds it, from either channel.
+-- No capture holds it, from either channel. @tools/webprobe.py@ repeats it
+-- as @MYIDM_ADDRESS@.
 myIdmAddress :: Address
 myIdmAddress = Address 500
 
