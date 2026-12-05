@@ -110,7 +110,7 @@ Nothing has been released yet; this is the package as it stands.
   command it cannot send is `Skipped`. On every exit, the step's own end or
   an exception, a signal's included, it writes the final values in their
   order, opening a session for them where none is, up to three times, 10 s
-  apart, and nothing thrown once they began stops them. It ends with a
+  apart and 10 s after a session they lost, and nothing thrown once they began stops them. It ends with a
   `Finish`. It prints nothing and installs no signal handler: each event is
   a `DriveEvent`, handed to a callback. `driveWith` drives over any
   `DriveRequests`, for the test suite.

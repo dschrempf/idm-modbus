@@ -144,8 +144,9 @@ drive = driveWith . sessionDriveRequests
 -- the ordinary mask, which an operation that blocks still interrupts, so
 -- that the timeout of every request still works. Where no session is open,
 -- or the one open has been idle past its limit, which is retired as a round
--- retires it, the finals open one, up to three times, 10 s apart. A final whose write
--- ended the connection goes again on the next session, within those three.
+-- retires it, the finals open one, up to three times, 10 s apart, and 10 s
+-- after a session they lost. A final whose write ended the connection goes
+-- again on the next session, within those three.
 -- The session open at the end is closed.
 --
 -- Once begun, the finals go on whatever is thrown in them. A write, an
@@ -205,43 +206,45 @@ driveWith rq report (Period seconds) needs d = do
       abandon s why = toldRound (Dropped why) >> void (guarded (closeSession rr s))
       finals = do
         told Finals
-        final tries (driveFinal d)
+        final tries AtOnce (driveFinal d)
         readIORef held >>= mapM_ (\s -> guarded (closeSession rr s) >> writeIORef held Nothing)
-      final _ [] = pure ()
-      final left cs@(c : rest) =
+      final _ _ [] = pure ()
+      final left how cs@(c : rest) =
         readIORef held >>= \held' -> case held' of
           Just s ->
             guarded (idleFor rr s) >>= \idle -> case idle of
-              Left _ -> abandon s Abandoned >> final left cs
+              Left _ -> abandon s Abandoned >> final left AfterPause cs
               Right i
-                | i > idleLimit rr s -> toldRound (Retired s i) >> void (guarded (closeSession rr s)) >> final left cs
+                | i > idleLimit rr s -> toldRound (Retired s i) >> void (guarded (closeSession rr s)) >> final left AtOnce cs
                 | otherwise -> writing s
           Nothing
             | left <= 0 -> mapM_ (told . (`Skipped` NoSession)) cs
-            | otherwise -> reopen left True >>= \left' -> final left' cs
+            | otherwise -> reopen left how >>= \left' -> final left' how cs
         where
           writing s = case writerOn rq s of
             Nothing -> mapM_ (told . (`Skipped` SoftwareDiffers)) cs
             Just w ->
               guarded (w c) >>= \written -> case written of
-                Left _ -> abandon s Abandoned >> final left cs
+                Left _ -> abandon s Abandoned >> final left AfterPause cs
                 Right o -> do
                   told (Wrote c o)
                   case ending o of
-                    Just why -> abandon s why >> final left cs
+                    Just why -> abandon s why >> final left AfterPause cs
                     Nothing ->
                       guarded (pauseAfter rr s) >>= \paused -> case paused of
-                        Left _ -> abandon s Abandoned >> final left rest
-                        Right () -> final left rest
+                        Left _ -> abandon s Abandoned >> final left AfterPause rest
+                        Right () -> final left how rest
       -- the tries left after opening one, or after the last failed
-      reopen left firstTry
+      reopen left how
         | left <= 0 = pure 0
         | otherwise = do
-            if firstTry then pure () else void (guarded (sleepFor rq apart))
+            case how of
+              AtOnce -> pure ()
+              AfterPause -> void (guarded (sleepFor rq apart))
             guarded (openSession rr) >>= \opened -> case opened of
               Right (Right s) -> (left - 1) <$ toldRound (Opened s)
-              Right (Left why) -> toldRound (NotOpened why) >> reopen (left - 1) False
-              Left e -> toldRound (NotOpened (T.pack (displayException e))) >> reopen (left - 1) False
+              Right (Left why) -> toldRound (NotOpened why) >> reopen (left - 1) AfterPause
+              Left e -> toldRound (NotOpened (T.pack (displayException e))) >> reopen (left - 1) AfterPause
   mask $ \restore -> do
     ended <- try (restore (monotonicClock rr >>= go))
     finals
@@ -256,6 +259,13 @@ driveWith rq report (Period seconds) needs d = do
     regs = needed (needs <> [need (driveRegisters d) (const (pure ()))])
     tries = 3 :: Int
     apart = 10
+
+-- | When the finals open a session.
+data Reopening
+  = AtOnce
+  | -- | after the pause between tries, as after a failed opening or a
+    -- session the finals lost
+    AfterPause
 
 -- | Why the connection ended, where a write's failure ended it.
 ending :: Outcome 'Free -> Maybe Ending
