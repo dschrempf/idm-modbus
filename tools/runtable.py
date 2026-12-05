@@ -27,7 +27,9 @@ exact, and from the watch's reads of 74 that answered otherwise:
     tools/runtable.py WATCH [--web WEBWATCH] [--writes LOG] [--mean SECONDS]
                             [--from HH:MM:SS] [--to HH:MM:SS] [--last]
 
-`--last` prints the newest row only, as a status line while a run goes on.
+`--from` and `--to` keep the rows from and to a time of day, each the first
+the run reaches, so a run may pass midnight. `--last` prints the newest row
+only, as a status line while a run goes on.
 It reproduces the table of `doc/verification/2026-11-06-pv-surplus-loop.md`
 to within one round of the watch.
 """
@@ -153,6 +155,20 @@ def mean(steps, t, window):
     return total / window
 
 
+def clock(text):
+    """A time of day as `--from` and `--to` take it, `H:MM:SS` or `HH:MM:SS`."""
+    try:
+        return datetime.strptime(text, "%H:%M:%S").time()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a time of day HH:MM:SS: {text!r}")
+
+
+def next_at(t, time_of_day):
+    """The first instant at or after t that the clock shows as time_of_day, so that a run may pass midnight."""
+    at = datetime.combine(t.date(), time_of_day, t.tzinfo)
+    return at if at >= t else at + timedelta(days=1)
+
+
 def fmt(v):
     if v is None:
         return "-"
@@ -167,8 +183,8 @@ def main():
     p.add_argument("--web")
     p.add_argument("--writes")
     p.add_argument("--mean", type=int, default=120)
-    p.add_argument("--from", dest="since")
-    p.add_argument("--to", dest="until")
+    p.add_argument("--from", dest="since", type=clock)
+    p.add_argument("--to", dest="until", type=clock)
     p.add_argument("--last", action="store_true")
     a = p.parse_args()
 
@@ -215,8 +231,14 @@ def main():
         i = bisect_right(times, t) - 1
         if i >= 0:
             rows[i][at : at + 2] = [export, written]
+    # to the second, as the table prints a row's time
+    for r in rows:
+        r[0] = r[0].replace(microsecond=0)
+    if rows:
+        since = next_at(rows[0][0], a.since) if a.since else rows[0][0]
+        until = next_at(since, a.until) if a.until else rows[-1][0]
+        rows = [r for r in rows if since <= r[0] <= until]
     rows = [[f"{r[0]:%H:%M:%S}"] + r[1:] for r in rows]
-    rows = [r for r in rows if not (a.since and r[0] < a.since) and not (a.until and r[0] > a.until)]
     if a.last:
         rows = rows[-1:]
     print("\t".join(header))
