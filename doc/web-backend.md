@@ -111,6 +111,15 @@ A second circuit whose flow stood below its target for 73 minutes while
 the heat pump ran never added its bit
 ([2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
 
+A circuit's page, `system.heatingcircuit` `detail`, says nothing of a
+request. Its `info.demand` read 1 for every circuit in 22 walks, switched
+off or not, pump off or on, the heat pump at rest or in a run on another
+circuit's request; it is most likely the setting `HSx06` `N2_HC_REQUEST`,
+`N2_YES` for all three circuits, which was not changed to test it. Its
+`activeMode`, like 1501 for circuit D, read "Heizen" for seven hours with
+the circuit's set flow at 0.0 °C and its pump off, in its Eco hours
+([2026-11-27-a-circuits-demand-is-no-request](verification/2026-11-27-a-circuits-demand-is-no-request.md)).
+
 ## Graphs
 
 `graph`/`overview` lists the graphs, `traverse` every channel the
