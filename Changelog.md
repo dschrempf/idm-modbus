@@ -103,7 +103,9 @@ Nothing has been released yet; this is the package as it stands.
   callback. `readRound` reads one round over any `RoundRequests`, and
   `NeedOn`, `restrict` and `handOver` serve a need on any session.
 - `IDM.Navigator.Capture`: the line of a watch capture, `watchLine`, the
-  fields the other captures share with it, and `endingText`.
+  fields the other captures share with it, and `endingText`. Every line is
+  JSON: `quote` escapes a string, and `number` and `value` write a NaN or
+  an infinity as `null`.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
   after round what its needs and its step name, hands the step its reads,
   and writes the `Command`s it answers with, each to a `Target 'Free`, on

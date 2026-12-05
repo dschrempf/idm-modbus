@@ -23,6 +23,7 @@ import Data.Time (ZonedTime, getZonedTime)
 import Data.Word (Word16)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
+import IDM.Navigator.Capture (value)
 import IDM.Navigator.Client (Answer (..), Sample (..), defaultPoll, open, sessionSoftware, writable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive

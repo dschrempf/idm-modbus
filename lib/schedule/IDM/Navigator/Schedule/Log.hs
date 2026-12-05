@@ -39,32 +39,27 @@ module IDM.Navigator.Schedule.Log
     -- * Fields
     phaseKeys,
     address,
-    value,
 
     -- * JSON
     object,
-    string,
-    number,
   )
 where
 
 import Control.Exception (Exception, SomeException (..), displayException, fromException)
-import Data.Char (isAscii, isControl, ord)
 import Data.List (intercalate)
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import Foreign.C.Types (CInt)
 import IDM.Modbus.TCP (Address (..), Failure (..))
-import IDM.Navigator.Capture (endingText, field, hex, quote, software, stamp, watchLineOn)
+import IDM.Navigator.Capture (endingText, field, hex, number, quote, software, stamp, value, watchLineOn)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
-import IDM.Navigator.Register (Cost (..), Drive (..), Register (..), Value (..))
+import IDM.Navigator.Register (Cost (..), Register (..))
 import IDM.Navigator.Rounds (RoundEventOn (..))
 import IDM.Navigator.Schedule (Bounds (..), End (..), Phase (..), Seconds (..), Surplus (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Software (ModbusVersion)
 import IDM.Navigator.Target (Target, targetRegister)
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
-import Numeric (showHex)
 import System.Posix.Types (ProcessID)
 
 -- | An event: its name and its fields, each a JSON value.
@@ -82,7 +77,7 @@ eventLine t (Entry name fields) = object (("time", quote (stamp t)) : ("event", 
 -- its file as read.
 beginEntry :: ProcessID -> FilePath -> T.Text -> Entry
 beginEntry pid path text =
-  Entry "begin" [("pid", show pid), ("schedule", string path), ("text", string (T.unpack text))]
+  Entry "begin" [("pid", show pid), ("schedule", quote path), ("text", quote (T.unpack text))]
 
 -- | What a drive event comes to: a read's line, as a watch writes it, or an
 -- event.
@@ -103,8 +98,8 @@ driveEntry softwareOf writableOn e = case e of
             ("writable", if writableOn s then "true" else "false")
           ]
       )
-  RoundEvent (NotOpened why) -> Right (Entry "unopened" [("why", string (T.unpack why))])
-  RoundEvent (Dropped why) -> Right (Entry "lost" [("why", string (endingText why))])
+  RoundEvent (NotOpened why) -> Right (Entry "unopened" [("why", quote (T.unpack why))])
+  RoundEvent (Dropped why) -> Right (Entry "lost" [("why", quote (endingText why))])
   RoundEvent (Retired _ idle) -> Right (Entry "retired" [("idle", number idle)])
   Wrote (Command t v) o ->
     Right (Entry "write" ([("address", address t), ("value", value v)] <> outcomeFields o))
@@ -151,7 +146,7 @@ endEntry f = Entry "end" $ case f of
   Finished Stopped -> [("why", quote "stop"), ("detail", "null")]
   Interrupted e
     | signalled e -> [("why", quote "signal"), ("detail", "null")]
-    | otherwise -> [("why", quote "error"), ("detail", string (inner e))]
+    | otherwise -> [("why", quote "error"), ("detail", quote (inner e))]
   where
     -- the exception's own text, without the context GHC 9.10 appends
     inner (SomeException x) = displayException x
@@ -171,7 +166,7 @@ outcomeFields o = case o of
   Failed f -> detailed "failed" (show f <> sent f)
   where
     plain name = [("outcome", quote name), ("detail", "null")]
-    detailed name d = [("outcome", quote name), ("detail", string d)]
+    detailed name d = [("outcome", quote name), ("detail", quote d)]
     sent (Unsent _) = "; nothing was sent"
     sent _ = "; the request went out and may have taken effect"
 
@@ -201,35 +196,3 @@ object fields = "{" <> intercalate ", " (map field fields) <> "}"
 -- | A target's address, as a JSON number.
 address :: Target 'Free -> String
 address t = let Address a = registerAddress (targetRegister t) in show a
-
-value :: Value -> String
-value v = case v of
-  Real x -> number x
-  Count n -> show n
-  Code n -> show n
-  Flag b -> if b then "true" else "false"
-  DriveSignal NotDriven -> "-1"
-  DriveSignal (Driven n) -> show n
-
--- | A number as JSON writes it; JSON has none for NaN or an infinity.
-number :: Double -> String
-number x
-  | isNaN x || isInfinite x = "null"
-  | otherwise = show x
-
--- | A JSON string, in ASCII.
-string :: String -> String
-string s = "\"" <> concatMap escape s <> "\""
-  where
-    escape c = case c of
-      '"' -> "\\\""
-      '\\' -> "\\\\"
-      '\n' -> "\\n"
-      '\r' -> "\\r"
-      '\t' -> "\\t"
-      _
-        | isAscii c && not (isControl c) -> [c]
-        | ord c < 0x10000 -> unit (ord c)
-        | otherwise -> let n = ord c - 0x10000 in unit (0xd800 + n `div` 0x400) <> unit (0xdc00 + n `mod` 0x400)
-    unit n = "\\u" <> pad (showHex n "")
-    pad h = replicate (4 - length h) '0' <> h

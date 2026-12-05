@@ -147,14 +147,14 @@ render s =
     [ printf "%5d" addr,
       printf "%-5s" (accessText (registerAccess reg)),
       printf "%-8s" (persistenceText (registerPersistence reg)),
-      printf "%18s" value,
+      printf "%18s" valueText,
       printf "%-4s" (maybe "" unitText (registerUnit reg)),
       T.unpack (registerName reg)
     ]
   where
     reg = sampleRegister s
     Address addr = registerAddress reg
-    value = case sampleResult s of
+    valueText = case sampleResult s of
       Left e -> failureText e
       Right _ | namesMachine reg -> T.unpack redacted
       Right a -> case answerReading a of
