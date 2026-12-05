@@ -39,6 +39,16 @@ circuit live instead, from the settings pages 4768 `N2_SENSORS` and 5888
 controller and the strings that name the machine, which are replaced by a
 visible marker.
 
+## A graph from before a restart
+
+A graph is exact only back to the controller's last restart; the history
+before it comes laid out anew, with no mark where
+(`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`, and `doc/web-backend.md`, "Graphs"). Before citing a graph's point
+to the minute, date the last restart before the capture: the log
+`N2_LOG_HISTORY`, which only a walk at Fachmann level holds, or a watch that
+lost the controller. A walk at Kunde level dates none, so take one at Fachmann where its
+graphs are to be read.
+
 ## What `tools/webprobe.py` may send
 
 It writes the capture over the websocket the web interface itself uses,
