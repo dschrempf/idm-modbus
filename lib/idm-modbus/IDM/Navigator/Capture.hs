@@ -11,7 +11,9 @@
 -- repeated here, so that a correction to the transcription cannot leave a
 -- capture saying something else. The value is the number as written, not as
 -- the Navigator means it: a capture that already applied the sentinel rule
--- could not be the evidence for it. What names the machine is redacted.
+-- could not be the evidence for it. A NaN or an infinity, which JSON cannot
+-- write, is a @null@ value beside the status @ok@, and the raw bytes keep it.
+-- What names the machine is redacted.
 module IDM.Navigator.Capture
   ( -- * A watch
     watchLine,
@@ -28,12 +30,15 @@ module IDM.Navigator.Capture
     -- * JSON
     field,
     quote,
+    number,
+    value,
     hex,
     redactedJSON,
   )
 where
 
 import qualified Data.ByteString as B
+import Data.Char (isAscii, isControl, ord)
 import Data.List (intercalate)
 import qualified Data.Text as T
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
@@ -44,6 +49,7 @@ import IDM.Navigator.Rounds (Asked, AskedOn (..))
 import IDM.Navigator.Software (ModbusVersion (..))
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web (redacted)
+import Numeric (showHex)
 import Text.Printf (printf)
 
 -- | The line of a read: its stamp, the software of the session it was asked
@@ -87,7 +93,7 @@ readFields reg result =
   [("address", show addr)]
     <> statusFields result
     <> [ ("raw", maybe "null" (hidden . quote . hex . answerRaw) answer),
-         ("value", maybe "null" (hidden . number . answerWritten) answer)
+         ("value", maybe "null" (hidden . value . answerWritten) answer)
        ]
   where
     Address addr = registerAddress reg
@@ -132,22 +138,45 @@ redactedJSON :: String
 redactedJSON = quote (T.unpack redacted)
 
 field :: (String, String) -> String
-field (key, value) = quote key <> ": " <> value
+field (key, v) = quote key <> ": " <> v
 
+-- | A JSON string, in ASCII.
 quote :: String -> String
-quote t = "\"" <> t <> "\""
+quote s = "\"" <> concatMap escape s <> "\""
+  where
+    escape c = case c of
+      '"' -> "\\\""
+      '\\' -> "\\\\"
+      '\n' -> "\\n"
+      '\r' -> "\\r"
+      '\t' -> "\\t"
+      _
+        | isAscii c && not (isControl c) -> [c]
+        | ord c < 0x10000 -> unit (ord c)
+        | otherwise -> let n = ord c - 0x10000 in unit (0xd800 + n `div` 0x400) <> unit (0xdc00 + n `mod` 0x400)
+    unit n = "\\u" <> pad (showHex n "")
+    pad h = replicate (4 - length h) '0' <> h
 
 hex :: B.ByteString -> String
 hex = concatMap (printf "%02x") . B.unpack
 
+-- | A value as JSON writes it.
+--
 -- 'Code', 'Flag' and 'DriveSignal' are what 'decode' makes of a word;
--- 'asWritten' applies no convention, so the capture only ever sees the first
+-- 'asWritten' applies no convention, so a capture only ever sees the first
 -- two.
-number :: Value -> String
-number v = case v of
-  Real x -> show x
+value :: Value -> String
+value v = case v of
+  Real x -> number x
   Count n -> show n
   Code n -> show n
   Flag b -> if b then "true" else "false"
   DriveSignal NotDriven -> "-1"
   DriveSignal (Driven n) -> show n
+
+-- | A number as JSON writes it; JSON has none for NaN or an infinity, so
+-- either is @null@, as a value not read is.
+number :: Double -> String
+number x
+  | isNaN x || isInfinite x = "null"
+  | otherwise = show x

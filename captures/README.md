@@ -42,6 +42,10 @@ takes in a register of it, 500 or 501, records `"<redacted>"` for its `raw`
 and its `value`, and a webapi capture has the same marker where a page
 prints it.
 
+A read's `value` is the number its `raw` bytes spell as written, null where
+the read got none and where they spell a NaN or an infinity, which JSON
+cannot write.
+
 The entries of a `webapi` capture are requests with the responses they drew.
 It may hold only part of the walk, and it covers only what the user level
 exposed; its first `status` response names that level. Where an error

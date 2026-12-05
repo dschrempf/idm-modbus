@@ -26,7 +26,7 @@ import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
 import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
-import IDM.Navigator.Capture (watchLineOn)
+import IDM.Navigator.Capture (quote, value, watchLineOn)
 import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), defaultPoll, sampleOf)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), SkipReason (..), driveWith)
@@ -604,6 +604,26 @@ checks =
         == "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"exception\", \"exception\": 2}, \"address\": 1110, \"status\": \"exception\", \"exception\": 2, \"raw\": null, \"value\": null}"
         && watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (Ended NoAnswer))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34])))
           == "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"error\", \"exception\": null}, \"address\": 500, \"status\": \"ok\", \"exception\": null, \"raw\": \"<redacted>\", \"value\": \"<redacted>\"}"
+    ),
+    ( "every watch line is JSON, and a NaN or an infinity is a null value with its raw bytes",
+      -- a FLOAT arrives low word first: 7fc00000, 7f800000, ff800000, ffc00001
+      let ok = Just (Right (ModbusVersion 24 2608 0))
+          lineOf raw = watchLineAt "2026-11-09T12:38:34.026+01:00" ok 1000 (Just (Right (B.pack raw)))
+          nonFinite = [[0, 0, 0x7f, 0xc0], [0, 0, 0x7f, 0x80], [0, 0, 0xff, 0x80], [0, 1, 0xff, 0xc0]]
+          others =
+            [ lineOf [0x3d, 0x65, 0x3e, 0x0a],
+              watchLineAt "2026-11-07T21:39:39.960+01:00" ok 74 (Just (Left (Ended NoAnswer))),
+              watchLineAt "2026-11-07T21:39:41.735+01:00" Nothing 88 Nothing,
+              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (DeviceException IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))),
+              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (Ended NoAnswer))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34])))
+            ]
+          fieldOf k l = case A.decode (BL.pack l) of
+            Just (A.Object o) -> KM.lookup (K.fromString k) o
+            _ -> Nothing
+       in all (\l -> (A.decode (BL.pack l) :: Maybe A.Value) /= Nothing) (others <> map lineOf nonFinite)
+            && all (\raw -> fieldOf "value" (lineOf raw) == Just A.Null && fieldOf "status" (lineOf raw) == Just (A.String (T.pack "ok"))) nonFinite
+            && map (fieldOf "raw" . lineOf) nonFinite == map (Just . A.String . T.pack) ["00007fc0", "00007f80", "0000ff80", "0001ffc0"]
+            && map value [Real (0 / 0), Real (1 / 0), Real (-1 / 0), Real 0.5] == ["null", "null", "null", "0.5"]
     ),
     ( "the phases advance on each kind of end, and several in one round",
       let ends =
@@ -1316,9 +1336,9 @@ logChecks = do
           && Log.endEntry (Interrupted (toException (Log.Interruption 15))) == Log.Entry "end" [("why", "\"signal\""), ("detail", "null")]
           && Log.endEntry (Interrupted (toException (userError "step"))) == Log.Entry "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")]
       ),
-      ( "idm-drive's JSON strings are ASCII, and read back as the text they escape",
-        all (< '\x80') (Log.string escaped)
-          && A.decode (BL.pack (Log.string escaped)) == Just (A.String (T.pack escaped))
+      ( "a capture's and idm-drive's JSON strings are ASCII, and read back as the text they escape",
+        all (< '\x80') (quote escaped)
+          && A.decode (BL.pack (quote escaped)) == Just (A.String (T.pack escaped))
       ),
       ( "the drive fixture has no line of a kind IDM.Navigator.Schedule.Log does not write",
         all
