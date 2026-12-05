@@ -5,10 +5,10 @@ its own note. The PV control comes first, then the rest.
 
 ## 1. PV control
 
-0. `review-for-idm-manager-design-and-defects`: its defects are fixed,
-   and `loose-ends-of-the-review-fixes` says what is left: one
-   `idm-dump HOST` decides the branch `unit-id-check`, and the first PV
-   run tries the fixes. Its design part goes with the first and the third
+0. `review-for-idm-manager-design-and-defects`: its defects are fixed and
+   D1, the link, is built; `loose-ends-of-the-review-fixes` says what is
+   left: a decision on the session leaving the link, and the first PV run
+   tries the fixes. Its design part goes with the first and the third
    below, which it answers.
 1. `idm-drive-takes-a-new-value-without-ending-the-run`: the run of
    2026-11-11 was steered by hand through a drive per step, ended with
