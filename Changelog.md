@@ -137,7 +137,10 @@ Nothing has been released yet; this is the package as it stands.
   `--watch SECONDS ADDRESS...` reads a few registers round after round, a
   line per read. A read that takes in the myiDM identifier, 500 or 501,
   shows `<redacted>` for its bytes and its number. `NoValueOr` prints as
-  `-- or -1.00`.
+  `-- or -1.00`. The summary of `HOST` and `--all` counts a read that got
+  no answer apart by why: absent, the `IllegalDataAddress` of hardware not
+  fitted; refused, another exception; or failed, no answer or one that
+  does not read as the register.
 - `idm-write HOST ADDRESS VALUE`, which writes a target, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions.
