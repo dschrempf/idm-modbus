@@ -423,6 +423,8 @@ leaveAtExit host pin current claim =
   readIORef claim >>= \case
     Unclaimed -> pure ()
     Claimed -> do
+      -- a session the interruption ended would only fail the first try
+      readIORef current >>= mapM_ (dropEnded current)
       done <- leaveOnce
       unless done $ do
         readIORef current >>= mapM_ close

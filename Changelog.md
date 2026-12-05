@@ -129,7 +129,9 @@ Nothing has been released yet; this is the package as it stands.
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`
   the two writes of the level need. A version read that ends the
   connection, as one with no answer in time, fails the opening, so a
-  session without a `Writable` is one whose controller answered.
+  session without a `Writable` is one whose controller answered. A request
+  that fails out of step, or that an exception interrupts, ends the
+  session, and every later request fails with `Lost`, unsent.
 - `IDM.Navigator.Web.Level`, the two writes of the web backend, sent as the
   web interface sends them: `enterFachmann`, with the code spelled from the
   controller's clock, from Kunde only and never so close to the hour that

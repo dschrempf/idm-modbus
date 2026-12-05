@@ -39,7 +39,7 @@ module IDM.Navigator.Web.Session
   )
 where
 
-import Control.Exception (bracket)
+import Control.Exception (bracket, onException)
 import Data.Aeson (Value)
 import Data.Maybe (isJust)
 import Data.Text (Text)
@@ -77,10 +77,11 @@ data Unread
 -- leaves the session open for reads. A version read that ended the
 -- connection, as one that got no answer in time does, fails the opening, so
 -- that a caller tells a controller it may ask again from one on other
--- software: the connection is closed, and its failure returned.
+-- software: the connection is closed, and its failure returned. An
+-- exception during the version read closes the connection too.
 open :: Pace -> Host -> Pin -> IO (Either Failure Session)
 open pace host pin = andThen (C.open pace host pin) $ \l ->
-  readSoftware l >>= \case
+  (readSoftware l `onException` C.close l) >>= \case
     Left (Failed e) ->
       C.ended l >>= \case
         Just _ -> Left e <$ C.close l
