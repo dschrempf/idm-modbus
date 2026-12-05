@@ -91,7 +91,9 @@ type DriveEvent = DriveEventOn Session
 data SkipReason
   = -- | none was open, or the write before it ended the one there was
     NoSession
-  | -- | the session runs other software than the table describes
+  | -- | the session runs other software than the table describes, or the
+    -- controller refused its version read; a version read that ended the
+    -- connection opens no session
     SoftwareDiffers
   deriving (Show, Eq)
 

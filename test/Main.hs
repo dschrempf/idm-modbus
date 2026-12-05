@@ -930,6 +930,11 @@ driveRigged rigged writables openings answers regs steps finals = do
   finish <- try (driveWith requests report (Period 10) [] (Drive regs stepNext finals))
   (,) finish <$> readIORef controller
 
+-- | What an opening whose version read got no answer comes to through
+-- 'sessionRequests', as the loopback checks find.
+versionEnded :: T.Text
+versionEnded = T.pack "user error (the connection ended while the software was read: NoAnswer)"
+
 -- | The writes a drive made of the fake controller, in order.
 writesOf :: Controller -> [(FakeSession, Word16, Value)]
 writesOf c = [(s, a, v) | WriteOn s (Address a) v <- requestsOf c]
@@ -955,6 +960,7 @@ driveChecks = do
   (reopened, c7) <- driveRigged throwing [s1, s2] [] ein [register 1100] done exampleFinals
   (_, c8) <- driveRigged throwing {riggedOpenings = Nothing : replicate 3 (Just signalled)} [s1] [] ein [register 1100] done exampleFinals
   (idled, c9) <- driveRigged (Rigged (const False) [] [] [s1]) [s1, s2] [] ein [register 1100] done exampleFinals
+  (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
         reason ended == Just "done"
@@ -1010,6 +1016,12 @@ driveChecks = do
           && SawRetired s1 11 `elem` seenOf c9
           && Closing s1 `elem` requestsOf c9
           && lastOf 1 (requestsOf c9) == [Closing s2]
+      ),
+      ( "the finals count a session whose version read ended the connection as a failed opening, and write on the next",
+        writesOf c10 == (s1, 88, Real 0) : finalsOn s2
+          && SawNotOpened versionEnded `elem` seenOf c10
+          && null (skipped c10)
+          && lastOf 1 (requestsOf c10) == [Closing s2]
       )
     ]
   where
@@ -1336,16 +1348,31 @@ connectionChecks = do
       closed <- timeout 2000000 (takeMVar rest)
       mapM_ Client.close (either (const Nothing) Just thrown)
       pure (either fromException (const Nothing) thrown == Just Signalled && closed == Just B.empty)
-    pure (interrupted, unanswered, opening)
+    let opened p = openSession (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)))
+    ended <- serving lsock $ \(_, rest) -> do
+      o <- opened 200000
+      after <- takeMVar rest
+      mapM_ Client.close (either (const Nothing) Just o)
+      pure (either (== versionEnded) (const False) o && B.null after)
+    refused <- refusing lsock $ do
+      o <- opened 10000000
+      mapM_ Client.close (either (const Nothing) Just o)
+      pure $ case Client.writable <$> o of
+        Right (Left (NotRead (DeviceException IllegalDataAddress))) -> True
+        _ -> False
+    pure (interrupted, unanswered, opening, ended && refused)
   pure
     [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
-        maybe False (\(i, _, _) -> i) results
+        maybe False (\(i, _, _, _) -> i) results
       ),
       ( "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
-        maybe False (\(_, u, _) -> u) results
+        maybe False (\(_, u, _, _) -> u) results
       ),
       ( "an exception during an opening's version read goes on, and closes the connection",
-        maybe False (\(_, _, o) -> o) results
+        maybe False (\(_, _, o, _) -> o) results
+      ),
+      ( "a version read that ends the connection is a failed opening, and closes it; a refused one opens a session that cannot write",
+        maybe False (\(_, _, _, v) -> v) results
       )
     ]
   where
@@ -1376,6 +1403,15 @@ connectionChecks = do
             putMVar answered ()
             recvUpTo sock maxBound B.empty >>= putMVar rest
       bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (answered, rest)))
+    -- Accept one connection and refuse every read request with
+    -- 'IllegalDataAddress', until the client closes.
+    refusing lsock k = do
+      let serve = bracket (fst <$> N.accept lsock) N.close refuse
+          refuse sock =
+            recvUpTo sock 12 B.empty >>= \req -> when (B.length req == 12) $ do
+              NB.sendAll sock (B.take 4 req <> B.pack [0, 3, B.index req 6, 0x83, 2])
+              refuse sock
+      bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const k)
     recvUpTo sock n acc
       | B.length acc >= n = pure acc
       | otherwise = do

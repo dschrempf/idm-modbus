@@ -37,6 +37,7 @@ where
 import Control.Concurrent (threadDelay)
 import Control.Exception (bracket, onException)
 import qualified Data.ByteString as B
+import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Register
@@ -80,17 +81,26 @@ defaultPoll =
 data Session = Session
   { sessionConnection :: Connection,
     sessionPoll :: Poll,
-    -- | why the version could not be read: 20.24-1574 lists none of its
-    -- registers
+    -- | why the controller refused the version: 20.24-1574 lists none of
+    -- its registers. A version read that ended the connection opens no
+    -- session.
     sessionSoftware :: Either Failure ModbusVersion
   }
 
--- | Connect and read the version, or throw what 'connect' throws. A version
--- that cannot be read leaves the session open for reads.
+-- | Connect and read the version, or throw an
+-- 'Control.Exception.IOException': what 'connect' throws, or, where the
+-- version read ended the connection, one that says how, so that the caller
+-- tries again as after a failed connect. A version the controller refuses
+-- leaves the session open for reads.
 open :: Patience -> Poll -> Host -> Port -> UnitId -> IO Session
 open patience poll host port unit = do
   conn <- connect patience host port unit
-  Session conn poll <$> readSoftware conn poll `onException` disconnect conn
+  software <- readSoftware conn poll `onException` disconnect conn
+  case software of
+    Left why -> do
+      disconnect conn
+      ioError (userError ("the connection ended while the software was read: " <> show why))
+    Right v -> pure (Session conn poll v)
 
 close :: Session -> IO ()
 close = disconnect . sessionConnection
@@ -103,14 +113,20 @@ withSession :: Patience -> Poll -> Host -> Port -> UnitId -> (Session -> IO a) -
 withSession patience poll host port unit = bracket (open patience poll host port unit) close
 
 -- | Major, minor and patch, at 522, 524 and 526, each a register of its own:
--- asked for two, each refuses.
-readSoftware :: Connection -> Poll -> IO (Either Failure ModbusVersion)
+-- asked for two, each refuses. 'Left' where a read ended the connection.
+readSoftware :: Connection -> Poll -> IO (Either Ending (Either Failure ModbusVersion))
 readSoftware conn poll = do
   major <- part 522
   minor <- part 524
   patch <- part 526
-  pure (ModbusVersion <$> major <*> minor <*> patch)
+  pure $ case mapMaybe ended [major, minor, patch] of
+    why : _ -> Left why
+    [] -> Right (ModbusVersion <$> major <*> minor <*> patch)
   where
+    ended r = case r of
+      Left (Ended why) -> Just why
+      Left (Unsent why) -> Just why
+      _ -> Nothing
     part a = do
       r <- readRegisters conn (pollFunctionCode poll) (Address a) singleRegister
       case r of

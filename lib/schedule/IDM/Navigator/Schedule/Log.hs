@@ -19,7 +19,10 @@
 -- seconds the session had been idle, precedes the @session@ line of the one
 -- opened in its place. Outside the finals, a
 -- @skip@ with @no-session@ follows only a write that lost the session, and
--- one with @not-writable@ does not occur. On other software the drive does
+-- one with @not-writable@ does not occur. In the finals, @not-writable@
+-- says the controller runs other software, or refused its version read: a
+-- version read that ended the connection is an @unopened@ line, and the
+-- finals open again. On other software the drive does
 -- not see the compressor's stop and runs until a signal; an update restarts
 -- the controller, which resets 74 and 4108.
 module IDM.Navigator.Schedule.Log

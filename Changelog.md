@@ -74,7 +74,10 @@ Nothing has been released yet; this is the package as it stands.
   `OtherSoftware` or `Unconfirmable`.
 - `IDM.Navigator.Client`: a `Session` holds its connection and its `Poll`,
   reads the software at 522 to 526 when it opens, and paces single reads at
-  `pollIntervalMicroseconds`. `pollIdleLimitMicroseconds` is how long it may
+  `pollIntervalMicroseconds`. A version read that ends the connection fails
+  the opening, with an `IOException` as a failed connect does; a version
+  the controller refuses, as 20.24-1574 does, leaves a session that reads
+  but cannot write. `pollIdleLimitMicroseconds` is how long it may
   stay idle and still be asked, below the 12.25 s after which the
   controller closes a connection. `writable` gives the `Writable` a write
   needs only on the software the table describes. `readOne`, `readMany` and
