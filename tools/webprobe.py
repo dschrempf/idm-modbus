@@ -47,6 +47,10 @@ N2_SYSTEM_INFO, and the version it prints is the capture's `software`, beside
 its `entries`. Where it is not the software the register table describes, a
 warning names it. The walk goes on all the same: it only reads.
 
+A walk that an error or an interrupt stops is written all the same, as far as
+it went; its `incomplete` names the request in flight, null between two, and
+the error, and the script exits 1. A finished walk has `incomplete` null.
+
 One thing is not verbatim: the settings tree hands out the code that opens the
 controller, and the pages name the machine. Those are redacted, in the open.
 
@@ -299,26 +303,27 @@ class Session:
     def __init__(self, ws):
         self.ws = ws
         self.capture = []
+        # the request in flight, if any
+        self.asking = None
 
     def ask(self, request):
         if request["command"] not in READ_COMMANDS:
             raise SystemExit(f"refusing to send a non-read command: {request}")
         if request["controller"] in FORBIDDEN_CONTROLLERS:
             raise SystemExit(f"refusing to send: {request}")
+        self.asking = request
         self.ws.send_text(json.dumps(request))
-        sent = now()
-        responses = self.drain(REQUEST_INTERVAL_SECONDS)
-        self.capture.append(
-            {"request": request, "captured": sent, "responses": responses}
-        )
-        return responses
+        entry = {"request": request, "captured": now(), "responses": []}
+        self.capture.append(entry)
+        self.drain(REQUEST_INTERVAL_SECONDS, entry["responses"].append)
+        self.asking = None
+        return entry["responses"]
 
-    def drain(self, seconds):
-        messages = []
+    def drain(self, seconds, keep):
+        """Hand each message that arrives within the seconds to keep, as it arrives."""
         deadline = time.monotonic() + seconds
         while (text := self.ws.recv_text(deadline)) is not None:
-            messages.append(redact(json.loads(text)))
-        return messages
+            keep(redact(json.loads(text)))
 
 
 def find_all(node, key):
@@ -436,6 +441,8 @@ def web_version(text):
 def main(host, pin):
     ws = WebSocket(host, PORT, f"/?auth_code={pin}")
     session = Session(ws)
+    software = None
+    incomplete = None
     try:
         hello = ws.recv_text(time.monotonic() + 10.0)
         if hello is None or not json.loads(hello).get("authorized"):
@@ -450,19 +457,31 @@ def main(host, pin):
         walk_pages(session)
         walk_graphs(session)
         walk_settings(session, SETTINGS_ROOT)
-        for message in session.drain(DRAIN_SECONDS):
-            session.capture.append(
+        session.drain(
+            DRAIN_SECONDS,
+            lambda message: session.capture.append(
                 {"request": None, "captured": now(), "responses": [message]}
-            )
+            ),
+        )
+    except (Exception, KeyboardInterrupt) as e:
+        # what was walked is kept, with where the walk stopped
+        incomplete = {"request": session.asking, "error": f"{type(e).__name__}: {e}"}
     finally:
         ws.close()
     json.dump(
-        {"software": software, "entries": session.capture},
+        {"software": software, "entries": session.capture, "incomplete": incomplete},
         sys.stdout,
         indent=1,
         ensure_ascii=False,
     )
     sys.stdout.write("\n")
+    if incomplete:
+        print(
+            f"{sys.argv[0]}: the walk stopped at {json.dumps(incomplete['request'])}: "
+            f"{incomplete['error']}; the capture holds what it read before",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":

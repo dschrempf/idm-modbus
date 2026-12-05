@@ -44,7 +44,10 @@ prints it.
 
 The entries of a `webapi` capture are requests with the responses they drew.
 It may hold only part of the walk, and it covers only what the user level
-exposed; its first `status` response names that level.
+exposed; its first `status` response names that level. Where an error
+stopped the walk, its `incomplete` names the request in flight, null between
+two, and the error; it is null where the walk finished, and absent from a
+capture from before 2026-12-05.
 
 A `watch` capture is a line per read, each a `scan` entry with a `time` field:
 the local time, with its offset, at which the read was asked. A read that got
