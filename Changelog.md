@@ -137,8 +137,9 @@ Nothing has been released yet; this is the package as it stands.
   controller's clock, from Kunde only and never so close to the hour that
   it could arrive in the next one, and `leaveFachmann`, which acknowledges
   the notice `N2_USERLEVELACTIVE`, from Fachmann only. The result says
-  whether anything was sent. The controller ends the level sixty minutes
-  after the entry.
+  whether anything was sent. `settleMicroseconds` is how long either
+  listens before it reads the level again. The controller ends the level
+  sixty minutes after the entry.
 - `idm-dump`: `HOST` reads the registers the reference machine answered
   for, `--all` the whole parameter list, `--json` writes a scan capture,
   `--widths ADDRESS...` measures how many registers wide a value is, and
@@ -165,6 +166,8 @@ Nothing has been released yet; this is the package as it stands.
   Kunde after three entries in a row that did not take, and leaves it on
   every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
   own may stand: a Fachmann level it did not enter it leaves alone then.
+  After an entry it did not see take, it reads Kunde again a second later
+  before it gives up the leave.
   Each change of level is a line of the webwatch. It refuses a period of
   5 minutes or more, which would miss the renewal. A `SETTING` is a whole
   number, 0 or more.

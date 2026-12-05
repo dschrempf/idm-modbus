@@ -393,7 +393,7 @@ levelRound host pin current claim h@Holding {holdingTries = tries, holdingSince 
     entry s wr = do
       started <- getMonotonicTime
       -- an entry interrupted in flight may have gone out
-      writeIORef claim Claimed
+      writeIORef claim Pending
       a <- attempt <$> enterFachmann wr
       writeIORef claim (claimAfter a)
       case a of
@@ -426,40 +426,59 @@ levelRound host pin current claim h@Holding {holdingTries = tries, holdingSince 
     took (Paused _) = LevelRenewed
     took _ = LevelEntered
 
+-- | What a try of the leave on exit came to.
+data LeaveTry
+  = -- | another session could do better: this one could not be opened, or
+    -- its request failed
+    TryAnother
+  | -- | the level read Kunde, and nothing was sent
+    FoundCustomer
+  | -- | the level was left, or is not to be left: another session, whose
+    -- controller answers alike, could not do better
+    Finished
+
 -- | Leave the level as the watch ends, where the watch's own entry may
 -- stand, on its session or, if that fails, on a new one. Only Fachmann is
--- left: at Kunde, or at another level, nothing is sent.
+-- left: at Kunde, or at another level, nothing is sent. After an entry that
+-- did not read Fachmann, Kunde is read again once 'settleMicroseconds' have
+-- passed, since the controller may not have applied the entry yet.
 leaveAtExit :: Host -> Pin -> IORef (Maybe Session) -> IORef Claim -> IO ()
 leaveAtExit host pin current claim =
   readIORef claim >>= \case
     Unclaimed -> pure ()
-    Claimed -> do
-      -- a session the interruption ended would only fail the first try
-      readIORef current >>= mapM_ (dropEnded current)
-      done <- leaveOnce
-      unless done $ do
-        readIORef current >>= mapM_ close
-        writeIORef current Nothing
-        void leaveOnce
+    Held -> do
+      dropInterrupted
+      void leaving
+    Pending -> do
+      dropInterrupted
+      leaving >>= \case
+        FoundCustomer -> threadDelay settleMicroseconds >> void leaving
+        _ -> pure ()
   where
-    -- whether another session could not do better: one that could not be
-    -- opened, or whose request failed, could; one on other software, whose
-    -- version read the controller answered, could not
+    -- a session the interruption ended would only fail the first try
+    dropInterrupted = readIORef current >>= mapM_ (dropEnded current)
+    leaving =
+      leaveOnce >>= \case
+        TryAnother -> do
+          readIORef current >>= mapM_ close
+          writeIORef current Nothing
+          leaveOnce
+        r -> pure r
     leaveOnce =
       connected host pin current >>= \case
-        Nothing -> False <$ complain "the level was not left: no session"
+        Nothing -> TryAnother <$ complain "the level was not left: no session"
         Just s -> case writable s of
-          Left m -> True <$ complain ("the level was not left: " <> mismatch m)
+          Left m -> Finished <$ complain ("the level was not left: " <> mismatch m)
           Right w ->
             leaveFachmann w >>= \case
               Right (ExitSent sent) -> do
                 levelLine (Just s) LevelLeft (Just (sentAfter sent)) Nothing
                 unless (sentAfter sent == Customer) (complain "the level did not change")
-                pure True
-              Right AlreadyCustomer -> pure True
-              Right (ExitDeclined n) -> True <$ complain ("the level was not left: " <> exitDeclined n)
-              Right NoNotice -> True <$ complain ("the level was not left: " <> noNotice)
-              Left e -> False <$ complain ("the level was not left: " <> show e)
+                pure Finished
+              Right AlreadyCustomer -> pure FoundCustomer
+              Right (ExitDeclined n) -> Finished <$ complain ("the level was not left: " <> exitDeclined n)
+              Right NoNotice -> Finished <$ complain ("the level was not left: " <> noNotice)
+              Left e -> TryAnother <$ complain ("the level was not left: " <> show e)
 
 -- | Handle SIGINT, SIGTERM and SIGHUP, in place of GHC's default for SIGINT
 -- and the system's for SIGHUP, which would end the watch without leaving the

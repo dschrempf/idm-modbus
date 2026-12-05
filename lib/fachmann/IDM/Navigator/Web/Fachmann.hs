@@ -161,18 +161,21 @@ data Claim
   = -- | no entry of the watch stands: it sent none, left the level since, or
     -- saw it fall back
     Unclaimed
-  | -- | an entry of the watch went out, or may have; the watch counts an
-    -- entry as one from before it is sent
-    Claimed
+  | -- | an entry of the watch went out, or may have, and the level did not
+    -- read Fachmann after it: it may still take. The watch counts an entry
+    -- as one from before it is sent.
+    Pending
+  | -- | an entry of the watch took
+    Held
   deriving (Show, Eq)
 
 -- | The claim after a try. An entry that answered but left the level at
 -- Kunde may still take, and one that failed may have gone out.
 claimAfter :: Attempt -> Claim
 claimAfter a = case a of
-  Took -> Claimed
-  Untaken (AnsweredAt _) -> Claimed
-  Untaken (FailedWith _) -> Claimed
+  Took -> Held
+  Untaken (AnsweredAt _) -> Pending
+  Untaken (FailedWith _) -> Pending
   -- nothing was sent
   Untaken (Declined _) -> Unclaimed
   Preempted -> Unclaimed
