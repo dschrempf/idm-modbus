@@ -2,7 +2,7 @@
 
 How the machine behaves, as far as a consumer of the registers needs to
 know: the compressor's speeds and draws, a start, a hot water charge,
-frost protection, a circuit's pump and mixer. What the PV control adds is
+frost protection, a circuit's Eco, pump and mixer. What the PV control adds is
 in [pv-control.md](pv-control.md). The measurements were made on the
 machine of [sources.md](sources.md#the-machine), configured with the
 separation heat exchanger kit, `CF085` 2
@@ -135,6 +135,18 @@ heat sink's minimum, B124 and B125; they stayed above 21.4 °C that night,
 so this is not tested. Whether M73 runs is 1074 and the flow at 1072, not 4789's M73
 ([registers.md](registers.md#the-charge-pump-1074-not-1104)).
 
+## A circuit's Eco
+
+A circuit's Eco hours heat to its Eco room target, `HKx05`, on the same
+heating curve as Normal. At the minimum of `HKx05`'s range, 10 °C, Eco
+gives no set flow: the set flow reads 0 and the pump stands through the
+Eco hours, below the heating limit, while 1501 reads "Heizen". At 10.5 °C
+the set flow read 13.91 °C, the curve's, and the pump ran through the
+night. The curve puts 10 °C at about 13.3 °C, above the minimum flow
+`HSx05`, so the cutoff is at 10 °C or between 10 and 10.5 °C; that the
+minimum of the range acts as "off" is the likely reading, not tested
+([2026-11-28-at-its-minimum-of-10-c-a-circuits-eco-gives-no-set-flow](verification/2026-11-28-at-its-minimum-of-10-c-a-circuits-eco-gives-no-set-flow.md)).
+
 ## A circuit's pump
 
 A circuit's pump stops while the circuit's flow is above its maximum flow,
@@ -175,6 +187,8 @@ after it began to fall and nine after the first read
 - **What fills the intermediate circuit**, and so whether B33 and B34 below
   `AE026` are a frost risk: 812199 §5.8 fills it with brine behind an
   intermediate heat exchanger.
+- **Where Eco's cutoff lies**, between 10 and 10.5 °C of `HKx05`, and
+  whether it is the range's minimum or the set flow below `HSx05`.
 - **At what flow a stopped circuit pump starts again**, and whether the
   maximum, `HSx04`, stops a circuit's frost protection too.
 - **Why M44 stops**, "Aus", with the flow still above its set flow, and
