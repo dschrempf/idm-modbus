@@ -156,7 +156,7 @@ Nothing has been released yet; this is the package as it stands.
   it and entering 30 s later, enters again where it fell back, reads on at
   Kunde after three entries in a row that did not take, and leaves it on
   every exit, SIGINT, SIGTERM and SIGHUP included. Each change of level is
-  a line of the webwatch.
+  a line of the webwatch. A `SETTING` is a whole number, 0 or more.
 - `idm-drive HOST SCHEDULE` runs a schedule of `schedules/`, fixed before
   the run, on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
   read every round, its writes of 74, 88 and 4108, 74 computed from 4122
