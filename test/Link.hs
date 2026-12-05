@@ -6,7 +6,7 @@
 module Link (linkChecks) where
 
 import Check (Check, expect, that)
-import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay, throwTo)
+import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay, throwTo, tryPutMVar)
 import Control.Exception (Exception, SomeException, onException, try)
 import Control.Monad (replicateM, when)
 import qualified Data.ByteString as B
@@ -15,9 +15,10 @@ import Data.List (sortOn)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
 import IDM.Navigator.Client (sampleOf)
+import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), driveRequestsOn, driveWith)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..))
-import IDM.Navigator.Rounds (readRound, roundRequestsOn)
+import IDM.Navigator.Rounds (Period (..), readRound, roundRequestsOn)
 import IDM.Navigator.Table (navigator10)
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
@@ -123,7 +124,7 @@ register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
 
 linkChecks :: IO [Check]
 linkChecks = do
-  results <- timeout 20000000 (sequence [overlap, pacing, endedByWrite, interrupted, blockedReport])
+  results <- timeout 20000000 (sequence [overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest])
   pure $ case results of
     Just cs -> cs
     Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
@@ -235,4 +236,34 @@ blockedReport = do
   pure
     ( "a round whose report blocks holds up no other request through its link",
       expect (answeredOn <$> other) (Just (Just 1))
+    )
+
+-- | The finals of a drive wait for a request another thread is in, and then
+-- go out on its session.
+finalsBehindRequest :: IO Check
+finalsBehindRequest = do
+  f <- newFake
+  entered <- newEmptyMVar
+  let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >> threadDelay 300000 >> pure (Right (B.pack [0, 1]))}
+      finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
+  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  events <- newIORef []
+  reader <- concurrently (readAt link register1100)
+  let step _ = takeMVar entered >> pure (Left "done")
+      report e = atomicModifyIORef' events (\es -> (e : es, ()))
+  finish <- driveWith (driveRequestsOn link) report (Period 10) [] (Drive [] step finals)
+  read' <- reader
+  seen <- reverse <$> readIORef events
+  done <- sortOn doneStart <$> readIORef (fakeDone f)
+  overlapped <- readIORef (fakeOverlapped f)
+  opened <- readIORef (fakeOpened f)
+  pure
+    ( "a drive's finals wait for a request another thread is in, and then go out on the link's session",
+      do
+        that "the drive did not finish with its step's reason" (case finish of Finished "done" -> True; _ -> False)
+        expect (either (const Nothing) answeredOn read') (Just 1)
+        expect [(c, o) | Wrote c o <- seen] [(c, Sent Confirmed) | c <- finals]
+        expect overlapped False
+        expect opened 1
+        that "a final went out before the read had its answer" (case done of d : rest -> all ((>= doneEnd d) . doneStart) rest && doneEnd d - doneStart d >= 0.3; [] -> False)
     )
