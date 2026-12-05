@@ -17,6 +17,7 @@ module IDM.Navigator.Web.Connection
     defaultPace,
     Failure (..),
     Session,
+    webPort,
     paceOf,
     open,
     close,
@@ -37,7 +38,7 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
 import Data.Maybe (fromMaybe)
 import GHC.Clock (getMonotonicTime)
-import IDM.Modbus.TCP (Host (..))
+import IDM.Modbus.TCP (Host (..), Port (..))
 import IDM.Navigator.Web (SettingId, redact)
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -105,14 +106,15 @@ data Session = Session
 paceOf :: Session -> Pace
 paceOf = sessionPace
 
-webPort :: String
-webPort = "61220"
+-- | The port the controller's web backend listens on.
+webPort :: Port
+webPort = Port 61220
 
 -- | Connect and wait for the controller to accept the PIN.
-open :: Pace -> Host -> Pin -> IO (Either Failure Session)
-open pace (Host host) (Pin pin) =
+open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
+open pace (Host host) (Port port) (Pin pin) =
   guarded pace $ do
-    addrs <- N.getAddrInfo (Just hints) (Just host) (Just webPort)
+    addrs <- N.getAddrInfo (Just hints) (Just host) (Just (show port))
     addr <- case addrs of
       [] -> ioError (userError ("cannot resolve " <> host))
       (a : _) -> pure a

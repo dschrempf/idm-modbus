@@ -213,3 +213,4 @@ test-suite idm-modbus-test
     , text
     , time
     , transformers
+    , websockets

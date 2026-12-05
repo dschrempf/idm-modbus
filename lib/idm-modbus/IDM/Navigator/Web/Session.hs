@@ -19,6 +19,7 @@ module IDM.Navigator.Web.Session
     defaultPace,
     Failure (..),
     Session,
+    webPort,
     sessionLink,
     sessionSoftware,
     Unread (..),
@@ -43,11 +44,11 @@ import Control.Exception (bracket, onException)
 import Data.Aeson (Value)
 import Data.Maybe (isJust)
 import Data.Text (Text)
-import IDM.Modbus.TCP (Host)
+import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, WebVersion, checked, webAgreement, webVersion)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Pin (..), andThen, defaultPace, exchange)
+import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Pin (..), andThen, defaultPace, exchange, webPort)
 import qualified IDM.Navigator.Web.Connection as C
 
 -- | A connection, and the software the controller ran when it was made.
@@ -79,8 +80,8 @@ data Unread
 -- that a caller tells a controller it may ask again from one on other
 -- software: the connection is closed, and its failure returned. An
 -- exception during the version read closes the connection too.
-open :: Pace -> Host -> Pin -> IO (Either Failure Session)
-open pace host pin = andThen (C.open pace host pin) $ \l ->
+open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
+open pace host port pin = andThen (C.open pace host port pin) $ \l ->
   (readSoftware l `onException` C.close l) >>= \case
     Left (Failed e) ->
       C.ended l >>= \case
@@ -96,9 +97,9 @@ ended :: Session -> IO (Maybe String)
 ended = C.ended . sessionLink
 
 -- | Open a session, run an action, close it again.
-withSession :: Pace -> Host -> Pin -> (Session -> IO a) -> IO (Either Failure a)
-withSession pace host pin action =
-  bracket (open pace host pin) (either (const (pure ())) close) $
+withSession :: Pace -> Host -> Port -> Pin -> (Session -> IO a) -> IO (Either Failure a)
+withSession pace host port pin action =
+  bracket (open pace host port pin) (either (const (pure ())) close) $
     either (pure . Left) (fmap Right . action)
 
 -- | @N2_SYSTEM_INFO@, which Kunde level shows.

@@ -156,7 +156,7 @@ marginText = show (round renewalMarginSeconds :: Int) <> " s"
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
   Watch period ids hold -> watch host pin period ids hold
-  _ -> withSession defaultPace host pin (session mode) >>= either (die . show) pure
+  _ -> withSession defaultPace host webPort pin (session mode) >>= either (die . show) pure
   where
     session m s = do
       printf "software    %s\n" (softwareLine (sessionSoftware s))
@@ -298,7 +298,7 @@ watch host pin (Period seconds) queries hold = do
   current <- newIORef Nothing
   claim <- newIORef Unclaimed
   -- a PIN that is refused now will be refused at every round
-  first <- open defaultPace host pin
+  first <- open defaultPace host webPort pin
   case (first, hold) of
     (Left e@(NotAuthorized _), _) -> die (show e)
     (Left e, AsItIs) -> complain (show e) >> rounds current claim Nothing
@@ -339,7 +339,7 @@ connected host pin current =
   readIORef current >>= \case
     Just s -> pure (Just s)
     Nothing -> do
-      r <- open defaultPace host pin >>= either (\e -> Nothing <$ complain (show e)) (\s -> Just s <$ warn s)
+      r <- open defaultPace host webPort pin >>= either (\e -> Nothing <$ complain (show e)) (\s -> Just s <$ warn s)
       r <$ writeIORef current r
 
 -- | Close the session if a request ended it, so that the next opens another.
