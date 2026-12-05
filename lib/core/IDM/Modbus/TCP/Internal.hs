@@ -19,6 +19,7 @@ module IDM.Modbus.TCP.Internal
     defaultPatience,
     withConnection,
     connect,
+    openFirst,
     disconnect,
     idleSeconds,
     FunctionCode (..),
@@ -195,22 +196,39 @@ withConnection patience host port unit = bracket (connect patience host port uni
 
 -- | Open a connection, or throw an 'IOException', also when it takes longer
 -- than the patience.
+--
+-- Each address the host resolves to is tried in turn, by 'openFirst', all
+-- within the one patience: an address that refuses passes on to the next at
+-- once, one that does not answer at all spends what is left of it.
+--
+-- The patience does not bound resolving a name: 'N.getAddrInfo' is a safe
+-- foreign call, which 'timeout' cannot interrupt, so a resolver that hangs
+-- holds 'connect' until it returns. A numeric address needs no resolver.
 connect :: Patience -> Host -> Port -> UnitId -> IO Connection
 connect patience (Host host) (Port port) unit = do
-  opened <- timeout (patienceMicroseconds patience) $ do
-    addrs <- N.getAddrInfo (Just hints) (Just host) (Just (show port))
-    case addrs of
-      [] -> ioError (userError ("cannot resolve " <> host))
-      (addr : _) ->
-        bracketOnError
-          (N.socket (N.addrFamily addr) (N.addrSocketType addr) (N.addrProtocol addr))
-          N.close
-          (\sock -> sock <$ N.connect sock (N.addrAddress addr))
+  opened <-
+    timeout (patienceMicroseconds patience) $
+      N.getAddrInfo (Just hints) (Just host) (Just (show port)) >>= openFirst host
   case opened of
     Nothing -> ioError (userError ("connecting to " <> host <> " timed out"))
     Just sock -> Connection sock unit patience <$> newIORef 1 <*> newIORef Nothing <*> (getMonotonicTime >>= newIORef)
   where
     hints = N.defaultHints {N.addrSocketType = N.Stream}
+
+-- | A socket connected to the first of these addresses that accepts one,
+-- tried in turn, or the 'IOException' of the last. The host names them
+-- where there are none.
+openFirst :: String -> [N.AddrInfo] -> IO N.Socket
+openFirst host addrs = case addrs of
+  [] -> ioError (userError ("cannot resolve " <> host))
+  [addr] -> attempt addr
+  addr : rest -> try (attempt addr) >>= either (\e -> const (openFirst host rest) (e :: IOException)) pure
+  where
+    attempt addr =
+      bracketOnError
+        (N.socket (N.addrFamily addr) (N.addrSocketType addr) (N.addrProtocol addr))
+        N.close
+        (\sock -> sock <$ N.connect sock (N.addrAddress addr))
 
 disconnect :: Connection -> IO ()
 disconnect = N.close . connectionSocket
