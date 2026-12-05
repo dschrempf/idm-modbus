@@ -123,12 +123,14 @@ usage = do
   hPutStrLn stderr "  its heatpump holds the mode and the request's reason."
   hPutStrLn stderr "  --fachmann reads the user level first in every round, enters the"
   hPutStrLn stderr $ "  Fachmann level, renews it " <> show (round (renewAfterSeconds / 60) :: Int) <> " minutes from each entry, and leaves it"
-  hPutStrLn stderr "  on every exit; a line records each change of level. It gives up"
-  hPutStrLn stderr $ "  after " <> show tries <> " entries in a row that did not take, and reads on."
+  hPutStrLn stderr "  on every exit where its own entry may stand; a line records each"
+  hPutStrLn stderr $ "  change of level. It gives up after " <> show tries <> " entries in a row that did"
+  hPutStrLn stderr "  not take, and reads on."
   hPutStrLn stderr "  --enter-fachmann sends the code of the controller's clock, from"
   hPutStrLn stderr "  Kunde only; --leave-fachmann acknowledges the notice that level"
-  hPutStrLn stderr "  raises. The level holds, for the display as well, until it is left"
-  hPutStrLn stderr "  or the controller ends it, sixty minutes from the entry."
+  hPutStrLn stderr "  raises, from Fachmann only. The level holds, for the display as"
+  hPutStrLn stderr "  well, until it is left or the controller ends it, sixty minutes"
+  hPutStrLn stderr "  from the entry."
   hPutStrLn stderr "  Each session first reads the controller's software, which every"
   hPutStrLn stderr "  mode prints and every line of a watch records. Where it is not the"
   hPutStrLn stderr "  software the table describes, a read warns on stderr and the level"
@@ -200,14 +202,18 @@ reportEntry e = case e of
 reportExit :: Exit -> IO ()
 reportExit x = case x of
   AlreadyCustomer -> reportLevel Customer
-  NoNotice level -> die (noNotice level)
+  ExitDeclined n -> die (exitDeclined n)
+  NoNotice -> die noNotice
   ExitSent sent -> reportSent Customer sent
 
 declined :: UserLevel -> String
 declined level = "user level " <> levelText level <> ": the code is sent from " <> levelText Customer <> " only"
 
-noNotice :: UserLevel -> String
-noNotice level = "user level " <> levelText level <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
+exitDeclined :: Int -> String
+exitDeclined n = "user level " <> levelText (OtherLevel n) <> ": only " <> levelText Fachmann <> " is left"
+
+noNotice :: String
+noNotice = "user level " <> levelText Fachmann <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
 
 -- | Nothing was sent.
 reportLevel :: UserLevel -> IO ()
@@ -268,36 +274,38 @@ levelText l = case l of
 --
 -- At 'HoldFachmann', the level is read first in every round and 'decide'
 -- says what to do about it; a change of level is a line of its own,
--- 'levelLine'. The level is left on every exit, with SIGINT, SIGTERM and
--- SIGHUP ignored from the first of them on.
+-- 'levelLine'. The level is left on every exit where the watch's own entry
+-- may stand, its 'Claim', with SIGINT, SIGTERM and SIGHUP ignored from the
+-- first of them on.
 watch :: Host -> Pin -> Period -> [Query] -> Hold -> IO ()
 watch host pin (Period seconds) queries hold = do
   hSetBuffering stdout LineBuffering
   current <- newIORef Nothing
+  claim <- newIORef Unclaimed
   -- a PIN that is refused now will be refused at every round
   first <- open defaultPace host pin
   case (first, hold) of
     (Left e@(NotAuthorized _), _) -> die (show e)
-    (Left e, AsItIs) -> complain (show e) >> rounds current Nothing
+    (Left e, AsItIs) -> complain (show e) >> rounds current claim Nothing
     -- the level must be read before anything is sent
     (Left e, HoldFachmann) -> die (show e)
-    (Right s, AsItIs) -> warn s >> writeIORef current (Just s) >> rounds current Nothing
+    (Right s, AsItIs) -> warn s >> writeIORef current (Just s) >> rounds current claim Nothing
     (Right s, HoldFachmann) -> do
       writeIORef current (Just s)
       w <- writableOrDie s
       myThreadId >>= interruptOnSignals
       since <- begin w
-      rounds current (Just (Holding (Tries 0) since))
-        `finally` (ignoreSignals >> leaveAtExit host pin current)
+      rounds current claim (Just (Holding (Tries 0) since))
+        `finally` (ignoreSignals >> leaveAtExit host pin current claim)
   where
-    rounds current h = getMonotonicTime >>= go current h
-    go current h due = do
+    rounds current claim h = getMonotonicTime >>= go current claim h
+    go current claim h due = do
       now <- getMonotonicTime
       threadDelay (round (max 0 (due - now) * 1e6))
-      h' <- maybe (pure Nothing) (levelRound host pin current) h
+      h' <- maybe (pure Nothing) (levelRound host pin current claim) h
       sweep current queries
       -- a round that overran starts the next at once, without catching up
-      getMonotonicTime >>= go current h' . max (due + fromIntegral seconds)
+      getMonotonicTime >>= go current claim h' . max (due + fromIntegral seconds)
     sweep _ [] = pure ()
     sweep current (q : qs) =
       connected host pin current >>= \case
@@ -336,7 +344,8 @@ begin w = do
     Fachmann ->
       leaveFachmann w >>= orDie >>= \case
         AlreadyCustomer -> pure Unentered
-        NoNotice l -> die (noNotice l)
+        ExitDeclined n -> die (exitDeclined n)
+        NoNotice -> die noNotice
         ExitSent sent
           | sentAfter sent == Customer -> do
               levelLine (Just s) LevelLeaving (Just Customer) Nothing
@@ -346,10 +355,10 @@ begin w = do
     s = writableSession w
 
 -- | Read the level and act on it, first in a round, where the watch stands
--- at instants on the monotonic clock. 'Nothing' once the watch has given
--- up.
-levelRound :: Host -> Pin -> IORef (Maybe Session) -> Holding Double -> IO (Maybe (Holding Double))
-levelRound host pin current h@Holding {holdingTries = tries, holdingSince = since} =
+-- at instants on the monotonic clock, and keep the 'Claim' for the leave on
+-- exit. 'Nothing' once the watch has given up.
+levelRound :: Host -> Pin -> IORef (Maybe Session) -> IORef Claim -> Holding Double -> IO (Maybe (Holding Double))
+levelRound host pin current claim h@Holding {holdingTries = tries, holdingSince = since} =
   connected host pin current >>= \case
     -- no level read: nothing to decide on
     Nothing -> pure (Just h)
@@ -364,7 +373,7 @@ levelRound host pin current h@Holding {holdingTries = tries, holdingSince = sinc
         (Hold, _) -> pure (Just h)
         (Unwritable, _) -> Just h {holdingSince = Barred} <$ noted LevelNotWritable
         (GiveUp, _) -> Nothing <$ noted LevelGaveUp
-        (FellBack, _) -> Just h {holdingSince = Unentered} <$ noted LevelFellBack
+        (FellBack, _) -> Just h {holdingSince = Unentered} <$ (writeIORef claim Unclaimed >> noted LevelFellBack)
         (Try, Just wr) -> Just <$> entry s wr
         (Renew, Just wr) -> Just <$> renewal s wr
         -- 'decide' tries nothing without a 'Writable'
@@ -372,7 +381,10 @@ levelRound host pin current h@Holding {holdingTries = tries, holdingSince = sinc
   where
     entry s wr = do
       started <- getMonotonicTime
+      -- an entry interrupted in flight may have gone out
+      writeIORef claim Claimed
       a <- attempt <$> enterFachmann wr
+      writeIORef claim (claimAfter a)
       case a of
         Took -> levelLine (Just s) (took since) (Just Fachmann) Nothing
         Untaken u -> levelLine (Just s) LevelFailed (untakenLevel u) (Just (untakenText u))
@@ -390,26 +402,32 @@ levelRound host pin current h@Holding {holdingTries = tries, holdingSince = sinc
       leaveFachmann wr >>= \case
         Right (ExitSent sent)
           | sentAfter sent == Customer -> do
+              writeIORef claim Unclaimed
               levelLine (Just s) LevelLeaving (Just Customer) Nothing
               Holding tries . Paused <$> getMonotonicTime
           | otherwise -> h <$ complain ("leaving to renew: user level " <> levelText (sentAfter sent) <> ", the level did not change")
         -- fell back between the two reads
-        Right AlreadyCustomer -> Holding tries Unentered <$ levelLine (Just s) LevelFellBack (Just Customer) Nothing
-        Right (NoNotice l) -> h <$ complain ("leaving to renew: " <> noNotice l)
+        Right AlreadyCustomer -> Holding tries Unentered <$ (writeIORef claim Unclaimed >> levelLine (Just s) LevelFellBack (Just Customer) Nothing)
+        Right (ExitDeclined n) -> h <$ complain ("leaving to renew: " <> exitDeclined n)
+        Right NoNotice -> h <$ complain ("leaving to renew: " <> noNotice)
         Left e -> h <$ complain ("leaving to renew: " <> show e)
     -- the entry that ends a renewal's pause
     took (Paused _) = LevelRenewed
     took _ = LevelEntered
 
--- | Leave the level as the watch ends, on its session or, if that fails, on
--- a new one. At Kunde nothing is sent.
-leaveAtExit :: Host -> Pin -> IORef (Maybe Session) -> IO ()
-leaveAtExit host pin current = do
-  done <- leaveOnce
-  unless done $ do
-    readIORef current >>= mapM_ close
-    writeIORef current Nothing
-    void leaveOnce
+-- | Leave the level as the watch ends, where the watch's own entry may
+-- stand, on its session or, if that fails, on a new one. Only Fachmann is
+-- left: at Kunde, or at another level, nothing is sent.
+leaveAtExit :: Host -> Pin -> IORef (Maybe Session) -> IORef Claim -> IO ()
+leaveAtExit host pin current claim =
+  readIORef claim >>= \case
+    Unclaimed -> pure ()
+    Claimed -> do
+      done <- leaveOnce
+      unless done $ do
+        readIORef current >>= mapM_ close
+        writeIORef current Nothing
+        void leaveOnce
   where
     -- whether another session could not do better: one that could not be
     -- opened, or whose request failed, could; one on other software, whose
@@ -426,7 +444,8 @@ leaveAtExit host pin current = do
                 unless (sentAfter sent == Customer) (complain "the level did not change")
                 pure True
               Right AlreadyCustomer -> pure True
-              Right (NoNotice l) -> True <$ complain ("the level was not left: " <> noNotice l)
+              Right (ExitDeclined n) -> True <$ complain ("the level was not left: " <> exitDeclined n)
+              Right NoNotice -> True <$ complain ("the level was not left: " <> noNotice)
               Left e -> False <$ complain ("the level was not left: " <> show e)
 
 -- | Handle SIGINT, SIGTERM and SIGHUP, in place of GHC's default for SIGINT

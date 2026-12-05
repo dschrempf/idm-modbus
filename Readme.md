@@ -89,11 +89,12 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   holds the heat pump's mode and request reason; with it, the settings are
   optional. `--fachmann` holds the Fachmann level for the watch: it enters
   the level, renews it before the controller's sixty minutes are up, and
-  leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP. Each
-  change of level is a line of its own. The two flags may come in either
-  order.
+  leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP, unless
+  the level there is not its own. Each change of level is a line of its
+  own. The two flags may come in either order.
 - `--enter-fachmann` switches to the Fachmann (installer) level, using the
-  code derived from the controller's clock. `--leave-fachmann` switches back.
+  code derived from the controller's clock. `--leave-fachmann` switches back,
+  from Fachmann only.
 
 `idm-write HOST ADDRESS VALUE` writes a value to one of the targets in
 `data/navigator-10-targets.tsv` and reads it back. It refuses a target stored
