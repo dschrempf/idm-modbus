@@ -9,7 +9,7 @@
 -- beside a constant, @min@ above @max@, @every@ below @round@, a phase after
 -- @until = "stop"@, and a number that is not finite.
 --
--- @toml-parser@ 2.0.2.0 reports a key that no matcher took as a warning in
+-- @toml-parser@ 2.0 reports a key that no matcher took as a warning in
 -- a successful result, @Success [\"2:1: unexpected key: b in \<top-level\>\"] x@,
 -- for a nested table too (@in phase[0]@), so 'parseSchedule' fails on any
 -- warning. A key given twice in one table is an error of TOML itself, and
