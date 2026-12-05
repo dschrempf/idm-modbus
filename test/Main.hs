@@ -736,6 +736,11 @@ checks =
             && holdingTries third == maxTries
             && and [decide w l (Holding (Tries n) s) == GiveUp | w <- [CanWrite, CannotWrite], l <- levels, s <- sinces, n <- [3, 4]]
     ),
+    ( "a web watch claims the level after an entry that went out or may have, and not after one it did not send",
+      let sent after = Right (EntrySent (Level.Sent Customer after []))
+       in map (claimAfter . attempt) [sent Fachmann, sent Customer, Left Web.NoAnswer] == replicate 3 Claimed
+            && map (claimAfter . attempt) [Right (EntryDeclined 4), Right AlreadyFachmann] == replicate 2 Unclaimed
+    ),
     ( "a web watch tries nothing without a Writable, and says so once",
       let sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40]
           levels = [Nothing, Just Customer, Just Fachmann, Just (OtherLevel 4)]

@@ -65,9 +65,11 @@ data Entry
 data Exit
   = -- | nothing was sent
     AlreadyCustomer
-  | -- | a code level without the notice that would close it. Nothing was
-    -- sent.
-    NoNotice UserLevel
+  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what
+    -- acknowledging the notice does there is unknown.
+    ExitDeclined Int
+  | -- | Fachmann without the notice that would close it. Nothing was sent.
+    NoNotice
   | ExitSent Sent
   deriving (Show, Eq)
 
@@ -124,20 +126,21 @@ untilTheHour t = 3600 - realToFrac (fromIntegral (todMin tod * 60) + todSec tod)
     tod = localTimeOfDay t
 
 -- | Leave the Fachmann level by acknowledging its notice, as the notices page
--- does. Only that notice: acknowledging all of them would also acknowledge a
--- fault.
+-- does, from Fachmann only. Only that notice: acknowledging all of them would
+-- also acknowledge a fault.
 leaveFachmann :: Writable -> IO (Either Failure Exit)
 leaveFachmann w = andThen (askStatus s) $ \before ->
   case statusUserLevel before of
     Customer -> pure (Right AlreadyCustomer)
-    level -> andThen (askNotifications s) $ \standing ->
+    OtherLevel n -> pure (Right (ExitDeclined n))
+    Fachmann -> andThen (askNotifications s) $ \standing ->
       case find ((== userLevelNotice) . notificationText) standing of
-        Nothing -> pure (Right (NoNotice level))
+        Nothing -> pure (Right NoNotice)
         Just notice ->
           fmap ExitSent
             <$> change
               s
-              level
+              Fachmann
               ( object
                   [ "controller" .= ("notification" :: Text),
                     "command" .= ("save" :: Text),

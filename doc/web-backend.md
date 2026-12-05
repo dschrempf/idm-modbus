@@ -66,7 +66,8 @@ rather than being refused, or answers "not accessible"
 
 `IDM.Navigator.Web.Level` enters Fachmann with a `setting`/`save` of item
 12503, a code spelled from the controller's clock, from Kunde only, and
-leaves it by acknowledging the notice `N2_USERLEVELACTIVE`. The display
+leaves it by acknowledging the notice `N2_USERLEVELACTIVE`, from Fachmann
+only. The display
 switches with it: the level is the controller's, not the connection's. A
 restart returns it to Kunde.
 
@@ -85,7 +86,8 @@ at Kunde; sent again 20 s to 1.5 min later it takes
 `idm-web --watch --fachmann` holds the level for a watch: it reads the
 level in every round, enters it, renews it 55 minutes from the entry by
 leaving it and entering again 30 s later, enters it again where it fell
-back, and leaves it on exit. A 70-minute watch on 2026-11-11 held it so,
+back, and leaves it on exit where an entry of its own may stand, not a
+level someone else entered. A 70-minute watch on 2026-11-11 held it so,
 the renewal took, and in the pause 5888 and 6245 answered "not accessible"
 at once ([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
 
