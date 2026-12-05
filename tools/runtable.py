@@ -18,9 +18,11 @@ file's writes of 74 are its `write` events that the controller
 acknowledged, and the export of a `pv` phase, the PV less 4122, goes in an
 `export` column beside the `written` value, which the bounds may have
 clamped; both are in the row of the round whose 4122 they were computed
-from. The mean is taken from the writes, of a drive file or of the
-`drivepv.py` log `--writes` names, whose times are exact, and from the
-watch's reads of 74 otherwise:
+from. A read that failed shows its status, `exception` where the
+controller refused the address and `error` where the read went wrong,
+rather than the last value read. The mean is taken from the writes, of a
+drive file or of the `drivepv.py` log `--writes` names, whose times are
+exact, and from the watch's reads of 74 that answered otherwise:
 
     tools/runtable.py WATCH [--web WEBWATCH] [--writes LOG] [--mean SECONDS]
                             [--from HH:MM:SS] [--to HH:MM:SS] [--last]
@@ -49,14 +51,22 @@ def json_lines(path):
                 continue
 
 
+class Failed(str):
+    """The value of a read that returned none: its `status`, `exception` or `error`."""
+
+
 def read_watch(path):
-    """The reads of a watch or a drive file, as (time, address, value), and a drive file's events, as (time, event)."""
+    """The reads of a watch or a drive file, as (time, address, value), and a drive file's events, as (time, event).
+
+    A read that failed has its status, a `Failed`, for its value.
+    """
     reads, events = [], []
     for r in json_lines(path):
         if "event" in r:
             events.append((datetime.fromisoformat(r["time"]), r))
-        elif r.get("status") == "ok":
-            reads.append((datetime.fromisoformat(r["time"]), r["address"], r["value"]))
+        elif "status" in r:
+            value = r["value"] if r["status"] == "ok" else Failed(r["status"])
+            reads.append((datetime.fromisoformat(r["time"]), r["address"], value))
     return reads, events
 
 
@@ -174,7 +184,7 @@ def main():
     elif events:
         steps = drive_writes(events)
     else:
-        steps = [(t, v) for t, addr, v in reads if addr == 74]
+        steps = [(t, v) for t, addr, v in reads if addr == 74 and not isinstance(v, Failed)]
     exports = [(t, float(e["export"]), float(e["written"])) for t, e in events if e["event"] == "export"]
     web = read_web(a.web) if a.web else []
     fields = ["rps", "motor", "forecast"] if web else []
