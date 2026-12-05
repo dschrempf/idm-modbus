@@ -99,9 +99,12 @@ watchArgs = flags [] AsItIs
     flags reason hold args = case args of
       ("--reason" : rest) | null reason -> flags [SystemOverview] hold rest
       ("--fachmann" : rest) | AsItIs <- hold -> flags reason HoldFachmann rest
+      (f : _) | f `elem` watchFlags -> die (f <> ": given twice")
       ids
         | null ids && null reason -> usage
+        | f : _ <- filter (`elem` watchFlags) ids -> die (f <> ": a flag goes before the settings")
         | otherwise -> (\qs -> (reason <> qs, hold)) <$> traverse (fmap SettingDetail . settingArg) ids
+    watchFlags = ["--reason", "--fachmann"]
 
 settingArg :: String -> IO SettingId
 settingArg a = case readMaybe a :: Maybe Int of
