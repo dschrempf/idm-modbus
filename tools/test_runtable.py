@@ -19,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -108,6 +108,23 @@ class Drive(unittest.TestCase):
     def test_range(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--from", "12:00:11", "--to", "12:00:21")
         self.assertEqual([r.split("\t")[0] for r in out.splitlines()[1:]], ["12:00:11", "12:00:21"])
+
+    def test_range_past_midnight(self):
+        # The watch moved to begin at 23:59:40; a single-digit hour is a time
+        # too.
+        with tempfile.TemporaryDirectory() as d:
+            watch = Path(d) / "watch.jsonl"
+            with watch.open("w") as f:
+                for line in (FIXTURES / "watch.jsonl").read_text().splitlines():
+                    r = json.loads(line)
+                    t = datetime.fromisoformat(r["time"]) + timedelta(hours=11, minutes=59, seconds=40)
+                    r["time"] = t.isoformat(timespec="milliseconds")
+                    f.write(json.dumps(r) + "\n")
+            _, out, _ = run(watch, "--from", "23:59:50", "--to", "0:00:10")
+            code, _, err = run(watch, "--from", "noon")
+        self.assertEqual([r.split("\t")[0] for r in out.splitlines()[1:]], ["23:59:50", "00:00:00", "00:00:10"])
+        self.assertEqual(code, 2)
+        self.assertIn("--from", err)
 
     def test_no_writes_log(self):
         code, _, err = run(FIXTURES / "drive.jsonl", "--writes", FIXTURES / "write.log")
