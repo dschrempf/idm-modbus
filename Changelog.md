@@ -12,11 +12,14 @@ Nothing has been released yet; this is the package as it stands.
   `quantity`, 1 to 125, so a request Modbus forbids cannot be built. A
   `Patience` bounds connecting and each request; `defaultPatience` is five
   seconds. `parseResponse` reads a frame as the answer to its request, by
-  its transaction id. A request that leaves the stream out of step or gone
-  ends the connection, and every later request fails unsent: `Failure` says
-  which, `Ended` or `Unsent`, and why, an `Ending` — `NoAnswer`,
-  `UnexpectedTransaction`, `Malformed`, `ConnectionClosed`, `Lost`, or
-  `Abandoned` where an exception interrupted the request. `readRegisters`
+  its transaction id and function code: a refusal of another function code
+  is `UnexpectedFunctionCode`. A request that leaves the stream out of step or
+  gone ends the connection, and every later request fails unsent: `Failure`
+  says which, `Ended` or `Unsent`, and why, an `Ending` — `NoAnswer`,
+  `UnexpectedTransaction`, `Malformed` for a frame whose protocol id is not
+  0 or whose length field or byte count disagrees with its length,
+  `ConnectionClosed`, `Lost`, or `Abandoned` where an exception interrupted
+  the request. `readRegisters`
   returns a socket error as a `Failure` rather than throwing it.
   Connecting and writing are in `IDM.Modbus.TCP.Internal`, private to the
   package, so a consumer's only `Connection` is a session's and its only

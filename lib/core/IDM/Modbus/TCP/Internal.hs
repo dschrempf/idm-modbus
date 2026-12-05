@@ -43,7 +43,7 @@ module IDM.Modbus.TCP.Internal
 where
 
 import Control.Exception (Exception, IOException, bracket, bracketOnError, onException, try)
-import Data.Bits (testBit, (.&.))
+import Data.Bits ((.&.), (.|.))
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Word (Word16, Word8)
@@ -134,7 +134,9 @@ exceptionByte (OtherException n) = n
 data Failure
   = DeviceException ExceptionCode
   | ShortResponse Int
-  | UnexpectedFunctionCode Word8
+  | -- | the function code answered, where it is not the request's, nor the
+    -- request's with bit 7 set, a refusal
+    UnexpectedFunctionCode Word8
   | -- | a write acknowledged with another address, value or quantity than
     -- was sent, as received
     UnexpectedEcho B.ByteString
@@ -153,7 +155,10 @@ data Ending
     NoAnswer
   | -- | the answer belongs to another request
     UnexpectedTransaction TransactionId
-  | -- | a frame whose header disagrees with its length, as received
+  | -- | a frame that is no Modbus TCP answer, as received: its length field,
+    -- or a read's byte count, disagrees with its length, or its protocol
+    -- identifier is not 0. Its length cut it from the stream, so the stream
+    -- cannot be trusted to be in step after it.
     Malformed B.ByteString
   | -- | the device closed the connection
     ConnectionClosed
@@ -329,8 +334,9 @@ exchange conn adu = do
 parseResponse :: TransactionId -> FunctionCode -> B.ByteString -> Either Failure B.ByteString
 parseResponse expected fc frame =
   frameBody expected (functionCodeByte fc) frame >>= \body -> case B.uncons body of
-    -- first byte is the byte count, which we can rebuild
-    Just (_, payload) -> Right payload
+    Just (count, payload)
+      | fromIntegral count == B.length payload -> Right payload
+      | otherwise -> Left (Ended (Malformed frame))
     Nothing -> Left (ShortResponse 0)
 
 -- | The PDU after the function code of a frame answering the request with
@@ -339,16 +345,18 @@ frameBody :: TransactionId -> Word8 -> B.ByteString -> Either Failure B.ByteStri
 frameBody expected fc frame
   | B.length frame < headerLength
       || B.length frame /= headerLength - 2 + lengthField frame
-      || lengthField frame > maxLength =
+      || lengthField frame > maxLength
+      || protocol /= 0 =
       Left (Ended (Malformed frame))
   | answered /= expected = Left (Ended (UnexpectedTransaction answered))
-  | testBit returned 7 = case B.uncons body of
+  | returned == fc .|. 0x80 = case B.uncons body of
       Just (c, _) -> Left (DeviceException (exceptionCode c))
       Nothing -> Left (ShortResponse 0)
   | returned /= fc = Left (UnexpectedFunctionCode returned)
   | otherwise = Right body
   where
     answered = TransactionId (beWord16 (B.take 2 frame))
+    protocol = beWord16 (B.take 2 (B.drop 2 frame))
     returned = B.index frame 7
     body = B.drop headerLength frame
 
