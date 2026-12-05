@@ -183,6 +183,7 @@ test-suite idm-modbus-test
   import:         test
   type:           exitcode-stdio-1.0
   main-is:        Main.hs
+  other-modules:  Check
   hs-source-dirs: test
   build-depends:
     , aeson

@@ -8,6 +8,7 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
+import Check (runChecks, that)
 import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
 import Control.Exception (Exception, IOException, SomeException, bracket, finally, fromException, throwIO, toException, try)
 import Control.Monad (foldM, forever, join, void, when)
@@ -50,6 +51,7 @@ import IDM.Navigator.Write.Core
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import System.Directory (listDirectory)
+import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import System.FilePath (takeExtension, (</>))
 import System.Timeout (timeout)
@@ -62,8 +64,9 @@ main = do
   connections <- connectionChecks
   addresses <- addressChecks
   idles <- idleChecks
-  results <- mapM check (checks <> files <> drives <> logs <> connections <> addresses <> idles)
-  if and results then putStrLn "all checks passed" else exitFailure
+  patterns <- getArgs
+  passed <- runChecks patterns (map (fmap (that "it does not hold")) (checks <> files <> drives <> logs <> connections <> addresses <> idles))
+  if passed then putStrLn "all checks passed" else exitFailure
 
 -- | The checks that read the repository's files.
 scheduleFiles :: IO [(String, Bool)]
@@ -75,11 +78,6 @@ scheduleFiles = do
         not (null names) && all (either (const False) (const True) . parseSchedule) texts
       )
     ]
-
-check :: (String, Bool) -> IO Bool
-check (name, ok) = do
-  putStrLn $ (if ok then "ok    " else "FAIL  ") <> name
-  pure ok
 
 checks :: [(String, Bool)]
 checks =
