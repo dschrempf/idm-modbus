@@ -114,12 +114,16 @@ run host mode = case mode of
     samples <- readMany s (registers scope)
     mapM_ (putStrLn . render) samples
     let readings = [answerReading a | sample <- samples, Right a <- [sampleResult sample]]
+        misses = [miss f | sample <- samples, Left f <- [sampleResult sample]]
+        count m = length (filter (== m) misses)
     printf
-      "\n%d read, %d no value, %d perhaps no value, %d refused\n"
+      "\n%d read, %d no value, %d perhaps no value, %d absent, %d refused, %d failed\n"
       (length [() | Measured _ <- readings])
       (length [() | NoValue <- readings])
       (length [() | NoValueOr _ <- readings])
-      (length samples - length readings)
+      (count AbsentAddress)
+      (count Refused)
+      (count Failed)
   Capture -> connected $ \s -> do
     warn s
     samples <- probe s Table.navigator10
@@ -229,6 +233,22 @@ watch opening period regs = do
       NotOpened why -> hPutStrLn stderr (T.unpack why)
       Dropped why -> hPutStrLn stderr (endingText why)
       Retired _ _ -> pure ()
+
+-- | Why a read got no answer, as the summary counts it.
+data Miss
+  = -- | 'IllegalDataAddress', as an address of hardware not fitted answers
+    AbsentAddress
+  | -- | the controller answered with another exception
+    Refused
+  | -- | no answer, or one that does not read as the register
+    Failed
+  deriving (Eq)
+
+miss :: Failure -> Miss
+miss f = case f of
+  DeviceException IllegalDataAddress -> AbsentAddress
+  DeviceException _ -> Refused
+  _ -> Failed
 
 failureText :: Failure -> String
 failureText f = case f of
