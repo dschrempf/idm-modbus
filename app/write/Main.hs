@@ -18,7 +18,7 @@ import IDM.Navigator.Target
 import IDM.Navigator.Write
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
-import System.IO (hPutStrLn, stderr)
+import System.IO (hPutStrLn, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
 import Text.Read (readMaybe)
 
@@ -27,6 +27,8 @@ data Consent = Consented | NotConsented
 
 main :: IO ()
 main = do
+  -- names and units are German, which a locale such as C cannot encode
+  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
   case args of
     [host, addr, value] -> run host addr value NotConsented

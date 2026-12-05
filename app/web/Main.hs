@@ -28,7 +28,7 @@ import IDM.Navigator.Web.Level
 import IDM.Navigator.Web.Session
 import System.Environment (getArgs, getProgName, lookupEnv)
 import System.Exit (ExitCode (..), exitFailure)
-import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
+import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import System.Posix.Signals (Handler (..), Signal, installHandler, sigHUP, sigINT, sigTERM)
 import Text.Printf (printf)
 import Text.Read (readMaybe)
@@ -61,6 +61,8 @@ pinVariable = "IDM_PIN"
 
 main :: IO ()
 main = do
+  -- names and units are German, which a locale such as C cannot encode
+  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
   (host, mode) <- case args of
     (h : rest) -> (,) (Host h) <$> modeArg rest
