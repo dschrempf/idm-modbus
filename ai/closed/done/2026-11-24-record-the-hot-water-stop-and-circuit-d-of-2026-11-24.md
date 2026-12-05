@@ -76,3 +76,39 @@ A measurement in `doc/verification/` for the stop after hot water, and
 what it changes in `doc/heat-pump.md` ("A start and a stop"); the circuit
 D findings into `doc/web-backend.md` for `demand`, and into
 `doc/heat-pump.md` for Eco, each cited from a measurement.
+
+## Outcome
+
+Closed 2026-12-05. Four measurements, each figure read again from the
+captures, and what each changes in `doc/heat-pump.md` and
+`doc/web-backend.md` (812b126 to 02c0396):
+
+- `2026-11-26-the-end-of-a-hot-water-charge-stops-the-compressor`: six
+  charges in the eight days of the walk of 2026-11-26 behave alike; the
+  times of 2026-11-24 hold.
+- `2026-11-27-a-circuits-demand-is-no-request`: `demand` 1 for A, C and D
+  in all 22 walks with circuit pages; that it mirrors `HSx06` stays
+  likely.
+- `2026-11-28-at-its-minimum-of-10-c-a-circuits-eco-gives-no-set-flow`.
+- `2026-11-28-in-its-normal-window-a-circuit-switched-off-for-35-minutes`.
+
+Not written, as the captures do not bear them out:
+
+- M34's start at 20:55:17 on 2026-11-28 on Eco at 11 °C: graph 104 has D
+  at Normal 15 in that last minute, so the start was Normal's.
+- 14.56 °C at 11 °C, and the step of 0.65 K per 0.5 K: read, not
+  captured. The curve comes from two captured points instead (19.69 at
+  15 °C, 13.91 at 10.5 °C), and puts 10 °C near 13.3 °C all the same.
+- The Normal ranges and the 0.8 °C outdoors of 2026-11-24: the walk's
+  1.6-hour means cannot check them.
+- The pump running through Eco at 11 °C: confirmed for 10.5 °C only, from
+  the walk of 2026-12-03.
+
+Left as leads: the walk of 2026-12-03 has D on 2026-11-29 at a room target
+mean of exactly 10.1 °C for six hours, set flow near 13.1 °C and the pump
+running, which would put the cutoff between 10 and 10.1 °C, and M34
+stopping about nine minutes every two hours; no capture reads `HKD05` that
+day. A charge from rest on 2026-11-21 started M1 2:20 after the charge
+began, against the 50 s documented for a heating start.
+
+The house's part is in the house archive's note on the installation, "HK D".
