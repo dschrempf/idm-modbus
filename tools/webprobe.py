@@ -43,7 +43,10 @@ controller keeps a sampled history of the sensors it plots, and of whether it
 was heating, making hot water or defrosting. A register says what is true now
 and a page says what has accumulated; the graph is what says when the machine
 ran, which is what a rise in a counter has to be attributed to. It reaches back
-about a week. `traverse` lists every channel that could be plotted, which is
+about a week, and is exact only back to the controller's last restart, which
+lays out anew the history before it, a state's points some 20 s late
+(doc/web-backend.md, "Graphs"); at Fachmann level the walk reads the log,
+N2_LOG_HISTORY, that dates a restart. `traverse` lists every channel that could be plotted, which is
 more than any graph holds -- but reading a channel no graph holds would mean
 creating one, and that is a `save`.
 
