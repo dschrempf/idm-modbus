@@ -23,7 +23,8 @@ waits on the branch `unit-id-check` for one `idm-dump HOST` showing that the
 Navigator answers with unit 1. The sdist and the bounds of
 [tests-and-packaging.md](tests-and-packaging.md) are fixed too. Each
 defect's **Status** names its commit. None of the fixes ran on the machine;
-the next PV run is their first.
+the next PV run is their first. What is left of them is the note
+`loose-ends-of-the-review-fixes`.
 
 The design, D1 to D10, is untouched.
 
