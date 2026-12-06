@@ -102,12 +102,8 @@ withSession pace host port pin action =
   bracket (open pace host port pin) (either (const (pure ())) close) $
     either (pure . Left) (fmap Right . action)
 
--- | @N2_SYSTEM_INFO@, which Kunde level shows.
-systemInfo :: SettingId
-systemInfo = SettingId "4754"
-
 readSoftware :: C.Session -> IO (Either Unread WebVersion)
-readSoftware l = either (Left . Failed) softwareOf <$> askForOn setting l (SettingDetail systemInfo)
+readSoftware l = either (Left . Failed) softwareOf <$> askForOn setting l (SettingDetail n2SystemInfo)
 
 -- | The version @N2_SYSTEM_INFO@ prints.
 softwareOf :: Setting -> Either Unread WebVersion

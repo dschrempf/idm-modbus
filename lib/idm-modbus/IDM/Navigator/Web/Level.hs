@@ -105,7 +105,7 @@ enterFachmann w = andThen (statusForCode s) $ \before ->
           )
   where
     s = writableSession w
-    SettingId codeEntry = codeEntrySetting
+    SettingId codeEntry = n2CodeEntryExpert
 
 -- | The status whose clock spells the code. The code arrives later than the
 -- clock was read, by at most the answer's way back, the pause and the send;
@@ -167,7 +167,3 @@ change s before request =
 -- interface asks for the notifications a second after acknowledging one.
 settleMicroseconds :: Int
 settleMicroseconds = 1000000
-
--- | @N2_CODE_ENTRY_EXPERT@, at the root of the settings tree.
-codeEntrySetting :: SettingId
-codeEntrySetting = SettingId "12503"

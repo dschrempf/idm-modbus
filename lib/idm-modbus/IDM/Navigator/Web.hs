@@ -24,6 +24,19 @@ module IDM.Navigator.Web
   ( -- * Requests
     SettingId (..),
     settingsRoot,
+
+    -- * Settings by name
+    -- $named
+    n2SystemInfo,
+    n2Sensors,
+    n2EvrOverview,
+    n2ModulationOverview,
+    n2PvPower,
+    n2Gltmon,
+    n2ServiceInfo,
+    n2CodeEntryExpert,
+
+    -- * Queries
     GraphId (..),
     Span (..),
     Query (..),
@@ -94,6 +107,47 @@ newtype SettingId = SettingId Text
 
 settingsRoot :: SettingId
 settingsRoot = SettingId "-1"
+
+-- $named
+-- The settings this package reads or writes, each named after the
+-- manufacturer's identifier, @N2_SENSORS@ as 'n2Sensors'. The ids are those
+-- of the settings tree on the software the table describes; nothing says
+-- that they hold on another. Some answer at
+-- Fachmann level only, and at Kunde a @detail@ of them stalls or is refused
+-- (@doc\/web-backend.md@).
+
+-- | @N2_SYSTEM_INFO@, the page that prints the software, at Kunde level.
+n2SystemInfo :: SettingId
+n2SystemInfo = SettingId "4754"
+
+-- | @N2_SENSORS@, the sensor values, the refrigerant circuit's among them.
+n2Sensors :: SettingId
+n2Sensors = SettingId "4768"
+
+-- | @N2_EVR_OVERVIEW@, the expansion valve; at Fachmann level only.
+n2EvrOverview :: SettingId
+n2EvrOverview = SettingId "5888"
+
+-- | @N2_MODULATION_OVERVIEW@, the inverter; at Fachmann level only.
+n2ModulationOverview :: SettingId
+n2ModulationOverview = SettingId "6245"
+
+-- | @N2_PV_POWER@, the PV control's page.
+n2PvPower :: SettingId
+n2PvPower = SettingId "10263"
+
+-- | @N2_GLTMON@, the register page; at Fachmann level only.
+n2Gltmon :: SettingId
+n2Gltmon = SettingId "12763"
+
+-- | @N2_SERVICE_INFO@; at Fachmann level only.
+n2ServiceInfo :: SettingId
+n2ServiceInfo = SettingId "4838"
+
+-- | @N2_CODE_ENTRY_EXPERT@, at the root of the settings tree, the item of
+-- type @actioncode@ the code of the Fachmann level is saved into.
+n2CodeEntryExpert :: SettingId
+n2CodeEntryExpert = SettingId "12503"
 
 -- | A graph, as @graph@\/@overview@ numbers it.
 newtype GraphId = GraphId Int

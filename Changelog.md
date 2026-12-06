@@ -156,7 +156,10 @@ Nothing has been released yet; this is the package as it stands.
   `operation` reads the `system` overview's `heatpump` to an `Operation`:
   its `OperationMode` and the bits of `info`, each a `Reason`, and
   `Unnamed` for a bit the mode does not name; `reasonBits` and `reasonKey`
-  transcribe the web interface's tables. `redact` strips the myiDM
+  transcribe the web interface's tables. The settings the package knows by
+  name are exported by it, after the manufacturer's identifier:
+  `n2SystemInfo`, `n2Sensors`, `n2EvrOverview`, `n2ModulationOverview`,
+  `n2PvPower`, `n2Gltmon`, `n2ServiceInfo` and `n2CodeEntryExpert`. `redact` strips the myiDM
   identifier and the MAC address, in either case and in keys as well as
   values, and the session identifier at any depth. A session reads the
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`
