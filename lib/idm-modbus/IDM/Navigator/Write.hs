@@ -29,7 +29,8 @@ where
 
 import Control.Concurrent (threadDelay)
 import IDM.Modbus.TCP.Internal
-import IDM.Navigator.Client (Poll (..), Writable, sessionConnection, sessionPoll, writableSession)
+import IDM.Navigator.Client (Writable, writableSession)
+import IDM.Navigator.Client.Internal (Poll (..), Session (..))
 import IDM.Navigator.Register (Value)
 import IDM.Navigator.Target
 import IDM.Navigator.Write.Core

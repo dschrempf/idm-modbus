@@ -51,7 +51,7 @@ import Control.Monad (void)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
-import IDM.Navigator.Client (Session)
+import IDM.Navigator.Client (Session, SessionView)
 import IDM.Navigator.Link (Exchange (..), LinkOn, Reply (..), SkipReason (..), linkOpenings, readAt, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
 import IDM.Navigator.Rounds
@@ -62,25 +62,25 @@ import IDM.Navigator.Write (Outcome (..))
 data Command = Command (Target 'Free) Value
   deriving (Show, Eq)
 
--- | A driver, on sessions of type @s@, whose step ends for reasons of type
--- @r@.
-data DriveOn s r = Drive
+-- | A driver, on sessions viewed as @v@, whose step ends for reasons of
+-- type @r@.
+data DriveOn v r = Drive
   { -- | read every round, beside what the needs name
     driveRegisters :: [Register],
     -- | what to write after a round, handed the reads of 'driveRegisters'
     -- only; 'Left' ends the drive, for the step's own reason
-    driveStep :: RoundOn s -> IO (Either r [Command]),
+    driveStep :: RoundOn v -> IO (Either r [Command]),
     -- | written in this order on every exit
     driveFinal :: [Command]
   }
 
-type Drive r = DriveOn Session r
+type Drive r = DriveOn SessionView r
 
 -- | What a drive reports as it goes.
-data DriveEventOn s
+data DriveEventOn v
   = -- | a read, or a session's opening, failed opening, loss or retirement;
     -- also those of the writes and the finals
-    RoundEvent (RoundEventOn s)
+    RoundEvent (RoundEventOn v)
   | Wrote Command (Outcome 'Free)
   | -- | nothing was sent: no session, as after a write that ended the one
     -- there was, or one that runs other software than the table describes
@@ -88,7 +88,7 @@ data DriveEventOn s
   | -- | the finals begin; their writes follow as 'Wrote' or 'Skipped'
     Finals
 
-type DriveEvent = DriveEventOn Session
+type DriveEvent = DriveEventOn SessionView
 
 -- | How a drive ended: its step's reason, or an exception, a signal's among
 -- them. The finals have gone out either way.

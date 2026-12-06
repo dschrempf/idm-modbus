@@ -67,13 +67,13 @@ import Data.Bifunctor (first)
 import qualified Data.Text as T
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Ending)
-import IDM.Navigator.Client (Poll (..), Sample, Session, close, ended, readOne, sessionIdleSeconds, sessionPoll, writable)
+import IDM.Navigator.Client (Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleSeconds, sessionPoll, sessionView, writable)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Register (Register, Value)
 import IDM.Navigator.Target (Target)
 import IDM.Navigator.Write (Outcome, write)
 
-type LinkEvent = LinkEventOn Session Ending
+type LinkEvent = LinkEventOn SessionView Ending
 
 -- | A write of any target on one session.
 newtype Writer m = Writer (forall c. Target c -> Value -> m (Outcome c))
@@ -89,14 +89,14 @@ data LinkRequests m s v = LinkRequests
 
 -- | The requests of a link on the controller, a session made by the action
 -- given. An opening that throws an 'IOException' opens none, and says why.
-sessionRequests :: IO Session -> LinkRequests IO Session Session
+sessionRequests :: IO Session -> LinkRequests IO Session SessionView
 sessionRequests opening =
   LinkRequests
     { linkSessions =
         Sessions
           { openSession = first (T.pack . show) <$> (try opening :: IO (Either IOException Session)),
             closeSession = close,
-            viewOf = id,
+            viewOf = sessionView,
             endedOf = ended,
             idleFor = sessionIdleSeconds,
             idleLimit = seconds . pollIdleLimitMicroseconds . sessionPoll,
@@ -123,7 +123,7 @@ data LinkOn s v = Link
     linkWriterOn :: s -> Maybe (Writer IO)
   }
 
-type Link = LinkOn Session Session
+type Link = LinkOn Session SessionView
 
 -- | A link in the state given; 'holding' 'Nothing' for one that opens its
 -- session when first asked.

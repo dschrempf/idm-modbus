@@ -53,14 +53,15 @@ import Data.Text (Text)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address, Ending)
-import IDM.Navigator.Client (Sample (..), Session)
+import IDM.Navigator.Client (Sample (..), Session, SessionView)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), readAt, withLink)
 import IDM.Navigator.Register (Register (..))
 
 -- | One read of a round: what was asked, when, on which session, and what
--- came back. The session is a parameter so that the test suite can read a
--- round off a fake controller; a program reads it on a 'Session'.
-data AskedOn s = Asked
+-- came back. A session is seen as its view, of type @v@, a parameter so that
+-- the test suite can read a round off a fake controller; a program reads
+-- it as a 'SessionView'.
+data AskedOn v = Asked
   { askedRegister :: Register,
     -- | the local time the read was asked of the link, the stamp of its
     -- capture line; the link may wait for another request, and the pause
@@ -68,52 +69,53 @@ data AskedOn s = Asked
     askedAt :: ZonedTime,
     -- | the same moment on the monotonic clock, in seconds, for durations
     askedMonotonic :: Double,
-    -- | 'Nothing' where no session was open
-    askedSession :: Maybe s,
+    -- | the session the read went out on; 'Nothing' where no session was
+    -- open
+    askedSession :: Maybe v,
     -- | 'Nothing' where no session was open, so nothing was sent
     askedSample :: Maybe Sample
   }
 
-type Asked = AskedOn Session
+type Asked = AskedOn SessionView
 
-data RoundOn s = Round
+data RoundOn v = Round
   { -- | every register asked, each once, in the order given
-    roundReads :: [AskedOn s],
+    roundReads :: [AskedOn v],
     -- | the session the round's last read went out on, where that read did
     -- not end it; 'Nothing' if it was lost or none could be opened
-    roundSession :: Maybe s
+    roundSession :: Maybe v
   }
 
-type Round = RoundOn Session
+type Round = RoundOn SessionView
 
 -- | The sample of an address, where the round asked it on a session: an
 -- answer or a failure.
-roundSample :: RoundOn s -> Address -> Maybe Sample
+roundSample :: RoundOn v -> Address -> Maybe Sample
 roundSample r a = find ((== a) . registerAddress . askedRegister) (roundReads r) >>= askedSample
 
 -- | The round with the reads of the registers given only.
-restrict :: [Register] -> RoundOn s -> RoundOn s
+restrict :: [Register] -> RoundOn v -> RoundOn v
 restrict named r =
   r {roundReads = filter ((`elem` map registerAddress named) . registerAddress . askedRegister) (roundReads r)}
 
 -- | What a round reports as it goes, so that a capture can print each read
 -- when it is made, and a session's opening and loss are in the stream.
-data RoundEventOn s
-  = ReadDone (AskedOn s)
+data RoundEventOn v
+  = ReadDone (AskedOn v)
   | -- | a session was opened, and read the software
-    Opened s
+    Opened v
   | -- | why no session could be opened; the round asks nothing
     NotOpened Text
   | -- | why the session ended; it is closed, and the round asks nothing more
     Dropped Ending
   | -- | the session had been idle the seconds given, past its limit, and is
     -- closed before it is asked anything; a new one is opened in its place
-    Retired s Double
+    Retired v Double
 
-type RoundEvent = RoundEventOn Session
+type RoundEvent = RoundEventOn SessionView
 
 -- | What a link did, as a round reports it.
-fromLink :: LinkEventOn s Ending -> RoundEventOn s
+fromLink :: LinkEventOn v Ending -> RoundEventOn v
 fromLink e = case e of
   SessionOpened s -> Opened s
   SessionNotOpened why -> NotOpened why
@@ -121,9 +123,9 @@ fromLink e = case e of
   SessionRetired s idle -> Retired s idle
 
 -- | The requests a round is made of.
-data RoundRequests m s = RoundRequests
+data RoundRequests m v = RoundRequests
   { -- | a read through the link
-    readThrough :: Register -> m (Reply s Ending Sample),
+    readThrough :: Register -> m (Reply v Ending Sample),
     localClock :: m ZonedTime,
     -- | seconds
     monotonicClock :: m Double
@@ -139,7 +141,7 @@ roundRequestsOn link = RoundRequests (readAt link) getZonedTime getMonotonicTime
 --
 -- A read that found no session, or whose failure ended the connection,
 -- leaves the reads after it unasked.
-readRound :: (Monad m) => RoundRequests m s -> (RoundEventOn s -> m ()) -> [Register] -> m (RoundOn s)
+readRound :: (Monad m) => RoundRequests m v -> (RoundEventOn v -> m ()) -> [Register] -> m (RoundOn v)
 readRound requests report = go True Nothing []
   where
     go _ held done [] = pure (Round (reverse done) held)
@@ -172,22 +174,22 @@ newtype Period = Period Int
 
 -- | A part of a program: the registers it reads each round, and what it does
 -- with them.
-data NeedOn s = Need [Register] (RoundOn s -> IO ())
+data NeedOn v = Need [Register] (RoundOn v -> IO ())
 
-type Need = NeedOn Session
+type Need = NeedOn SessionView
 
 -- | A need of the registers given, which a round hands the reads of those
 -- registers, and of no others.
-need :: [Register] -> (RoundOn s -> IO ()) -> NeedOn s
+need :: [Register] -> (RoundOn v -> IO ()) -> NeedOn v
 need = Need
 
 -- | The registers a round of the needs reads: every one some need names,
 -- each once, in the order of first mention.
-needed :: [NeedOn s] -> [Register]
+needed :: [NeedOn v] -> [Register]
 needed needs = nubBy ((==) `on` registerAddress) (concat [regs | Need regs _ <- needs])
 
 -- | Hand a need the reads of a round that it named.
-handOver :: RoundOn s -> NeedOn s -> IO ()
+handOver :: RoundOn v -> NeedOn v -> IO ()
 handOver r (Need named handle) = handle (restrict named r)
 
 -- | Round after round, every period, on a link of its own, until an
@@ -199,7 +201,7 @@ rounds opening report period needs = withLink opening (\link -> roundsWith (roun
 --
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
-roundsWith :: RoundRequests IO s -> (RoundEventOn s -> IO ()) -> Period -> [NeedOn s] -> IO a
+roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
 roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go
   where
     regs = needed needs

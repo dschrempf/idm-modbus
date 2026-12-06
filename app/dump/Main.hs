@@ -110,7 +110,7 @@ usage = do
 run :: String -> Mode -> IO ()
 run host mode = case mode of
   Report scope -> connected $ \s -> do
-    warn s
+    warn (sessionView s)
     samples <- readMany s (registers scope)
     mapM_ (putStrLn . render) samples
     let readings = [answerReading a | sample <- samples, Right a <- [sampleResult sample]]
@@ -125,13 +125,13 @@ run host mode = case mode of
       (count Refused)
       (count Failed)
   Capture -> connected $ \s -> do
-    warn s
+    warn (sessionView s)
     samples <- probe s Table.navigator10
     putStrLn (capture s (map (\sample -> readFields (sampleRegister sample) (Just (sampleResult sample))) samples))
   Watch period regs -> watch (open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit) period regs
   Widths addrs -> connected $ \s -> do
-    warn s
-    answers <- mapM (widths (sessionConnection s)) addrs
+    warn (sessionView s)
+    answers <- mapM (widths s) addrs
     putStrLn (capture s (map widthEntry (concat answers)))
   where
     connected = withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
@@ -170,12 +170,12 @@ render s =
 
 -- | On the terminal, both versions, where the session read another software
 -- than the table describes.
-warn :: Session -> IO ()
-warn s =
+warn :: SessionView -> IO ()
+warn v =
   either
     (hPutStrLn stderr . ("warning: " <>) . T.unpack . mismatchText (T.pack . show) modbusVersionText Table.navigator10Software)
     (const (pure ()))
-    (writable s)
+    (viewWritable v)
 
 -- | A capture: the software the session read, and the entries.
 capture :: Session -> [[(String, String)]] -> String
@@ -197,10 +197,10 @@ data WidthRead = WidthRead Address Quantity (Either Failure B.ByteString)
 -- asked for two, while the address inside it refuses on its own. A register
 -- followed by another answers for two as well, which is why the address after
 -- it is read too.
-widths :: Connection -> Address -> IO [WidthRead]
-widths conn a@(Address n) =
+widths :: Session -> Address -> IO [WidthRead]
+widths s a@(Address n) =
   mapM
-    (\(at, q) -> WidthRead at q <$> readRegisters conn ReadHoldingRegisters at q <* pause)
+    (\(at, q) -> WidthRead at q <$> readAddress s at q <* pause)
     [(a, singleRegister), (a, registerPair), (Address (n + 1), singleRegister)]
   where
     pause = threadDelay (pollIntervalMicroseconds defaultPoll)
@@ -227,7 +227,7 @@ watch opening period regs = do
   where
     report e = case e of
       ReadDone a -> putStrLn (watchLine a)
-      Opened s -> warn s
+      Opened v -> warn v
       NotOpened why -> hPutStrLn stderr (T.unpack why)
       Dropped why -> hPutStrLn stderr (endingText why)
       Retired _ _ -> pure ()
