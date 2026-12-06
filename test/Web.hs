@@ -1,0 +1,540 @@
+{-# LANGUAGE LambdaCase #-}
+
+-- |
+-- Module      :  Web
+-- Description :  Checks of a web link, a web round and the hold of the Fachmann level, against fakes
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+module Web (webLinkChecks, webRoundChecks) where
+
+import Check (Check, expect, that)
+import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
+import Control.Concurrent.Async (ExceptionInLinkedThread (..))
+import Control.Exception (Exception, SomeException, fromException, onException, throwIO, try)
+import Control.Monad (replicateM, when)
+import Control.Monad.Trans.State.Strict (State, modify, runState)
+import qualified Data.Aeson as A
+import qualified Data.ByteString.Lazy.Char8 as BL
+import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
+import Data.Maybe (mapMaybe)
+import qualified Data.Text as T
+import Data.Time (LocalTime (..), ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
+import GHC.Clock (getMonotonicTime)
+import IDM.Navigator.Web (Query (..), SettingId (..), Status (..), UserLevel (..))
+import IDM.Navigator.Web.Fachmann
+import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), Sent (..))
+import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), Reply (..), SentAt (..), Sessions (..), SkipReason (..))
+import qualified IDM.Navigator.Web.Link as WL
+import qualified IDM.Navigator.Web.Rounds as WR
+import IDM.Navigator.Web.Session (Failure (..))
+import System.Timeout (timeout)
+
+-- | What a fake web backend has seen, its sessions numbered from 1 in the
+-- order opened, and viewed as ten times their number.
+data Fake = Fake
+  { fakeOpened :: IORef Int,
+    -- | how many sessions may open; the rest fail
+    fakeOpenable :: Int,
+    fakeInFlight :: IORef Int,
+    -- | whether a request arrived while another was in flight
+    fakeOverlapped :: IORef Bool,
+    -- | as a connection does: a request's failure
+    fakeEnded :: IORef [(Int, String)],
+    -- | what the fake was asked, latest first
+    fakeLog :: IORef [String]
+  }
+
+newFake :: Int -> IO Fake
+newFake openable = Fake <$> newIORef 0 <*> pure openable <*> newIORef 0 <*> newIORef False <*> newIORef [] <*> newIORef []
+
+said :: Fake -> String -> IO ()
+said f m = atomicModifyIORef' (fakeLog f) (\ms -> (m : ms, ()))
+
+sayings :: Fake -> IO [String]
+sayings f = reverse <$> readIORef (fakeLog f)
+
+-- | A request on a session, as the fake sees it.
+asking :: Fake -> IO a -> IO a
+asking f act = do
+  n <- atomicModifyIORef' (fakeInFlight f) (\k -> (k + 1, k + 1))
+  when (n > 1) (writeIORef (fakeOverlapped f) True)
+  r <- act `onException` leave
+  r <$ leave
+  where
+    leave = atomicModifyIORef' (fakeInFlight f) (\k -> (k - 1, ()))
+
+-- | End the session given, as a request's failure does.
+endSession :: Fake -> Int -> String -> IO ()
+endSession f s why = atomicModifyIORef' (fakeEnded f) (\es -> ((s, why) : es, ()))
+
+-- | A web link's requests of the fake: the answers to a query and the
+-- level's writes on each session.
+fakeRequests :: Fake -> (Int -> Query -> IO (Either Failure [A.Value])) -> (Int -> Maybe (WL.LevelWrites IO)) -> WL.LinkRequests IO Int Int
+fakeRequests f answer writes =
+  WL.LinkRequests
+    { WL.linkSessions =
+        Sessions
+          { openSession = do
+              n <- atomicModifyIORef' (fakeOpened f) (\k -> (k + 1, k + 1))
+              pure (if n <= fakeOpenable f then Right n else Left (T.pack "refused")),
+            closeSession = const (pure ()),
+            viewOf = (* 10),
+            endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
+            idleFor = const (pure 0),
+            idleLimit = const (1 / 0),
+            pauseBetween = const 0,
+            pacingClock = getMonotonicTime,
+            pacingSleep = threadDelay . ceiling . (* 1e6),
+            wallClock = getZonedTime
+          },
+      WL.askOn = \s q -> asking f (answer s q),
+      WL.levelWritesOn = writes
+    }
+
+-- | A status answer at the level given.
+statusMessage :: UserLevel -> A.Value
+statusMessage l = json ("{\"status\":{\"userlevel\":" <> show (code l) <> ",\"jsonVersion\":11,\"timestamp\":1790697120000}}")
+  where
+    code level = case level of
+      Customer -> 0 :: Int
+      Fachmann -> 2
+      OtherLevel n -> n
+
+json :: String -> A.Value
+json s = case A.decode (BL.pack s) of
+  Just v -> v
+  Nothing -> error ("not JSON: " <> s)
+
+-- | Every query answered with a status at Kunde, after the seconds given.
+answeringAfter :: Double -> Int -> Query -> IO (Either Failure [A.Value])
+answeringAfter t _ _ = threadDelay (ceiling (t * 1e6)) >> pure (Right [statusMessage Customer])
+
+-- | The session a reply's request went out on, if it went out.
+answeredOn :: Reply v e a -> Maybe v
+answeredOn r = either (const Nothing) (Just . exchangeSession) (replyResult r)
+
+data Boom = Boom
+  deriving (Show, Eq)
+
+instance Exception Boom
+
+webLinkChecks :: IO [Check]
+webLinkChecks = do
+  results <-
+    timeout 30000000 $
+      sequence
+        [ oneAtATime,
+          reopened,
+          levelOnTableSoftware,
+          entryWaitsUnlocked,
+          exitGivesUpOnUnreadSoftware,
+          exitGivesUpWithoutSession,
+          renewing,
+          fallingBack,
+          givingUp,
+          beginningAtFachmann,
+          refusedAtOtherSoftware,
+          cancelledInRequest,
+          holdDies
+        ]
+  pure $ case results of
+    Just cs -> cs
+    Nothing -> [("the checks of a web link and the hold", Left "they did not end within 30 s")]
+
+-- | Several threads at once: one request at a time, each reply naming the
+-- session by its view, and one opening among them.
+oneAtATime :: IO Check
+oneAtATime = do
+  f <- newFake 1
+  link <- WL.newLink (fakeRequests f (answeringAfter 0.01) (const Nothing)) (WL.holding Nothing)
+  waits <- replicateM 8 $ do
+    done <- newEmptyMVar
+    _ <- forkIO (WL.askStatus link >>= putMVar done)
+    pure (readMVar done)
+  replies <- sequence waits
+  overlapped <- readIORef (fakeOverlapped f)
+  pure
+    ( "a web link sends one request at a time from several threads, and names a reply by the session's view",
+      do
+        that "two requests were in flight at once" (not overlapped)
+        expect (map answeredOn replies) (replicate 8 (Just 10))
+        expect (concatMap replyBefore replies) [SessionOpened 10]
+        expect [statusUserLevel <$> exchangeResult x | Right x <- map replyResult replies] (replicate 8 (Right Customer))
+    )
+
+-- | A request that ended its session, and the opening for the next.
+reopened :: IO Check
+reopened = do
+  f <- newFake 2
+  let answer s q
+        | s == 1 = Left NoAnswer <$ endSession f s "an answer did not come in time"
+        | otherwise = answeringAfter 0 s q
+  link <- WL.newLink (fakeRequests f answer (const Nothing)) (WL.holding Nothing)
+  first <- WL.ask link StatusOverview
+  second <- WL.ask link StatusOverview
+  pure
+    ( "a web link drops a session a request ended, and opens another for the next",
+      do
+        expect (fmap exchangeEnded (replyResult first)) (Right (Just "an answer did not come in time"))
+        expect (replyBefore first) [SessionOpened 10]
+        expect (replyBefore second) [SessionOpened 20]
+        expect (answeredOn second) (Just 20)
+    )
+
+-- | No level write on a session the table does not describe, and nothing
+-- asked.
+levelOnTableSoftware :: IO Check
+levelOnTableSoftware = do
+  f <- newFake 1
+  link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing)) (WL.holding Nothing)
+  entry <- WL.enterFachmann link
+  exit <- WL.leaveFachmann link
+  pure
+    ( "a web link changes the level only on a session on the table's software, and sends nothing on another",
+      do
+        expect (either Just (const Nothing) (replyResult entry)) (Just SoftwareDiffers)
+        expect (either Just (const Nothing) (replyResult exit)) (Just SoftwareDiffers)
+    )
+
+-- | An entry near the hour lets another request through while it waits.
+entryWaitsUnlocked :: IO Check
+entryWaitsUnlocked = do
+  f <- newFake 1
+  let writes =
+        WL.LevelWrites
+          { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
+            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (Sent Customer Fachmann []))),
+            WL.writeLeave = pure (Right AlreadyCustomer)
+          }
+      answer s q = said f "status" >> answeringAfter 0 s q
+  link <- WL.newLink (fakeRequests f answer (const (Just writes))) (WL.holding Nothing)
+  done <- newEmptyMVar
+  _ <- forkIO (WL.enterFachmann link >>= putMVar done)
+  threadDelay 100000
+  asked <- timeout 150000 (WL.askStatus link)
+  entry <- takeMVar done
+  order <- sayings f
+  pure
+    ( "an entry near the hour waits for it to turn with the web link's lock released",
+      do
+        that "a request waited for the entry's wait" (maybe False (const True) asked)
+        expect order ["once", "status", "after the hour"]
+        expect (replyBefore entry) [SessionOpened 10]
+        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (Sent Customer Fachmann []))))
+    )
+
+-- | The writes of a session on which an entry takes and a leave fails,
+-- ending the session.
+failingLeave :: Fake -> Int -> Maybe (WL.LevelWrites IO)
+failingLeave f s
+  | s == 1 =
+      Just
+        WL.LevelWrites
+          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (Sent Customer Fachmann [])))),
+            WL.writeEntryAfterTheHour = pure (Right (EntrySent (Sent Customer Fachmann []))),
+            WL.writeLeave = do
+              said f "leave"
+              endSession f s "an answer did not come in time"
+              pure (Left NoAnswer)
+          }
+  -- the sessions after the first could not read the software
+  | otherwise = Nothing
+
+-- | A hold through a link of the fake, whose action returns once the entry
+-- took; the events it reported.
+holdThrough :: Fake -> IO (Either (NotHeld Int) (), [HoldEventOn Int String])
+holdThrough f = do
+  link <- WL.newLink (fakeRequests f (answeringAfter 0) (failingLeave f)) (WL.holding Nothing)
+  events <- newIORef []
+  entered <- newEmptyMVar
+  let report e = do
+        modifyIORef' events (e :)
+        case e of
+          LevelChanged _ LevelEntered _ -> putMVar entered ()
+          _ -> pure ()
+  r <- withFachmannOn (holdRequestsOn (== 10) link) report (takeMVar entered)
+  (,) r . reverse <$> readIORef events
+
+-- | W1: the leave on exit fails on the link's session, and the new session
+-- could not read the software: the leave gives up there.
+exitGivesUpOnUnreadSoftware :: IO Check
+exitGivesUpOnUnreadSoftware = do
+  f <- newFake 2
+  (r, events) <- holdThrough f
+  leaves <- filter (== "leave") <$> sayings f
+  pure
+    ( "the leave on exit tries a new session where the request failed, and gives up where that one could not read the software",
+      do
+        expect r (Right ())
+        expect (length leaves) 1
+        expect
+          [e | e <- events, notLink e]
+          [ LevelChanged (Just 10) LevelEntered (Just Fachmann),
+            ExitNotLeft (LeaveFailed NoAnswer),
+            ExitNotLeft (LeaveUnsent SoftwareDiffers)
+          ]
+        that "the second session was not opened" (HoldLink (SessionOpened 20) `elem` events)
+    )
+
+-- | The leave on exit, where no new session opens, tries once more only.
+exitGivesUpWithoutSession :: IO Check
+exitGivesUpWithoutSession = do
+  f <- newFake 1
+  (r, events) <- holdThrough f
+  pure
+    ( "the leave on exit gives up after a second try that found no session",
+      do
+        expect r (Right ())
+        expect
+          [e | e <- events, notLink e]
+          [ LevelChanged (Just 10) LevelEntered (Just Fachmann),
+            ExitNotLeft (LeaveFailed NoAnswer),
+            ExitNotLeft (LeaveUnsent NoSession)
+          ]
+    )
+
+notLink :: HoldEventOn v e -> Bool
+notLink = \case
+  HoldLink _ -> False
+  _ -> True
+
+-- | A fake controller for the hold, on a clock of its own that the hold's
+-- sleeps advance.
+data Controller = Controller
+  { ctlLevel :: IORef UserLevel,
+    -- | whether an entry takes
+    ctlTakes :: Bool,
+    ctlClock :: IORef Double,
+    -- | what was asked, and when, latest first
+    ctlLog :: IORef [(Double, String)],
+    -- | what the hold reported, and when, latest first
+    ctlEvents :: IORef [(Double, HoldEventOn Int String)]
+  }
+
+newController :: UserLevel -> Bool -> IO Controller
+newController l takes = Controller <$> newIORef l <*> pure takes <*> newIORef 0 <*> newIORef [] <*> newIORef []
+
+logged :: Controller -> String -> IO ()
+logged c m = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlLog c) ((t, m) :)
+
+-- | A reply on session 1, sent at once.
+onSession :: a -> Reply Int String a
+onSession a = Reply [] (Right (Exchange 1 (SentAt stamp 0) a Nothing))
+
+stamp :: ZonedTime
+stamp = parseTimeOrError False defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Ez" "2026-12-06T12:00:00+01:00"
+
+controllerRequests :: Controller -> HoldRequests IO Int String
+controllerRequests c =
+  HoldRequests
+    { holdStatus = do
+        logged c "status"
+        l <- readIORef (ctlLevel c)
+        pure (onSession (Right (Status l (LocalTime (fromGregorian 2026 12 6) midnight) 11))),
+      holdEnter = do
+        logged c "enter"
+        before <- readIORef (ctlLevel c)
+        case before of
+          Customer
+            | ctlTakes c -> onSession (Right (EntrySent (Sent Customer Fachmann []))) <$ writeIORef (ctlLevel c) Fachmann
+            | otherwise -> pure (onSession (Right (EntrySent (Sent Customer Customer []))))
+          Fachmann -> pure (onSession (Right AlreadyFachmann))
+          OtherLevel n -> pure (onSession (Right (EntryDeclined n))),
+      holdLeave = do
+        logged c "leave"
+        before <- readIORef (ctlLevel c)
+        case before of
+          Fachmann -> onSession (Right (ExitSent (Sent Fachmann Customer []))) <$ writeIORef (ctlLevel c) Customer
+          Customer -> pure (onSession (Right AlreadyCustomer))
+          OtherLevel n -> pure (onSession (Right (ExitDeclined n))),
+      holdWritable = const True,
+      holdReopen = logged c "reopen",
+      holdClock = readIORef (ctlClock c),
+      -- the action, in another thread, gets a turn between two rounds
+      holdSleep = \t -> modifyIORef' (ctlClock c) (+ t) >> threadDelay 100
+    }
+
+reportTo :: Controller -> HoldEventOn Int String -> IO ()
+reportTo c e = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlEvents c) ((t, e) :)
+
+-- | The changes the hold reported, and when.
+changes :: Controller -> IO [(Double, Change)]
+changes c = mapMaybe change . reverse <$> readIORef (ctlEvents c)
+  where
+    change (t, e) = case e of
+      LevelChanged _ ch _ -> Just (t, ch)
+      _ -> Nothing
+
+-- | Wait until the controller's clock reaches the seconds given.
+untilClock :: Controller -> Double -> IO ()
+untilClock c t = readIORef (ctlClock c) >>= \now -> when (now < t) (threadDelay 200 >> untilClock c t)
+
+-- | Wait until the hold reports the change given.
+untilChange :: Controller -> Change -> IO ()
+untilChange c ch = changes c >>= \cs -> when (ch `notElem` map snd cs) (threadDelay 200 >> untilChange c ch)
+
+renewing :: IO Check
+renewing = do
+  c <- newController Customer True
+  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 7000)
+  cs <- changes c
+  pure
+    ( "the hold enters at once, renews 55 minutes from each entry by leaving and entering 30 s later, and leaves on exit",
+      do
+        expect r (Right ())
+        expect (take 5 cs) [(0, LevelEntered), (3300, LevelLeaving), (3330, LevelRenewed), (6630, LevelLeaving), (6660, LevelRenewed)]
+        expect (map snd (drop 5 cs)) [LevelLeft]
+    )
+
+fallingBack :: IO Check
+fallingBack = do
+  c <- newController Customer True
+  r <- withFachmannOn (controllerRequests c) (reportTo c) $ do
+    untilClock c 600
+    writeIORef (ctlLevel c) Customer
+    untilChange c LevelFellBack
+    untilClock c 1200
+  cs <- changes c
+  pure
+    ( "the hold enters again in the round after it saw the level fall back",
+      do
+        expect r (Right ())
+        expect (map snd cs) [LevelEntered, LevelFellBack, LevelEntered, LevelLeft]
+        case cs of
+          [_, (fell, _), (again, _), _] -> expect (again - fell) holdPeriodSeconds
+          _ -> Right ()
+    )
+
+givingUp :: IO Check
+givingUp = do
+  c <- newController Customer False
+  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilChange c LevelGaveUp)
+  cs <- changes c
+  asked <- reverse <$> readIORef (ctlLog c)
+  let failed = LevelFailed (AnsweredAt Customer)
+  pure
+    ( "the hold tries 30 s apart, gives up after three tries, and leaves on exit only after reading Kunde twice",
+      do
+        expect r (Right ())
+        expect cs [(0, failed), (30, failed), (60, failed), (90, LevelGaveUp)]
+        -- the leave on exit, after an entry that may still take
+        expect (map snd (dropWhile ((/= "leave") . snd) asked)) ["leave", "leave"]
+    )
+
+beginningAtFachmann :: IO Check
+beginningAtFachmann = do
+  c <- newController Fachmann True
+  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 60)
+  cs <- changes c
+  pure
+    ( "the hold leaves a Fachmann level standing as it begins, and enters its own 30 s later",
+      do
+        expect r (Right ())
+        expect (take 2 cs) [(0, LevelLeaving), (30, LevelRenewed)]
+    )
+
+refusedAtOtherSoftware :: IO Check
+refusedAtOtherSoftware = do
+  c <- newController Customer True
+  ran <- newIORef False
+  r <- withFachmannOn (controllerRequests c) {holdWritable = const False} (reportTo c) (writeIORef ran True)
+  other <- newController (OtherLevel 4) True
+  r' <- withFachmannOn (controllerRequests other) (reportTo other) (writeIORef ran True)
+  didRun <- readIORef ran
+  pure
+    ( "the hold runs nothing on other software or at another level, and says why",
+      do
+        expect r (Left (HeldUnwritable 1))
+        expect r' (Left (HeldAt 4))
+        that "the action ran" (not didRun)
+    )
+
+-- | The action returns while the hold is in a request: the hold is
+-- interrupted before the leave goes out.
+cancelledInRequest :: IO Check
+cancelledInRequest = do
+  c <- newController Customer True
+  started <- newEmptyMVar
+  let rq = controllerRequests c
+      entering = do
+        logged c "enter"
+        putMVar started ()
+        threadDelay 10000000 `onException` logged c "interrupted"
+        holdEnter rq
+  r <- withFachmannOn rq {holdEnter = entering} (reportTo c) (takeMVar started)
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  pure
+    ( "the hold's thread, cut short in an entry, ends before the leave on exit, which reads Kunde again",
+      do
+        expect r (Right ())
+        expect asked ["enter", "interrupted", "leave", "leave"]
+    )
+
+-- | A hold that throws interrupts the action with its exception.
+holdDies :: IO Check
+holdDies = do
+  c <- newController Customer True
+  reads' <- newIORef (0 :: Int)
+  let rq = controllerRequests c
+      status = do
+        n <- atomicModifyIORef' reads' (\k -> (k + 1, k + 1))
+        if n > 1 then throwIO Boom else holdStatus rq
+  r <- timeout 2000000 (try (withFachmannOn rq {holdStatus = status} (reportTo c) (threadDelay 10000000)))
+  pure
+    ( "a hold that throws interrupts the action, and its exception comes out of withFachmann",
+      case r of
+        Nothing -> Left "the action was not interrupted"
+        Just (Right _) -> Left "withFachmann returned"
+        Just (Left e) -> expect (linkedBoom e) (Just Boom)
+    )
+  where
+    linkedBoom :: SomeException -> Maybe Boom
+    linkedBoom e = fromException e >>= \(ExceptionInLinkedThread _ inner) -> fromException inner
+
+-- | Checks of a web round, read off a fake in 'State'.
+webRoundChecks :: [Check]
+webRoundChecks =
+  [ ( "a web round stamps a query with the time it was sent, reports a loss after its query, and goes on",
+      do
+        expect (length (WR.roundAsked r)) 3
+        expect
+          seen
+          [ "link opened 10",
+            "asked StatusOverview at 5.0 on 10: answered",
+            "asked SettingDetail (SettingId \"4768\") at 6.0 on 10: failed",
+            "link dropped",
+            "link not opened",
+            "asked SystemOverview at 1.0 on none: unsent"
+          ]
+    ),
+    ( "a web round asks each query some need names once, in the order of first mention",
+      expect
+        (WR.needed [WR.need [StatusOverview, sensors] (const (pure ())), WR.need [sensors, SystemOverview] (const (pure ()))] :: [Query])
+        [StatusOverview, sensors, SystemOverview]
+    )
+  ]
+  where
+    sensors = SettingDetail (SettingId (T.pack "4768"))
+    (r, seen) = (\(a, s) -> (a, reverse s)) (runState (WR.readRound requests saw [StatusOverview, sensors, SystemOverview]) [])
+    requests :: WR.RoundRequests (State [String]) Int
+    requests = WR.RoundRequests ask (pure stamp) (pure 1)
+    ask q = pure $ case q of
+      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
+      SystemOverview -> Reply [SessionNotOpened (T.pack "refused")] (Left NoSession)
+      _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left NoAnswer) (Just "an answer did not come in time")))
+    saw :: WR.RoundEventOn Int -> State [String] ()
+    saw e = modify (describe e :)
+    describe e = case e of
+      WR.AskDone a ->
+        "asked "
+          <> show (WR.askedQuery a)
+          <> " at "
+          <> show (WR.askedMonotonic a)
+          <> " on "
+          <> maybe "none" show (WR.askedSession a)
+          <> ": "
+          <> maybe "unsent" (either (const "failed") (const "answered")) (WR.askedResult a)
+      WR.LinkDid (SessionOpened v) -> "link opened " <> show v
+      WR.LinkDid (SessionNotOpened _) -> "link not opened"
+      WR.LinkDid (SessionDropped _) -> "link dropped"
+      WR.LinkDid (SessionRetired _ _) -> "link retired"
