@@ -135,7 +135,7 @@ version but warn if it differs, and every capture records the version.
 Before you can connect, you need to switch Modbus TCP on in the controller: in
 the service level, go to "Gebäudeleittechnik" and set "Modbus TCP" to "Ein".
 The service code is today's day and month. The controller then answers on
-port 502 with unit id 1.
+port 502 with unit id 1, `navigatorPort` and `navigatorUnit`.
 
 ## Layout
 

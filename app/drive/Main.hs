@@ -24,7 +24,7 @@ import Data.Word (Word16)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value)
-import IDM.Navigator.Client (Answer (..), Sample (..), defaultPoll, open, sessionSoftware, writable)
+import IDM.Navigator.Client (Answer (..), Sample (..), defaultPoll, navigatorPort, navigatorUnit, open, sessionSoftware, writable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Register
@@ -118,7 +118,7 @@ run host path (text, s) = do
             mapM_ (stepEvent emitAt r) es
             pure result
         | otherwise = pure (Right [])
-      opening = open defaultPatience defaultPoll (Host host) (Port 502) (UnitId 1)
+      opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
   finish <-
     drive
       opening

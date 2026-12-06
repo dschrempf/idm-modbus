@@ -1808,7 +1808,7 @@ connectionChecks = do
     opening <- answeringFirst lsock $ \(answered, rest) -> do
       done <- newEmptyMVar
       let slow = defaultPoll {pollIntervalMicroseconds = 10000000}
-      opener <- forkIO (try (Client.open (Patience 10000000) slow (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)) >>= putMVar done)
+      opener <- forkIO (try (Client.open (Patience 10000000) slow (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit) >>= putMVar done)
       takeMVar answered
       threadDelay 100000
       throwTo opener Signalled
@@ -1818,7 +1818,7 @@ connectionChecks = do
       pure $ do
         expect (either fromException (const Nothing) thrown) (Just Signalled)
         expect closed (Just B.empty)
-    let opened p = openSession (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)))
+    let opened p = openSession (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit))
     ended <- serving lsock $ \(_, rest) -> do
       o <- opened 200000
       after <- takeMVar rest
@@ -1933,7 +1933,7 @@ idleChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
     let opening limit =
-          Client.open defaultPatience defaultPoll {pollIntervalMicroseconds = 0, pollIdleLimitMicroseconds = limit} (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)
+          Client.open defaultPatience defaultPoll {pollIntervalMicroseconds = 0, pollIdleLimitMicroseconds = limit} (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit
         reading limit held = do
           seen <- newIORef []
           link <- newLink (sessionRequests (opening limit)) (holding held)

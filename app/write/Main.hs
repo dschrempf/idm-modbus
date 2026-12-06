@@ -11,7 +11,7 @@ import qualified Data.ByteString as B
 import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Cli.Write (Consent (..), Plan (..), Unplanned (..), plan)
-import IDM.Navigator.Client (defaultPoll, withSession, writable)
+import IDM.Navigator.Client (defaultPoll, navigatorPort, navigatorUnit, withSession, writable)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (mismatchText, modbusVersionText)
 import IDM.Navigator.Table (navigator10Software)
@@ -65,7 +65,7 @@ run host addrArg valueArg consent = case plan addrArg valueArg consent of
         <> " 300000 cycles. Repeat with --eeprom."
   Right (Plan t v) -> do
     let reg = targetRegister t
-    outcome <- withSession defaultPatience defaultPoll (Host host) (Port 502) (UnitId 1) $ \s ->
+    outcome <- withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit $ \s ->
       either (die . refusal) (\w -> write w t v) (writable s)
     let (line, ok) = report reg (targetCost t) v outcome
     putStrLn (describe reg <> ": " <> line)
