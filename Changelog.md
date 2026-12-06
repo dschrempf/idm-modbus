@@ -99,7 +99,12 @@ Nothing has been released yet; this is the package as it stands.
   controller closes a connection. `writable` gives the `Writable` a write
   needs only on the software the table describes. `readOne`, `readMany` and
   `probe` read; `readAddress` reads any address at any width, as a width
-  probe asks; `sampleOf` makes a `Sample` from what a read returned.
+  probe asks; `sampleOf` makes a `Sample` from what a read returned on a
+  session of the `SessionView` given. A `Sample` is decoded by the table
+  whatever the software, and its `sampleAgreement`, the `viewAgreement` of
+  its session, says whether the table describes that software, so that a
+  reading on other software, where a register may have moved, is kept but
+  marked.
   `ended` says why a session's connection ended, if it has. A
   `SessionView`, from `sessionView`, is what a link, a round and a capture
   say of a session: the software it read, and by `viewWritable` whether a

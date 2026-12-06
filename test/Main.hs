@@ -24,7 +24,7 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (group, isInfixOf, nub, sort)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
@@ -54,7 +54,7 @@ import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Session (softwareOf)
 import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Write.Core
-import Link (linkChecks)
+import Link (linkChecks, tableView)
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS
@@ -795,6 +795,20 @@ checks =
             expect (viewWritable (SessionView (Right other))) (Left (OtherSoftware other))
             expect (viewWritable (SessionView (Left (Ended NoAnswer)))) (Left (NotRead (Ended NoAnswer)))
     ),
+    ( "a reading says whether the table describes the software it was read on, and is kept where it does not",
+      let other = case viewSoftware tableView of
+            Right v -> v {modbusMinor = modbusMinor v - 1034}
+            Left _ -> ModbusVersion 0 0 0
+          bytes = Right (B.pack [0, 0, 0xbf, 0])
+          on view = sampleOf view (register 74) bytes
+          reading = fmap answerReading . either (const Nothing) Just . sampleResult
+       in do
+            expect (sampleAgreement (on tableView)) (Just Agrees)
+            expect (sampleAgreement (on (SessionView (Right other)))) (Just Disagrees)
+            expect (sampleAgreement (on (SessionView (Left (Ended NoAnswer))))) Nothing
+            expect (reading (on (SessionView (Right other)))) (reading (on tableView))
+            that "the reading on other software is decoded" (isJust (reading (on (SessionView (Right other)))))
+    ),
     ( "a loss in mid-round closes the session and asks nothing more",
       let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0]), Left (Ended NoAnswer)] (Just (FakeSession 0)) [[register 74, register 88, register 4108]]
           s0 = Just (FakeSession 0)
@@ -1224,7 +1238,7 @@ fakeLink =
         requested (ReadOn s (registerAddress r))
         a <- state answer
         either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
-        pure (sampleOf r a),
+        pure (sampleOf tableView r a),
       writerOn = const Nothing
     }
   where
@@ -1509,7 +1523,7 @@ watchLineAt t version a result =
         askedAt = zoned t,
         askedMonotonic = 0,
         askedSession = version,
-        askedSample = sampleOf (register a) <$> result
+        askedSample = sampleOf (maybe tableView SessionView version) (register a) <$> result
       }
 
 zoned :: String -> ZonedTime
@@ -1712,7 +1726,7 @@ logChecks = do
       writeOf c o = event (Wrote c o)
       phase0 = Phase (Constant 2.0) Nothing (Just 0.0) Nothing AtStart
       phase1 = Phase (Export 2.0 (Bounds (Just (-0.1)) (Just 0.1))) Nothing Nothing Nothing AtStop
-      readOf = Asked (register 74) (zoned (t' "00:01.000")) 0 (Just (FakeSession 1)) (Just (sampleOf (register 74) (Right (B.pack [0, 0, 0xbf, 0]))))
+      readOf = Asked (register 74) (zoned (t' "00:01.000")) 0 (Just (FakeSession 1)) (Just (sampleOf tableView (register 74) (Right (B.pack [0, 0, 0xbf, 0]))))
       line' t name fields = Log.eventLine (zoned t) (Log.Entry name fields)
       text =
         "round = 10\nwatch = [74]\n\n[final]\nsurplus = -0.5\ntarget = 0.0\nlimit = -1.0\n\n\

@@ -3,7 +3,7 @@
 -- Description :  Checks of a link, from several threads, against a fake controller
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
-module Link (linkChecks) where
+module Link (linkChecks, tableView) where
 
 import Check (Check, expect, that)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay, throwTo, tryPutMVar)
@@ -15,12 +15,13 @@ import Data.List (sortOn)
 import Data.Time (diffUTCTime, getZonedTime, zonedTimeToUTC)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
-import IDM.Navigator.Client (sampleOf)
+import IDM.Navigator.Client (SessionView (..), sampleOf)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), driveRequestsOn, driveWith)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..))
 import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, roundRequestsOn)
-import IDM.Navigator.Table (navigator10)
+import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..))
+import IDM.Navigator.Table (navigator10, navigator10Software)
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
 import System.Timeout (timeout)
@@ -61,6 +62,13 @@ data Interrupt = Interrupt
 
 instance Exception Interrupt
 
+-- | The view of a session on the software the table describes; a fake
+-- reads on it.
+tableView :: SessionView
+tableView = SessionView (Right (ModbusVersion major minor (case patch of Patch n -> n; UnknownPatch -> 0)))
+  where
+    Software _ major minor patch = navigator10Software
+
 newFake :: IO Fake
 newFake = Fake <$> newIORef 0 <*> newIORef 0 <*> newIORef False <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef []
 
@@ -82,7 +90,7 @@ fakeRequests f pause answers =
             pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> threadDelay (ceiling (t * 1e6)),
             wallClock = getZonedTime
           },
-      readSample = \s r -> sampleOf r <$> asking f s (readAnswer answers s),
+      readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
       writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
     }
 
