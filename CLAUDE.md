@@ -131,8 +131,12 @@ The modules stack, each refusing to know the next one's business:
   asked. It takes reads and writes, never an action on the session. What
   it did with the session comes back with the call's result, for the
   caller to report once the lock is released. It is parametric in its
-  session, `LinkOn s` over a `LinkRequests`, so the test suite runs it on
-  a fake from several threads.
+  session, `LinkOn s v` over a `LinkRequests`, so the test suite runs it
+  on a fake from several threads. What does not depend on the channel,
+  the lock and what it does with the session, is the hidden
+  `IDM.Navigator.Link.Core`, generic in the session, its view and its
+  ending, for the web backend's link to share; it runs any action on the
+  session, which is why the package does not expose it.
 - `IDM.Navigator.Rounds` — reading what each part of a program needs, round
   after round: the union of the `Need`s once per `Period`, through a link,
   and each part handed the reads it named. A read that finds no session,

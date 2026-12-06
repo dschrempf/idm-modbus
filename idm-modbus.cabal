@@ -97,6 +97,7 @@ library
     IDM.Navigator.Write
 
   other-modules:
+    IDM.Navigator.Link.Core
     IDM.Navigator.Table.Parse
     IDM.Navigator.Target.Splice
     IDM.Navigator.Web.Connection
