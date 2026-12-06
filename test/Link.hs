@@ -65,19 +65,23 @@ newFake = Fake <$> newIORef 0 <*> newIORef 0 <*> newIORef False <*> newIORef [] 
 
 -- | A link's requests of the fake, pausing the seconds given between an
 -- answer and the next request.
-fakeRequests :: Fake -> Double -> Answers -> LinkRequests IO Int
+fakeRequests :: Fake -> Double -> Answers -> LinkRequests IO Int Int
 fakeRequests f pause answers =
   LinkRequests
-    { openSession = Right <$> atomicModifyIORef' (fakeOpened f) (\n -> (n + 1, n + 1)),
-      closeSession = \s -> atomicModifyIORef' (fakeClosed f) (\ss -> (s : ss, ())),
+    { linkSessions =
+        Sessions
+          { openSession = Right <$> atomicModifyIORef' (fakeOpened f) (\n -> (n + 1, n + 1)),
+            closeSession = \s -> atomicModifyIORef' (fakeClosed f) (\ss -> (s : ss, ())),
+            viewOf = id,
+            endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
+            idleFor = const (pure 0),
+            idleLimit = const 10,
+            pauseBetween = const pause,
+            pacingClock = getMonotonicTime,
+            pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> threadDelay (ceiling (t * 1e6))
+          },
       readSample = \s r -> sampleOf r <$> asking f s (readAnswer answers s),
-      writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s))),
-      endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
-      idleFor = const (pure 0),
-      idleLimit = const 10,
-      pauseBetween = const pause,
-      pacingClock = getMonotonicTime,
-      pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> threadDelay (ceiling (t * 1e6))
+      writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
     }
 
 -- | A request on a session, as the fake sees it.
@@ -114,7 +118,7 @@ concurrently act = do
   pure (readMVar done)
 
 -- | The session a reply's request went out on, if it went out.
-answeredOn :: Reply Int a -> Maybe Int
+answeredOn :: Reply Int Ending a -> Maybe Int
 answeredOn r = either (const Nothing) (Just . exchangeSession) (replyResult r)
 
 register1100 :: Register

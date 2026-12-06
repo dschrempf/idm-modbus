@@ -100,10 +100,10 @@ data Finish r
   deriving (Show)
 
 -- | The requests a drive is made of.
-data DriveRequests s = DriveRequests
+data DriveRequests s v = DriveRequests
   { -- | what the rounds read through, and the commands and the finals are
     -- written through
-    driveLink :: LinkOn s,
+    driveLink :: LinkOn s v,
     driveLocalClock :: IO ZonedTime,
     -- | seconds
     driveMonotonicClock :: IO Double,
@@ -112,7 +112,7 @@ data DriveRequests s = DriveRequests
   }
 
 -- | The requests of a drive through the link given.
-driveRequestsOn :: LinkOn s -> DriveRequests s
+driveRequestsOn :: LinkOn s v -> DriveRequests s v
 driveRequestsOn link =
   DriveRequests
     { driveLink = link,
@@ -154,7 +154,7 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 -- turns a 'Finished' into 'Interrupted'. An exception thrown to the drive
 -- while a 'report' blocks, as a signal's where stdout is a full pipe, is
 -- the report's failure: it is thrown again rather than returned.
-driveWith :: DriveRequests s -> (DriveEventOn s -> IO ()) -> Period -> [NeedOn s] -> DriveOn s r -> IO (Finish r)
+driveWith :: DriveRequests s v -> (DriveEventOn v -> IO ()) -> Period -> [NeedOn v] -> DriveOn v r -> IO (Finish r)
 driveWith rq report (Period seconds) needs d = do
   reportFailed <- newIORef (Nothing :: Maybe SomeException)
   thrown <- newIORef Nothing

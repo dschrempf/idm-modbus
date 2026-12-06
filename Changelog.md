@@ -108,8 +108,11 @@ Nothing has been released yet; this is the package as it stands.
   its `Reply`: what it did with the session, as `LinkEvent`s, for the caller
   to report once the lock is released, and the request's `Exchange` or why
   it was skipped, a `SkipReason`. `withLink` makes one of the controller,
-  `LinkOn` one of any session, with a `LinkRequests`, and `readStep` makes a
-  read of it in any monad, for the test suite.
+  `LinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
+  channel, how they open, close, end, idle and pace, and its reads and
+  writes. `readStep` makes a read of it in any monad, for the test suite.
+  What does not depend on the channel is a module of its own, hidden, for
+  the web backend's link to share.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or
   `'EepromCycle`, with a constructor per row of
   `data/navigator-10-targets.tsv`: `PvSurplus` at 74, `PvTarget` at 88 and

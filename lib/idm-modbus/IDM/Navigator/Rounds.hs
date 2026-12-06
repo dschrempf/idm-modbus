@@ -113,7 +113,7 @@ data RoundEventOn s
 type RoundEvent = RoundEventOn Session
 
 -- | What a link did, as a round reports it.
-fromLink :: LinkEventOn s -> RoundEventOn s
+fromLink :: LinkEventOn s Ending -> RoundEventOn s
 fromLink e = case e of
   SessionOpened s -> Opened s
   SessionNotOpened why -> NotOpened why
@@ -123,14 +123,14 @@ fromLink e = case e of
 -- | The requests a round is made of.
 data RoundRequests m s = RoundRequests
   { -- | a read through the link
-    readThrough :: Register -> m (Reply s Sample),
+    readThrough :: Register -> m (Reply s Ending Sample),
     localClock :: m ZonedTime,
     -- | seconds
     monotonicClock :: m Double
   }
 
 -- | The requests of a round through the link given.
-roundRequestsOn :: LinkOn s -> RoundRequests IO s
+roundRequestsOn :: LinkOn s v -> RoundRequests IO v
 roundRequestsOn link = RoundRequests (readAt link) getZonedTime getMonotonicTime
 
 -- | One round: read every register given in order through the link, and

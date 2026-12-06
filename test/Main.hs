@@ -37,7 +37,7 @@ import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), defaultPoll, s
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), SkipReason (..), driveWith)
 import qualified IDM.Navigator.Drive as Drive
-import IDM.Navigator.Link (LinkRequests (..), LinkState, Writer (..), closeLink, holding, newLink, readStep, sessionRequests, withLinkOn)
+import IDM.Navigator.Link (LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, holding, newLink, readStep, sessionRequests, withLinkOn)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
@@ -1175,7 +1175,7 @@ roundsIdle idle openings answers held regss =
       pure (r : done, st')
 
 -- | The requests of a round of the fake controller, through a link to it.
-fakeRounds :: RoundRequests (StateT (LinkState FakeSession) (State Controller)) FakeSession
+fakeRounds :: RoundRequests (StateT (LinkState FakeSession Ending) (State Controller)) FakeSession
 fakeRounds =
   RoundRequests
     { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> readStep fakeLink st r),
@@ -1191,23 +1191,27 @@ fakeMonotonicClock = state (\c -> (controllerClock c, c {controllerClock = contr
 
 -- | A link's requests of the fake controller, which writes nowhere and
 -- does not pause.
-fakeLink :: LinkRequests (State Controller) FakeSession
+fakeLink :: LinkRequests (State Controller) FakeSession FakeSession
 fakeLink =
   LinkRequests
-    { openSession = requested Opening >> state opening,
-      closeSession = requested . Closing,
+    { linkSessions =
+        Sessions
+          { openSession = requested Opening >> state opening,
+            closeSession = requested . Closing,
+            viewOf = id,
+            endedOf = \s -> gets (lookup s . controllerEnded),
+            idleFor = \s -> gets (\c -> if s `elem` controllerIdle c then 11 else 0),
+            idleLimit = const 10,
+            pauseBetween = const 0,
+            pacingClock = pure 0,
+            pacingSleep = requested . SleepFor
+          },
       readSample = \s r -> do
         requested (ReadOn s (registerAddress r))
         a <- state answer
         either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
         pure (sampleOf r a),
-      writerOn = const Nothing,
-      endedOf = \s -> gets (lookup s . controllerEnded),
-      idleFor = \s -> gets (\c -> if s `elem` controllerIdle c then 11 else 0),
-      idleLimit = const 10,
-      pauseBetween = const 0,
-      pacingClock = pure 0,
-      pacingSleep = requested . SleepFor
+      writerOn = const Nothing
     }
   where
     opening c = case controllerOpenings c of
@@ -1304,19 +1308,24 @@ driveRigged rigged writables openings answers regs steps finals = do
       opening =
         next opened Nothing >>= \o -> case o of
           Just e -> run (requested Opening) >> throwIO e
-          Nothing -> run (openSession fakeLink)
+          Nothing -> run (openSession (linkSessions fakeLink))
+      fake = linkSessions fakeLink
       linkRequests =
         LinkRequests
-          { openSession = opening,
-            closeSession = run . closeSession fakeLink,
+          { linkSessions =
+              Sessions
+                { openSession = opening,
+                  closeSession = run . closeSession fake,
+                  viewOf = viewOf fake,
+                  endedOf = run . endedOf fake,
+                  idleFor = run . idleFor fake,
+                  idleLimit = idleLimit fake,
+                  pauseBetween = pauseBetween fake,
+                  pacingClock = run (pacingClock fake),
+                  pacingSleep = run . pacingSleep fake
+                },
             readSample = \s r -> run (readSample fakeLink s r),
-            writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing,
-            endedOf = run . endedOf fakeLink,
-            idleFor = run . idleFor fakeLink,
-            idleLimit = idleLimit fakeLink,
-            pauseBetween = pauseBetween fakeLink,
-            pacingClock = run (pacingClock fakeLink),
-            pacingSleep = run . pacingSleep fakeLink
+            writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing
           }
       requests link = DriveRequests link (run fakeLocalClock) (run fakeMonotonicClock) (run . requested . SleepFor)
       report e = do
@@ -1818,7 +1827,7 @@ connectionChecks = do
       pure $ do
         expect (either fromException (const Nothing) thrown) (Just Signalled)
         expect closed (Just B.empty)
-    let opened p = openSession (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit))
+    let opened p = openSession (linkSessions (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit)))
     ended <- serving lsock $ \(_, rest) -> do
       o <- opened 200000
       after <- takeMVar rest
