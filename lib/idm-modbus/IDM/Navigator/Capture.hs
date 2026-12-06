@@ -162,7 +162,7 @@ hex = concatMap (printf "%02x") . B.unpack
 
 -- | A value as JSON writes it.
 --
--- 'Code', 'Flag' and 'DriveSignal' are what 'decode' makes of a word;
+-- 'Code', 'Flag' and v'DriveSignal' are what 'decode' makes of a word;
 -- 'asWritten' applies no convention, so a capture only ever sees the first
 -- two.
 value :: Value -> String

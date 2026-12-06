@@ -13,6 +13,11 @@
 --
 -- What the backend answers depends on the user level the controller stands
 -- at; nothing here raises it.
+--
+-- 'Session', 'open', 'close', 'ended', 'withSession', 'Writable', 'writable',
+-- 'sessionSoftware' and 'Failure' share their names with those of the
+-- Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP": import this
+-- module qualified where both channels are in scope.
 module IDM.Navigator.Web.Session
   ( Pin (..),
     Pace (..),

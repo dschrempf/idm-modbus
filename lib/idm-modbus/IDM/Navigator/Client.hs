@@ -11,6 +11,11 @@
 -- when it opens, so that what was read can be said to have been read on it.
 -- A write needs a 'Writable', which only a session on the software the table
 -- describes gives.
+--
+-- 'Session', 'open', 'close', 'ended', 'withSession', 'Writable', 'writable'
+-- and 'sessionSoftware' share their names with those of the web channel,
+-- "IDM.Navigator.Web.Session": import one of the two qualified where both
+-- are in scope.
 module IDM.Navigator.Client
   ( navigatorPort,
     navigatorUnit,
