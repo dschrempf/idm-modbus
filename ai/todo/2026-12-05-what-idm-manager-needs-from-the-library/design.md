@@ -11,6 +11,8 @@ to write itself.
 
 ## D2. The web channel to the same shape
 
+**Built 2026-12-06**; see the README.
+
 **Now.** The library has a web session and the two level writes, and nothing
 above them. The loop of the web watch, its reconnection (`connected` and
 `dropEnded`), the Fachmann hold (`begin`, `levelRound`) and the exit leave
@@ -55,6 +57,8 @@ the hold is no strategy, and `fachmann` can become public or fold into
   requests record makes possible.
 
 ## D3's reads: a sample decoded on other software
+
+**Built 2026-12-06** as `sampleAgreement` on `Sample`.
 
 `sampleOf` decodes with the table whatever the session's software is. After
 an update a moved register, such as 4112 on 20.24-2608, decodes wrongly
@@ -121,6 +125,8 @@ format that has no parser (decision 1 of the README).
 
 ## D7. What the public surface exposes that it should not
 
+**Built 2026-12-06.**
+
 - `sessionConnection` (`Client.hs`) together with the re-exported
   `readRegisters` and `parseResponse` of `IDM.Modbus.TCP`. A consumer can
   read on the session's connection, skipping the link and the software tag,
@@ -138,6 +144,8 @@ format that has no parser (decision 1 of the README).
   The rest are fine qualified; say so in each module's header.
 
 ## D8. What a consumer needs and cannot get
+
+**Built 2026-12-06**; the time stays a `ZonedTime`.
 
 - **`exceptionCode`**, the inverse of the exported `exceptionByte`: it
   exists in `IDM.Modbus.TCP.Internal`, and `IDM.Modbus.TCP` does not
