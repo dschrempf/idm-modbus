@@ -25,6 +25,8 @@ Nothing has been released yet; this is the package as it stands.
   `ConnectionClosed`, `Lost`, or `Abandoned` where an exception interrupted
   the request. `readRegisters`
   returns a socket error as a `Failure` rather than throwing it.
+  `exceptionCode` and `exceptionByte` turn an `ExceptionCode` into its
+  number and back, so a record of a refusal round-trips.
   Connecting and writing are in `IDM.Modbus.TCP.Internal`, private to the
   package, so a consumer's only `Connection` is a session's and its only
   write goes to a target.
