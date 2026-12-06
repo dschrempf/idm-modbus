@@ -69,7 +69,7 @@ Nothing has been released yet; this is the package as it stands.
   sensor, `NoValueOr` where the value the sentinel spells is one the
   register may hold, as -1.0 for a `FLOAT` no documented range rules it
   out of, and `Measured`. A `Value` is `Real`, `Count`, `Code` for an
-  enumeration, `Flag`, or `DriveSignal`, a `Drive`: `NotDriven`, or
+  enumeration, `Flag`, or a `DriveSignal`: `NotDriven`, or
   `Driven` so many percent, `Driven 0` being a pump at its minimum speed. A
   `WORD` is two's complement where the parameter list documents a negative
   minimum or, for a read-only register, a negative default. A `UCHAR` reads

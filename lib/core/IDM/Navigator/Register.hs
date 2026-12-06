@@ -32,7 +32,7 @@ module IDM.Navigator.Register
     Register (..),
     Reading (..),
     reading,
-    Drive (..),
+    DriveSignal (..),
     Value (..),
     asWritten,
     decode,
@@ -252,7 +252,7 @@ reading none noneOr just r = case r of
 -- @doc\/verification\/2026-09-20-display.md@. On this machine 1104, the
 -- charge pump's status, answers @-1@ while the pump is driven too, and 1074
 -- carries its signal; see @doc\/verification\/2026-10-16-charge-pump.md@.
-data Drive
+data DriveSignal
   = NotDriven
   | -- | per cent of the pump's speed range
     Driven Int
@@ -264,7 +264,7 @@ data Value
   | -- | a code of an 'Enumeration'
     Code Int
   | Flag Bool
-  | DriveSignal Drive
+  | DriveSignal DriveSignal
   deriving (Show, Eq)
 
 -- | The number the machine sent, as the datatype alone describes it.
