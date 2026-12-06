@@ -201,6 +201,14 @@ Nothing has been released yet; this is the package as it stands.
   level write holds the lock for all its requests, but an entry near the
   hour waits for it to turn with the lock released. `withLink` makes one of
   the controller, `LinkOn` one of any session, with a `LinkRequests`.
+- `IDM.Navigator.Web.Rounds`, what `IDM.Navigator.Rounds` is for Modbus,
+  for the web backend: `rounds` asks the union of the `Need`s' queries once
+  per `Period` through a web link, and hands each need the answers it named.
+  Each query is an `AskDone`, stamped with the time the link sent it, and
+  what the link did with its session a `LinkDid`, handed to a callback; a
+  round prints nothing. A round goes on after a query that found no session
+  or lost it, since the link opens one for the next. `readRound` and
+  `roundsWith` run on any `RoundRequests`, for the test suite.
 - `IDM.Navigator.Web.Level`, the two writes of the web backend, sent as the
   web interface sends them: `enterFachmann`, with the code spelled from the
   controller's clock, from Kunde only and never so close to the hour that
