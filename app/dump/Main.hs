@@ -96,7 +96,7 @@ usage = do
   hPutStrLn stderr "  says is repeated there."
   hPutStrLn stderr "  --watch reads the given addresses every SECONDS until"
   hPutStrLn stderr "  interrupted, and prints a line per read in the same format,"
-  hPutStrLn stderr "  stamped with the local time the read was asked."
+  hPutStrLn stderr "  stamped with the local time the read was sent."
   hPutStrLn stderr "  --widths reads each address as one register and as two, and"
   hPutStrLn stderr "  the address after it as one, whether or not the parameter"
   hPutStrLn stderr "  list names it, and prints what the machine answered."

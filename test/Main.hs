@@ -808,7 +808,10 @@ checks =
               ]
             expect (requestsOf c) [ReadOn (FakeSession 0) (Address 74), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
             expect (map roundSession rs) [Nothing]
-            expect (map (map askedMonotonic . roundReads) rs) [[0, 0.25, 0.5]]
+            -- one clock, a quarter on at every look: 74 asked at 0 and sent
+            -- at 0.25, answered at 0.5; 88 asked at 0.75, paced at 1 and
+            -- sent at 1.25, answered at 1.5; 4108 asked at 1.75, unsent
+            expect (map (map askedMonotonic . roundReads) rs) [[0.25, 1.25, 1.75]]
             expect
               [fmap answerRaw . sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
               [Just (Left (Ended NoAnswer)), Nothing]
@@ -1213,8 +1216,9 @@ fakeLink =
             idleFor = \s -> gets (\c -> if s `elem` controllerIdle c then 11 else 0),
             idleLimit = const 10,
             pauseBetween = const 0,
-            pacingClock = pure 0,
-            pacingSleep = requested . SleepFor
+            pacingClock = fakeMonotonicClock,
+            pacingSleep = requested . SleepFor,
+            wallClock = fakeLocalClock
           },
       readSample = \s r -> do
         requested (ReadOn s (registerAddress r))
@@ -1332,7 +1336,8 @@ driveRigged rigged writables openings answers regs steps finals = do
                   idleLimit = idleLimit fake,
                   pauseBetween = pauseBetween fake,
                   pacingClock = run (pacingClock fake),
-                  pacingSleep = run . pacingSleep fake
+                  pacingSleep = run . pacingSleep fake,
+                  wallClock = run (wallClock fake)
                 },
             readSample = \s r -> run (readSample fakeLink s r),
             writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing

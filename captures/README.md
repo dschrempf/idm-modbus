@@ -62,9 +62,11 @@ log `N2_LOG_HISTORY` of a walk at Fachmann level or by a watch that lost the
 controller (`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`).
 
 A `watch` capture is a line per read, each a `scan` entry with a `time` field:
-the local time, with its offset, at which the read was asked. A read that got
-no answer, because the connection was lost or not yet made again, is a line
-with status `error` all the same, so a gap in the series is in the file.
+the local time, with its offset, at which the read was sent, after any wait
+for another request and the pause after it; where nothing was sent, the time
+it was asked. A read that got no answer, because the connection was lost or
+not yet made again, is a line with status `error` all the same, so a gap in
+the series is in the file.
 
 The entries of a `widths` capture are reads, three for each address given: the
 address as one register, as two, and the address after it as one. An entry

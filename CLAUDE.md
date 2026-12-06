@@ -143,7 +143,9 @@ The modules stack, each refusing to know the next one's business:
   after round: the union of the `Need`s once per `Period`, through a link,
   and each part handed the reads it named. A read that finds no session,
   or loses it, ends the round, and the next round's first read has the
-  link open a new one. Nothing prints: a read, and what the link did with
+  link open a new one. A read is stamped with the time the link sent it,
+  so a wait for another part's request is not in it. Nothing prints: a
+  read, and what the link did with
   its session, an opening, a loss and a retirement, are each a
   `RoundEvent`, handed to a callback.
 - `IDM.Navigator.Capture` — the line of a watch capture, `watchLine`, and the

@@ -39,7 +39,7 @@ import IDM.Navigator.Target (Target (..))
 
 -- | What a round read of the two registers the schedule follows.
 data Observation = Observation
-  { -- | the time 1100 was asked
+  { -- | the time the read of 1100 went out
     observedAt :: Instant,
     -- | 1100, where it gave a value this round
     observedCompressor :: Maybe Compressor,

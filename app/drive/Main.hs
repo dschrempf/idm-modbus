@@ -140,8 +140,8 @@ exitCode f = case f of
     Just (Interruption signal) -> ExitFailure (128 + fromIntegral signal)
     Nothing -> ExitFailure 1
 
--- | What the schedule sees of a round: 1100 and 4122, and the time 1100 was
--- asked, on the monotonic clock, since the drive began.
+-- | What the schedule sees of a round: 1100 and 4122, and the time the read
+-- of 1100 went out, on the monotonic clock, since the drive began.
 observation :: Double -> Round -> IO Observation
 observation begun r = do
   now <- getMonotonicTime
@@ -158,7 +158,7 @@ askedOf :: Round -> Word16 -> Maybe Asked
 askedOf r a = find ((== Address a) . registerAddress . askedRegister) (roundReads r)
 
 -- | The line of what the step did. The run's start and stop are stamped with
--- the time 1100 was asked.
+-- the time the read of 1100 went out.
 stepEvent :: Emit -> Round -> Event -> IO ()
 stepEvent emitAt r e = case e of
   CompressorStarted -> at1100

@@ -25,6 +25,7 @@ module IDM.Navigator.Link.Core
     LinkEventOn (..),
     SkipReason (..),
     Exchange (..),
+    SentAt (..),
     Reply (..),
 
     -- * A channel's sessions
@@ -51,6 +52,7 @@ import Control.Monad (when)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Text (Text)
 import qualified Data.Text as T
+import Data.Time (ZonedTime (..), zonedTimeToUTC)
 
 -- | What a link did with its session in a call, beside the request, on
 -- sessions viewed as @v@ that end for reasons of type @e@.
@@ -78,12 +80,27 @@ data SkipReason
 -- | A request that went out.
 data Exchange v e a = Exchange
   { exchangeSession :: v,
+    exchangeSent :: SentAt,
     exchangeResult :: a,
     -- | why the request ended the connection, where it did; the link has
     -- closed the session and holds none
     exchangeEnded :: Maybe e
   }
   deriving (Show, Eq)
+
+-- | When a request was sent: after the wait for the lock, for an opening
+-- and for the pause since the last answer. 'zonedTimeToUTC' compares two
+-- across processes.
+data SentAt = SentAt
+  { sentLocal :: ZonedTime,
+    -- | 'pacingClock', for durations within the process
+    sentMonotonic :: Double
+  }
+  deriving (Show)
+
+-- | The same instant, in the same zone, and the same monotonic time.
+instance Eq SentAt where
+  SentAt a m == SentAt b n = zonedTimeToUTC a == zonedTimeToUTC b && zonedTimeZone a == zonedTimeZone b && m == n
 
 -- | What a call came to.
 data Reply v e a = Reply
@@ -111,7 +128,9 @@ data Sessions m s v e = Sessions
     pauseBetween :: s -> Double,
     -- | seconds, monotonic
     pacingClock :: m Double,
-    pacingSleep :: Double -> m ()
+    pacingSleep :: Double -> m (),
+    -- | the local time, which stamps a request as it is sent
+    wallClock :: m ZonedTime
   }
 
 -- | What a link holds between calls, on sessions of type @s@ that end for
@@ -167,6 +186,7 @@ stepCommitting rq commit st0 request = do
       Left why -> pure (replied st3 (Left why))
       Right send -> do
         pace st3 s
+        sentAt <- SentAt <$> wallClock rq <*> pacingClock rq
         a <- send
         t <- pacingClock rq
         let st4 = st3 {stateLastAnswer = Just t}
@@ -175,7 +195,7 @@ stepCommitting rq commit st0 request = do
         st5 <- case why of
           Just _ -> without st4 s []
           Nothing -> pure st4
-        pure (replied st5 (Right (Exchange (viewOf rq s) a why)))
+        pure (replied st5 (Right (Exchange (viewOf rq s) sentAt a why)))
   where
     replied st r = (st {statePending = []}, Reply (map (viewed (viewOf rq)) (statePending st)) r)
     -- the session given is let go before it is closed, so that a close that
