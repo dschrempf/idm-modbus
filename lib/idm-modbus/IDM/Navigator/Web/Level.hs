@@ -39,7 +39,8 @@ import Data.Text (Text)
 import Data.Time (LocalTime (..), TimeOfDay (..), toGregorian)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Connection (Failure, Pace (..), andThen, drain, paceOf)
-import IDM.Navigator.Web.Session (Session, Writable, askNotifications, askStatus, sessionLink, writableSession)
+import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
+import IDM.Navigator.Web.Session.Internal (Session (..))
 
 -- | The code of the Fachmann level, from the controller's clock: the last
 -- digit of the hour, the first digit of the hour, and the last digits of the
