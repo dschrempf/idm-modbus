@@ -93,6 +93,7 @@ library
     IDM.Navigator.Target
     IDM.Navigator.Web
     IDM.Navigator.Web.Level
+    IDM.Navigator.Web.Link
     IDM.Navigator.Web.Session
     IDM.Navigator.Write
 

@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- |
@@ -27,6 +28,9 @@ module IDM.Navigator.Web.Level
     Exit (..),
     Sent (..),
     enterFachmann,
+    EntryStep (..),
+    enterOnce,
+    enterAfterTheHour,
     leaveFachmann,
     settleMicroseconds,
   )
@@ -89,7 +93,44 @@ data Sent = Sent
 -- Kunde only. Near the hour it waits for the hour to turn first, at most
 -- 'paceIntervalMicroseconds' and twice 'pacePatienceMicroseconds'.
 enterFachmann :: Writable -> IO (Either Failure Entry)
-enterFachmann w = andThen (statusForCode s) $ \before ->
+enterFachmann w = andThen (enterOnce w) $ \case
+  HourTurnsIn t -> threadDelay (ceiling (t * 1e6)) >> enterAfterTheHour w
+  EntryDone e -> pure (Right e)
+
+-- | What 'enterOnce' came to.
+data EntryStep
+  = -- | the hour turns in the seconds given, too soon for a code spelled from
+    -- the status just read: it could arrive after the hour, when it is the
+    -- previous hour's. Nothing was sent; 'enterAfterTheHour' sends it once
+    -- the hour has turned.
+    HourTurnsIn Double
+  | EntryDone Entry
+  deriving (Show, Eq)
+
+-- | 'enterFachmann' without its wait for the hour, so that a caller that
+-- shares the session waits without holding it.
+--
+-- The code arrives later than the clock was read, by at most the answer's
+-- way back, the pause and the send.
+enterOnce :: Writable -> IO (Either Failure EntryStep)
+enterOnce w = andThen (askStatus s) $ \st ->
+  let left = untilTheHour (statusClock st)
+   in if left > margin then fmap EntryDone <$> enterAt s st else pure (Right (HourTurnsIn left))
+  where
+    s = writableSession w
+    Pace {paceIntervalMicroseconds = interval, pacePatienceMicroseconds = patience} = paceOf (sessionLink s)
+    margin = fromIntegral (interval + 2 * patience) / 1e6
+
+-- | 'enterFachmann' once the hour has turned after 'HourTurnsIn': with the
+-- code of the status it reads, however close the hour.
+enterAfterTheHour :: Writable -> IO (Either Failure Entry)
+enterAfterTheHour w = andThen (askStatus s) (enterAt s)
+  where
+    s = writableSession w
+
+-- | Enter with the code of the status given, just read.
+enterAt :: Session -> Status -> IO (Either Failure Entry)
+enterAt s before =
   case statusUserLevel before of
     Fachmann -> pure (Right AlreadyFachmann)
     OtherLevel n -> pure (Right (EntryDeclined n))
@@ -105,21 +146,7 @@ enterFachmann w = andThen (statusForCode s) $ \before ->
               ]
           )
   where
-    s = writableSession w
     SettingId codeEntry = n2CodeEntryExpert
-
--- | The status whose clock spells the code. The code arrives later than the
--- clock was read, by at most the answer's way back, the pause and the send;
--- if the hour turns meanwhile, the code is the previous hour's. So when the
--- clock is that close to the hour, the status is read again once it has
--- turned.
-statusForCode :: Session -> IO (Either Failure Status)
-statusForCode s = andThen (askStatus s) $ \st ->
-  let left = untilTheHour (statusClock st)
-   in if left > margin then pure (Right st) else threadDelay (ceiling (left * 1e6)) >> askStatus s
-  where
-    Pace {paceIntervalMicroseconds = interval, pacePatienceMicroseconds = patience} = paceOf (sessionLink s)
-    margin = fromIntegral (interval + 2 * patience) / 1e6
 
 -- | Seconds until the clock reaches the next full hour.
 untilTheHour :: LocalTime -> Double

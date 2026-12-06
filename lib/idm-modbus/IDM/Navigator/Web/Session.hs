@@ -14,7 +14,8 @@
 -- What the backend answers depends on the user level the controller stands
 -- at; nothing here raises it.
 --
--- 'Session', 'open', 'close', 'ended', 'withSession', 'Writable', 'writable',
+-- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
+-- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware' and 'Failure' share their names with those of the
 -- Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP": import this
 -- module qualified where both channels are in scope.
@@ -32,11 +33,15 @@ module IDM.Navigator.Web.Session
     close,
     ended,
     withSession,
+    SessionView (..),
+    sessionView,
+    viewWritable,
     Writable,
     writableSession,
     writable,
     ask,
     askFor,
+    answerOf,
     askStatus,
     askNotifications,
     askSetting,
@@ -95,6 +100,23 @@ softwareOf st = case settingValue st of
         maybe (Left (Unspelled t)) Right (webVersion t)
   _ -> Left (NoVersionRow st)
 
+-- | What a link, a round and a capture say of a session: the software it
+-- read, and so whether a level may be changed on it. It holds nothing to ask
+-- the session with.
+newtype SessionView = SessionView
+  { -- | as 'sessionSoftware'
+    viewSoftware :: Either Unread WebVersion
+  }
+  deriving (Show, Eq)
+
+sessionView :: Session -> SessionView
+sessionView = SessionView . sessionSoftware
+
+-- | 'Right' where the session runs the software the table describes, series,
+-- major and minor, as 'writable' requires.
+viewWritable :: SessionView -> Either (Mismatch Unread WebVersion) ()
+viewWritable = checked webAgreement navigator10Software . viewSoftware
+
 -- | A session on the software the table describes; see 'writable'.
 newtype Writable = Writable {writableSession :: Session}
 
@@ -103,7 +125,7 @@ newtype Writable = Writable {writableSession :: Session}
 -- same: the controller answered the version read, or 'open' would have
 -- failed.
 writable :: Session -> Either (Mismatch Unread WebVersion) Writable
-writable s = Writable s <$ checked webAgreement navigator10Software (sessionSoftware s)
+writable s = Writable s <$ viewWritable (sessionView s)
 
 -- | Send a query and return every message that arrived until its reply, the
 -- reply last, redacted but otherwise verbatim. This is what a capture keeps.
@@ -118,7 +140,12 @@ askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)
 askFor parse = askForOn parse . sessionLink
 
 askForOn :: (Value -> Maybe a) -> C.Session -> Query -> IO (Either Failure a)
-askForOn parse l q = andThen (askOn l q) $ \ms -> pure $
+askForOn parse l q = andThen (askOn l q) (pure . answerOf parse q)
+
+-- | The answer to a query, read off the messages 'ask' returned for it; a
+-- refusal is a 'Refused'.
+answerOf :: (Value -> Maybe a) -> Query -> [Value] -> Either Failure a
+answerOf parse q ms =
   -- the answer is last
   case reverse ms of
     [] -> Left NoAnswer
