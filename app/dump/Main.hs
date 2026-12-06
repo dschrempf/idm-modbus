@@ -128,15 +128,13 @@ run host mode = case mode of
     warn s
     samples <- probe s Table.navigator10
     putStrLn (capture s (map (\sample -> readFields (sampleRegister sample) (Just (sampleResult sample))) samples))
-  Watch period regs -> watch (open defaultPatience defaultPoll (Host host) port unit) period regs
+  Watch period regs -> watch (open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit) period regs
   Widths addrs -> connected $ \s -> do
     warn s
     answers <- mapM (widths (sessionConnection s)) addrs
     putStrLn (capture s (map widthEntry (concat answers)))
   where
-    connected = withSession defaultPatience defaultPoll (Host host) port unit
-    port = Port 502
-    unit = UnitId 1
+    connected = withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
     registers Fitted = Table.present
     registers Documented = Table.readable
 

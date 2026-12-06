@@ -12,7 +12,9 @@
 -- A write needs a 'Writable', which only a session on the software the table
 -- describes gives.
 module IDM.Navigator.Client
-  ( Poll (..),
+  ( navigatorPort,
+    navigatorUnit,
+    Poll (..),
     defaultPoll,
     Session,
     sessionConnection,
@@ -44,6 +46,14 @@ import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Mismatch, ModbusVersion (..), checked, modbusAgreement)
 import IDM.Navigator.Table (enumLabel, navigator10Software)
+
+-- | The port a Navigator's Modbus TCP server listens on.
+navigatorPort :: Port
+navigatorPort = Port 502
+
+-- | The unit id a Navigator answers as.
+navigatorUnit :: UnitId
+navigatorUnit = UnitId 1
 
 -- | How to pace a sweep.
 --

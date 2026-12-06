@@ -39,7 +39,8 @@ never answers.
 
 Reaching a real machine needs Modbus TCP switched on in the controller (service
 level, "Gebäudeleittechnik", "Modbus TCP" to "Ein"; the service code is the day
-and month of the current date). Port 502, unit id 1.
+and month of the current date). Port 502, unit id 1: `navigatorPort` and
+`navigatorUnit`.
 
 ## Architecture
 
