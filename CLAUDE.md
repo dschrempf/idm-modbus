@@ -123,14 +123,16 @@ The modules stack, each refusing to know the next one's business:
   the framing and `IDM.Navigator.Register` in `lib/core/`, the private
   sublibrary `core`, which the library re-exports but for that module and
   `IDM.Modbus.TCP.Internal`: a consumer reaches a register only through a
-  target, and a connection only through a session.
+  target, and a connection not at all: a session's stays in the hidden
+  `IDM.Navigator.Client.Internal`, for `IDM.Navigator.Write`.
 - `IDM.Navigator.Link` — one session per program, shared by its parts from
   any thread: each read and each write, whole, goes under the link's lock,
   which drops an ended session, retires an idle one, opens one where none
   is held, and paces requests by the time of the last answer, whoever
   asked. It takes reads and writes, never an action on the session. What
   it did with the session comes back with the call's result, for the
-  caller to report once the lock is released. It is parametric in its
+  caller to report once the lock is released, and names the session by a
+  `SessionView`, its software, never the session itself. It is parametric in its
   session, `LinkOn s v` over a `LinkRequests`, so the test suite runs it
   on a fake from several threads. What does not depend on the channel,
   the lock and what it does with the session, is the hidden

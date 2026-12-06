@@ -22,7 +22,6 @@ module IDM.Navigator.Client
     Poll (..),
     defaultPoll,
     Session,
-    sessionConnection,
     sessionPoll,
     sessionSoftware,
     sessionIdleSeconds,
@@ -30,6 +29,9 @@ module IDM.Navigator.Client
     open,
     close,
     withSession,
+    SessionView (..),
+    sessionView,
+    viewWritable,
     Writable,
     writableSession,
     writable,
@@ -37,6 +39,7 @@ module IDM.Navigator.Client
     Sample (..),
     sampleOf,
     readOne,
+    readAddress,
     readMany,
     probe,
   )
@@ -48,6 +51,7 @@ import qualified Data.ByteString as B
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import IDM.Modbus.TCP.Internal
+import IDM.Navigator.Client.Internal
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Mismatch, ModbusVersion (..), checked, modbusAgreement)
 import IDM.Navigator.Table (enumLabel, navigator10Software)
@@ -60,48 +64,22 @@ navigatorPort = Port 502
 navigatorUnit :: UnitId
 navigatorUnit = UnitId 1
 
--- | How to pace a sweep.
---
--- The Navigator answers one request at a time and is reported to stall when
--- several clients poll it hard, so a pause between requests is the default
--- rather than an optimization to be discovered later.
-data Poll = Poll
-  { pollFunctionCode :: FunctionCode,
-    -- | pause between requests
-    pollIntervalMicroseconds :: Int,
-    -- | how long a session may stay idle and still be asked, under the time
-    -- after which the controller closes it (@doc\/modbus.md@); a round
-    -- opens a new one instead
-    pollIdleLimitMicroseconds :: Int
+-- | What a link, a round and a capture say of a session: the software it
+-- read, and so whether a write may go out on it. It holds nothing to ask the
+-- session with.
+newtype SessionView = SessionView
+  { -- | as 'sessionSoftware'
+    viewSoftware :: Either Failure ModbusVersion
   }
   deriving (Show, Eq)
 
-defaultPoll :: Poll
-defaultPoll =
-  Poll
-    { pollFunctionCode = ReadHoldingRegisters,
-      pollIntervalMicroseconds = 150000,
-      pollIdleLimitMicroseconds = 10000000
-    }
+sessionView :: Session -> SessionView
+sessionView = SessionView . sessionSoftware
 
--- | A connection, and the software the controller ran when it was made.
---
--- An update restarts the controller, which ends the connection, and every
--- later request on it fails unsent; so the version holds for as long as the
--- session can ask anything. A new connection is a new session, read anew.
---
--- The controller closes a connection that has been idle for some seconds, so
--- a session held between requests further apart is lost at the next one;
--- 'sessionIdleSeconds' says how long it has been idle, and
--- "IDM.Navigator.Rounds" opens a new one in its place.
-data Session = Session
-  { sessionConnection :: Connection,
-    sessionPoll :: Poll,
-    -- | why the controller refused the version: 20.24-1574 lists none of
-    -- its registers. A version read that ended the connection opens no
-    -- session.
-    sessionSoftware :: Either Failure ModbusVersion
-  }
+-- | 'Right' where the session runs the software the table describes, major,
+-- minor and patch, as 'writable' requires.
+viewWritable :: SessionView -> Either (Mismatch Failure ModbusVersion) ()
+viewWritable = (() <$) . checked modbusAgreement navigator10Software . viewSoftware
 
 -- | Connect and read the version, or throw an
 -- 'Control.Exception.IOException': what 'connect' throws, or, where the
@@ -164,7 +142,7 @@ newtype Writable = Writable {writableSession :: Session}
 -- | The session, if it read the software the table describes, major, minor
 -- and patch.
 writable :: Session -> Either (Mismatch Failure ModbusVersion) Writable
-writable s = Writable s <$ checked modbusAgreement navigator10Software (sessionSoftware s)
+writable s = Writable s <$ viewWritable (sessionView s)
 
 -- | A register that answered, at both levels: the number the machine sent, and
 -- that number read the Navigator's way. A capture keeps the first, a reader
@@ -185,9 +163,13 @@ data Sample = Sample
   }
 
 readOne :: Session -> Register -> IO Sample
-readOne s reg =
-  sampleOf reg
-    <$> readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s)) (registerAddress reg) (registerWidth (registerDatatype reg))
+readOne s reg = sampleOf reg <$> readAddress s (registerAddress reg) (registerWidth (registerDatatype reg))
+
+-- | Read the registers at an address, the table's or not, by the session's
+-- function code: the bytes in wire order, or the failure. What tells the
+-- width of a register the parameter list does not name.
+readAddress :: Session -> Address -> Quantity -> IO (Either Failure B.ByteString)
+readAddress s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
 
 -- | What a register said, from what its read returned: the bytes in wire
 -- order, or the failure.

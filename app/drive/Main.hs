@@ -24,7 +24,7 @@ import Data.Word (Word16)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value)
-import IDM.Navigator.Client (Answer (..), Sample (..), defaultPoll, navigatorPort, navigatorUnit, open, sessionSoftware, writable)
+import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Register
@@ -111,7 +111,7 @@ run host path (text, s) = do
       -- 88, which goes in its first round only, waits for one that can write.
       stepping r
         | Just session <- roundSession r,
-          Right _ <- writable session = do
+          Right _ <- viewWritable session = do
             o <- observation begun r
             (p', es, result) <- (\p -> step s p o) <$> readIORef progress
             writeIORef progress p'
@@ -175,7 +175,7 @@ driveEvent line emit e = do
   case e of
     Drive.Finals -> ignoreSignals
     _ -> pure ()
-  either line emit (driveEntry sessionSoftware (isRight . writable) e)
+  either line emit (driveEntry viewSoftware (isRight . viewWritable) e)
 
 -- | On the first SIGINT, SIGTERM or SIGHUP, ignore all three from then on,
 -- write a @signal@ line, and interrupt the drive, whose finals then run under the

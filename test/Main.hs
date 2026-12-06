@@ -33,7 +33,7 @@ import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import IDM.Navigator.Capture (quote, value, watchLineOn)
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
-import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), defaultPoll, sampleOf)
+import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), SkipReason (..), driveWith)
 import qualified IDM.Navigator.Drive as Drive
@@ -784,6 +784,16 @@ checks =
       expect
         (checked modbusAgreement (Software 20 24 2608 (Patch 0)) (Left (Ended NoAnswer)))
         (Left (NotRead (Ended NoAnswer) :: Mismatch Failure ModbusVersion))
+    ),
+    ( "a session's view is writable on the software the table describes only",
+      let Software _ major minor patch = Table.navigator10Software
+          described = ModbusVersion major minor (case patch of Patch n -> n; UnknownPatch -> 0)
+          other = described {modbusPatch = modbusPatch described + 1}
+       in do
+            that "the table states no patch" (patch /= UnknownPatch)
+            expect (viewWritable (SessionView (Right described))) (Right ())
+            expect (viewWritable (SessionView (Right other))) (Left (OtherSoftware other))
+            expect (viewWritable (SessionView (Left (Ended NoAnswer)))) (Left (NotRead (Ended NoAnswer)))
     ),
     ( "a loss in mid-round closes the session and asks nothing more",
       let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0]), Left (Ended NoAnswer)] (Just (FakeSession 0)) [[register 74, register 88, register 4108]]

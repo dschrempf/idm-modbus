@@ -128,10 +128,24 @@ register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
 
 linkChecks :: IO [Check]
 linkChecks = do
-  results <- timeout 20000000 (sequence [overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest])
+  results <- timeout 20000000 (sequence [viewed, overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest])
   pure $ case results of
     Just cs -> cs
     Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
+
+-- | A reply and an event carry the view of a session, not the session.
+viewed :: IO Check
+viewed = do
+  f <- newFake
+  let rq = fakeRequests f 0 (answering 0)
+  link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = show . (* 10)}} (holding Nothing)
+  r <- readAt link register1100
+  pure
+    ( "a link's reply and events carry the view of its session",
+      do
+        expect (replyBefore r) [SessionOpened "10"]
+        expect (exchangeSession <$> replyResult r) (Right "10")
+    )
 
 -- | Requests from two threads never overlap at the fake.
 overlap :: IO Check

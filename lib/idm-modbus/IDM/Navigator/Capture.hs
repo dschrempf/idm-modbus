@@ -43,7 +43,7 @@ import Data.List (intercalate)
 import qualified Data.Text as T
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), TransactionId (..), exceptionByte)
-import IDM.Navigator.Client (Answer (..), Sample (..), sessionSoftware)
+import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Asked, AskedOn (..))
 import IDM.Navigator.Software (ModbusVersion (..))
@@ -55,10 +55,11 @@ import Text.Printf (printf)
 -- | The line of a read: its stamp, the software of the session it was asked
 -- on, and what came back.
 watchLine :: Asked -> String
-watchLine = watchLineOn sessionSoftware
+watchLine = watchLineOn viewSoftware
 
--- | 'watchLine' on any session, given the software it read.
-watchLineOn :: (s -> Either Failure ModbusVersion) -> AskedOn s -> String
+-- | 'watchLine' on any view of a session, given the software it says the
+-- session read.
+watchLineOn :: (v -> Either Failure ModbusVersion) -> AskedOn v -> String
 watchLineOn softwareOf a =
   "{"
     <> intercalate

@@ -83,11 +83,11 @@ beginEntry pid path text =
 -- | What a drive event comes to: a read's line, as a watch writes it, or an
 -- event.
 driveEntry ::
-  -- | the software a session read
-  (s -> Either Failure ModbusVersion) ->
-  -- | whether a session runs the software the table describes
-  (s -> Bool) ->
-  DriveEventOn s ->
+  -- | the software a session read, by its view
+  (v -> Either Failure ModbusVersion) ->
+  -- | whether a session runs the software the table describes, by its view
+  (v -> Bool) ->
+  DriveEventOn v ->
   Either String Entry
 driveEntry softwareOf writableOn e = case e of
   RoundEvent (ReadDone a) -> Left (watchLineOn softwareOf a)

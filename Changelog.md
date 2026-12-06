@@ -28,8 +28,8 @@ Nothing has been released yet; this is the package as it stands.
   `exceptionCode` and `exceptionByte` turn an `ExceptionCode` into its
   number and back, so a record of a refusal round-trips.
   Connecting and writing are in `IDM.Modbus.TCP.Internal`, private to the
-  package, so a consumer's only `Connection` is a session's and its only
-  write goes to a target.
+  package, and a session's `Connection` stays in it, so a consumer has
+  no `Connection` and its only write goes to a target.
 - The register table, transcribed by `tools/transcribe.py` from the PDF of
   812663 revision 0, "Modbus TCP Navigator 10", to
   `data/navigator-10-registers.tsv` and `data/navigator-10-enums.tsv`, and
@@ -96,8 +96,12 @@ Nothing has been released yet; this is the package as it stands.
   stay idle and still be asked, below the 12.25 s after which the
   controller closes a connection. `writable` gives the `Writable` a write
   needs only on the software the table describes. `readOne`, `readMany` and
-  `probe` read; `sampleOf` makes a `Sample` from what a read returned.
-  `ended` says why a session's connection ended, if it has.
+  `probe` read; `readAddress` reads any address at any width, as a width
+  probe asks; `sampleOf` makes a `Sample` from what a read returned.
+  `ended` says why a session's connection ended, if it has. A
+  `SessionView`, from `sessionView`, is what a link, a round and a capture
+  say of a session: the software it read, and by `viewWritable` whether a
+  write may go out on it.
 - `IDM.Navigator.Link`, one session shared by every part of a program, from
   any thread. `readAt` and `writeTo` each send under the link's lock, a read
   one register, a write all its requests, so two threads never interleave on
@@ -107,7 +111,8 @@ Nothing has been released yet; this is the package as it stands.
   for it; after it, it drops a session the request ended. A call returns
   its `Reply`: what it did with the session, as `LinkEvent`s, for the caller
   to report once the lock is released, and the request's `Exchange` or why
-  it was skipped, a `SkipReason`. `withLink` makes one of the controller,
+  it was skipped, a `SkipReason`. Each carries the `SessionView` of the
+  session, never the session, so that nothing asks it but through the link. `withLink` makes one of the controller,
   `LinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
   channel, how they open, close, end, idle and pace, and its reads and
   writes. `readStep` makes a read of it in any monad, for the test suite.
