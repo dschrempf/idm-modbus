@@ -113,7 +113,9 @@ The modules stack, each refusing to know the next one's business:
   channel reads it, and whether the two agree.
 - `IDM.Navigator.Client` — sessions, pacing, and pairing a read with its enum
   label. A `Session` reads the software when it opens; `writable` gives the
-  `Writable` that `write` needs only on the software the table describes.
+  `Writable` that `write` needs only on the software the table describes, and
+  every `Sample` says by `sampleAgreement` whether the table describes the
+  software it was read on, which a read on any goes ahead on.
 - `IDM.Navigator.Target` — generated: `Target (c :: Cost)`, a constructor per
   target, and `targetRegister`, total.
 - `IDM.Navigator.Write` — `write`, whose `Outcome c` carries the cost. An

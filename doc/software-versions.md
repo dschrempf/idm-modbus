@@ -20,7 +20,9 @@ Every session of `idm-dump`, `idm-write`, `idm-drive`, `idm-web` and
 `tools/webprobe.py` reads the version when it opens, over Modbus from 522
 to 526 or over the web from `N2_SYSTEM_INFO`, and every capture since
 2026-11-05 records it. The software the table describes is stated in
-`data/navigator-10-software.tsv`, and a write goes ahead only on it.
+`data/navigator-10-software.tsv`, and a write goes ahead only on it. A
+read goes ahead on any, decoded by the table, and the library marks each
+with whether the table describes the software it was read on.
 
 ## Log
 

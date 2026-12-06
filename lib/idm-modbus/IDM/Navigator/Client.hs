@@ -32,6 +32,7 @@ module IDM.Navigator.Client
     SessionView (..),
     sessionView,
     viewWritable,
+    viewAgreement,
     Writable,
     writableSession,
     writable,
@@ -53,7 +54,7 @@ import Data.Text (Text)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client.Internal
 import IDM.Navigator.Register
-import IDM.Navigator.Software (Mismatch, ModbusVersion (..), checked, modbusAgreement)
+import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), checked, modbusAgreement)
 import IDM.Navigator.Table (enumLabel, navigator10Software)
 
 -- | The port a Navigator's Modbus TCP server listens on.
@@ -80,6 +81,12 @@ sessionView = SessionView . sessionSoftware
 -- minor and patch, as 'writable' requires.
 viewWritable :: SessionView -> Either (Mismatch Failure ModbusVersion) ()
 viewWritable = (() <$) . checked modbusAgreement navigator10Software . viewSoftware
+
+-- | How the software the session read agrees with the software the table
+-- describes, by which every read on it is decoded; 'Nothing' where the
+-- controller refused the version.
+viewAgreement :: SessionView -> Maybe Agreement
+viewAgreement = either (const Nothing) (Just . modbusAgreement navigator10Software) . viewSoftware
 
 -- | Connect and read the version, or throw an
 -- 'Control.Exception.IOException': what 'connect' throws, or, where the
@@ -155,15 +162,26 @@ data Answer = Answer
   }
 
 -- | One register and what it said.
+--
+-- The answer is decoded, and its code labeled, by the table, whatever
+-- software the session runs. An update moves registers without notice, as
+-- 4112 on 20.24-2608, so a reading on other software may mean something else
+-- with nothing in it to show; 'sampleAgreement' says whether the table
+-- describes the software it was read on. A reading on other software is
+-- kept all the same: what to do with it is the caller's decision.
 data Sample = Sample
   { sampleRegister :: Register,
     sampleResult :: Either Failure Answer,
     -- | the label of a code, where the table gives one
-    sampleLabel :: Maybe Text
+    sampleLabel :: Maybe Text,
+    -- | 'viewAgreement' of the session it was read on: 'Just' 'IDM.Navigator.Software.Agrees'
+    -- where the table describes its software, 'Nothing' where the controller
+    -- refused the version
+    sampleAgreement :: Maybe Agreement
   }
 
 readOne :: Session -> Register -> IO Sample
-readOne s reg = sampleOf reg <$> readAddress s (registerAddress reg) (registerWidth (registerDatatype reg))
+readOne s reg = sampleOf (sessionView s) reg <$> readAddress s (registerAddress reg) (registerWidth (registerDatatype reg))
 
 -- | Read the registers at an address, the table's or not, by the session's
 -- function code: the bytes in wire order, or the failure. What tells the
@@ -171,16 +189,18 @@ readOne s reg = sampleOf reg <$> readAddress s (registerAddress reg) (registerWi
 readAddress :: Session -> Address -> Quantity -> IO (Either Failure B.ByteString)
 readAddress s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
 
--- | What a register said, from what its read returned: the bytes in wire
--- order, or the failure.
-sampleOf :: Register -> Either Failure B.ByteString -> Sample
-sampleOf reg raw =
+-- | What a register said, from what its read returned on a session of the
+-- view given: the bytes in wire order, or the failure. A replay builds the
+-- view from the software its capture recorded.
+sampleOf :: SessionView -> Register -> Either Failure B.ByteString -> Sample
+sampleOf view reg raw =
   Sample
     { sampleRegister = reg,
       sampleResult = result,
       sampleLabel = case result of
         Right (Answer _ _ (Measured (Code n))) -> enumLabel (registerAddress reg) n
-        _ -> Nothing
+        _ -> Nothing,
+      sampleAgreement = viewAgreement view
     }
   where
     result = case raw of
