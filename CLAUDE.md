@@ -186,11 +186,13 @@ The web backend has a stack of its own beside it, joined to the first only by
   round after round, through a web link, as `IDM.Navigator.Rounds` reads
   registers; nothing prints, each query and what the link did is an event
   handed to a callback.
-- `IDM.Navigator.Web.Fachmann` — what `idm-web --watch --fachmann` decides
-  about the level each round: entering it, renewing it 55 minutes from each
-  entry, entering again where it fell back, and reading on at Kunde after
-  three entries that did not take. It is the private sublibrary `fachmann`,
-  so that the test suite reaches it and a consumer does not.
+- `IDM.Navigator.Web.Fachmann` — holding the Fachmann level while a program
+  reads: `withFachmann` enters it, renews it 55 minutes from each entry,
+  enters again where it fell back, and reads on at Kunde after three entries
+  that did not take, in a thread of its own through the web link, and
+  leaves it on every exit where an entry of its own may stand. Its
+  decisions have no IO, and the hold runs on any `HoldRequests`, so that the
+  test suite runs it on a fake.
 
 Writing some registers wears out an EEPROM (a register's `Persistence`), so
 the cost is in the type of every target and every outcome rather than in an

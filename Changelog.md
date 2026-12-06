@@ -219,6 +219,25 @@ Nothing has been released yet; this is the package as it stands.
   whether anything was sent. `settleMicroseconds` is how long either
   listens before it reads the level again. The controller ends the level
   sixty minutes after the entry.
+- `IDM.Navigator.Web.Fachmann`, holding the Fachmann level while a program
+  reads. `withFachmann LINK REPORT ACTION` reads the level, leaves a
+  Fachmann level standing so that it knows when its own sixty minutes
+  begin, and runs the action while a thread of its own holds the level
+  through the web link: it enters it, renews it 55 minutes from each entry
+  by leaving it and entering 30 s later, enters again where it fell back,
+  and reads on at Kunde after three entries in a row that did not take. It
+  reads the level every `holdPeriodSeconds`, 30, and when a renewal or a
+  try is due. A hold that throws interrupts the action. On every exit it
+  ends the hold's thread first, then leaves the level where an entry of its
+  own may stand, its `Claim`, on a new session where the link's fails, and
+  after an entry it did not see take, reads Kunde again a second later
+  before it gives up the leave. A Fachmann level it did not enter it leaves
+  alone, reading at it until it falls back. Where it cannot begin, at
+  another level, on other software, or without a session, it runs nothing,
+  and `NotHeld` says why. What it does is a `HoldEvent` handed to a
+  callback, a `LevelChanged` for each line of a webwatch. `decide`,
+  `attempt`, `afterTry` and `claimAfter` are its decisions without IO, and
+  `withFachmannOn` runs it on any `HoldRequests`, for the test suite.
 - `idm-dump`: `HOST` reads the registers the reference machine answered
   for, `--all` the whole parameter list, `--json` writes a scan capture,
   `--widths ADDRESS...` measures how many registers wide a value is, and

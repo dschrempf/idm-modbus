@@ -23,7 +23,7 @@ import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Fachmann
+import IDM.Navigator.Web.Fachmann hiding (Change (..))
 import IDM.Navigator.Web.Level
 import IDM.Navigator.Web.Session
 import System.Environment (getArgs, getProgName, lookupEnv)
