@@ -125,8 +125,8 @@ Nothing has been released yet; this is the package as it stands.
   `LinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
   channel, how they open, close, end, idle and pace, and its reads and
   writes. `readStep` makes a read of it in any monad, for the test suite.
-  What does not depend on the channel is a module of its own, hidden, for
-  the web backend's link to share.
+  What does not depend on the channel is a module of its own, hidden,
+  which the web backend's link shares.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or
   `'EepromCycle`, with a constructor per row of
   `data/navigator-10-targets.tsv`: `PvSurplus` at 74, `PvTarget` at 88 and
@@ -187,11 +187,27 @@ Nothing has been released yet; this is the package as it stands.
   session without a `Writable` is one whose controller answered. A request
   that fails out of step, or that an exception interrupts, ends the
   session, and every later request fails with `Lost`, unsent.
+  `SessionView`, from `sessionView`, is what a web link, a round and a
+  capture say of a session: the software it read, and by `viewWritable`
+  whether the level may be changed on it. `answerOf` reads the answer to a
+  query off the messages `ask` returned for it.
+- `IDM.Navigator.Web.Link`, one web session shared by every part of a
+  program, from any thread, on the core of `IDM.Navigator.Link` and with
+  the same `Reply`, `Exchange` and `LinkEventOn`: a web request takes what
+  arrived before it off the session's one inbox, so two at once would take
+  each other's answers. `ask`, `askFor` and `askStatus` send a `Query`;
+  `enterFachmann` and `leaveFachmann` change the level where the session
+  runs the table's software, and skip with `SoftwareDiffers` otherwise. A
+  level write holds the lock for all its requests, but an entry near the
+  hour waits for it to turn with the lock released. `withLink` makes one of
+  the controller, `LinkOn` one of any session, with a `LinkRequests`.
 - `IDM.Navigator.Web.Level`, the two writes of the web backend, sent as the
   web interface sends them: `enterFachmann`, with the code spelled from the
   controller's clock, from Kunde only and never so close to the hour that
   it could arrive in the next one, and `leaveFachmann`, which acknowledges
-  the notice `N2_USERLEVELACTIVE`, from Fachmann only. The result says
+  the notice `N2_USERLEVELACTIVE`, from Fachmann only. `enterOnce` is the
+  entry without its wait for the hour, `HourTurnsIn` where it would be due,
+  and `enterAfterTheHour` the entry once the hour has turned. The result says
   whether anything was sent. `settleMicroseconds` is how long either
   listens before it reads the level again. The controller ends the level
   sixty minutes after the entry.

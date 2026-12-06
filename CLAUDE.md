@@ -176,6 +176,12 @@ The web backend has a stack of its own beside it, joined to the first only by
   leaving it. The level is the controller's, not the connection's, and the
   controller ends it too, sixty minutes from the entry; anyone else, at the
   display or remotely, may change it sooner (`doc/web-backend.md`).
+- `IDM.Navigator.Web.Link` — one web session per program, shared from any
+  thread, on the core of `IDM.Navigator.Link`: a request takes what arrived
+  before it off the session's one inbox, so the session needs the lock as
+  much as a Modbus one. It sends a `Query`, and the two writes of the level
+  where the session runs the table's software; an entry waits for the hour
+  to turn with the lock released.
 - `IDM.Navigator.Web.Fachmann` — what `idm-web --watch --fachmann` decides
   about the level each round: entering it, renewing it 55 minutes from each
   entry, entering again where it fell back, and reading on at Kunde after
