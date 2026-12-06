@@ -8,6 +8,10 @@
 -- 'Connection' comes only from a session, which reads the controller's
 -- software when it opens, and a write goes only through a target and the
 -- guard of "IDM.Navigator.Write".
+--
+-- 'Failure' shares its name with the web channel's,
+-- "IDM.Navigator.Web.Session": import one of the two qualified where both
+-- are in scope.
 module IDM.Modbus.TCP
   ( Connection,
     Host (..),

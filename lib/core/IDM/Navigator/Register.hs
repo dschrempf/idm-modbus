@@ -15,6 +15,9 @@
 -- distinction the manual draws in prose or in a footnote is a constructor here,
 -- so that a caller cannot silently ignore it. So is what a source other than
 -- the manual leaves unstated.
+--
+-- 'Value' and 'encode' share their names with aeson's, "Data.Aeson": import
+-- one of the two qualified where both are in scope.
 module IDM.Navigator.Register
   ( Datatype (..),
     registerWidth,
@@ -381,7 +384,7 @@ parseValue reg t = case registerDatatype reg of
 -- | The registers that write a value, as 'wire' sends them: the inverse of
 -- 'asWritten', so a @FLOAT@ goes low word first and a @UCHAR@ or a signed
 -- @WORD@ in two's complement. A @BOOL@ is written from a 'Flag', a pump's
--- control signal from a 'DriveSignal', and an 'Enumeration' from a 'Code'.
+-- control signal from a v'DriveSignal', and an 'Enumeration' from a 'Code'.
 -- A -1 is an ordinary value here: what writing a sentinel means is not
 -- documented. A read-only register, and a value outside the documented
 -- range, are refused; 'toWire' encodes both.
