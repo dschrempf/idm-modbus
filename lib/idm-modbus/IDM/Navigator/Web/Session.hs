@@ -20,7 +20,6 @@ module IDM.Navigator.Web.Session
     Failure (..),
     Session,
     webPort,
-    sessionLink,
     sessionSoftware,
     Unread (..),
     softwareOf,
@@ -43,35 +42,13 @@ where
 import Control.Exception (bracket, onException)
 import Data.Aeson (Value)
 import Data.Maybe (isJust)
-import Data.Text (Text)
 import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, WebVersion, checked, webAgreement, webVersion)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Pin (..), andThen, defaultPace, exchange, webPort)
 import qualified IDM.Navigator.Web.Connection as C
-
--- | A connection, and the software the controller ran when it was made.
--- An update restarts the controller and ends the connection, so the version
--- holds for as long as the session can ask anything.
-data Session = Session
-  { -- | the websocket, which sends any JSON
-    sessionLink :: C.Session,
-    sessionSoftware :: Either Unread WebVersion
-  }
-
--- | Why the version could not be read off @N2_SYSTEM_INFO@, the controller
--- having answered: a version read that ended the connection is no session
--- (see 'open').
-data Unread
-  = -- | a failure that left the connection open: a refusal, or an answer the
-    -- parsers of "IDM.Navigator.Web" do not read
-    Failed Failure
-  | -- | the page, without a row @Software Version@
-    NoVersionRow Setting
-  | -- | the row, in a spelling 'webVersion' does not read
-    Unspelled Text
-  deriving (Show, Eq)
+import IDM.Navigator.Web.Session.Internal (Session (..), Unread (..))
 
 -- | Connect, wait for the controller to accept the PIN, and read the
 -- version. A version the controller answered for but that cannot be read
