@@ -91,9 +91,9 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   the level, renews it before the controller's sixty minutes are up, and
   leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP. A
   Fachmann level it did not enter it leaves alone, reading at it until it
-  falls back. Each change of level is a line of its
-  own; it needs a period shorter than 5 minutes, or it would miss the
-  renewal. The two flags may come in either order.
+  falls back. Each change of level is a line of its own. It reads the level
+  every 30 s whatever the period of the watch, so the period may be as long
+  as you like. The two flags may come in either order.
 - `--enter-fachmann` switches to the Fachmann (installer) level, using the
   code derived from the controller's clock. `--leave-fachmann` switches back,
   from Fachmann only.

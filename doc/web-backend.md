@@ -83,12 +83,15 @@ An entry sent seconds after a leave answers success and leaves the level
 at Kunde; sent again 20 s to 1.5 min later it takes
 ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md)).
 
-`idm-web --watch --fachmann` holds the level for a watch: it reads the
-level in every round, enters it, renews it 55 minutes from the entry by
-leaving it and entering again 30 s later, enters it again where it fell
-back, and leaves it on exit where an entry of its own may stand. A level
-someone else entered it neither renews nor leaves, and enters its own
-once that one falls back. A 70-minute watch on 2026-11-11 held it so,
+`withFachmann` of `IDM.Navigator.Web.Fachmann`, and `idm-web --watch
+--fachmann` on it, hold the level beside a program's reads: in a thread of
+its own, through the program's web link, the hold reads the level every
+30 s, enters it, renews it 55 minutes from the entry by leaving it and
+entering again 30 s later, enters it again where it fell back, and leaves
+it on exit where an entry of its own may stand. A level someone else
+entered it neither renews nor leaves, and enters its own once that one
+falls back. A 70-minute watch on 2026-11-11, which read the level first in
+each of its rounds, held it so,
 the renewal took, and in the pause 5888 and 6245 answered "not accessible"
 at once ([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
 
