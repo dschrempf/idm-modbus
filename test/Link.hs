@@ -12,13 +12,14 @@ import Control.Monad (replicateM, when)
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
+import Data.Time (diffUTCTime, getZonedTime, zonedTimeToUTC)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
 import IDM.Navigator.Client (sampleOf)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), driveRequestsOn, driveWith)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..))
-import IDM.Navigator.Rounds (Period (..), readRound, roundRequestsOn)
+import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, roundRequestsOn)
 import IDM.Navigator.Table (navigator10)
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
@@ -78,7 +79,8 @@ fakeRequests f pause answers =
             idleLimit = const 10,
             pauseBetween = const pause,
             pacingClock = getMonotonicTime,
-            pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> threadDelay (ceiling (t * 1e6))
+            pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> threadDelay (ceiling (t * 1e6)),
+            wallClock = getZonedTime
           },
       readSample = \s r -> sampleOf r <$> asking f s (readAnswer answers s),
       writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
@@ -128,7 +130,7 @@ register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
 
 linkChecks :: IO [Check]
 linkChecks = do
-  results <- timeout 20000000 (sequence [viewed, overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest])
+  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest])
   pure $ case results of
     Just cs -> cs
     Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
@@ -145,6 +147,32 @@ viewed = do
       do
         expect (replyBefore r) [SessionOpened "10"]
         expect (exchangeSession <$> replyResult r) (Right "10")
+    )
+
+-- | A read that waits for another thread's request is stamped when it goes
+-- out, not when it was asked.
+sentAfterWait :: IO Check
+sentAfterWait = do
+  f <- newFake
+  entered <- newEmptyMVar
+  let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 200000) >> pure (Right (B.pack [0, 1]))}
+  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  other <- concurrently (readAt link register1100)
+  takeMVar entered
+  asked <- getMonotonicTime
+  askedLocal <- getZonedTime
+  r <- readRound (roundRequestsOn link) (const (pure ())) [register1100]
+  _ <- other
+  done <- sortOn doneStart <$> readIORef (fakeDone f)
+  pure
+    ( "a read through a link is stamped when the link sent it, after another thread's request, on both clocks",
+      case (roundReads r, done) of
+        ([a], [d, _]) -> do
+          that "the read is stamped before the other request ended" (askedMonotonic a >= doneEnd d)
+          let waited = askedMonotonic a - asked
+              stamped = realToFrac (diffUTCTime (zonedTimeToUTC (askedAt a)) (zonedTimeToUTC askedLocal)) :: Double
+          that ("the local stamp is " <> show stamped <> " s after the ask, the monotonic one " <> show waited) (abs (stamped - waited) < 0.05)
+        _ -> Left "not one read in the round, and two at the fake"
     )
 
 -- | Requests from two threads never overlap at the fake.

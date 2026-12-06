@@ -73,7 +73,8 @@ watchLineOn softwareOf a =
       )
     <> "}"
 
--- | The local time a read was asked, to the millisecond, with its offset.
+-- | The local time a read was sent, or asked where it was not, to the
+-- millisecond, with its offset.
 stamp :: ZonedTime -> String
 stamp = formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%3Q%Ez"
 

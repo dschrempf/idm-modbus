@@ -35,6 +35,7 @@ module IDM.Navigator.Link
     LinkEvent,
     SkipReason (..),
     Exchange (..),
+    SentAt (..),
     Reply (..),
 
     -- * Requests
@@ -65,6 +66,7 @@ import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, try)
 import Data.Bifunctor (first)
 import qualified Data.Text as T
+import Data.Time (getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Ending)
 import IDM.Navigator.Client (Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleSeconds, sessionPoll, sessionView, writable)
@@ -102,7 +104,8 @@ sessionRequests opening =
             idleLimit = seconds . pollIdleLimitMicroseconds . sessionPoll,
             pauseBetween = seconds . pollIntervalMicroseconds . sessionPoll,
             pacingClock = getMonotonicTime,
-            pacingSleep = threadDelay . ceiling . (* 1e6)
+            pacingSleep = threadDelay . ceiling . (* 1e6),
+            wallClock = getZonedTime
           },
       readSample = readOne,
       writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable

@@ -113,7 +113,7 @@ driveEntry softwareOf writableOn e = case e of
       SoftwareDiffers -> "not-writable"
 
 -- | What the step did. The executable stamps @start@ and @stop@ with the
--- time 1100 was asked, and the rest with the time they are written.
+-- time the read of 1100 went out, and the rest with the time they are written.
 stepEntry :: Event -> Entry
 stepEntry e = case e of
   BeganPhase i p -> Entry "phase" [("index", show i), ("phase", object (phaseKeys p))]

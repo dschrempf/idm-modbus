@@ -54,7 +54,7 @@ import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (Sample (..), Session, SessionView)
-import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), readAt, withLink)
+import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), readAt, withLink)
 import IDM.Navigator.Register (Register (..))
 
 -- | One read of a round: what was asked, when, on which session, and what
@@ -63,11 +63,13 @@ import IDM.Navigator.Register (Register (..))
 -- it as a 'SessionView'.
 data AskedOn v = Asked
   { askedRegister :: Register,
-    -- | the local time the read was asked of the link, the stamp of its
-    -- capture line; the link may wait for another request, and the pause
-    -- after it, before it sends
+    -- | the local time the link sent the read, after its wait for another
+    -- request and the pause after it, 'sentLocal'; where it sent nothing,
+    -- the time the read was asked of it. The stamp of its capture line;
+    -- 'Data.Time.zonedTimeToUTC' compares two across processes.
     askedAt :: ZonedTime,
     -- | the same moment on the monotonic clock, in seconds, for durations
+    -- within the process
     askedMonotonic :: Double,
     -- | the session the read went out on; 'Nothing' where no session was
     -- open
@@ -158,7 +160,8 @@ readRound requests report = go True Nothing []
           a <- reported (Asked r t m Nothing Nothing)
           go False Nothing (a : done) rs
         Right x -> do
-          a <- reported (Asked r t m (Just (exchangeSession x)) (Just (exchangeResult x)))
+          let SentAt t' m' = exchangeSent x
+          a <- reported (Asked r t' m' (Just (exchangeSession x)) (Just (exchangeResult x)))
           case exchangeEnded x of
             Just why -> report (Dropped why) >> go False Nothing (a : done) rs
             Nothing -> go True (Just (exchangeSession x)) (a : done) rs

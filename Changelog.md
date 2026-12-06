@@ -112,7 +112,9 @@ Nothing has been released yet; this is the package as it stands.
   its `Reply`: what it did with the session, as `LinkEvent`s, for the caller
   to report once the lock is released, and the request's `Exchange` or why
   it was skipped, a `SkipReason`. Each carries the `SessionView` of the
-  session, never the session, so that nothing asks it but through the link. `withLink` makes one of the controller,
+  session, never the session, so that nothing asks it but through the link.
+  An `Exchange` says when its request went out, a `SentAt` on the local and
+  the monotonic clock, after the wait for the lock and the pause. `withLink` makes one of the controller,
   `LinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
   channel, how they open, close, end, idle and pace, and its reads and
   writes. `readStep` makes a read of it in any monad, for the test suite.
@@ -131,7 +133,9 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Rounds`: a part of a program names its `Need`, and
   `rounds` reads the union of the needs once per `Period`, through a link
   of its own, each register once, and hands each need a `Round` of the
-  reads it named. A read that finds no session, or loses it, ends the
+  reads it named. A read is stamped with the time the link sent it, and one
+  it did not send with the time it was asked; `askedAt` is a `ZonedTime`,
+  which `zonedTimeToUTC` compares across processes. A read that finds no session, or loses it, ends the
   round, and the next round's first read opens a new one. The library
   prints nothing: each read, opening, failed opening, loss and retirement
   is a `RoundEvent`, handed to a callback. `roundsWith` and `readRound` read
