@@ -75,7 +75,9 @@ Nothing has been released yet; this is the package as it stands.
   minimum or, for a read-only register, a negative default. A `UCHAR` reads
   a negative word inside its range as a value, so 1005 reads `Code (-1)`,
   "Aus". `encode` is the inverse of `asWritten` and refuses, as a
-  `Refusal`, a value the register cannot hold. `parseValue` reads a value
+  `Refusal`, a value the register cannot hold. `toWire` encodes to bytes in
+  wire order without the checks of access and range, for a fixture of what
+  a read-only register answers. `parseValue` reads a value
   from its text as the register's datatype spells it, as `idm-write` takes
   it.
 - 1104 to 1109 are pump control signals documented from -1, so 65535

@@ -651,6 +651,17 @@ checks =
     ( "every writable register reads back what encode writes",
       mapM_ roundTrips (filter ((/= ReadOnly) . registerAccess) Table.navigator10)
     ),
+    ( "every register reads back what toWire encodes, a read-only one too",
+      mapM_ (roundTripsWith toWire) Table.navigator10
+    ),
+    ( "toWire encodes what encode refuses for its access or range only, and agrees with it otherwise",
+      do
+        expect (toWire (register 1000) (Real 1)) (Right (B.pack [0, 0, 0x3f, 0x80]))
+        expect (toWire (register 1694) (Count 70)) (Right (B.pack [0, 70]))
+        expect (toWire (register 1694) (Real 40)) (Left (Mismatch UChar (Real 40)))
+        expect (toWire (register 74) (Real 1e39)) (Left (NotFinite 1e39))
+        expect (toWire (register 74) (Real 3.0)) (wire <$> encode (register 74) (Real 3.0))
+    ),
     ( "a write the register cannot hold is refused before anything is sent",
       let nan = encode (register 74) (Real (0 / 0))
        in do
@@ -1555,7 +1566,11 @@ writeAgainst reads writes cost reg v =
 -- range allows: its maximum, or a value of the datatype where none is
 -- documented.
 roundTrips :: Register -> Check.Outcome
-roundTrips r = inCase (show (registerAddress r)) $ case registerDatatype r of
+roundTrips = roundTripsWith (\r v -> wire <$> encode r v)
+
+-- | 'roundTrips' for an encoding to bytes in wire order.
+roundTripsWith :: (Register -> Value -> Either Refusal B.ByteString) -> Register -> Check.Outcome
+roundTripsWith encoding r = inCase (show (registerAddress r)) $ case registerDatatype r of
   Float32 ->
     let x = maybe 21.5 rangeMaximum (registerRange r)
      in expect (back (Real x)) (Right (Just (Measured (Real (float2Double (double2Float x))))))
@@ -1563,12 +1578,16 @@ roundTrips r = inCase (show (registerAddress r)) $ case registerDatatype r of
   _ ->
     let n = maybe 1 (round . rangeMaximum) (registerRange r)
         v
-          | registerUnit r == Just Percent && maybe False ((< 0) . rangeMinimum) (registerRange r) = DriveSignal (Driven n)
+          | registerUnit r == Just Percent && signed = DriveSignal (Driven n)
           | registerScale r == Enumeration = Code n
           | otherwise = Count n
      in expect (back v) (Right (Just (Measured v)))
   where
-    back v = decode r . wire <$> encode r v
+    back v = decode r <$> encoding r v
+    -- as 'decode' reads a @WORD@
+    signed =
+      maybe False ((< 0) . rangeMinimum) (registerRange r)
+        || (registerAccess r == ReadOnly && maybe False (< 0) (registerDefault r))
 
 isNotFinite :: Refusal -> Bool
 isNotFinite (NotFinite _) = True

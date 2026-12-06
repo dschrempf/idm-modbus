@@ -39,6 +39,7 @@ module IDM.Navigator.Register
     Refusal (..),
     parseValue,
     encode,
+    toWire,
     wire,
   )
 where
@@ -382,39 +383,61 @@ parseValue reg t = case registerDatatype reg of
 -- @WORD@ in two's complement. A @BOOL@ is written from a 'Flag', a pump's
 -- control signal from a 'DriveSignal', and an 'Enumeration' from a 'Code'.
 -- A -1 is an ordinary value here: what writing a sentinel means is not
--- documented.
+-- documented. A read-only register, and a value outside the documented
+-- range, are refused; 'toWire' encodes both.
 encode :: Register -> Value -> Either Refusal Registers
-encode reg v = case (registerAccess reg, registerDatatype reg, v) of
-  (ReadOnly, _, _) -> Left (NotWritable ReadOnly)
-  (_, Float32, Real x)
-    | isNaN f || isInfinite f -> Left (NotFinite x)
-    | otherwise -> do
-        let w = castFloatToWord32 f
-        inRange (float2Double f)
-        Right (Two (fromIntegral w) (fromIntegral (w `shiftR` 16)))
-    where
-      f = double2Float x
-  (_, DWord, Count n) -> do
-    w <- whole 0 0xFFFFFFFF n
-    Right (Two (fromIntegral w) (fromIntegral (w `shiftR` 16)))
-  (_, UChar, Count n) | registerScale reg == Magnitude -> word16 <$> whole (-32768) 32767 n
-  (_, UChar, Code n) | registerScale reg == Enumeration -> word16 <$> whole (-32768) 32767 n
-  (_, Word, Count n) | registerScale reg == Magnitude -> wordOf n
-  (_, Word, Code n) | registerScale reg == Enumeration -> wordOf n
-  (_, Word, DriveSignal d)
-    | signedWord reg && registerUnit reg == Just Percent ->
-        word16 <$> whole (-32768) 32767 (case d of NotDriven -> -1; Driven n -> n)
-  (_, Boolean, Flag b) -> Right (word16 (if b then 1 else 0))
-  (_, OneRegister, Count n) -> word16 <$> whole 0 65535 n
-  (_, d, _) -> Left (Mismatch d v)
+encode reg v = case registerAccess reg of
+  ReadOnly -> Left (NotWritable ReadOnly)
+  _ -> do
+    rs <- represent reg v
+    rs <$ mapM_ inRange magnitude
   where
     inRange x = case registerRange reg of
       Just r | x < rangeMinimum r || x > rangeMaximum r -> Left (OutOfRange r x)
       _ -> Right ()
+    magnitude = case v of
+      -- as the register holds it, in single precision
+      Real x -> Just (float2Double (double2Float x))
+      Count n -> Just (fromIntegral n)
+      Code n -> Just (fromIntegral n)
+      DriveSignal NotDriven -> Just (-1)
+      DriveSignal (Driven n) -> Just (fromIntegral n)
+      Flag _ -> Nothing
+
+-- | The bytes in wire order a register holding the value answers with, as
+-- 'encode' writes it but with no check of the access or the documented
+-- range: what a fixture of a read needs, of a read-only register too.
+toWire :: Register -> Value -> Either Refusal B.ByteString
+toWire reg v = wire <$> represent reg v
+
+-- | The registers of a value, whatever the register's access and range.
+represent :: Register -> Value -> Either Refusal Registers
+represent reg v = case (registerDatatype reg, v) of
+  (Float32, Real x)
+    | isNaN f || isInfinite f -> Left (NotFinite x)
+    | otherwise -> do
+        let w = castFloatToWord32 f
+        Right (Two (fromIntegral w) (fromIntegral (w `shiftR` 16)))
+    where
+      f = double2Float x
+  (DWord, Count n) -> do
+    w <- whole 0 0xFFFFFFFF n
+    Right (Two (fromIntegral w) (fromIntegral (w `shiftR` 16)))
+  (UChar, Count n) | registerScale reg == Magnitude -> word16 <$> whole (-32768) 32767 n
+  (UChar, Code n) | registerScale reg == Enumeration -> word16 <$> whole (-32768) 32767 n
+  (Word, Count n) | registerScale reg == Magnitude -> wordOf n
+  (Word, Code n) | registerScale reg == Enumeration -> wordOf n
+  (Word, DriveSignal d)
+    | signedWord reg && registerUnit reg == Just Percent ->
+        word16 <$> whole (-32768) 32767 (case d of NotDriven -> -1; Driven n -> n)
+  (Boolean, Flag b) -> Right (word16 (if b then 1 else 0))
+  (OneRegister, Count n) -> word16 <$> whole 0 65535 n
+  (d, _) -> Left (Mismatch d v)
+  where
     whole :: Integer -> Integer -> Int -> Either Refusal Integer
     whole lo hi n
       | i < lo || i > hi = Left (Unrepresentable (registerDatatype reg) i)
-      | otherwise = i <$ inRange (fromIntegral n)
+      | otherwise = Right i
       where
         i = toInteger n
     wordOf n
