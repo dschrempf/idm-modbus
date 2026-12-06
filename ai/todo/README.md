@@ -16,9 +16,12 @@ yet.
 
 ## 2. The library for idm-manager, at the desk
 
-`what-idm-manager-needs-from-the-library`, in its README's order: D2, the
-web link with the Fachmann hold, next. It needs the machine only for one
-test of the Fachmann level.
+`what-idm-manager-needs-from-the-library`, in its README's order: D2 is
+built and waits for its first run on the machine, which rides along with
+the PV runs; D9, the signals, is next at the desk.
+`whether-an-entry-at-fachmann-restarts-the-sixty-minutes`, its probe ready,
+needs an hour of the machine at Kunde with no one at the display; until it
+runs, a renewal leaves the level for 30 s.
 
 ## 3. Questions about the controller, reading only
 
