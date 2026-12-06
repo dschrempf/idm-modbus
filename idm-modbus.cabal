@@ -66,16 +66,6 @@ library core
     , template-haskell  <2.24
     , text              <2.2
 
--- What idm-web's watch decides about the Fachmann level, where the test
--- suite reaches it: a test suite cannot import a module of an executable.
-library fachmann
-  import:          lib
-  exposed-modules: IDM.Navigator.Web.Fachmann
-  hs-source-dirs:  lib/fachmann
-  build-depends:
-    , base        >=4.7 && <5
-    , idm-modbus
-
 library
   import:             lib
   reexported-modules:
@@ -92,6 +82,7 @@ library
     IDM.Navigator.Table
     IDM.Navigator.Target
     IDM.Navigator.Web
+    IDM.Navigator.Web.Fachmann
     IDM.Navigator.Web.Level
     IDM.Navigator.Web.Link
     IDM.Navigator.Web.Rounds
@@ -109,6 +100,7 @@ library
   hs-source-dirs:     lib/idm-modbus
   build-depends:
     , aeson             <2.3
+    , async             >=2.2 && <2.3
     , base              >=4.7 && <5
     , bytestring        <0.13
     , containers        <0.8
@@ -177,14 +169,13 @@ executable idm-web
   main-is:        Main.hs
   hs-source-dirs: app/web
   build-depends:
-    , aeson                <2.3
-    , base                 >=4.7 && <5
-    , bytestring           <0.13
+    , aeson       <2.3
+    , base        >=4.7 && <5
+    , bytestring  <0.13
     , idm-modbus
-    , idm-modbus:fachmann
-    , text                 <2.2
-    , time                 <1.15
-    , unix                 <2.9
+    , text        <2.2
+    , time        <1.15
+    , unix        <2.9
 
 executable idm-write
   import:         exec
@@ -216,7 +207,6 @@ test-suite idm-modbus-test
     , idm-modbus
     , idm-modbus:cli
     , idm-modbus:core
-    , idm-modbus:fachmann
     , idm-modbus:schedule
     , network
     , text
