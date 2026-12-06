@@ -63,6 +63,7 @@ import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import System.FilePath (takeExtension, (</>))
 import System.Timeout (timeout)
+import Web (webLinkChecks, webRoundChecks)
 
 main :: IO ()
 main = do
@@ -75,8 +76,9 @@ main = do
   written <- phasesWrittenBack
   web <- webChecks
   links <- linkChecks
+  webLinks <- webLinkChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web <> links)
+  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web <> links <> webLinks <> webRoundChecks)
   if passed then putStrLn "all checks passed" else exitFailure
 
 -- | The checks of a web session against a fake backend on the loopback

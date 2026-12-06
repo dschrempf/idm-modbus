@@ -195,10 +195,12 @@ test-suite idm-modbus-test
   other-modules:
     Check
     Link
+    Web
 
   hs-source-dirs: test
   build-depends:
     , aeson
+    , async
     , base                 >=4.7 && <5
     , bytestring
     , containers
