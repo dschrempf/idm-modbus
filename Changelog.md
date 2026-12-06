@@ -259,8 +259,9 @@ Nothing has been released yet; this is the package as it stands.
   `--watch SECONDS [--reason] [--fachmann] SETTING...` follows settings
   round after round, the two flags in either order, each once and before
   the settings. `--reason` asks the
-  `system` overview first in every round. `--fachmann` holds the level for the watch: it reads the level
-  every round, enters it, renews it 55 minutes from each entry by leaving
+  `system` overview first in every round. `--fachmann` holds the level for
+  the watch with `withFachmann`, on the watch's web link: it reads the level
+  every 30 s, whatever the period, enters it, renews it 55 minutes from each entry by leaving
   it and entering 30 s later, enters again where it fell back, reads on at
   Kunde after three entries in a row that did not take, and leaves it on
   every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
@@ -268,9 +269,9 @@ Nothing has been released yet; this is the package as it stands.
   reading at it until it falls back, and enters its own then.
   After an entry it did not see take, it reads Kunde again a second later
   before it gives up the leave.
-  Each change of level is a line of the webwatch. It refuses a period of
-  5 minutes or more, which would miss the renewal. A `SETTING` is a whole
-  number, 0 or more.
+  Each change of level is a line of the webwatch. The watch asks through a
+  web link and `IDM.Navigator.Web.Rounds`, and stamps a line with the time
+  the link sent its request. A `SETTING` is a whole number, 0 or more.
 - `idm-drive HOST SCHEDULE` runs a schedule of `schedules/`, fixed before
   the run, on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
   read every round, its writes of 74, 88 and 4108, 74 computed from 4122

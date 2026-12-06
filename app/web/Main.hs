@@ -8,23 +8,25 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
-import Control.Concurrent (ThreadId, myThreadId, threadDelay, throwTo)
-import Control.Exception (AsyncException (UserInterrupt), finally)
-import Control.Monad (unless, void)
+import Control.Concurrent (ThreadId, myThreadId, throwTo)
+import Control.Exception (AsyncException (UserInterrupt), finally, onException)
+import Control.Monad (void)
 import Data.Aeson (Value (..), encode, object, pairs, (.=))
 import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy.Char8 as BL
-import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
+import Data.IORef (atomicModifyIORef', newIORef)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime, getZonedTime)
-import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Fachmann hiding (Change (..))
+import IDM.Navigator.Web.Fachmann
 import IDM.Navigator.Web.Level
+import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SkipReason (..), closeLink, holding, newLink, sessionRequests)
+import IDM.Navigator.Web.Rounds (Period (..))
+import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
 import System.Environment (getArgs, getProgName, lookupEnv)
 import System.Exit (ExitCode (..), exitFailure)
@@ -43,9 +45,6 @@ data Mode
     Watch Period [Query] Hold
   | Enter
   | Leave
-
--- | Seconds from the start of one round of a watch to the start of the next.
-newtype Period = Period Int
 
 -- | What a watch does about the user level.
 data Hold
@@ -75,13 +74,9 @@ modeArg args = case args of
   ["--status"] -> pure Report
   ("--show" : ids@(_ : _)) -> Show <$> traverse settingArg ids
   ("--watch" : period : rest) -> do
-    p@(Period n) <- periodArg period
+    p <- periodArg period
     (queries, hold) <- watchArgs rest
-    case hold of
-      HoldFachmann
-        | not (periodFits (fromIntegral n)) ->
-            die (period <> ": --fachmann renews the level " <> marginText <> " before it ends, and needs a shorter period")
-      _ -> pure (Watch p queries hold)
+    pure (Watch p queries hold)
   ["--enter-fachmann"] -> pure Enter
   ["--leave-fachmann"] -> pure Leave
   _ -> usage
@@ -131,11 +126,12 @@ usage = do
   hPutStrLn stderr "  asked, and the responses, verbatim but for what names the machine."
   hPutStrLn stderr "  --reason asks the system overview as well, first in every round;"
   hPutStrLn stderr "  its heatpump holds the mode and the request's reason."
-  hPutStrLn stderr "  --fachmann reads the user level first in every round, enters the"
-  hPutStrLn stderr $ "  Fachmann level, renews it " <> show (round (renewAfterSeconds / 60) :: Int) <> " minutes from each entry, and leaves it"
-  hPutStrLn stderr "  on every exit where its own entry may stand; a line records each"
-  hPutStrLn stderr $ "  change of level. It gives up after " <> show tries <> " entries in a row that did"
-  hPutStrLn stderr $ "  not take, and reads on. It needs SECONDS shorter than " <> marginText <> "."
+  hPutStrLn stderr $ "  --fachmann holds the Fachmann level beside the rounds: it reads the"
+  hPutStrLn stderr $ "  user level every " <> show (round holdPeriodSeconds :: Int) <> " s, whatever SECONDS, enters the level, renews"
+  hPutStrLn stderr $ "  it " <> show (round (renewAfterSeconds / 60) :: Int) <> " minutes from each entry, and leaves it on every exit"
+  hPutStrLn stderr "  where its own entry may stand; a line records each change of level."
+  hPutStrLn stderr $ "  It gives up after " <> show tries <> " entries in a row that did not take, and"
+  hPutStrLn stderr "  reads on."
   hPutStrLn stderr "  --enter-fachmann sends the code of the controller's clock, from"
   hPutStrLn stderr "  Kunde only; --leave-fachmann acknowledges the notice that level"
   hPutStrLn stderr "  raises, from Fachmann only. The level holds, for the display as"
@@ -149,10 +145,6 @@ usage = do
   where
     Tries tries = maxTries
 
--- | 'renewalMarginSeconds', for a person.
-marginText :: String
-marginText = show (round renewalMarginSeconds :: Int) <> " s"
-
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
   Watch period ids hold -> watch host pin period ids hold
@@ -162,7 +154,7 @@ run host pin mode = case mode of
       printf "software    %s\n" (softwareLine (sessionSoftware s))
       case m of
         Report -> do
-          warn s
+          warn (sessionView s)
           st <- askStatus s >>= orDie
           printf "user level  %s\nclock       %s\nprotocol    %d\n" (levelText (statusUserLevel st)) (show (statusClock st)) (statusProtocol st)
           standing <- askNotifications s >>= orDie
@@ -173,7 +165,7 @@ run host pin mode = case mode of
             [] -> putStrLn "reason      none"
             rs -> mapM_ (printf "reason      %s\n" . reasonText) rs
         Show ids -> do
-          warn s
+          warn (sessionView s)
           refused <- concat <$> traverse (showSetting s) ids
           if null refused then pure () else exitFailure
         Enter -> writableOrDie s >>= enterFachmann >>= orDie >>= reportEntry
@@ -201,8 +193,8 @@ mismatch = T.unpack . mismatchText (T.pack . show) webVersionText navigator10Sof
 
 -- | On the terminal, both versions, where the session read another software
 -- than the table describes.
-warn :: Session -> IO ()
-warn s = either (hPutStrLn stderr . ("warning: " <>) . mismatch) (const (pure ())) (writable s)
+warn :: SessionView -> IO ()
+warn = either (hPutStrLn stderr . ("warning: " <>) . mismatch) pure . viewWritable
 
 writableOrDie :: Session -> IO Writable
 writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . writable
@@ -279,210 +271,85 @@ levelText l = case l of
   OtherLevel n -> show n
 
 -- | Ask the same queries round after round, a line per request, until
--- interrupted.
+-- interrupted, through a link ("IDM.Navigator.Web.Link") that opens a
+-- session again where one has ended.
 --
--- A session that ends is opened again for the next request. Each request it
--- cost is still a line, with an @error@, so the gap is in the capture. Every
--- line carries the software of the session it was asked on, which a new
--- session reads anew.
+-- Each request a lost session cost is still a line, with an @error@, so the
+-- gap is in the capture. Every line carries the software of the session it
+-- was asked on, which a new session reads anew.
 --
--- At 'HoldFachmann', the level is read first in every round and 'decide'
--- says what to do about it; a change of level is a line of its own,
--- 'levelLine'. A Fachmann level the watch did not enter it reads at, and
--- enters its own once that one falls back. The level is left on every exit where the watch's own entry
--- may stand, its 'Claim', with SIGINT, SIGTERM and SIGHUP ignored from the
--- first of them on.
+-- At 'HoldFachmann', 'withFachmann' holds the level beside the rounds, on
+-- the same link; a change of level is a line of its own, 'levelLine'. The
+-- level is left on every exit where the watch's own entry may stand, with
+-- SIGINT, SIGTERM and SIGHUP ignored from the first of them on.
 watch :: Host -> Pin -> Period -> [Query] -> Hold -> IO ()
-watch host pin (Period seconds) queries hold = do
+watch host pin period queries hold = do
   hSetBuffering stdout LineBuffering
-  current <- newIORef Nothing
-  claim <- newIORef Unclaimed
+  let opening = open defaultPace host webPort pin
   -- a PIN that is refused now will be refused at every round
-  first <- open defaultPace host webPort pin
-  case (first, hold) of
+  first <- opening
+  held <- case (first, hold) of
     (Left e@(NotAuthorized _), _) -> die (show e)
-    (Left e, AsItIs) -> complain (show e) >> rounds current claim Nothing
+    (Left e, AsItIs) -> Nothing <$ complain (show e)
     -- the level must be read before anything is sent
     (Left e, HoldFachmann) -> die (show e)
-    (Right s, AsItIs) -> warn s >> writeIORef current (Just s) >> rounds current claim Nothing
-    (Right s, HoldFachmann) -> do
-      writeIORef current (Just s)
-      w <- writableOrDie s
+    (Right s, AsItIs) -> Just s <$ warn (sessionView s)
+    (Right s, HoldFachmann) -> pure (Just s)
+  link <- newLink (sessionRequests opening) (holding held)
+  let reading :: IO ()
+      reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
+  flip finally (closeLink link) $ case hold of
+    AsItIs -> reading
+    HoldFachmann -> do
       myThreadId >>= interruptOnSignals
-      since <- begin w
-      rounds current claim (Just (Holding (Tries 0) since))
-        `finally` (ignoreSignals >> leaveAtExit host pin current claim)
-  where
-    rounds current claim h = getMonotonicTime >>= go current claim h
-    go current claim h due = do
-      now <- getMonotonicTime
-      threadDelay (round (max 0 (due - now) * 1e6))
-      h' <- maybe (pure Nothing) (levelRound host pin current claim) h
-      sweep current queries
-      -- a round that overran starts the next at once, without catching up
-      getMonotonicTime >>= go current claim h' . max (due + fromIntegral seconds)
-    sweep _ [] = pure ()
-    sweep current (q : qs) =
-      connected host pin current >>= \case
-        Nothing -> getZonedTime >>= \t -> line t Nothing q (Left "not connected") >> sweep current qs
-        Just s -> do
-          t <- getZonedTime
-          r <- ask s q
-          either (\e -> complain (show e) >> line t (Just s) q (Left (show e))) (line t (Just s) q . Right) r
-          dropEnded current s
-          sweep current qs
-    line t s q r = BL.putStrLn (encode (watchLine t s q r))
+      withFachmann link holdEvent (reading `onException` ignoreSignals)
+        >>= either (die . notHeldText) pure
 
--- | The session of the watch, opened again if it has ended.
-connected :: Host -> Pin -> IORef (Maybe Session) -> IO (Maybe Session)
-connected host pin current =
-  readIORef current >>= \case
-    Just s -> pure (Just s)
-    Nothing -> do
-      r <- open defaultPace host webPort pin >>= either (\e -> Nothing <$ complain (show e)) (\s -> Just s <$ warn s)
-      r <$ writeIORef current r
+-- | A query of a round, or what the link did for it.
+roundEvent :: Rounds.RoundEvent -> IO ()
+roundEvent e = case e of
+  Rounds.AskDone a -> do
+    let line = BL.putStrLn . encode . watchLine (Rounds.askedAt a) (Rounds.askedSession a) (Rounds.askedQuery a)
+    case Rounds.askedResult a of
+      Nothing -> line (Left "not connected")
+      Just (Left failure) -> complain (show failure) >> line (Left (show failure))
+      Just (Right ms) -> line (Right ms)
+  Rounds.LinkDid l -> linkEvent l
 
--- | Close the session if a request ended it, so that the next opens another.
-dropEnded :: IORef (Maybe Session) -> Session -> IO ()
-dropEnded current s = ended s >>= maybe (pure ()) (const (close s >> writeIORef current Nothing))
+-- | What the link did with its session: a new session warns where it reads
+-- other software than the table describes.
+linkEvent :: LinkEvent -> IO ()
+linkEvent l = case l of
+  SessionOpened v -> warn v
+  SessionNotOpened why -> complain (T.unpack why)
+  SessionDropped _ -> pure ()
+  SessionRetired _ _ -> pure ()
 
--- | The level before the first round. Kunde is entered in the first round,
--- and Fachmann left now, to be entered 'gapSeconds' later, so that the watch
--- knows when its sixty minutes began. At any other level, or at Fachmann
--- without its notice, the watch exits, having sent nothing.
-begin :: Writable -> IO (Since Double)
-begin w = do
-  level <- statusUserLevel <$> (askStatus s >>= orDie)
-  case level of
-    Customer -> pure Unentered
-    OtherLevel _ -> die (declined level)
-    Fachmann ->
-      leaveFachmann w >>= orDie >>= \case
-        AlreadyCustomer -> pure Unentered
-        ExitDeclined n -> die (exitDeclined n)
-        NoNotice -> die noNotice
-        ExitSent sent
-          | sentAfter sent == Customer -> do
-              levelLine (Just s) LevelLeaving (Just Customer) Nothing
-              Paused <$> getMonotonicTime
-          | otherwise -> die ("user level " <> levelText (sentAfter sent) <> ": the level did not change")
-  where
-    s = writableSession w
+-- | What the hold of the level did.
+holdEvent :: HoldEvent -> IO ()
+holdEvent e = case e of
+  LevelChanged v change level -> levelLine v change level
+  LevelUnread failure -> complain (show failure)
+  RenewalNotLeft why -> complain ("leaving to renew: " <> notLeftText why)
+  ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
+  HoldLink l -> linkEvent l
 
--- | Read the level and act on it, first in a round, where the watch stands
--- at instants on the monotonic clock, and keep the 'Claim' for the leave on
--- exit. 'Nothing' once the watch has given up.
-levelRound :: Host -> Pin -> IORef (Maybe Session) -> IORef Claim -> Holding Double -> IO (Maybe (Holding Double))
-levelRound host pin current claim h@Holding {holdingTries = tries, holdingSince = since} =
-  connected host pin current >>= \case
-    -- no level read: nothing to decide on
-    Nothing -> pure (Just h)
-    Just s -> do
-      level <- askStatus s >>= either (\e -> Nothing <$ complain (show e)) (pure . Just . statusUserLevel)
-      dropEnded current s
-      now <- getMonotonicTime
-      let w = either (const Nothing) Just (writable s)
-          decision = decide (maybe CannotWrite (const CanWrite) w) level (fmap (now -) h)
-          noted change = levelLine (Just s) change level Nothing
-      case (decision, w) of
-        (Hold, _) -> pure (Just h)
-        (Unwritable, _) -> Just h {holdingSince = Barred} <$ noted LevelNotWritable
-        (GiveUp, _) -> Nothing <$ noted LevelGaveUp
-        (FellBack, _) -> Just h {holdingSince = Unentered} <$ (writeIORef claim Unclaimed >> noted LevelFellBack)
-        (Try, Just wr) -> Just <$> entry s wr
-        (Renew, Just wr) -> Just <$> renewal s wr
-        -- 'decide' tries nothing without a 'Writable'
-        (_, Nothing) -> pure (Just h)
-  where
-    entry s wr = do
-      started <- getMonotonicTime
-      -- an entry interrupted in flight may have gone out
-      writeIORef claim Pending
-      a <- attempt <$> enterFachmann wr
-      writeIORef claim (claimAfter a)
-      case a of
-        Took -> levelLine (Just s) (took since) (Just Fachmann) Nothing
-        Untaken u -> levelLine (Just s) LevelFailed (untakenLevel u) (Just (untakenText u))
-        Preempted -> pure ()
-      pure (afterTry started tries a)
-    untakenLevel u = case u of
-      AnsweredAt l -> Just l
-      Declined n -> Just (OtherLevel n)
-      FailedWith _ -> Nothing
-    untakenText u = case u of
-      AnsweredAt _ -> "answered, but the level did not change"
-      Declined n -> declined (OtherLevel n)
-      FailedWith e -> show e
-    renewal s wr =
-      leaveFachmann wr >>= \case
-        Right (ExitSent sent)
-          | sentAfter sent == Customer -> do
-              writeIORef claim Unclaimed
-              levelLine (Just s) LevelLeaving (Just Customer) Nothing
-              Holding tries . Paused <$> getMonotonicTime
-          | otherwise -> h <$ complain ("leaving to renew: user level " <> levelText (sentAfter sent) <> ", the level did not change")
-        -- fell back between the two reads
-        Right AlreadyCustomer -> Holding tries Unentered <$ (writeIORef claim Unclaimed >> levelLine (Just s) LevelFellBack (Just Customer) Nothing)
-        Right (ExitDeclined n) -> h <$ complain ("leaving to renew: " <> exitDeclined n)
-        Right NoNotice -> h <$ complain ("leaving to renew: " <> noNotice)
-        Left e -> h <$ complain ("leaving to renew: " <> show e)
-    -- the entry that ends a renewal's pause
-    took (Paused _) = LevelRenewed
-    took _ = LevelEntered
+notLeftText :: NotLeft -> String
+notLeftText n = case n of
+  LeaveUnsent NoSession -> "no session"
+  LeaveUnsent SoftwareDiffers -> "the session runs other software than the table describes"
+  LeaveDeclined k -> exitDeclined k
+  LeaveWithoutNotice -> noNotice
+  LeaveFailed failure -> show failure
+  LeaveUnchanged level -> "user level " <> levelText level <> ", the level did not change"
 
--- | What a try of the leave on exit came to.
-data LeaveTry
-  = -- | another session could do better: this one could not be opened, or
-    -- its request failed
-    TryAnother
-  | -- | the level read Kunde, and nothing was sent
-    FoundCustomer
-  | -- | the level was left, or is not to be left: another session, whose
-    -- controller answers alike, could not do better
-    Finished
-
--- | Leave the level as the watch ends, where the watch's own entry may
--- stand, on its session or, if that fails, on a new one. Only Fachmann is
--- left: at Kunde, or at another level, nothing is sent. After an entry that
--- did not read Fachmann, Kunde is read again once 'settleMicroseconds' have
--- passed, since the controller may not have applied the entry yet.
-leaveAtExit :: Host -> Pin -> IORef (Maybe Session) -> IORef Claim -> IO ()
-leaveAtExit host pin current claim =
-  readIORef claim >>= \case
-    Unclaimed -> pure ()
-    Held -> do
-      dropInterrupted
-      void leaving
-    Pending -> do
-      dropInterrupted
-      leaving >>= \case
-        FoundCustomer -> threadDelay settleMicroseconds >> void leaving
-        _ -> pure ()
-  where
-    -- a session the interruption ended would only fail the first try
-    dropInterrupted = readIORef current >>= mapM_ (dropEnded current)
-    leaving =
-      leaveOnce >>= \case
-        TryAnother -> do
-          readIORef current >>= mapM_ close
-          writeIORef current Nothing
-          leaveOnce
-        r -> pure r
-    leaveOnce =
-      connected host pin current >>= \case
-        Nothing -> TryAnother <$ complain "the level was not left: no session"
-        Just s -> case writable s of
-          Left m -> Finished <$ complain ("the level was not left: " <> mismatch m)
-          Right w ->
-            leaveFachmann w >>= \case
-              Right (ExitSent sent) -> do
-                levelLine (Just s) LevelLeft (Just (sentAfter sent)) Nothing
-                unless (sentAfter sent == Customer) (complain "the level did not change")
-                pure Finished
-              Right AlreadyCustomer -> pure FoundCustomer
-              Right (ExitDeclined n) -> Finished <$ complain ("the level was not left: " <> exitDeclined n)
-              Right NoNotice -> Finished <$ complain ("the level was not left: " <> noNotice)
-              Left e -> TryAnother <$ complain ("the level was not left: " <> show e)
+notHeldText :: NotHeld SessionView -> String
+notHeldText n = case n of
+  HeldNoSession -> "no session"
+  HeldUnread failure -> show failure
+  HeldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
+  HeldAt k -> declined (OtherLevel k)
+  HeldNotLeft why -> notLeftText why
 
 -- | Handle SIGINT, SIGTERM and SIGHUP, in place of GHC's default for SIGINT
 -- and the system's for SIGHUP, which would end the watch without leaving the
@@ -511,51 +378,43 @@ ignoreSignals = mapM_ ignore [sigINT, sigTERM, sigHUP]
     ignore :: Signal -> IO ()
     ignore signal = void (installHandler signal Ignore Nothing)
 
--- | A change of level, as a line of a webwatch names it.
-data Change
-  = LevelEntered
-  | -- | a renewal begins
-    LevelLeaving
-  | LevelRenewed
-  | -- | Kunde, or another level, where Fachmann was entered
-    LevelFellBack
-  | -- | a try that did not take
-    LevelFailed
-  | LevelGaveUp
-  | LevelNotWritable
-  | -- | the leave on exit
-    LevelLeft
-
 changeText :: Change -> String
 changeText c = case c of
   LevelEntered -> "entered"
   LevelLeaving -> "leaving"
   LevelRenewed -> "renewed"
   LevelFellBack -> "fell-back"
-  LevelFailed -> "failed"
+  LevelFailed _ -> "failed"
   LevelGaveUp -> "gave-up"
   LevelNotWritable -> "not-writable"
   LevelLeft -> "left"
+
+-- | What went wrong in a change, where something did.
+changeError :: Change -> Maybe String
+changeError c = case c of
+  LevelFailed (AnsweredAt _) -> Just "answered, but the level did not change"
+  LevelFailed (Declined n) -> Just (declined (OtherLevel n))
+  LevelFailed (FailedWith failure) -> Just (show failure)
+  _ -> Nothing
 
 -- | A line of a webwatch for a change of level, beside the lines of its
 -- reads. It has no @request@ and no @responses@, so that a reader of the
 -- reads skips it.
 levelLine ::
-  Maybe Session ->
+  -- | the session the change went out on
+  Maybe SessionView ->
   Change ->
   -- | the level the controller reported after the change
   Maybe UserLevel ->
-  -- | what went wrong, for 'LevelFailed'
-  Maybe String ->
   IO ()
-levelLine s change level e = do
+levelLine v change level = do
   t <- getZonedTime
   BL.putStrLn . encodingToLazyByteString . pairs $
     "captured" .= stamp t
-      <> "software" .= fmap (softwareJSON . sessionSoftware) s
+      <> "software" .= fmap (softwareJSON . viewSoftware) v
       <> "level" .= changeText change
       <> "userLevel" .= fmap levelText level
-      <> "error" .= e
+      <> "error" .= changeError change
 
 complain :: String -> IO ()
 complain = hPutStrLn stderr
@@ -563,12 +422,12 @@ complain = hPutStrLn stderr
 -- | A line of a watch: an entry of a @webapi@ capture, with the time to the
 -- millisecond, the software of the session, and what went wrong if nothing
 -- came back.
-watchLine :: ZonedTime -> Maybe Session -> Query -> Either String [Value] -> Value
-watchLine t s q r =
+watchLine :: ZonedTime -> Maybe SessionView -> Query -> Either String [Value] -> Value
+watchLine t v q r =
   object
     [ "request" .= queryJSON q,
       "captured" .= stamp t,
-      "software" .= fmap (softwareJSON . sessionSoftware) s,
+      "software" .= fmap (softwareJSON . viewSoftware) v,
       "responses" .= either (const []) id r,
       "error" .= either Just (const Nothing) r
     ]
