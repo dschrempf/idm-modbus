@@ -100,7 +100,8 @@ The modules stack, each refusing to know the next one's business:
   a `Failure` for anything else. A request that leaves the stream out of
   step — no answer in time, an answer to another request — ends the
   connection, and later requests fail unsent. `IDM.Modbus.TCP` is what a
-  consumer may reach of it: neither connecting nor writing.
+  consumer may reach of it: the vocabulary of a request and its failure, no
+  connection, so neither connecting nor reading nor writing.
 - `IDM.Navigator.Register` — the manual's vocabulary as types, plus `decode`
   and its inverse `encode`. Every distinction the manual draws in prose or a
   footnote is a constructor, so a caller cannot silently ignore it.

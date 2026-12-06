@@ -27,9 +27,11 @@ Nothing has been released yet; this is the package as it stands.
   returns a socket error as a `Failure` rather than throwing it.
   `exceptionCode` and `exceptionByte` turn an `ExceptionCode` into its
   number and back, so a record of a refusal round-trips.
-  Connecting and writing are in `IDM.Modbus.TCP.Internal`, private to the
-  package, and a session's `Connection` stays in it, so a consumer has
-  no `Connection` and its only write goes to a target.
+  Connecting, the framing and the requests are in
+  `IDM.Modbus.TCP.Internal`, private to the package; `IDM.Modbus.TCP`
+  exports the vocabulary of a request and its failure and no
+  `Connection`, so a consumer reads only through a session and writes only
+  to a target.
 - The register table, transcribed by `tools/transcribe.py` from the PDF of
   812663 revision 0, "Modbus TCP Navigator 10", to
   `data/navigator-10-registers.tsv` and `data/navigator-10-enums.tsv`, and
