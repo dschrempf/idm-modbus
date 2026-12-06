@@ -30,7 +30,7 @@ import qualified Data.Text.IO as T
 import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
 import GHC.Float (double2Float, float2Double)
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import IDM.Navigator.Capture (quote, value, watchLineOn)
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), defaultPoll, sampleOf)
@@ -210,6 +210,9 @@ checks =
        in do
             expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Right (B.pack [0x12, 0x34]))
             expect (parseResponse (TransactionId 8) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (Ended (UnexpectedTransaction (TransactionId 7))))
+    ),
+    ( "an exception code round-trips through its number",
+      mapM_ (\n -> expect (exceptionByte (exceptionCode n)) n) [minBound .. maxBound]
     ),
     ( "a refusal is the device's, and leaves the connection open",
       expect

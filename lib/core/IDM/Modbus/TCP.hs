@@ -23,6 +23,7 @@ module IDM.Modbus.TCP
     singleRegister,
     registerPair,
     ExceptionCode (..),
+    exceptionCode,
     exceptionByte,
     Failure (..),
     Ending (..),

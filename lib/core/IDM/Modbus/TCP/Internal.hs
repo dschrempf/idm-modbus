@@ -31,6 +31,7 @@ module IDM.Modbus.TCP.Internal
     singleRegister,
     registerPair,
     ExceptionCode (..),
+    exceptionCode,
     exceptionByte,
     Failure (..),
     Ending (..),
@@ -114,6 +115,7 @@ data ExceptionCode
   | OtherException Word8
   deriving (Show, Eq)
 
+-- | The exception a device answered with, by its number.
 exceptionCode :: Word8 -> ExceptionCode
 exceptionCode 1 = IllegalFunction
 exceptionCode 2 = IllegalDataAddress
@@ -121,7 +123,7 @@ exceptionCode 3 = IllegalDataValue
 exceptionCode 4 = ServerDeviceFailure
 exceptionCode n = OtherException n
 
--- | The inverse. The manual and the community name these codes by number, so a
+-- | The inverse of 'exceptionCode'. The manual and the community name these codes by number, so a
 -- record of what a machine answered gives the number.
 exceptionByte :: ExceptionCode -> Word8
 exceptionByte IllegalFunction = 1
