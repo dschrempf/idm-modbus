@@ -182,6 +182,10 @@ The web backend has a stack of its own beside it, joined to the first only by
   much as a Modbus one. It sends a `Query`, and the two writes of the level
   where the session runs the table's software; an entry waits for the hour
   to turn with the lock released.
+- `IDM.Navigator.Web.Rounds` — asking what each part of a program needs,
+  round after round, through a web link, as `IDM.Navigator.Rounds` reads
+  registers; nothing prints, each query and what the link did is an event
+  handed to a callback.
 - `IDM.Navigator.Web.Fachmann` — what `idm-web --watch --fachmann` decides
   about the level each round: entering it, renewing it 55 minutes from each
   entry, entering again where it fell back, and reading on at Kunde after

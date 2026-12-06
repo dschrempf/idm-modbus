@@ -94,6 +94,7 @@ library
     IDM.Navigator.Web
     IDM.Navigator.Web.Level
     IDM.Navigator.Web.Link
+    IDM.Navigator.Web.Rounds
     IDM.Navigator.Web.Session
     IDM.Navigator.Write
 
