@@ -48,12 +48,13 @@ import Data.Aeson (Key)
 import Data.Aeson.Encoding (Encoding)
 import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.Key as K
+import Data.Bifunctor (first)
 import qualified Data.ByteString as B
 import Data.ByteString.Builder (Builder)
 import Data.List (intersperse)
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
-import IDM.Navigator.Client (Answer (..), OpenFailure (..), Sample (..), SessionView (..))
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..))
 import IDM.Navigator.Link (SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Asked, AskedOn (..))
@@ -130,10 +131,11 @@ software (Just version) = object (statusFields (Just version) <> parts)
       Left _ -> []
 
 -- | A register and what its read returned, 'Nothing' where it was not asked.
-readFields :: Register -> Maybe (Either Failure Answer) -> [(Key, Encoding)]
+-- A 'WidthDiffers' is an @error@, its bytes not written, as a failed read's.
+readFields :: Register -> Maybe (Either ReadFailure Answer) -> [(Key, Encoding)]
 readFields reg result =
   [("address", E.word16 addr)]
-    <> statusFields result
+    <> statusOf (first readRefusal <$> result)
     <> [ ("raw", maybe E.null_ (hidden . E.string . hex . answerRaw) answer),
          ("value", maybe E.null_ (hidden . value . answerWritten) answer)
        ]
@@ -141,24 +143,37 @@ readFields reg result =
     Address addr = registerAddress reg
     hidden = if namesMachine reg then const redactedJSON else id
     answer = either (const Nothing) Just =<< result
+    readRefusal f = case f of
+      ReadFailed e -> refusalOf e
+      WidthDiffers _ -> Nothing
 
 -- | Why an address holds no value: the machine refused it, the status
 -- @exception@, or the read itself went wrong, the status @error@, which says
 -- nothing about the address. An unfitted option answers 2,
 -- @IllegalDataAddress@, and the capture is where that is shown.
 statusFields :: Maybe (Either Failure a) -> [(Key, Encoding)]
-statusFields result =
+statusFields result = statusOf (first refusalOf <$> result)
+
+-- | The exception the machine refused with, where a failure is a refusal.
+refusalOf :: Failure -> Maybe ExceptionCode
+refusalOf f = case f of
+  DeviceException e -> Just e
+  _ -> Nothing
+
+-- | 'statusFields' of a result whose failure says only the exception, where
+-- it is a refusal.
+statusOf :: Maybe (Either (Maybe ExceptionCode) a) -> [(Key, Encoding)]
+statusOf result =
   [ ("status", E.text status),
     ("exception", maybe E.null_ (E.word8 . exceptionByte) refusal)
   ]
   where
     status = case result of
       Just (Right _) -> "ok"
-      Just (Left (DeviceException _)) -> "exception"
+      Just (Left (Just _)) -> "exception"
       _ -> "error"
-    refusal :: Maybe ExceptionCode
     refusal = case result of
-      Just (Left (DeviceException e)) -> Just e
+      Just (Left e) -> e
       _ -> Nothing
 
 -- | Whether a read of the register takes in the myiDM identifier.

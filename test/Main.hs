@@ -41,7 +41,7 @@ import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Capture (value, watchLineOn)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
-import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), ReadFailure (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
@@ -971,6 +971,11 @@ checks =
             expect (reading (on (SessionView (Right other)))) (reading (on tableView))
             that "the reading on other software is decoded" (isJust (reading (on (SessionView (Right other)))))
     ),
+    ( "a replay whose bytes are not the register's width keeps them",
+      -- a FLOAT, 1072, given one register
+      let bytes = B.pack [0, 1]
+       in expect (either Just (const Nothing) (sampleResult (sampleOf tableView (register 1072) (Right bytes)))) (Just (WidthDiffers bytes))
+    ),
     ( "a loss in mid-round closes the session and asks nothing more",
       let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0]), Left (Ended NoAnswer)] (Just (FakeSession 0)) [[register 74, register 88, register 4108]]
           s0 = Just (FakeSession 0)
@@ -978,7 +983,7 @@ checks =
             expect
               (seenOf c)
               [ SawRead (Address 74) s0 (Just (Right (B.pack [0, 0, 0xbf, 0]))),
-                SawRead (Address 88) s0 (Just (Left (Ended NoAnswer))),
+                SawRead (Address 88) s0 (Just (Left (ReadFailed (Ended NoAnswer)))),
                 SawDropped NoAnswer,
                 SawRead (Address 4108) Nothing Nothing
               ]
@@ -990,14 +995,14 @@ checks =
             expect (map (map (ML.sentMonotonic . askedTime) . roundReads) rs) [[0.25, 1.25, 1.75]]
             expect
               [fmap answerRaw . sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
-              [Just (Left (Ended NoAnswer)), Nothing]
+              [Just (Left (ReadFailed (Ended NoAnswer))), Nothing]
     ),
     ( "a request left unsent ends the session as a loss does",
       let (_, c) = roundsAgainst [] [Left (Unsent ConnectionClosed)] (Just (FakeSession 0)) [[register 74, register 88]]
        in do
             expect
               (seenOf c)
-              [ SawRead (Address 74) (Just (FakeSession 0)) (Just (Left (Unsent ConnectionClosed))),
+              [ SawRead (Address 74) (Just (FakeSession 0)) (Just (Left (ReadFailed (Unsent ConnectionClosed)))),
                 SawDropped ConnectionClosed,
                 SawRead (Address 88) Nothing Nothing
               ]
@@ -1008,7 +1013,7 @@ checks =
        in do
             expect
               (seenOf c)
-              [ SawRead (Address 1100) (Just (FakeSession 0)) (Just (Left (Ended NoAnswer))),
+              [ SawRead (Address 1100) (Just (FakeSession 0)) (Just (Left (ReadFailed (Ended NoAnswer)))),
                 SawDropped NoAnswer,
                 SawOpened (FakeSession 1),
                 SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
@@ -1331,7 +1336,7 @@ data RoundRequest
 
 -- | What a round or a drive reported, as far as the checks look.
 data Seen
-  = SawRead Address (Maybe FakeSession) (Maybe (Either Failure B.ByteString))
+  = SawRead Address (Maybe FakeSession) (Maybe (Either ReadFailure B.ByteString))
   | SawOpened FakeSession
   | SawNotOpened OpenFailure
   | SawOpeningThrew String
@@ -2419,7 +2424,7 @@ idleChecks = do
             answered rKept
             expect (events eKept) ["read"],
           do
-            expect (map (fmap (fmap answerRaw . sampleResult . snd) . askedSent) (roundReads rLost)) [Just (Left (Ended ConnectionClosed))]
+            expect (map (fmap (fmap answerRaw . sampleResult . snd) . askedSent) (roundReads rLost)) [Just (Left (ReadFailed (Ended ConnectionClosed)))]
             expect (events eLost) ["read", "dropped"],
           do
             answered rRetired

@@ -143,7 +143,10 @@ exceptionByte (OtherException n) = n
 -- to hardware that is not fitted answers 'IllegalDataAddress'.
 data Failure
   = DeviceException ExceptionCode
-  | ShortResponse Int
+  | -- | an answer that ends before what its request needs, with the number
+    -- of bytes it holds there: 0 for a frame that ends after its function
+    -- code, with neither a byte count nor an exception code
+    ShortResponse Int
   | -- | the function code answered, where it is not the request's, nor the
     -- request's with bit 7 set, a refusal
     UnexpectedFunctionCode Word8
