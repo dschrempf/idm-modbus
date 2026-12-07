@@ -1,4 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 -- |
 -- Module      :  IDM.Navigator.Web
@@ -98,6 +99,7 @@ import Data.Time (LocalTime, utc, utcToLocalTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Table (myIdmAddress)
+import IDM.Navigator.Table.Parse (settingIdOf)
 import Text.Read (readMaybe)
 
 -- | A node of the settings tree. The protocol sends it as a string of digits,
@@ -111,43 +113,46 @@ settingsRoot = SettingId "-1"
 -- $named
 -- The settings this package reads or writes, each named after the
 -- manufacturer's identifier, @N2_SENSORS@ as 'n2Sensors'. The ids are those
--- of the settings tree on the software the table describes; nothing says
--- that they hold on another. Some answer at
+-- of the settings tree on the software the table describes, written by hand
+-- in @data\/navigator-10-settings.tsv@ and taken from it when this module is
+-- compiled; @tools\/transcribe.py@ refuses one that a walk of the tree on
+-- that software names otherwise. Nothing says that they hold on another
+-- software. Some answer at
 -- Fachmann level only, and at Kunde a @detail@ of them stalls or is refused
 -- (@doc\/web-backend.md@).
 
 -- | @N2_SYSTEM_INFO@, the page that prints the software, at Kunde level.
 n2SystemInfo :: SettingId
-n2SystemInfo = SettingId "4754"
+n2SystemInfo = SettingId $$(settingIdOf "N2_SYSTEM_INFO")
 
 -- | @N2_SENSORS@, the sensor values, the refrigerant circuit's among them.
 n2Sensors :: SettingId
-n2Sensors = SettingId "4768"
+n2Sensors = SettingId $$(settingIdOf "N2_SENSORS")
 
 -- | @N2_EVR_OVERVIEW@, the expansion valve; at Fachmann level only.
 n2EvrOverview :: SettingId
-n2EvrOverview = SettingId "5888"
+n2EvrOverview = SettingId $$(settingIdOf "N2_EVR_OVERVIEW")
 
 -- | @N2_MODULATION_OVERVIEW@, the inverter; at Fachmann level only.
 n2ModulationOverview :: SettingId
-n2ModulationOverview = SettingId "6245"
+n2ModulationOverview = SettingId $$(settingIdOf "N2_MODULATION_OVERVIEW")
 
 -- | @N2_PV_POWER@, the PV control's page.
 n2PvPower :: SettingId
-n2PvPower = SettingId "10263"
+n2PvPower = SettingId $$(settingIdOf "N2_PV_POWER")
 
 -- | @N2_GLTMON@, the register page; at Fachmann level only.
 n2Gltmon :: SettingId
-n2Gltmon = SettingId "12763"
+n2Gltmon = SettingId $$(settingIdOf "N2_GLTMON")
 
 -- | @N2_SERVICE_INFO@; at Fachmann level only.
 n2ServiceInfo :: SettingId
-n2ServiceInfo = SettingId "4838"
+n2ServiceInfo = SettingId $$(settingIdOf "N2_SERVICE_INFO")
 
 -- | @N2_CODE_ENTRY_EXPERT@, at the root of the settings tree, the item of
 -- type @actioncode@ the code of the Fachmann level is saved into.
 n2CodeEntryExpert :: SettingId
-n2CodeEntryExpert = SettingId "12503"
+n2CodeEntryExpert = SettingId $$(settingIdOf "N2_CODE_ENTRY_EXPERT")
 
 -- | A graph, as @graph@\/@overview@ numbers it.
 newtype GraphId = GraphId Int

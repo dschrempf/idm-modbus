@@ -3,7 +3,8 @@
 The controller's software as read, by date. Every measurement in
 `verification/` is dated, so this log says which software it was made on. An
 update is re-checked by what a read can check at rest: the scan, the widths,
-the settings walk. A measurement of the machine's behavior, a run watched for
+the settings walk, which `tools/transcribe.py` checks the ids of
+`data/navigator-10-settings.tsv` against. A measurement of the machine's behavior, a run watched for
 hours, is not repeated at each update; it stands with the software it was
 made on.
 

@@ -25,6 +25,7 @@ extra-doc-files:
 extra-source-files:
   data/navigator-10-enums.tsv
   data/navigator-10-registers.tsv
+  data/navigator-10-settings.tsv
   data/navigator-10-software.tsv
   data/navigator-10-targets.tsv
   schedules/*.toml

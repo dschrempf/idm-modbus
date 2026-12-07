@@ -68,7 +68,10 @@ Nothing has been released yet; this is the package as it stands.
   identifiers of 1520 to 1540, joined by moving one setting at a time;
   `data/navigator-10-measured-enums.tsv`, the codes measured that the
   manual does not print, 1005's -1 "Aus" and 3 "Urlaub"; and
-  `data/navigator-10-software.tsv`, the software the table describes.
+  `data/navigator-10-software.tsv`, the software the table describes; and
+  `data/navigator-10-settings.tsv`, the id and the name of each web setting
+  the package names, which `tools/transcribe.py` refuses where a webapi
+  capture's walk names the id otherwise or not at all.
 - `IDM.Navigator.Register`, the manual's vocabulary as types. `Access` has
   `Supplied` for the 127 registers 812663 marks `RW/RO`: the energy
   management block at 74 to 88 and every zone module room value.
@@ -216,7 +219,10 @@ Nothing has been released yet; this is the package as it stands.
   transcribe the web interface's tables. The settings the package knows by
   name are exported by it, after the manufacturer's identifier:
   `n2SystemInfo`, `n2Sensors`, `n2EvrOverview`, `n2ModulationOverview`,
-  `n2PvPower`, `n2Gltmon`, `n2ServiceInfo` and `n2CodeEntryExpert`. `redact` strips the myiDM
+  `n2PvPower`, `n2Gltmon`, `n2ServiceInfo` and `n2CodeEntryExpert`, their
+  ids taken from `data/navigator-10-settings.tsv` when the library is
+  compiled, which `tools/transcribe.py --webapi` checks against the
+  capture's walk of the settings tree. `redact` strips the myiDM
   identifier and the MAC address, in either case and in keys as well as
   values, and the session identifier at any depth. A session reads the
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`

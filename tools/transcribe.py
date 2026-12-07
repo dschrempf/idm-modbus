@@ -41,6 +41,13 @@ in data/navigator-10-gltmon-parameters.tsv, which this script reads and never
 writes. Given a webapi capture, each identifier is checked against it: the
 tree must hold it, at the value the page printed for its address.
 
+The web backend's settings the package names, N2_SENSORS among them, are
+written by hand in data/navigator-10-settings.tsv, id and name, which the
+library splices in when it is compiled. This script reads that file and never
+writes it; given a webapi capture, it refuses an id its walk of the settings
+tree does not name as the file does, so that an update that moves a setting
+is found before a write goes to it.
+
 Some codes of an enumeration are measured rather than printed: 1005 holds -1
 "Aus" and 3 "Urlaub", which the manual does not label. They are written by
 hand in data/navigator-10-measured-enums.tsv, each with the document holding
@@ -611,6 +618,45 @@ def check_joins(joins, page, capture):
             sys.exit(f"{a} printed {v!r} on the page, where {p} holds {tree[p]}")
 
 
+def read_settings(path):
+    """The hand-written ids of the settings the package names, by id.
+
+    Refused: an id or a name given twice.
+    """
+    with path.open(newline="") as fh:
+        rows = [(r["id"], r["name"]) for r in csv.DictReader(fh, delimiter="\t")]
+    for column in (0, 1):
+        given = [r[column] for r in rows]
+        twice = {x for x in given if given.count(x) > 1}
+        if twice:
+            sys.exit(f"{path}: {sorted(twice)[0]} is given twice")
+    return dict(rows)
+
+
+def check_settings(path, settings, capture):
+    """Refuse a setting id the capture's walk of the settings tree does not
+    name as the file does: absent, or under another name.
+
+    A walk names a setting where an overview lists it among its items, and
+    where its detail answers.
+    """
+    walked = {}
+    for frame in capture:
+        for r in frame.get("responses") or []:
+            overview = r.get("setting")
+            if isinstance(overview, dict):
+                for item in overview.get("items") or []:
+                    walked.setdefault(item["id"], set()).add(item["name"])
+            detail = r.get("settingDetail")
+            if isinstance(detail, dict) and "id" in detail:
+                walked.setdefault(detail["id"], set()).add(detail.get("name"))
+    for i, name in settings.items():
+        if i not in walked:
+            sys.exit(f"{path}: the walk of the capture does not reach {i}, given {name}")
+        if walked[i] != {name}:
+            sys.exit(f"{path}: the walk names {i} {sorted(walked[i])}, the file {name}")
+
+
 def width(reads, a):
     """How many registers the value at an address spans, by a widths capture.
 
@@ -925,8 +971,11 @@ def main():
         }
     drop_overlapped(registers)
     join_parameters(joins, registers)
+    settings_table = data / "navigator-10-settings.tsv"
+    settings = read_settings(settings_table)
     if args.webapi:
         check_joins(joins, page, capture)
+        check_settings(settings_table, settings, capture)
     enums = read_measured_enums(measured_enums, registers, enums)
     labeled = {a for a, _ in enums}
 

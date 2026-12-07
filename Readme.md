@@ -147,6 +147,7 @@ port 502 with unit id 1, `navigatorPort` and `navigatorUnit`.
 | `data/navigator-10-gltmon-parameters.tsv`     | manufacturer's parameter IDs for registers the manual does not list, found by changing a setting and watching which register follows; hand-written |
 | `data/navigator-10-targets.tsv`               | the registers that may be written, each with an English name, the name it was tried under, and what the machine showed; hand-written               |
 | `data/navigator-10-software.tsv`              | the controller software the table describes, the only one writes are allowed on; hand-written                                                      |
+| `data/navigator-10-settings.tsv`              | the web settings the package names, by id and name, checked against a walk of the settings tree; hand-written                                      |
 | `captures/`                                   | raw answers from a real machine, apart from what the parameter list already says; not in git; `captures/README.md` explains the files              |
 | `tools/transcribe.py`                         | regenerates both TSVs and the targets module from the manual's PDF, or without it from the TSVs it replaces                                        |
 | `tools/capture-dump`                          | captures a dump, `idm-dump` and the sensors over the web, under the name `captures/README.md` gives                                                |

@@ -6,13 +6,15 @@
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- The parsers live apart from "IDM.Navigator.Table" because a splice cannot
--- run a function of the module it splices into.
+-- The parsers live apart from "IDM.Navigator.Table" and "IDM.Navigator.Web"
+-- because a splice cannot run a function of the module it splices into.
 module IDM.Navigator.Table.Parse
   ( parsedFile,
     parseRegisters,
     parseEnums,
     parseSoftware,
+    parseSettings,
+    settingIdOf,
   )
 where
 
@@ -56,6 +58,31 @@ parseSoftware bytes = tsv ["series", "major", "minor", "patch"] row bytes >>= on
     one rows = case rows of
       [s] -> Right s
       _ -> Left ("one row expected, found " <> show (length rows))
+
+-- | The rows of @data\/navigator-10-settings.tsv@: the id and the name of
+-- each setting of the web backend the package names.
+parseSettings :: B.ByteString -> Either String [(Text, Text)]
+parseSettings = tsv ["id", "name"] row
+  where
+    row [i, name]
+      | T.null i || T.any (`notElem` ['0' .. '9']) i = Left ("cannot read id " <> show i)
+      | otherwise = maybe (Left "empty name") (Right . (,) i) (nonEmpty name)
+    row cells = Left ("2 cells expected, found " <> show (length cells))
+
+-- | The id @data\/navigator-10-settings.tsv@ gives the setting of a name,
+-- read when the module that splices it is compiled. A name the file does not
+-- give fails the build.
+settingIdOf :: Text -> Code Q Text
+settingIdOf name = joinCode $ do
+  rows <- runIO (B.readFile path)
+  addDependentFile path
+  case parseSettings rows of
+    Left e -> fail (path <> ":" <> e)
+    Right settings -> case [i | (i, n) <- settings, n == name] of
+      [i] -> pure (liftTyped i)
+      _ -> fail (path <> ": no one setting named " <> T.unpack name)
+  where
+    path = "data/navigator-10-settings.tsv"
 
 parsePatch :: Text -> Maybe Patch
 parsePatch t = case T.strip t of
