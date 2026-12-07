@@ -41,9 +41,13 @@ common lib
   default-language: Haskell2010
   ghc-options:      -Wall -Wunused-packages -Wredundant-constraints
 
+-- The executables' runtime, so that the link, the hold and the signals are
+-- checked where they run.
 common test
   default-language: Haskell2010
-  ghc-options:      -Wall -Wunused-packages -Wredundant-constraints
+  ghc-options:
+    -Wall -Wunused-packages -Wredundant-constraints -threaded -rtsopts
+    -with-rtsopts=-N
 
 common exec
   default-language: Haskell2010
