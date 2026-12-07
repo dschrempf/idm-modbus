@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RankNTypes #-}
 
@@ -365,19 +366,19 @@ readArguments =
     ( "idm-web reads a host and a mode",
       do
         expect (WebCli.webArguments ["h", "--status"]) (Right (Host "h", WebCli.Report))
-        expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [setting "4768", setting "5888"]))
-        expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (setting "4768")] WebCli.AsItIs))
+        expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [idOf "4768", idOf "5888"]))
+        expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.AsItIs))
         expect (WebCli.webArguments ["h", "--enter-fachmann"]) (Right (Host "h", WebCli.Enter))
         expect (WebCli.webArguments ["h", "--leave-fachmann"]) (Right (Host "h", WebCli.Leave))
     ),
     ( "idm-web --watch takes --reason and --fachmann in either order, each once, before the settings, which --reason makes optional",
       do
         let watching args = WebCli.webArguments (["h", "--watch", "10"] <> args)
-            both = Right (Host "h", WebCli.Watch (Period 10) [SystemOverview, SettingDetail (setting "4768")] WebCli.HoldFachmann)
+            both = Right (Host "h", WebCli.Watch (Period 10) [SystemOverview, SettingDetail (idOf "4768")] WebCli.HoldFachmann)
         expect (watching ["--reason", "--fachmann", "4768"]) both
         expect (watching ["--fachmann", "--reason", "4768"]) both
         expect (watching ["--reason"]) (Right (Host "h", WebCli.Watch (Period 10) [SystemOverview] WebCli.AsItIs))
-        expect (watching ["--fachmann", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (setting "4768")] WebCli.HoldFachmann))
+        expect (watching ["--fachmann", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.HoldFachmann))
         expect (watching []) (Left Usage)
         expect (watching ["--fachmann"]) (Left Usage)
         expect (watching ["--reason", "--reason", "4768"]) (Left (Invalid "--reason: given twice"))
@@ -394,7 +395,7 @@ readArguments =
     )
   ]
   where
-    setting = SettingId . T.pack
+    idOf = SettingId . T.pack
 
 -- | The checks that read the repository's files.
 scheduleFiles :: IO [Check]
@@ -676,11 +677,11 @@ checks =
               "{\"setting\":{\"note\":{\"text\":\"setting item ["
                 <> n
                 <> "] is not accessible!\",\"type\":\"danger\"},\"redirect\":{\"command\":\"overview\",\"controller\":\"setting\",\"data\":{\"settingId\":\"10508\"}}}}"
-          gltmon = SettingId (T.pack "12763")
+          glt = SettingId (T.pack "12763")
        in do
-            expect (replyTo (SettingDetail gltmon) (refusal "12763")) (Just (Inaccessible gltmon))
-            expect (replyTo (SettingOverview gltmon) (refusal "12763")) (Just (Inaccessible gltmon))
-            expect (replyTo (SettingDetail gltmon) (refusal "10564")) Nothing
+            expect (replyTo (SettingDetail glt) (refusal "12763")) (Just (Inaccessible glt))
+            expect (replyTo (SettingOverview glt) (refusal "12763")) (Just (Inaccessible glt))
+            expect (replyTo (SettingDetail glt) (refusal "10564")) Nothing
             expect (replyTo StatusOverview (refusal "12763")) Nothing
     ),
     ( "a graph's answer is its own only if it names the graph and the span",
@@ -1030,13 +1031,13 @@ checks =
             Left _ -> ModbusVersion 0 0 0
           bytes = Right (B.pack [0, 0, 0xbf, 0])
           on view = sampleOf view (register 74) bytes
-          reading = fmap answerReading . either (const Nothing) Just . sampleResult
+          readingOn = fmap answerReading . either (const Nothing) Just . sampleResult
        in do
             expect (sampleAgreement (on tableView)) (Just Agrees)
             expect (sampleAgreement (on (SessionView (Right other)))) (Just Disagrees)
             expect (sampleAgreement (on (SessionView (Left (UnreadRefused IllegalDataAddress))))) Nothing
-            expect (reading (on (SessionView (Right other)))) (reading (on tableView))
-            that "the reading on other software is decoded" (isJust (reading (on (SessionView (Right other)))))
+            expect (readingOn (on (SessionView (Right other)))) (readingOn (on tableView))
+            that "the reading on other software is decoded" (isJust (readingOn (on (SessionView (Right other)))))
     ),
     ( "a replay whose bytes are not the register's width keeps them",
       -- a FLOAT, 1072, given one register
@@ -1600,7 +1601,8 @@ rig rigged writables openings answers act = do
   controller <- newIORef (Controller openings answers 0 (riggedIdle rigged) 0 [] [] [])
   written <- newIORef (riggedWrites rigged)
   opened <- newIORef (riggedOpenings rigged)
-  let run m = atomicModifyIORef' controller (\c -> let (a, c') = runState m c in (c', a))
+  let run :: State Controller b -> IO b
+      run m = atomicModifyIORef' controller (\c -> let (a, c') = runState m c in (c', a))
       next ref end = atomicModifyIORef' ref (\xs -> case xs of x : rest -> (rest, x); [] -> ([], end))
       -- as a connection does, an exception in a write ends it Abandoned
       writer s = Writer $ \t v -> do
@@ -2150,8 +2152,8 @@ data Fake = Fake
 
 -- | What a write came to against the fake, and the requests it made.
 writeAgainst :: [Either (Failure 'Reading) B.ByteString] -> [Either (Failure 'Writing) ()] -> SCost c -> Register -> Value -> (Outcome c, [Request])
-writeAgainst reads writes cost reg v =
-  reverse . fakeLog <$> runState (writeWith fake cost reg v) (Fake reads writes [])
+writeAgainst readAnswers writeAnswers cost reg v =
+  reverse . fakeLog <$> runState (writeWith fake cost reg v) (Fake readAnswers writeAnswers [])
   where
     fake :: Requests (State Fake)
     fake =
@@ -2436,11 +2438,11 @@ connectionChecks = do
       threadDelay 100000
       throwTo opener Signalled
       thrown <- takeMVar done
-      closed <- timeout 2000000 (takeMVar rest)
+      remaining <- timeout 2000000 (takeMVar rest)
       mapM_ Client.close (either (const Nothing) (either (const Nothing) Just) thrown)
       pure $ do
         expect (either fromException (const Nothing) thrown) (Just Signalled)
-        expect closed (Just B.empty)
+        expect remaining (Just B.empty)
     let opened p = openSession (linkSessions (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit)))
     ended <- serving lsock $ \(_, rest) -> do
       o <- opened 0.2
@@ -2571,7 +2573,7 @@ idleChecks = do
           Client.open defaultPatience defaultPoll {pollInterval = 0, pollIdleLimit = limit} (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit
         -- a round that opens the link's session, the pause, and the round
         -- after it, with what the link did in it
-        reading limit pause = do
+        pausing limit pause = do
           seen <- newIORef []
           link <- newLink (sessionRequests (opening limit))
           let once = readRound (roundRequestsOn link) (\e -> atomicModifyIORef' seen (\es -> (e : es, ()))) [register 1100]
@@ -2586,9 +2588,9 @@ idleChecks = do
           [Just (Right _)] -> Right ()
           _ -> Left ("expected one read, answered\n      got " <> show r)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
-      (rKept, eKept) <- reading 0.2 0
-      (rLost, eLost) <- reading 10 0.5
-      (rRetired, eRetired) <- reading 0.2 0.5
+      (rKept, eKept) <- pausing 0.2 0
+      (rLost, eLost) <- pausing 10 0.5
+      (rRetired, eRetired) <- pausing 0.2 0.5
       pure
         ( do
             answered rKept
