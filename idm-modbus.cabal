@@ -30,8 +30,10 @@ extra-source-files:
   data/navigator-10-targets.tsv
   schedules/*.toml
   tools/fixtures/drive.jsonl
+  tools/fixtures/scan.json
   tools/fixtures/watch.jsonl
   tools/fixtures/webwatch.jsonl
+  tools/fixtures/widths.json
 
 source-repository head
   location: https://github.com/dschrempf/idm-modbus

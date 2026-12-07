@@ -38,7 +38,7 @@ import GHC.Clock (getMonotonicTime)
 import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
-import IDM.Navigator.Capture (value, watchLineOn)
+import IDM.Navigator.Capture (WidthRead (..), scanCapture, value, watchLineOn, widthsCapture)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), ReadFailure (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
@@ -1846,14 +1846,18 @@ rendered = T.unpack . TE.decodeUtf8 . BL.toStrict . E.encodingToLazyByteString
 entryOf :: String -> [(String, String)] -> Log.Entry
 entryOf name fields = Log.Entry name [(K.fromString k, E.unsafeToEncoding (BB.stringUtf8 v)) | (k, v) <- fields]
 
--- | The checks of the fixtures of @tools/@, which @tools/runtable.py@ is
--- tested on, against the lines the executables print: each line, rebuilt
--- from the values it states and printed again, is the line, as JSON.
+-- | The checks of the fixtures of @tools/@, which @tools/runtable.py@ and
+-- @tools/transcribe.py@ are tested on, against what the executables print:
+-- each line of a watch, rebuilt from the values it states and printed again,
+-- is the line, as JSON, and a scan and a widths capture are the capture of
+-- the reads they were written from.
 fixtureChecks :: IO [Check]
 fixtureChecks = do
   watch <- fixture "watch.jsonl"
   drive <- fixture "drive.jsonl"
   web <- fixture "webwatch.jsonl"
+  scan <- BL.readFile "tools/fixtures/scan.json"
+  widths <- BL.readFile "tools/fixtures/widths.json"
   let driveReads = [l | l <- drive, either (const True) (not . KM.member (K.fromString "event")) (A.eitherDecode l :: Either String A.Object)]
   pure
     [ ( "every line of the watch fixture, and every read of the drive fixture, is the watch line of what it states",
@@ -1861,14 +1865,55 @@ fixtureChecks = do
       ),
       ( "every line of the webwatch fixture is the line of what it states",
         mapM_ (againstFixture webLineIn) web
+      ),
+      ( "the scan fixture is the scan capture of its reads: a value, a code, the redacted myiDM identifier, a refusal, a NaN and an error",
+        sameJSON (scanCapture (Right fixtureVersion) scanReads) scan
+      ),
+      ( "the widths fixture is the widths capture of its reads, on a software that was not read",
+        sameJSON (widthsCapture (Left (DeviceException IllegalDataAddress)) widthReads) widths
       )
     ]
   where
     fixture name = BL.lines <$> BL.readFile ("tools/fixtures/" <> name)
+    sameJSON e file = expect (A.eitherDecode (E.encodingToLazyByteString e) :: Either String A.Value) (A.eitherDecode file)
     againstFixture rebuild l = inCase (BL.unpack l) $ do
       o <- A.eitherDecode l
       e <- parseEither rebuild o
       expect (A.eitherDecode (E.encodingToLazyByteString e)) (Right (A.Object o))
+
+-- | The software the scan fixture was read on.
+fixtureVersion :: ModbusVersion
+fixtureVersion = ModbusVersion 24 2608 0
+
+-- | The reads of @tools/fixtures/scan.json@, which @tools/test_transcribe.py@
+-- hands to @transcribe.py@. 500 takes in the myiDM identifier; its bytes are
+-- invented, and the capture does not show them.
+scanReads :: [Sample]
+scanReads =
+  [ at 1000 (Right (B.pack [0x00, 0x00, 0x41, 0x48])),
+    at 1005 (Right (B.pack [0xff, 0xff])),
+    at 500 (Right (B.pack [0x12, 0x34, 0x56, 0x78])),
+    at 1010 (Left (DeviceException IllegalDataAddress)),
+    at 1012 (Right (B.pack [0x00, 0x00, 0x7f, 0xc0])),
+    at 1014 (Left (Ended NoAnswer))
+  ]
+  where
+    at a = sampleOf (SessionView (Right fixtureVersion)) (register a)
+
+-- | The reads of @tools/fixtures/widths.json@: 1000 two registers wide, 1074
+-- one, and 500, the myiDM identifier, two by a read that failed after it.
+widthReads :: [WidthRead]
+widthReads =
+  [ WidthRead (Address 1000) singleRegister (Left (DeviceException IllegalDataAddress)),
+    WidthRead (Address 1000) registerPair (Right (B.pack [0x00, 0x00, 0x41, 0x48])),
+    WidthRead (Address 1001) singleRegister (Left (DeviceException IllegalDataAddress)),
+    WidthRead (Address 1074) singleRegister (Right (B.pack [0x00, 0x2d])),
+    WidthRead (Address 1074) registerPair (Left (DeviceException IllegalDataAddress)),
+    WidthRead (Address 1075) singleRegister (Left (DeviceException IllegalDataAddress)),
+    WidthRead (Address 500) singleRegister (Right (B.pack [0x12, 0x34])),
+    WidthRead (Address 500) registerPair (Right (B.pack [0x12, 0x34, 0x56, 0x78])),
+    WidthRead (Address 501) singleRegister (Left (Ended NoAnswer))
+  ]
 
 -- | A watch line's read, on a session whose software is what it read.
 watchLineIn :: A.Object -> Parser E.Encoding

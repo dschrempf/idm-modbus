@@ -200,8 +200,10 @@ Nothing has been released yet; this is the package as it stands.
   Every line is JSON: a NaN or an infinity is `null`, and a string is
   escaped, a character beyond ASCII written as UTF-8 where the lines
   before 2026-12-07 escape it as `\u`. The test suite checks every line
-  of `tools/fixtures/` against them, each rebuilt from the values it
-  states.
+  of the watch and webwatch fixtures of `tools/fixtures/` against them,
+  each rebuilt from the values it states, and a scan and a widths capture
+  there as the capture of the reads they were written from;
+  `tools/test_transcribe.py` hands those two to `tools/transcribe.py`.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
   after round what its needs due and its step name, hands the step its reads
   and what the last round's commands came to, each a `Written`, and writes
