@@ -84,6 +84,9 @@ from the table.
 The column layout is what carries the meaning: the list is not consistent about
 the order of its cells, so a cell is read according to where it is printed.
 
+A register whose name differs from the table being replaced is printed, so
+that the documents quoting the old name can be found.
+
 Writing the tables and the module is the only way they should ever change. Editing them by
 hand makes the next revision of the manual impossible to apply cleanly.
 """
@@ -1005,6 +1008,13 @@ def main():
     enums = read_measured_enums(measured_enums, registers, enums)
     read_measured_ranges(data / "navigator-10-measured-ranges.tsv", registers, enums)
     labeled = {a for a, _ in enums}
+    for a, r in sorted(registers.items()):
+        if a in previous and previous[a]["name"] != r["name"]:
+            print(
+                f"renamed {a}: {previous[a]['name']!r} to {r['name']!r}; "
+                "doc/ may quote the old name",
+                file=sys.stderr,
+            )
 
     rows = [
         [
