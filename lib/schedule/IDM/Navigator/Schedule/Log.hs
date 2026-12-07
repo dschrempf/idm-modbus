@@ -52,6 +52,7 @@ import Data.Time (ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
 import IDM.Navigator.Capture (endingText, hex, number, object, software, stamp, value, watchLineOn)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
+import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..))
 import IDM.Navigator.Rounds (RoundEventOn (..))
 import IDM.Navigator.Schedule (Bounds (..), End (..), Phase (..), Seconds (..), Surplus (..))
@@ -90,7 +91,7 @@ driveEntry ::
   Either Encoding Entry
 driveEntry softwareOf writableOn e = case e of
   RoundEvent (ReadDone a) -> Left (watchLineOn softwareOf a)
-  RoundEvent (Opened s) ->
+  RoundEvent (LinkDid (SessionOpened s)) ->
     Right
       ( Entry
           "session"
@@ -98,9 +99,9 @@ driveEntry softwareOf writableOn e = case e of
             ("writable", E.bool (writableOn s))
           ]
       )
-  RoundEvent (NotOpened why) -> Right (Entry "unopened" [("why", E.text why)])
-  RoundEvent (Dropped why) -> Right (Entry "lost" [("why", E.string (endingText why))])
-  RoundEvent (Retired _ idle) -> Right (Entry "retired" [("idle", number idle)])
+  RoundEvent (LinkDid (SessionNotOpened why)) -> Right (Entry "unopened" [("why", E.text why)])
+  RoundEvent (LinkDid (SessionDropped why)) -> Right (Entry "lost" [("why", E.string (endingText why))])
+  RoundEvent (LinkDid (SessionRetired _ idle)) -> Right (Entry "retired" [("idle", number idle)])
   Wrote (Command t v) o ->
     Right (Entry "write" ([("address", address t), ("value", value v)] <> outcomeFields o))
   Skipped (Command t _) why ->

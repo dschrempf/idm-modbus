@@ -45,7 +45,8 @@ import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), SessionView (.
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), Released (..), Reopening (..), SkipReason (..), Written (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
-import IDM.Navigator.Link (LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, newLink, readStep, sessionRequests, withLinkOn)
+import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, newLink, readStep, sessionRequests, withLinkOn)
+import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Link.Core (holding)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -82,6 +83,7 @@ main :: IO ()
 main = do
   files <- scheduleFiles
   drives <- driveChecks
+  cadences <- cadenceChecks
   logs <- logChecks
   fixtures <- fixtureChecks
   connections <- connectionChecks
@@ -94,7 +96,7 @@ main = do
   webLinks <- webLinkChecks
   signals <- signalChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> logs <> fixtures <> connections <> addresses <> idles <> writeArguments <> written <> listedTargets <> web <> links <> webLinks <> webRoundChecks <> signals)
+  passed <- runChecks patterns (checks <> files <> drives <> cadences <> logs <> fixtures <> connections <> addresses <> idles <> writeArguments <> written <> listedTargets <> web <> links <> webLinks <> webRoundChecks <> signals)
   if passed then putStrLn "all checks passed" else exitFailure
 
 -- | The checks of 'interruptOnSignals' on the test process itself, whose
@@ -1027,7 +1029,7 @@ checks =
     ),
     ( "a drive capture records a retired session with the seconds it had been idle",
       expect
-        (Log.driveEntry (const (Left (Ended NoAnswer))) (const False) (RoundEvent (Retired (FakeSession 1) 11)))
+        (Log.driveEntry (const (Left (Ended NoAnswer))) (const False) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11))))
         (Right (entryOf "retired" [("idle", "11.0")]))
     ),
     ( "a session that does not open asks nothing, and the next round tries again",
@@ -1381,7 +1383,8 @@ fakeRounds =
   RoundRequests
     { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> readStep fakeLink st r),
       localClock = lift fakeLocalClock,
-      monotonicClock = lift fakeMonotonicClock
+      monotonicClock = lift fakeMonotonicClock,
+      sleepSeconds = lift . requested . SleepFor
     }
 
 fakeLocalClock :: State Controller ZonedTime
@@ -1442,10 +1445,10 @@ saw e = modify (\c -> c {controllerSeen = e : controllerSeen c})
 seenRound :: RoundEventOn FakeSession -> Seen
 seenRound e = case e of
   ReadDone a -> SawRead (registerAddress (askedRegister a)) (askedSession a) (fmap answerRaw . sampleResult <$> askedSample a)
-  Opened s -> SawOpened s
-  NotOpened why -> SawNotOpened why
-  Dropped why -> SawDropped why
-  Retired s idle -> SawRetired s idle
+  LinkDid (SessionOpened s) -> SawOpened s
+  LinkDid (SessionNotOpened why) -> SawNotOpened why
+  LinkDid (SessionDropped why) -> SawDropped why
+  LinkDid (SessionRetired s idle) -> SawRetired s idle
 
 -- | A drive against the fake controller, at a period of 10 s, with no need
 -- beside the step, which reads the registers given. The step makes the next
@@ -1754,6 +1757,51 @@ driveChecks = do
       _ -> Left ("expected Interrupted by Signalled\n      got " <> show r)
     skipped c = [(t, why) | SawSkipped (Command t _) why <- seenOf c]
     lastOf n xs = drop (length xs - n) xs
+
+-- | The checks of the cadence of rounds, on a fake clock that a read and a
+-- sleep advance, and nothing else.
+cadenceChecks :: IO [Check]
+cadenceChecks = do
+  clock <- newIORef (0 :: Double)
+  -- the seconds each read takes, in order
+  costs <- newIORef [3, 3, 13, 3, 3, 3 :: Double]
+  seen <- newIORef []
+  started <- newIORef (0 :: Int)
+  let note x = atomicModifyIORef' seen (\xs -> (x : xs, ()))
+      advance t = atomicModifyIORef' clock (\c -> (c + t, ()))
+      local = zoned "2026-11-10T12:00:00.000+01:00"
+      readThrough r = do
+        t <- readIORef clock
+        note (Left (registerAddress r, t))
+        atomicModifyIORef' costs (\cs -> (drop 1 cs, take 1 cs)) >>= mapM_ advance
+        let sample = sampleOf tableView r (Right (B.pack [0, 0, 0, 0]))
+        pure (ML.Reply [] (Right (ML.Exchange (FakeSession 1) (ML.SentAt local t) sample Nothing)))
+      requests = RoundRequests readThrough (pure local) (readIORef clock) (\t -> note (Right t) >> advance t)
+      -- the fourth round ends the rounds, once it has read
+      counted _ = do
+        n <- atomicModifyIORef' started (\k -> (k + 1, k + 1))
+        when (n >= 4) (throwIO Signalled)
+  ended <- try (roundsWith requests (const (pure ())) (Period 10) [need [register 74] counted, needEvery (Every 2) [register 88] (const (pure ()))])
+  events <- reverse <$> readIORef seen
+  pure
+    [ ( "rounds start every period, the first at once, and one that overran its period starts the next at once, without catching up",
+        do
+          expect (either Just (const Nothing) (ended :: Either Signalled ())) (Just Signalled)
+          expect
+            events
+            [ Right 0,
+              Left (Address 74, 0),
+              Left (Address 88, 3),
+              Right 4,
+              Left (Address 74, 10),
+              Right 0,
+              Left (Address 74, 23),
+              Left (Address 88, 26),
+              Right 4,
+              Left (Address 74, 33)
+            ]
+      )
+    ]
 
 requestsOf :: Controller -> [RoundRequest]
 requestsOf = reverse . controllerRequests
@@ -2088,11 +2136,11 @@ logChecks = do
     [ ( "idm-drive's begin, session, unopened and lost lines are the fixture's",
         do
           exactly (t' "00:00.000") (Log.beginEntry 4242 "schedules/example.toml" (T.pack text))
-          event (RoundEvent (Opened (FakeSession 1))) >>= exactly (t' "00:00.100")
-          event (RoundEvent (NotOpened (T.pack "connect: does not exist (Connection refused)"))) >>= exactly (t' "00:51.000")
-          event (RoundEvent (Dropped NoAnswer)) >>= exactly (t' "00:46.600")
+          event (RoundEvent (LinkDid (SessionOpened (FakeSession 1)))) >>= exactly (t' "00:00.100")
+          event (RoundEvent (LinkDid (SessionNotOpened (T.pack "connect: does not exist (Connection refused)")))) >>= exactly (t' "00:51.000")
+          event (RoundEvent (LinkDid (SessionDropped NoAnswer))) >>= exactly (t' "00:46.600")
           expect
-            (fmap (Log.eventLine (zoned (t' "00:00.100"))) (Log.driveEntry (const version) (const False) (RoundEvent (Opened (FakeSession 1)))))
+            (fmap (Log.eventLine (zoned (t' "00:00.100"))) (Log.driveEntry (const version) (const False) (RoundEvent (LinkDid (SessionOpened (FakeSession 1))))))
             (Right (line' (t' "00:00.100") "session" [("software", "{\"status\": \"ok\", \"exception\": null, \"major\": 24, \"minor\": 2608, \"patch\": 0}"), ("writable", "false")]))
       ),
       ( "idm-drive writes a read as the watch line, and it is the fixture's",
@@ -2352,7 +2400,7 @@ idleChecks = do
           r <- once
           closeLink link
           (,) r . reverse <$> readIORef seen
-        events = map (\e -> case e of ReadDone _ -> "read"; Opened _ -> "opened"; NotOpened _ -> "unopened"; Dropped _ -> "dropped"; Retired _ _ -> "retired")
+        events = map (\e -> case e of ReadDone _ -> "read"; LinkDid (SessionOpened _) -> "opened"; LinkDid (SessionNotOpened _) -> "unopened"; LinkDid (SessionDropped _) -> "dropped"; LinkDid (SessionRetired _ _) -> "retired")
         answered r = case [fmap answerRaw . sampleResult <$> askedSample a | a <- roundReads r] of
           [Just (Right _)] -> Right ()
           other -> Left ("expected one read, answered\n      got " <> show other)

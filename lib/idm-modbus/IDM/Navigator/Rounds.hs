@@ -19,8 +19,14 @@
 -- round whose read found none, or lost it, asks nothing more, and the next
 -- round's first read opens a new one, which reads the software anew.
 --
--- Nothing here prints. What a round does as it goes, a read, an opening, a
--- loss, is a 'RoundEvent', handed to a callback as it happens.
+-- Nothing here prints. What a round does as it goes, a read, and what the
+-- link did with its session, an opening, a loss, is a 'RoundEvent', handed
+-- to a callback as it happens.
+--
+-- The needs and the loop of rounds are those of the web backend's rounds,
+-- "IDM.Navigator.Web.Rounds", which share them and the names of their
+-- events with this module: import one of the two qualified where both are
+-- in scope.
 module IDM.Navigator.Rounds
   ( -- * A round
     AskedOn (..),
@@ -35,7 +41,6 @@ module IDM.Navigator.Rounds
     -- * Reading one round
     RoundRequests (..),
     roundRequestsOn,
-    fromLink,
     readRound,
 
     -- * Round after round
@@ -54,15 +59,15 @@ module IDM.Navigator.Rounds
 where
 
 import Control.Concurrent (threadDelay)
-import Data.Function (on)
-import Data.List (find, nubBy)
-import Data.Text (Text)
+import Data.List (find)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address, Ending)
-import IDM.Navigator.Client (Sample (..), Session, SessionView)
-import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), readAt, withLink)
+import IDM.Navigator.Client (Sample (..), SessionView)
+import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), readAt)
 import IDM.Navigator.Register (Register (..))
+import IDM.Navigator.Rounds.Core (Every (..), Period (..))
+import qualified IDM.Navigator.Rounds.Core as Core
 
 -- | One read of a round: what was asked, when, on which session, and what
 -- came back. A session is seen as its view, of type @v@, a parameter so that
@@ -110,27 +115,17 @@ restrict named r =
 
 -- | What a round reports as it goes, so that a capture can print each read
 -- when it is made, and a session's opening and loss are in the stream.
+-- The web backend's rounds report theirs alike
+-- ("IDM.Navigator.Web.Rounds").
 data RoundEventOn v
-  = ReadDone (AskedOn v)
-  | -- | a session was opened, and read the software
-    Opened v
-  | -- | why no session could be opened; the round asks nothing
-    NotOpened Text
-  | -- | why the session ended; it is closed, and the round asks nothing more
-    Dropped Ending
-  | -- | the session had been idle the seconds given, past its limit, and is
-    -- closed before it is asked anything; a new one is opened in its place
-    Retired v Double
+  = -- | a read, as the round made it
+    ReadDone (AskedOn v)
+  | -- | what the link did with its session: before a read, or, as a
+    -- 'SessionDropped', after the read that ended it. A round whose read
+    -- found no session, or lost it, asks nothing more.
+    LinkDid (LinkEventOn v Ending)
 
 type RoundEvent = RoundEventOn SessionView
-
--- | What a link did, as a round reports it.
-fromLink :: LinkEventOn v Ending -> RoundEventOn v
-fromLink e = case e of
-  SessionOpened s -> Opened s
-  SessionNotOpened why -> NotOpened why
-  SessionDropped why -> Dropped why
-  SessionRetired s idle -> Retired s idle
 
 -- | The requests a round is made of.
 data RoundRequests m v = RoundRequests
@@ -138,12 +133,14 @@ data RoundRequests m v = RoundRequests
     readThrough :: Register -> m (Reply v Ending Sample),
     localClock :: m ZonedTime,
     -- | seconds
-    monotonicClock :: m Double
+    monotonicClock :: m Double,
+    -- | wait the seconds given, until the next round is due
+    sleepSeconds :: Double -> m ()
   }
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
-roundRequestsOn link = RoundRequests (readAt link) getZonedTime getMonotonicTime
+roundRequestsOn link = RoundRequests (readAt link) getZonedTime getMonotonicTime (threadDelay . round . (* 1e6))
 
 -- | One round: read every register given in order through the link, and
 -- report each read as it is made, after what the link did before it, and
@@ -162,7 +159,7 @@ readRound requests report = go True Nothing []
       t <- localClock requests
       m <- monotonicClock requests
       reply <- readThrough requests r
-      mapM_ (report . fromLink) (replyBefore reply)
+      mapM_ (report . LinkDid) (replyBefore reply)
       case replyResult reply of
         Left _ -> do
           a <- reported (Asked r t m Nothing Nothing)
@@ -171,7 +168,7 @@ readRound requests report = go True Nothing []
           let SentAt t' m' = exchangeSent x
           a <- reported (Asked r t' m' (Just (exchangeSession x)) (Just (exchangeResult x)))
           case exchangeEnded x of
-            Just why -> report (Dropped why) >> go False Nothing (a : done) rs
+            Just why -> report (LinkDid (SessionDropped why)) >> go False Nothing (a : done) rs
             Nothing -> go True (Just (exchangeSession x)) (a : done) rs
     asked r session sample = do
       t <- localClock requests
@@ -179,20 +176,9 @@ readRound requests report = go True Nothing []
       reported (Asked r t m session sample)
     reported a = a <$ report (ReadDone a)
 
--- | Seconds from the start of one round to the start of the next.
-newtype Period = Period Int
-  deriving (Show, Eq, Ord)
-
--- | How often a need is due: in every so many rounds, the first round
--- included, so every so many periods. A round that overran its period
--- delays the next, which counts as one all the same. A number below 1
--- counts as 1.
-newtype Every = Every Int
-  deriving (Show, Eq, Ord)
-
 -- | A part of a program: the registers it reads, how often, and what it
 -- does with them.
-data NeedOn v = Need Every [Register] (RoundOn v -> IO ())
+type NeedOn v = Core.NeedOver Register (RoundOn v)
 
 type Need = NeedOn SessionView
 
@@ -203,26 +189,25 @@ need = needEvery (Every 1)
 
 -- | 'need', due in every so many rounds only.
 needEvery :: Every -> [Register] -> (RoundOn v -> IO ()) -> NeedOn v
-needEvery = Need
+needEvery = Core.needEvery
 
 -- | The needs due in the round of the number given, the first round being
 -- 0.
 dueAt :: Int -> [NeedOn v] -> [NeedOn v]
-dueAt n = filter (\(Need (Every k) _ _) -> n `mod` max 1 k == 0)
+dueAt = Core.dueAt
 
 -- | The registers a round of the needs reads: every one some need names,
 -- each once, in the order of first mention.
 needed :: [NeedOn v] -> [Register]
-needed needs = nubBy ((==) `on` registerAddress) (concat [regs | Need _ regs _ <- needs])
+needed = Core.needed registerAddress
 
 -- | Hand a need the reads of a round that it named.
 handOver :: RoundOn v -> NeedOn v -> IO ()
-handOver r (Need _ named handle) = handle (restrict named r)
+handOver = Core.handOver restrict
 
--- | Round after round, every period, on a link of its own, until an
--- exception, which closes the session open at the time.
-rounds :: IO Session -> (RoundEvent -> IO ()) -> Period -> [Need] -> IO a
-rounds opening report period needs = withLink opening (\link -> roundsWith (roundRequestsOn link) report period needs)
+-- | Round after round, every period, through the link, until an exception.
+rounds :: LinkOn s v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
+rounds link = roundsWith (roundRequestsOn link)
 
 -- | Round after round, every period, until an exception, each reading what
 -- the needs due in it name.
@@ -230,12 +215,8 @@ rounds opening report period needs = withLink opening (\link -> roundsWith (roun
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
-roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go 0
-  where
-    go n due = do
-      now <- monotonicClock requests
-      threadDelay (round (max 0 (due - now) * 1e6))
-      let ns = dueAt n needs
-      r <- readRound requests report (needed ns)
-      mapM_ (handOver r) ns
-      monotonicClock requests >>= go (n + 1) . max (due + fromIntegral seconds)
+roundsWith requests report period needs =
+  Core.everyPeriod (monotonicClock requests) (sleepSeconds requests) period () $ \n () -> do
+    let ns = dueAt n needs
+    r <- readRound requests report (needed ns)
+    Right () <$ mapM_ (handOver r) ns

@@ -13,6 +13,7 @@ import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, scanCapture, watchLine, widthsCapture)
 import IDM.Navigator.Client
+import IDM.Navigator.Link (LinkEventOn (..), withLink)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period (..), RoundEventOn (..), need, rounds)
 import IDM.Navigator.Software (mismatchText, modbusVersionText)
@@ -204,14 +205,14 @@ widths s a@(Address n) =
 watch :: IO Session -> Period -> [Register] -> IO ()
 watch opening period regs = do
   hSetBuffering stdout LineBuffering
-  rounds opening report period [need regs (const (pure ()))]
+  withLink opening $ \link -> rounds link report period [need regs (const (pure ()))]
   where
     report e = case e of
       ReadDone a -> putCapture (watchLine a)
-      Opened v -> warn v
-      NotOpened why -> hPutStrLn stderr (T.unpack why)
-      Dropped why -> hPutStrLn stderr (endingText why)
-      Retired _ _ -> pure ()
+      LinkDid (SessionOpened v) -> warn v
+      LinkDid (SessionNotOpened why) -> hPutStrLn stderr (T.unpack why)
+      LinkDid (SessionDropped why) -> hPutStrLn stderr (endingText why)
+      LinkDid (SessionRetired _ _) -> pure ()
 
 -- | Why a read got no answer, as the summary counts it.
 data Miss

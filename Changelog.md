@@ -161,7 +161,7 @@ Nothing has been released yet; this is the package as it stands.
   Haddock.
 - `IDM.Navigator.Rounds`: a part of a program names its `Need`, and
   `rounds` reads the union of the needs due once per `Period`, seconds from
-  the start of one round to the next, through a link of its own, each
+  the start of one round to the next, through the link given, each
   register once, and hands each need a `Round` of the reads it named. A
   need of `need` is due in every round, one of `needEvery (Every n)` in
   every n-th, the first included, so `Every 6` at a period of 10 s reads
@@ -169,10 +169,11 @@ Nothing has been released yet; this is the package as it stands.
   it did not send with the time it was asked; `askedAt` is a `ZonedTime`,
   which `zonedTimeToUTC` compares across processes. A read that finds no session, or loses it, ends the
   round, and the next round's first read opens a new one. The library
-  prints nothing: each read, opening, failed opening, loss and retirement
-  is a `RoundEvent`, handed to a callback. `roundsWith` and `readRound` read
-  through any link, or any `RoundRequests`, and `NeedOn`, `restrict` and
-  `handOver` serve a need on any session.
+  prints nothing: each read is a `ReadDone`, and each opening, failed
+  opening, loss and retirement the `LinkDid` of the link's event, a
+  `RoundEvent` handed to a callback. `roundsWith` and `readRound` read
+  through any `RoundRequests`, whose clocks and sleep the test suite fakes,
+  and `NeedOn`, `restrict` and `handOver` serve a need on any session.
 - The private sublibrary `capture`, which a consumer does not reach: every
   line of a capture the executables print, written with aeson.
   `IDM.Navigator.Capture` holds the lines of a watch, `watchLine`, of a
@@ -266,8 +267,9 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Web.Rounds`, what `IDM.Navigator.Rounds` is for Modbus,
   for the web backend: `rounds` asks the union of the queries of the
   `Need`s due once per `Period` through a web link, and hands each need the
-  answers it named; `needEvery` and `Every` as for Modbus.
-  Each query is an `AskDone`, stamped with the time the link sent it, and
+  answers it named; `needEvery` and `Every` as for Modbus, on the same
+  needs and loop of rounds, and with the names of its events.
+  Each query is a `ReadDone`, stamped with the time the link sent it, and
   what the link did with its session a `LinkDid`, handed to a callback; a
   round prints nothing. A query that found no session leaves the queries
   after it unasked, each in the round, as a Modbus round does; a round goes
