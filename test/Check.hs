@@ -12,6 +12,8 @@ module Check
     Outcome,
     expect,
     that,
+    inCase,
+    timedOut,
     runChecks,
   )
 where
@@ -34,6 +36,14 @@ expect actual expected
 that :: String -> Bool -> Outcome
 that _ True = Right ()
 that what False = Left what
+
+-- | The outcome, its failure preceded by the case it failed in.
+inCase :: String -> Outcome -> Outcome
+inCase what = either (Left . ((what <> "\n") <>)) Right
+
+-- | Checks against a listener that did not finish within their time limit.
+timedOut :: Outcome
+timedOut = Left "the checks did not finish in their time limit"
 
 -- | Runs the checks whose name contains one of the patterns, or every check
 -- where there is none; prints a line per check, and the reason under each

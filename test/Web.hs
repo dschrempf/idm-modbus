@@ -5,6 +5,8 @@
 -- Description :  Checks of a web link, a web round and the hold of the Fachmann level, against fakes
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
+--
+-- The hold's decisions, which have no IO, are checked in "Hold".
 module Web (webLinkChecks, webRoundChecks, otherLevel) where
 
 import Check (Check, expect, that)
@@ -14,7 +16,6 @@ import Control.Exception (Exception, SomeException, fromException, onException, 
 import Control.Monad (replicateM, when)
 import Control.Monad.Trans.State.Strict (State, modify, runState)
 import qualified Data.Aeson as A
-import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
@@ -27,6 +28,7 @@ import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import qualified IDM.Navigator.Web.Rounds as WR
 import IDM.Navigator.Web.Session (Ending (..), Failure (..))
+import Support (json)
 import System.Timeout (timeout)
 
 -- | What a fake web backend has seen, its sessions numbered from 1 in the
@@ -100,11 +102,6 @@ otherLevel :: OtherLevel
 otherLevel = case userLevel 4 of
   OtherLevel o -> o
   l -> error ("not another level: " <> show l)
-
-json :: String -> A.Value
-json s = case A.decode (BL.pack s) of
-  Just v -> v
-  Nothing -> error ("not JSON: " <> s)
 
 -- | Every query answered with a status at Kunde, after the time given.
 answeringAfter :: NominalDiffTime -> Int -> Query -> IO (Either Failure [A.Value])
