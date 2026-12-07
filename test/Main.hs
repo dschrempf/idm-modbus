@@ -28,7 +28,7 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (find, group, intercalate, isInfixOf, nub, sort)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.IO as T
@@ -86,12 +86,13 @@ main = do
   addresses <- addressChecks
   idles <- idleChecks
   written <- phasesWrittenBack
+  listedTargets <- targetsListed
   web <- webChecks
   links <- linkChecks
   webLinks <- webLinkChecks
   signals <- signalChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> logs <> fixtures <> connections <> addresses <> idles <> writeArguments <> written <> web <> links <> webLinks <> webRoundChecks <> signals)
+  passed <- runChecks patterns (checks <> files <> drives <> logs <> fixtures <> connections <> addresses <> idles <> writeArguments <> written <> listedTargets <> web <> links <> webLinks <> webRoundChecks <> signals)
   if passed then putStrLn "all checks passed" else exitFailure
 
 -- | The checks of 'interruptOnSignals' on the test process itself, whose
@@ -257,6 +258,29 @@ phasesWrittenBack = do
        in case parseSchedule (T.pack (withPhases [keys])) of
             Left e -> Left (name <> ": " <> unwords keys <> ": " <> show e)
             Right sch -> expect (NE.toList (schedulePhases sch)) [p]
+
+-- | The targets of @data\/navigator-10-targets.tsv@ are those of
+-- "IDM.Navigator.Target", which @tools\/transcribe.py@ writes from it: a row
+-- added without running the script fails here.
+targetsListed :: IO [Check]
+targetsListed = do
+  rows <- map (T.splitOn (T.pack "\t")) . T.lines <$> T.readFile "data/navigator-10-targets.tsv"
+  pure
+    [ ( "the targets of data/navigator-10-targets.tsv are the constructors of IDM.Navigator.Target",
+        case rows of
+          header : listed -> do
+            a <- column header "address"
+            n <- column header "name"
+            expect
+              (sort [(cellAt n r, cellAt a r) | r <- listed])
+              (sort [(show t, show (let Address x = registerAddress (targetRegister t) in x)) | SomeTarget t <- targets])
+          [] -> Left "data/navigator-10-targets.tsv is empty"
+      )
+    ]
+  where
+    column header name =
+      maybe (Left ("no column " <> name)) Right (lookup (T.pack name) (zip header [0 ..]))
+    cellAt i r = maybe "" T.unpack (listToMaybe (drop i r))
 
 -- | What @idm-write@ decides before it connects.
 writeArguments :: [Check]
