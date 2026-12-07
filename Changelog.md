@@ -22,8 +22,9 @@ Nothing has been released yet; this is the package as it stands.
   says which, `Ended` or `Unsent`, and why, an `Ending` — `NoAnswer`,
   `UnexpectedTransaction`, `Malformed` for a frame whose protocol id is not
   0 or whose length field or byte count disagrees with its length,
-  `ConnectionClosed`, `Lost`, or `Abandoned` where an exception interrupted
-  the request. `readRegisters`
+  `ConnectionClosed`, `Lost`, `Abandoned` where an exception interrupted
+  the request, or `Closed` where the connection was closed at this end
+  before any request ended it. `readRegisters`
   returns a socket error as a `Failure` rather than throwing it.
   `exceptionCode` and `exceptionByte` turn an `ExceptionCode` into its
   number and back, so a record of a refusal round-trips.
@@ -105,7 +106,8 @@ Nothing has been released yet; this is the package as it stands.
   its session, says whether the table describes that software, so that a
   reading on other software, where a register may have moved, is kept but
   marked.
-  `ended` says why a session's connection ended, if it has. A
+  `ended` says why a session's connection ended, if it has: `Closed` where
+  `close` ended it. A
   `SessionView`, from `sessionView`, is what a link, a round and a capture
   say of a session: the software it read, and by `viewWritable` whether a
   write may go out on it.

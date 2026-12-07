@@ -36,6 +36,7 @@ import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
 import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Capture (value, watchLineOn)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
@@ -2109,13 +2110,28 @@ connectionChecks = do
         expect (either fromException (const Nothing) first) (Just Signalled)
         expect second (Left (Unsent Abandoned))
         expect after B.empty
-    unanswered <- serving lsock $ \(_, rest) -> bracket (open 200000) disconnect $ \conn -> do
+    unanswered <- serving lsock $ \(_, rest) -> do
+      conn <- open 200000
       first <- ask conn
       second <- ask conn
+      disconnect conn
+      why <- TCP.endedWith conn
       _ <- takeMVar rest
       pure $ do
         expect first (Left (Ended NoAnswer))
         expect second (Left (Unsent NoAnswer))
+        expect why (Just NoAnswer)
+    closed <- serving lsock $ \(request, rest) -> do
+      conn <- open 10000000
+      disconnect conn
+      why <- TCP.endedWith conn
+      r <- ask conn
+      sent <- takeMVar request
+      after <- takeMVar rest
+      pure $ do
+        expect why (Just Closed)
+        expect r (Left (Unsent Closed))
+        expect (sent, after) (B.empty, B.empty)
     -- the answer to 522 sends the opening into its pause, where the
     -- exception lands
     opening <- answeringFirst lsock $ \(answered, rest) -> do
@@ -2146,19 +2162,22 @@ connectionChecks = do
         Right (Left m) -> expect m (NotRead (DeviceException IllegalDataAddress))
         Right (Right _) -> Left "the session can write"
         Left why -> Left ("the session did not open: " <> T.unpack why)
-    pure (interrupted, unanswered, opening, ended >> refused)
+    pure (interrupted, unanswered, opening, ended >> refused, closed)
   pure
     [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
-        maybe timedOut (\(i, _, _, _) -> i) results
+        maybe timedOut (\(i, _, _, _, _) -> i) results
       ),
       ( "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
-        maybe timedOut (\(_, u, _, _) -> u) results
+        maybe timedOut (\(_, u, _, _, _) -> u) results
       ),
       ( "an exception during an opening's version read goes on, and closes the connection",
-        maybe timedOut (\(_, _, o, _) -> o) results
+        maybe timedOut (\(_, _, o, _, _) -> o) results
       ),
       ( "a version read that ends the connection is a failed opening, and closes it; a refused one opens a session that cannot write",
-        maybe timedOut (\(_, _, _, v) -> v) results
+        maybe timedOut (\(_, _, _, v, _) -> v) results
+      ),
+      ( "a closed connection sends nothing, and a later request fails unsent Closed; one a request ended keeps its reason",
+        maybe timedOut (\(_, _, _, _, c) -> c) results
       )
     ]
   where
