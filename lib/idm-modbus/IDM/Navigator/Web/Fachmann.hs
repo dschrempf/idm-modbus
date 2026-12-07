@@ -153,10 +153,20 @@ data NotLeft
     LeaveDeclined Int
   | -- | Fachmann without the notice that would close it; nothing was sent
     LeaveWithoutNotice
-  | LeaveFailed Failure
+  | -- | nothing was sent: the level, or the notices, could not be read
+    -- before the leave
+    LeaveFailed Failure
+  | -- | the leave went out, or may have, and the level could not be read
+    -- after it
+    LeaveUnreadAfter Failure
   | -- | the leave went out, and the controller reported this level after it
     LeaveUnchanged UserLevel
   deriving (Show, Eq)
+
+-- | Why a leave that went out, or may have, did not leave the level, given
+-- the level read after it, or why it was not.
+unleft :: Either Failure UserLevel -> NotLeft
+unleft = either LeaveUnreadAfter LeaveUnchanged
 
 -- | Why 'withFachmann' did not run its action. Nothing was sent but where
 -- 'HeldNotLeft' says so.
@@ -263,11 +273,11 @@ begin rq report = do
             Right AlreadyCustomer -> pure (Right Unentered)
             Right (ExitDeclined n) -> pure (Left (HeldNotLeft (LeaveDeclined n)))
             Right NoNotice -> pure (Left (HeldNotLeft LeaveWithoutNotice))
-            Right (ExitSent sent)
-              | sentAfter sent == Customer -> do
-                  report (LevelChanged (Just (exchangeSession x)) LevelLeaving (Just Customer))
-                  Right . Paused <$> holdClock rq
-              | otherwise -> pure (Left (HeldNotLeft (LeaveUnchanged (sentAfter sent))))
+            Right (ExitSent sent) -> case sentAfter sent of
+              Right Customer -> do
+                report (LevelChanged (Just (exchangeSession x)) LevelLeaving (Just Customer))
+                Right . Paused <$> holdClock rq
+              after -> pure (Left (HeldNotLeft (unleft after)))
 
 -- | The hold's rounds, the first at once, until it gives up.
 holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> Holding Double -> IO ()
@@ -340,6 +350,7 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
       AnsweredAt l -> Just l
       Declined n -> Just (OtherLevel n)
       FailedWith _ -> Nothing
+      UnreadAfter _ -> Nothing
     renewal = do
       reply <- holdLeave rq
       linked report reply
@@ -348,12 +359,12 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
         Right x -> do
           let v = exchangeSession x
           h' <- case exchangeResult x of
-            Right (ExitSent sent)
-              | sentAfter sent == Customer -> do
-                  writeIORef claim Unclaimed
-                  report (LevelChanged (Just v) LevelLeaving (Just Customer))
-                  Holding tries . Paused <$> holdClock rq
-              | otherwise -> h <$ report (RenewalNotLeft (LeaveUnchanged (sentAfter sent)))
+            Right (ExitSent sent) -> case sentAfter sent of
+              Right Customer -> do
+                writeIORef claim Unclaimed
+                report (LevelChanged (Just v) LevelLeaving (Just Customer))
+                Holding tries . Paused <$> holdClock rq
+              after -> h <$ report (RenewalNotLeft (unleft after))
             -- fell back between the two reads
             Right AlreadyCustomer -> do
               writeIORef claim Unclaimed
@@ -403,10 +414,13 @@ leaveAtExit rq report claim =
         Left SoftwareDiffers -> Finished <$ notLeft (LeaveUnsent SoftwareDiffers)
         Right x -> do
           r <- case exchangeResult x of
-            Right (ExitSent sent) -> do
-              report (LevelChanged (Just (exchangeSession x)) LevelLeft (Just (sentAfter sent)))
-              unless (sentAfter sent == Customer) (notLeft (LeaveUnchanged (sentAfter sent)))
-              pure Finished
+            Right (ExitSent sent) -> case sentAfter sent of
+              Right after -> do
+                report (LevelChanged (Just (exchangeSession x)) LevelLeft (Just after))
+                unless (after == Customer) (notLeft (LeaveUnchanged after))
+                pure Finished
+              -- the level is not known: another session reads it
+              Left e -> TryAnother <$ notLeft (LeaveUnreadAfter e)
             Right AlreadyCustomer -> pure FoundCustomer
             Right (ExitDeclined n) -> Finished <$ notLeft (LeaveDeclined n)
             Right NoNotice -> Finished <$ notLeft LeaveWithoutNotice
@@ -425,13 +439,14 @@ newtype Tries = Tries Int
 
 -- | What the hold last did about the level, and when.
 data Since t
-  = -- | nothing yet, or the level fell back: an entry is due
+  = -- | nothing yet, the level fell back, or a try sent nothing: an entry
+    -- is due, and a Fachmann level read is not the hold's
     Unentered
   | -- | an entry took
     Entered t
   | -- | the hold left the level, to enter it again after 'gapSeconds'
     Paused t
-  | -- | a try did not take
+  | -- | a try went out, or may have, and did not take
     Tried t
   | -- | the session gave no 'IDM.Navigator.Web.Session.Writable', and the
     -- hold said so
@@ -512,22 +527,30 @@ data Untaken
     AnsweredAt UserLevel
   | -- | a level neither Kunde nor Fachmann; nothing was sent
     Declined Int
-  | FailedWith Failure
+  | -- | nothing was sent: the level could not be read before the entry
+    FailedWith Failure
+  | -- | the entry went out, or may have, and the level could not be read
+    -- after it
+    UnreadAfter Failure
   deriving (Show, Eq)
 
 attempt :: Either Failure Entry -> Attempt
 attempt r = case r of
-  Right (EntrySent sent)
-    | sentAfter sent == Fachmann -> Took
-    | otherwise -> Untaken (AnsweredAt (sentAfter sent))
+  Right (EntrySent sent) -> case sentAfter sent of
+    Right Fachmann -> Took
+    Right l -> Untaken (AnsweredAt l)
+    Left e -> Untaken (UnreadAfter e)
   Right (EntryDeclined n) -> Untaken (Declined n)
   Right AlreadyFachmann -> Preempted
   Left e -> Untaken (FailedWith e)
 
--- | Where the hold stands after a try begun at the instant.
+-- | Where the hold stands after a try begun at the instant. A try that sent
+-- nothing counts, but leaves no entry that may take late.
 afterTry :: t -> Tries -> Attempt -> Holding t
 afterTry t tries@(Tries n) a = case a of
   Took -> Holding (Tries 0) (Entered t)
+  Untaken (FailedWith _) -> Holding (Tries (n + 1)) Unentered
+  Untaken (Declined _) -> Holding (Tries (n + 1)) Unentered
   Untaken _ -> Holding (Tries (n + 1)) (Tried t)
   Preempted -> Holding tries Unentered
 
@@ -547,13 +570,17 @@ data Claim
   deriving (Show, Eq)
 
 -- | The claim after a try. An entry that answered but left the level at
--- Kunde may still take, and one that failed may have gone out.
+-- Kunde may still take, and one whose level was not read after it may have
+-- gone out. An entry that failed before it was sent claims nothing: the
+-- round's read found the level not Fachmann, 'gapSeconds' or more after
+-- the hold's last entry.
 claimAfter :: Attempt -> Claim
 claimAfter a = case a of
   Took -> Held
   Untaken (AnsweredAt _) -> Pending
-  Untaken (FailedWith _) -> Pending
+  Untaken (UnreadAfter _) -> Pending
   -- nothing was sent
+  Untaken (FailedWith _) -> Unclaimed
   Untaken (Declined _) -> Unclaimed
   Preempted -> Unclaimed
 

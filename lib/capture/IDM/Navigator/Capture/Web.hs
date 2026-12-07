@@ -18,6 +18,8 @@ module IDM.Navigator.Capture.Web
     -- * Fields
     changeText,
     changeError,
+    nothingSent,
+    unreadAfter,
     levelText,
     declined,
     software,
@@ -32,7 +34,7 @@ import IDM.Navigator.Capture (stamp)
 import IDM.Navigator.Software (WebVersion (..))
 import IDM.Navigator.Web (Query, UserLevel (..), queryJSON)
 import IDM.Navigator.Web.Fachmann (Change (..), Untaken (..))
-import IDM.Navigator.Web.Session (SessionView (..), Unread)
+import IDM.Navigator.Web.Session (Failure, SessionView (..), Unread)
 
 -- | A line of a watch: an entry of a @webapi@ capture, with the time to the
 -- millisecond, the software of the session, and what went wrong if nothing
@@ -87,8 +89,17 @@ changeError :: Change -> Maybe String
 changeError c = case c of
   LevelFailed (AnsweredAt _) -> Just "answered, but the level did not change"
   LevelFailed (Declined n) -> Just (declined (OtherLevel n))
-  LevelFailed (FailedWith failure) -> Just (show failure)
+  LevelFailed (FailedWith failure) -> Just (nothingSent failure)
+  LevelFailed (UnreadAfter failure) -> Just (unreadAfter failure)
   _ -> Nothing
+
+-- | Why a change of level failed before anything was sent.
+nothingSent :: Failure -> String
+nothingSent failure = "nothing sent: " <> show failure
+
+-- | Why the level is not known after a change that went out, or may have.
+unreadAfter :: Failure -> String
+unreadAfter failure = "sent, but the level was not read after it: " <> show failure
 
 -- | A user level, as a line records it and a person reads it.
 levelText :: UserLevel -> String
