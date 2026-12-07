@@ -7,6 +7,7 @@ module Main (main) where
 
 import Control.Concurrent (threadDelay)
 import Data.Aeson.Encoding (Encoding, encodingToLazyByteString)
+import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
@@ -227,17 +228,17 @@ data Miss
     Failed
   deriving (Eq)
 
-miss :: Failure -> Miss
+miss :: ReadFailure -> Miss
 miss f = case f of
-  DeviceException IllegalDataAddress -> AbsentAddress
-  DeviceException _ -> Refused
+  ReadFailed (DeviceException IllegalDataAddress) -> AbsentAddress
+  ReadFailed (DeviceException _) -> Refused
   _ -> Failed
 
-failureText :: Failure -> String
+failureText :: ReadFailure -> String
 failureText f = case f of
-  DeviceException IllegalDataAddress -> "(absent)"
-  DeviceException e -> "(" <> show e <> ")"
-  e -> "(" <> show e <> ")"
+  ReadFailed (DeviceException IllegalDataAddress) -> "(absent)"
+  ReadFailed e -> "(" <> show e <> ")"
+  WidthDiffers bytes -> "(" <> show (B.length bytes) <> " bytes)"
 
 accessText :: Access -> String
 accessText a = case a of

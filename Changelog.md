@@ -120,7 +120,10 @@ Nothing has been released yet; this is the package as it stands.
   needs only on the software the table describes. `readOne`, `readMany` and
   `probe` read; `readAddress` reads any address at any width, as a width
   probe asks; `sampleOf` makes a `Sample` from what a read returned on a
-  session of the `SessionView` given. A `Sample` is decoded by the table
+  session of the `SessionView` given. A `Sample` holds an `Answer` or a
+  `ReadFailure`: `ReadFailed`, the wire's `Failure`, or `WidthDiffers`,
+  bytes not as wide as the register, which a replay of a capture made
+  before the table changed a width meets, and which it keeps. A `Sample` is decoded by the table
   whatever the software, and its `sampleAgreement`, the `viewAgreement` of
   its session, says whether the table describes that software, so that a
   reading on other software, where a register may have moved, is kept but

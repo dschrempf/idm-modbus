@@ -41,6 +41,7 @@ module IDM.Navigator.Client
     writableSession,
     writable,
     Answer (..),
+    ReadFailure (..),
     Sample (..),
     sampleOf,
     readOne,
@@ -175,6 +176,17 @@ data Answer = Answer
     answerReading :: Reading Value
   }
 
+-- | Why a sample holds no answer.
+data ReadFailure
+  = -- | the read failed, as the wire says
+    ReadFailed Failure
+  | -- | the read returned these bytes, in wire order, but not as many as the
+    -- register's datatype occupies. A live read cannot return them, since a
+    -- read asks for that width; a replay of a capture made before the table
+    -- changed the width can, as at 4112 or 1072.
+    WidthDiffers B.ByteString
+  deriving (Show, Eq)
+
 -- | One register and what it said.
 --
 -- The answer is decoded, and its code labeled, by the table, whatever
@@ -185,7 +197,7 @@ data Answer = Answer
 -- kept all the same: what to do with it is the caller's decision.
 data Sample = Sample
   { sampleRegister :: Register,
-    sampleResult :: Either Failure Answer,
+    sampleResult :: Either ReadFailure Answer,
     -- | the label of a code, where the table gives one
     sampleLabel :: Maybe Text,
     -- | 'viewAgreement' of the session it was read on: 'Just' 'IDM.Navigator.Software.Agrees'
@@ -218,10 +230,10 @@ sampleOf view reg raw =
     }
   where
     result = case raw of
-      Left e -> Left e
+      Left e -> Left (ReadFailed e)
       Right bytes -> case (asWritten reg bytes, decode reg bytes) of
         (Just written, Just v) -> Right (Answer bytes written v)
-        _ -> Left (ShortResponse (B.length bytes))
+        _ -> Left (WidthDiffers bytes)
 
 -- | Read registers one after another, pausing in between.
 --
@@ -244,6 +256,6 @@ probe s = go
       sample <- readOne s r
       case sampleResult sample of
         -- nothing was sent, so there is nothing to pace
-        Left (Unsent _) -> pure ()
+        Left (ReadFailed (Unsent _)) -> pure ()
         _ -> threadDelay (pollIntervalMicroseconds (sessionPoll s))
       (sample :) <$> go rs
