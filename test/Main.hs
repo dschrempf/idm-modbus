@@ -1183,7 +1183,7 @@ checks =
               [["pv = 2.0", "every = 30", "until = \"stop\""]]
               [drawing 0 Nothing, drawing 10 sentinel, drawing 20 (Just 1.0), drawing 30 (Just 1.0), drawing 50 (Just 1.0)]
        in do
-            expect (decodeRaw 4122 (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just (NoValueOr (Real (-1))))
+            expect (decodeRaw 4122 (B.pack [0x00, 0x00, 0xbf, 0x80])) (Just NoValue)
             expect (map snd rs) [Right [], Right [], Right [surplusOf 1], Right [], Right [surplusOf 1]]
             expect (map (elem (NoDraw PvSurplus) . fst) rs) [True, True, False, False, False]
     ),
@@ -1954,7 +1954,11 @@ roundTrips = roundTripsWith (\r v -> wire <$> encode r v)
 roundTripsWith :: (Register -> Value -> Either Refusal B.ByteString) -> Register -> Check.Outcome
 roundTripsWith encoding r = inCase (show (registerAddress r)) $ case registerDatatype r of
   Float32 ->
-    let x = maybe 21.5 rangeMaximum (registerRange r)
+    let x = case registerRange r of
+          Nothing -> 21.5
+          -- a measured range that states no maximum, as 4122's
+          Just range | isInfinite (rangeMaximum range) -> max 21.5 (rangeMinimum range)
+          Just range -> rangeMaximum range
      in expect (back (Real x)) (Right (Just (Measured (Real (float2Double (double2Float x))))))
   Boolean -> expect (back (Flag True)) (Right (Just (Measured (Flag True))))
   _ ->

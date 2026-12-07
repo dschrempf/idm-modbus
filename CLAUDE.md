@@ -66,7 +66,9 @@ to, each with the register's name it was tried on and a `note` of what the
 machine showed, which becomes its constructor's Haddock,
 `data/navigator-10-gltmon-parameters.tsv`,
 `data/navigator-10-measured-enums.tsv`, the codes measured beside the
-manual's, `data/navigator-10-software.tsv`, and
+manual's, `data/navigator-10-measured-ranges.tsv`, the ranges measured
+where the manual prints none, each citing its measurement,
+`data/navigator-10-software.tsv`, and
 `data/navigator-10-settings.tsv`, the ids of the web settings
 `IDM.Navigator.Web` names, which the script checks against a webapi
 capture's walk. Listing a target goes with trying on the machine that a
@@ -244,9 +246,9 @@ which a consumer does not reach, and the loop they run on,
 - An unfitted sensor answers with a sentinel (`-1.0` for a `FLOAT`,
   `-1` for a `UCHAR`, `65535` for a `WORD`), not an
   exception; `decode` returns `NoValue` so a -1 never enters a temperature
-  series. A `FLOAT` whose documented range does not rule -1 out — most
-  document none — decodes it to `NoValueOr`, since -1 °C is a temperature;
-  the caller decides. A `WORD` is two's complement where the parameter list documents a
+  series. A `FLOAT` whose documented or measured range does not rule -1
+  out — most document none — decodes it to `NoValueOr`, since -1 °C is a
+  temperature; the caller decides. A `WORD` is two's complement where the parameter list documents a
   negative minimum for it, or a negative default for a read-only one, and
   there 65535 is a value rather than a sentinel: the pump control signals at
   1074 and 1104 to 1109 read it as "not being driven".

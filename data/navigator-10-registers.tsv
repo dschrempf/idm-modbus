@@ -604,7 +604,7 @@ address	datatype	access	persistence	name	parameter	min	max	default	unit	scale	so
 4110	one-register	RW	unknown	Sperre						magnitude	gltmon	present
 4113	one-register	RW	unknown	Sperre Booster 1						magnitude	gltmon	present
 4114	one-register	RW	unknown	Sperre Booster 2						magnitude	gltmon	present
-4122	FLOAT	RO	volatile	Elektrische Gesamtleistung Wärmepumpe					kW	magnitude	manual	present
+4122	FLOAT	RO	volatile	Elektrische Gesamtleistung Wärmepumpe		0	Infinity		kW	magnitude	manual	present
 4124	FLOAT	RO	volatile	Elektr. Gesamtleist. Wärmepumpe (Smartfox)					kW	magnitude	manual	present
 4126	FLOAT	RO	unknown	thermische Leistung (basierend auf Durchflusssensor)					kW	magnitude	gltmon	present
 4128	FLOAT	RO	unknown	Wärmemenge gesamt					kWh	magnitude	gltmon	present
