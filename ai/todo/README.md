@@ -1,10 +1,10 @@
 # Order of the open todos
 
 The order the open todos are worked in, and why; what each needs stays in
-its own note. Three tracks run beside each other, since each waits on
+its own note. Four tracks run beside each other, since each waits on
 something different: the PV runs on the machine and the weather, the
-Fachmann probe on an hour of the machine, the reading questions on the
-season or an evening.
+Fachmann probe on an hour of the machine, the library work on the owner's
+answers and a desk, the reading questions on the season or an evening.
 Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
@@ -24,7 +24,15 @@ is done; its first run on the machine rides along with the PV runs
 (`next-run-tries-the-review-fixes-and-the-link.md` of
 `pv-control-of-74-and-88`).
 
-## 3. Questions about the controller, reading only
+## 3. Library work, from the review of 2026-12-07
+
+`review-of-modularity-and-types-with-four-defects`, in its README's order:
+its defects B2, B3, B5 and B1 before the next run of track 1, so that the
+run tries them with the link; B4 before the controller's next update; its
+M2, the targets pipeline, before the target 1710 of track 5. Its questions
+need the owner first.
+
+## 4. Questions about the controller, reading only
 
 1. `what-1756-waermemenge-abtauung-counts`: it needs defrosts, which the
    cold weeks bring now.
@@ -33,7 +41,7 @@ is done; its first run on the machine rides along with the PV runs
 3. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
    any evening.
 
-## 4. Writes beyond PV
+## 5. Writes beyond PV
 
 `what-glt-requests-1710-1712-1713-do-unsettled`: write runs, all volatile,
 which idm-manager wants after 74; after the overnight test of 74, which
