@@ -63,10 +63,14 @@ manual impossible to apply cleanly. A defect in a register name, unit or
 range is a defect in that script, not in the Haskell parser. The hand-written
 inputs are `data/navigator-10-targets.tsv`, the registers a write may go
 to, each with the register's name it was tried on and a `note` of what the
-machine showed, which becomes its constructor's Haddock, `data/navigator-10-gltmon-parameters.tsv`,
+machine showed, which becomes its constructor's Haddock,
+`data/navigator-10-gltmon-parameters.tsv`,
 `data/navigator-10-measured-enums.tsv`, the codes measured beside the
-manual's, and `data/navigator-10-software.tsv`. Listing a target goes with trying on the
-machine that a write to it takes effect. Note `table-transcription`: what the
+manual's, `data/navigator-10-software.tsv`, and
+`data/navigator-10-settings.tsv`, the ids of the web settings
+`IDM.Navigator.Web` names, which the script checks against a webapi
+capture's walk. Listing a target goes with trying on the machine that a
+write to it takes effect. Note `table-transcription`: what the
 script reads, refuses and writes; read it before running or changing it, or
 adding a target.
 
