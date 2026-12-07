@@ -32,8 +32,8 @@ where
 import Control.Applicative ((<|>))
 import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay)
 import Control.Concurrent.STM
-import Control.Exception (IOException, SomeException, bracketOnError, catch, fromException, onException, throwIO, try)
-import Control.Monad (forever)
+import Control.Exception (IOException, SomeException, bracketOnError, catch, finally, fromException, onException, throwIO, try)
+import Control.Monad (forever, void)
 import Data.Aeson (Value (..), decodeStrict, encode)
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
@@ -147,8 +147,8 @@ open pace (Host host) (Port port) (Pin pin) =
         case hello of
           Just greeting@(Object o)
             | KM.lookup "authorized" o == Just (Bool True) -> Right <$> listen sock conn
-            | otherwise -> Left (NotAuthorized (Just (redact greeting))) <$ hangUp sock conn
-          _ -> Left (NotAuthorized Nothing) <$ hangUp sock conn
+            | otherwise -> Left (NotAuthorized (Just (redact greeting))) <$ hangUp pace sock conn
+          _ -> Left (NotAuthorized Nothing) <$ hangUp pace sock conn
   where
     hints = N.defaultHints {N.addrSocketType = N.Stream}
 
@@ -161,17 +161,20 @@ open pace (Host host) (Port port) (Pin pin) =
             `catch` (\(e :: SomeException) -> loseWith lost (Lost (show e)))
       pure (Session sock conn pace inbox lost reader)
 
+-- | Close the session, within the patience. The socket is closed and the
+-- reader stopped whatever interrupts it.
 close :: Session -> IO ()
-close s = do
-  hangUp (sessionSocket s) (sessionConnection s)
-  killThread (sessionReader s)
+close s = hangUp (sessionPace s) (sessionSocket s) (sessionConnection s) `finally` killThread (sessionReader s)
 
-hangUp :: N.Socket -> WS.Connection -> IO ()
-hangUp sock conn = do
-  WS.sendClose conn ("" :: B.ByteString)
-    `catch` (\(_ :: WS.ConnectionException) -> pure ())
-    `catch` (\(_ :: IOException) -> pure ())
-  N.close sock
+-- | Send the close frame and close the socket. A peer that does not read
+-- leaves the send buffer full, so the frame waits at most the patience.
+hangUp :: Pace -> N.Socket -> WS.Connection -> IO ()
+hangUp pace sock conn =
+  ( void (timeout (pacePatienceMicroseconds pace) (WS.sendClose conn ("" :: B.ByteString)))
+      `catch` (\(_ :: WS.ConnectionException) -> pure ())
+      `catch` (\(_ :: IOException) -> pure ())
+  )
+    `finally` N.close sock
 
 -- | Why the session ended, if it has.
 ended :: Session -> IO (Maybe Ending)

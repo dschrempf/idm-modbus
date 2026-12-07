@@ -34,6 +34,7 @@ import qualified Data.Text.Encoding as TE
 import qualified Data.Text.IO as T
 import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
+import GHC.Clock (getMonotonicTime)
 import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
@@ -120,10 +121,11 @@ signalChecks = do
   where
     restore = mapM_ (\signal -> installHandler signal Default Nothing) [sigINT, sigTERM, sigHUP]
 
--- | The checks of a web session against a fake backend on the loopback
--- interface, which refuses the PIN @bad@ and takes any other, refuses the
--- version read, answers a notifications overview with a message that is not
--- JSON, and nothing else.
+-- | The checks of a web session against two fake backends on the loopback
+-- interface. Both refuse the version read. The first refuses the PIN @bad@
+-- and takes any other, answers a notifications overview with a message that
+-- is not JSON, and nothing else; the second takes any PIN and reads nothing
+-- after it.
 webChecks :: IO [Check]
 webChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
@@ -159,15 +161,57 @@ webChecks = do
       refused <- opening "bad" $ \r ->
         pure (expect (either CaptureWeb.failureText (const "opened") r) "the PIN was refused: {\"authorized\":false,\"mac\":\"<redacted>\"}")
       pure [interrupted, garbled, refused]
+  closing <- timeout 30000000 $ bracket listener N.close $ \lsock -> do
+    -- a small receive window, so that the client's send buffer fills soon
+    N.setSocketOption lsock N.RecvBuffer 4096
+    port <- N.socketPort lsock
+    let patience = 500000
+        pace = Web.defaultPace {Web.paceIntervalMicroseconds = 0, Web.pacePatienceMicroseconds = patience}
+    bracket (forkIO (deaf lsock)) killThread $ \_ ->
+      Web.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin "0000") >>= \case
+        Left e -> pure (Left ("the session did not open: " <> show e))
+        Right s -> do
+          filled <- fill s (0 :: Int)
+          lost <- Web.ended s
+          started <- getMonotonicTime
+          closed <- timeout (4 * patience) (Web.close s)
+          took <- subtract started <$> getMonotonicTime
+          pure $ do
+            that ("the requests did not fill the send buffer: " <> show filled) (isJust lost)
+            that ("the close took " <> show took <> " s") (isJust closed)
   pure $
     zip
       [ "an exception that interrupts a web request ends the session, and the next request fails unsent",
         "a web message that is not JSON ends the session, and only its length is kept",
-        "a refused PIN keeps the controller's greeting, redacted"
+        "a refused PIN keeps the controller's greeting, redacted",
+        "a web session closes within its patience where the peer reads nothing"
       ]
-      (fromMaybe (repeat timedOut) results)
+      (fromMaybe (repeat timedOut) results <> [fromMaybe timedOut closing])
   where
     garbage = "MAC 00:1A:2B:3C:4D:5E"
+    -- a setting id long enough that a few requests fill a send buffer
+    long = replicate 50000 '1'
+    -- ask until a request is not refused: the one whose send the full
+    -- buffer cut
+    fill s n
+      | n > 10000 = pure (n, Nothing)
+      | otherwise =
+          Web.askSetting s (SettingId (T.pack long)) >>= \case
+            Left (Web.Refused _) -> fill s (n + 1)
+            other -> pure (n, Just (show other))
+    -- Accept one connection, take the PIN, and read nothing after it, but
+    -- refuse the version's setting and the long one every 10 ms, an answer
+    -- to whatever was asked since.
+    deaf lsock = do
+      (sock, _) <- N.accept lsock
+      void (try (refuseAll sock) :: IO (Either SomeException ())) `finally` N.close sock
+    refuseAll sock = do
+      conn <- WS.acceptRequest =<< WS.makePendingConnection sock WS.defaultConnectionOptions
+      WS.sendTextData conn (BL.pack "{\"authorized\":true}")
+      forever $ do
+        mapM_ (WS.sendTextData conn . BL.pack . refusal) ["4754", long]
+        threadDelay 10000
+    refusal i = "{\"setting\":{\"note\":{\"text\":\"setting item [" <> i <> "] is not accessible!\"}}}"
     listener = do
       sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
       N.bind sock (N.SockAddrInet 0 (N.tupleToHostAddress (127, 0, 0, 1)))
