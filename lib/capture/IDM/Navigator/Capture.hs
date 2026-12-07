@@ -172,6 +172,7 @@ endingText e = case e of
   ConnectionClosed -> "connection closed"
   Lost why -> why
   Abandoned -> "the request was interrupted"
+  Closed -> "closed at this end"
 
 -- | The marker that stands for what was read, where it names the machine.
 redactedJSON :: Encoding

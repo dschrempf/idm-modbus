@@ -45,6 +45,7 @@ module IDM.Modbus.TCP.Internal
   )
 where
 
+import Control.Applicative ((<|>))
 import Control.Exception (Exception, IOException, bracket, bracketOnError, onException, try)
 import Data.Bits ((.&.), (.|.))
 import qualified Data.ByteString as B
@@ -177,6 +178,9 @@ data Ending
     -- its answer was read; the exception goes on to the caller, so no
     -- 'Failure' carries this, but every later request fails 'Unsent' with it
     Abandoned
+  | -- | 'disconnect' closed it, where no request had ended it; nothing was
+    -- sent after
+    Closed
   deriving (Show, Eq)
 
 -- | What pairs an answer with its request.
@@ -238,8 +242,12 @@ openFirst host addrs = case addrs of
         N.close
         (\sock -> sock <$ N.connect sock (N.addrAddress addr))
 
+-- | Close the connection. Every later request on it fails 'Unsent', with
+-- the reason it ended, or 'Closed' where it had not.
 disconnect :: Connection -> IO ()
-disconnect = N.close . connectionSocket
+disconnect conn = do
+  atomicModifyIORef' (connectionEnded conn) (\e -> (e <|> Just Closed, ()))
+  N.close (connectionSocket conn)
 
 -- | Seconds since the last answer arrived, or, where none has, since the
 -- connection opened. A Navigator closes a connection idle for some seconds
@@ -247,8 +255,8 @@ disconnect = N.close . connectionSocket
 idleSeconds :: Connection -> IO Double
 idleSeconds conn = (-) <$> getMonotonicTime <*> readIORef (connectionLastAnswer conn)
 
--- | Why the connection ended, if it has: a request's failure, or an
--- exception that interrupted one.
+-- | Why the connection ended, if it has: a request's failure, an exception
+-- that interrupted one, or 'disconnect'.
 endedWith :: Connection -> IO (Maybe Ending)
 endedWith = readIORef . connectionEnded
 
