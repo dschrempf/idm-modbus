@@ -167,6 +167,7 @@ library schedule
   import:          lib
   exposed-modules:
     IDM.Navigator.Schedule
+    IDM.Navigator.Schedule.Drive
     IDM.Navigator.Schedule.Log
     IDM.Navigator.Schedule.Parse
     IDM.Navigator.Schedule.Step
