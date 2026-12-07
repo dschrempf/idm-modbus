@@ -37,7 +37,7 @@ import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (stamp)
 import IDM.Navigator.Software (WebVersion (..))
-import IDM.Navigator.Web (Query, Setting (..), SettingId (..), UserLevel (..), queryJSON)
+import IDM.Navigator.Web (OtherLevel, Query, Setting (..), SettingId (..), UserLevel (..), queryJSON, userLevelNumber)
 import IDM.Navigator.Web.Fachmann (Change (..), Untaken (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread (..))
 
@@ -93,7 +93,7 @@ changeText c = case c of
 changeError :: Change -> Maybe String
 changeError c = case c of
   LevelFailed (AnsweredAt _) -> Just "answered, but the level did not change"
-  LevelFailed (Declined n) -> Just (declined (OtherLevel n))
+  LevelFailed (Declined o) -> Just (declined o)
   LevelFailed (FailedWith failure) -> Just (nothingSent failure)
   LevelFailed (UnreadAfter failure) -> Just (unreadAfter failure)
   _ -> Nothing
@@ -144,13 +144,16 @@ endingText e = case e of
 -- | A user level, as a line records it and a person reads it.
 levelText :: UserLevel -> String
 levelText l = case l of
-  Customer -> "Kunde (0)"
-  Fachmann -> "Fachmann (2)"
-  OtherLevel n -> show n
+  Kunde -> named "Kunde"
+  Fachmann -> named "Fachmann"
+  OtherLevel _ -> number
+  where
+    number = show (userLevelNumber l)
+    named n = n <> " (" <> number <> ")"
 
 -- | Why an entry was not sent at the level given.
-declined :: UserLevel -> String
-declined level = "user level " <> levelText level <> ": the code is sent from " <> levelText Customer <> " only"
+declined :: OtherLevel -> String
+declined level = "user level " <> levelText (OtherLevel level) <> ": the code is sent from " <> levelText Kunde <> " only"
 
 -- | The version a session read, as a capture records it: the page's string,
 -- or why it was not read, an object with its 'unreadText'.

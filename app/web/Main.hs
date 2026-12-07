@@ -145,18 +145,18 @@ writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . 
 reportEntry :: Entry -> IO ()
 reportEntry e = case e of
   AlreadyFachmann -> reportLevel Fachmann
-  EntryDeclined n -> die (declined (OtherLevel n))
+  EntryDeclined o -> die (declined o)
   EntrySent sent -> reportSent Fachmann sent
 
 reportExit :: Exit -> IO ()
 reportExit x = case x of
-  AlreadyCustomer -> reportLevel Customer
-  ExitDeclined n -> die (exitDeclined n)
+  AlreadyKunde -> reportLevel Kunde
+  ExitDeclined o -> die (exitDeclined o)
   NoNotice -> die noNotice
-  ExitSent sent -> reportSent Customer sent
+  ExitSent sent -> reportSent Kunde sent
 
-exitDeclined :: Int -> String
-exitDeclined n = "user level " <> levelText (OtherLevel n) <> ": only " <> levelText Fachmann <> " is left"
+exitDeclined :: OtherLevel -> String
+exitDeclined o = "user level " <> levelText (OtherLevel o) <> ": only " <> levelText Fachmann <> " is left"
 
 noNotice :: String
 noNotice = "user level " <> levelText Fachmann <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
@@ -281,7 +281,7 @@ notLeftText :: NotLeft SessionView -> String
 notLeftText n = case n of
   LeaveUnsent NoSession -> "no session"
   LeaveUnsent (NotWritableOn v) -> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
-  LeaveDeclined k -> exitDeclined k
+  LeaveDeclined o -> exitDeclined o
   LeaveWithoutNotice -> noNotice
   LeaveFailed failure -> nothingSent failure
   LeaveUnreadAfter failure -> unreadAfter failure
@@ -293,7 +293,7 @@ notHeldText n = case n of
   HeldNoSession -> "no session"
   HeldUnread failure -> failureText failure
   HeldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
-  HeldAt k -> declined (OtherLevel k)
+  HeldAt o -> declined o
   HeldNotLeft why -> notLeftText why
 
 -- | Print 'Capture.levelLine', stamped now.

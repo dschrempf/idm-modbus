@@ -6,13 +6,15 @@
 --
 -- Defined below the modules that connect and send, so that the decisions of
 -- the hold of the Fachmann level, "IDM.Navigator.Web.Fachmann.Core", need
--- no connection. Each is exported where it belongs: 'SettingId' and
--- 'UserLevel' by "IDM.Navigator.Web", 'Failure' and 'Ending' by
+-- no connection. Each is exported where it belongs: 'SettingId', 'UserLevel'
+-- and 'OtherLevel', its constructor hidden, by "IDM.Navigator.Web", 'Failure' and 'Ending' by
 -- "IDM.Navigator.Web.Session", and 'Entry', 'Exit' and 'LevelSent' by
 -- "IDM.Navigator.Web.Level".
 module IDM.Navigator.Web.Types
   ( SettingId (..),
     UserLevel (..),
+    OtherLevel (..),
+    otherLevelNumber,
     Failure (..),
     Ending (..),
     Entry (..),
@@ -33,11 +35,20 @@ newtype SettingId = SettingId Text
 -- the codes names three levels; the captures have seen 0 and 2 only.
 data UserLevel
   = -- | Kundenebene, no code
-    Customer
+    Kunde
   | -- | the code of the hour, 'IDM.Navigator.Web.Level.fachmannCode'
     Fachmann
-  | OtherLevel Int
+  | OtherLevel OtherLevel
   deriving (Show, Eq)
+
+-- | A level neither Kunde nor Fachmann, which only
+-- 'IDM.Navigator.Web.userLevel' builds.
+newtype OtherLevel = MkOtherLevel Int
+  deriving (Show, Eq)
+
+-- | The number the controller sends for the level.
+otherLevelNumber :: OtherLevel -> Int
+otherLevelNumber (MkOtherLevel n) = n
 
 -- | Why a request did not produce its answer, in the shape of the Modbus
 -- channel's 'IDM.Modbus.TCP.Failure': whether the request went out, and,
@@ -84,17 +95,17 @@ data Entry
     AlreadyFachmann
   | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the code
     -- does there is unknown.
-    EntryDeclined Int
+    EntryDeclined OtherLevel
   | EntrySent LevelSent
   deriving (Show, Eq)
 
 -- | What 'IDM.Navigator.Web.Level.leaveFachmann' came to.
 data Exit
   = -- | nothing was sent
-    AlreadyCustomer
+    AlreadyKunde
   | -- | a level neither Kunde nor Fachmann. Nothing was sent: what
     -- acknowledging the notice does there is unknown.
-    ExitDeclined Int
+    ExitDeclined OtherLevel
   | -- | Fachmann without the notice that would close it. Nothing was sent.
     NoNotice
   | ExitSent LevelSent

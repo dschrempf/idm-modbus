@@ -106,12 +106,12 @@ enterAt :: Session -> Status -> IO (Either Failure Entry)
 enterAt s before =
   case statusUserLevel before of
     Fachmann -> pure (Right AlreadyFachmann)
-    OtherLevel n -> pure (Right (EntryDeclined n))
-    Customer ->
+    OtherLevel o -> pure (Right (EntryDeclined o))
+    Kunde ->
       fmap EntrySent
         <$> change
           s
-          Customer
+          Kunde
           ( object
               [ "controller" .= ("setting" :: Text),
                 "command" .= ("save" :: Text),
@@ -133,8 +133,8 @@ untilTheHour t = 3600 - realToFrac (fromIntegral (todMin tod * 60) + todSec tod)
 leaveFachmann :: Writable -> IO (Either Failure Exit)
 leaveFachmann w = andThen (askStatus s) $ \before ->
   case statusUserLevel before of
-    Customer -> pure (Right AlreadyCustomer)
-    OtherLevel n -> pure (Right (ExitDeclined n))
+    Kunde -> pure (Right AlreadyKunde)
+    OtherLevel o -> pure (Right (ExitDeclined o))
     Fachmann -> andThen (askNotifications s) $ \standing ->
       case find ((== userLevelNotice) . notificationText) standing of
         Nothing -> pure (Right NoNotice)

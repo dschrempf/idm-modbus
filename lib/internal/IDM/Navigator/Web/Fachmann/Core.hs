@@ -39,7 +39,7 @@ module IDM.Navigator.Web.Fachmann.Core
   )
 where
 
-import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), UserLevel (..))
+import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, UserLevel (..))
 
 -- | Whether the round's session gave a
 -- 'IDM.Navigator.Web.Session.Writable': whether it is on the software the
@@ -149,7 +149,7 @@ data Untaken
   = -- | the entry answered, and the controller reported this level after it
     AnsweredAt UserLevel
   | -- | a level neither Kunde nor Fachmann; nothing was sent
-    Declined Int
+    Declined OtherLevel
   | -- | nothing was sent: the level could not be read before the entry
     FailedWith Failure
   | -- | the entry went out, or may have, and the level could not be read
@@ -164,7 +164,7 @@ attempt r = case r of
     Right Fachmann -> Took
     Right l -> Untaken (AnsweredAt l)
     Left e -> Untaken (UnreadAfter e)
-  Right (EntryDeclined n) -> Untaken (Declined n)
+  Right (EntryDeclined o) -> Untaken (Declined o)
   Right AlreadyFachmann -> Preempted
   Left e -> Untaken (FailedWith e)
 
