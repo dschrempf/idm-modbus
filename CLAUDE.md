@@ -157,8 +157,10 @@ The modules stack, each refusing to know the next one's business:
   writes through the link the `Command`s its step answers with, to a
   `Target 'Free` only and only where the link's session runs the table's
   software, and on every exit the final values, which nothing thrown once
-  they began stops. The step is where a strategy goes, so the module holds
-  none, and it installs no signal handler.
+  they began stops; `release` writes them alone, for a program's own exit.
+  The step, handed its reads and what its last commands came to, is where
+  a strategy goes, so the module holds none, and it installs no signal
+  handler.
 - `IDM.Navigator.Signals` — what a program that writes calls once, so that
   the first SIGINT, SIGTERM or SIGHUP interrupts the thread whose exit
   writes the finals, as an `Interruption`, and all three are ignored from

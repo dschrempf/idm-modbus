@@ -24,7 +24,7 @@ import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value)
 import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
-import IDM.Navigator.Drive (Command (..), DriveEvent, DriveOn (..), Finish (..), drive)
+import IDM.Navigator.Drive (Command (..), DriveEvent, DriveOn (..), Finish (..), defaultReopening, drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -110,7 +110,9 @@ run host path (text, s) = do
   progress <- newIORef notBegun
   let -- A round whose commands could not go out is not stepped, so a phase's
       -- 88, which goes in its first round only, waits for one that can write.
-      stepping r
+      -- The schedule is fixed before the run, so what its writes came to
+      -- does not steer it; the log has them.
+      stepping _ r
         | Just session <- roundSession r,
           Right _ <- viewWritable session = do
             o <- observation begun r
@@ -126,7 +128,7 @@ run host path (text, s) = do
       (driveEvent line emit)
       (scheduleRound s)
       [need (scheduleWatch s) (const (pure ()))]
-      (Drive driver stepping (finalCommands (scheduleFinal s)))
+      (Drive driver stepping (finalCommands (scheduleFinal s)) defaultReopening)
   emit (endEntry finish)
   exitWith (exitCode finish)
   where

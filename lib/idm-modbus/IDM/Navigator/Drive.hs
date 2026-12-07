@@ -9,11 +9,16 @@
 --
 -- The part of a driver that every driver shares, whatever decides the
 -- values. Round after round, 'drive' reads what the needs and the step name
--- through a link ("IDM.Navigator.Link"), hands the step its reads, and
--- writes the commands it answers with through the same link; and on every
--- exit, the step's own end or an exception, it writes the final values,
--- which nothing thrown once they began stops. The step is where a strategy
--- goes, so this module holds none.
+-- through a link ("IDM.Navigator.Link"), hands the step its reads and what
+-- its last commands came to, and writes the commands it answers with
+-- through the same link; and on every exit, the step's own end or an
+-- exception, it writes the final values, which nothing thrown once they
+-- began stops. The step is where a strategy goes, so this module holds
+-- none.
+--
+-- The finals are 'release' too, for a program that writes without 'drive'
+-- and calls them on its way out, as from its own
+-- 'Control.Exception.bracket'.
 --
 -- A command goes to a free target only, so a loop that renews its values
 -- cannot wear out an EEPROM register. It goes out only after a round that
@@ -29,8 +34,11 @@
 module IDM.Navigator.Drive
   ( -- * What a drive writes
     Command (..),
+    Written (..),
     DriveOn (..),
     Drive,
+    Reopening (..),
+    defaultReopening,
 
     -- * What it reports
     DriveEventOn (..),
@@ -43,11 +51,15 @@ module IDM.Navigator.Drive
     driveRequestsOn,
     driveWith,
     drive,
+
+    -- * The finals alone
+    Released (..),
+    release,
   )
 where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (SomeException, mask, throwIO, try)
+import Control.Exception (SomeException, mask, mask_, throwIO, try)
 import Control.Monad (void)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Time (ZonedTime, getZonedTime)
@@ -63,16 +75,28 @@ import IDM.Navigator.Write (Outcome (..))
 data Command = Command (Target 'Free) Value
   deriving (Show, Eq)
 
+-- | A command, and what came of it.
+data Written = Written
+  { writtenCommand :: Command,
+    -- | the outcome of its write, or why nothing was sent
+    writtenResult :: Either SkipReason (Outcome 'Free)
+  }
+  deriving (Show, Eq)
+
 -- | A driver, on sessions viewed as @v@, whose step ends for reasons of
 -- type @r@.
 data DriveOn v r = Drive
   { -- | read every round, beside what the needs name
     driveRegisters :: [Register],
-    -- | what to write after a round, handed the reads of 'driveRegisters'
-    -- only; 'Left' ends the drive, for the step's own reason
-    driveStep :: RoundOn v -> IO (Either r [Command]),
+    -- | what to write after a round, handed what the commands of the round
+    -- before came to, in their order, and the reads of 'driveRegisters'
+    -- only; 'Left' ends the drive, for the step's own reason. The first
+    -- round's step, and one after a step that answered none, is handed
+    -- none.
+    driveStep :: [Written] -> RoundOn v -> IO (Either r [Command]),
     -- | written in this order on every exit
-    driveFinal :: [Command]
+    driveFinal :: [Command],
+    driveReopening :: Reopening
   }
 
 type Drive r = DriveOn SessionView r
@@ -90,6 +114,21 @@ data DriveEventOn v
     Finals
 
 type DriveEvent = DriveEventOn SessionView
+
+-- | How the finals open a session where the link holds none, or has lost
+-- the one it held.
+data Reopening = Reopening
+  { -- | the sessions the finals open at most
+    reopenings :: Int,
+    -- | seconds before each opening of the finals, and after a session they
+    -- lost
+    reopeningPause :: Double
+  }
+  deriving (Show, Eq)
+
+-- | Three openings, 10 s apart.
+defaultReopening :: Reopening
+defaultReopening = Reopening 3 10
 
 -- | How a drive ended: its step's reason, or an exception, a signal's among
 -- them. The finals have gone out either way.
@@ -134,74 +173,105 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 --
 -- The commands of a round that ended without a session are skipped. A
 -- write whose failure ended the connection skips the commands after it,
--- and the next round's first read opens a new session.
+-- and the next round's first read opens a new session. The step of the
+-- next round is handed what each command came to.
 --
--- The finals go out on every exit, as in 'Control.Exception.finally': under
--- the ordinary mask, which an operation that blocks still interrupts, so
--- that the timeout of every request still works. They take the link's lock
--- like any write: a program stops its other users of the link before a
--- drive exits, so that the finals queue behind no one. Where the link opens
--- a session for them, it opens up to three, 10 s apart, and 10 s after a
--- session they lost; a final whose write ended the connection goes again on
--- the next session, within those three. The session stays with the link.
+-- The finals go out on every exit, as in 'Control.Exception.finally', and
+-- as 'release' writes them, with the drive's 'driveReopening'. A program
+-- stops its other users of the link before a drive exits, so that the
+-- finals queue behind no one. The session stays with the link.
 --
--- Once begun, the finals go on whatever is thrown in them. A write that
--- throws, as where a signal's exception lands in a wait for an answer,
--- counts as the session lost, which the link drops when next asked, and the
--- final goes again, within the three openings. An opening that throws is a
--- failed one, which the link reports with the result of its next call. A
--- 'report' that throws is passed over. After the finals, the first
--- exception a 'report' threw is thrown again; otherwise the first other one
--- turns a 'Finished' into 'Interrupted'. An exception thrown to the drive
--- while a 'report' blocks, as a signal's where stdout is a full pipe, is
--- the report's failure: it is thrown again rather than returned.
+-- After the finals, the first exception a 'report' threw in them is thrown
+-- again; otherwise the first other one turns a 'Finished' into
+-- 'Interrupted'. An exception thrown to the drive while a 'report' blocks,
+-- as a signal's where stdout is a full pipe, is the report's failure: it is
+-- thrown again rather than returned.
 driveWith :: DriveRequests s v -> (DriveEventOn v -> IO ()) -> Period -> [NeedOn v] -> DriveOn v r -> IO (Finish r)
 driveWith rq report (Period seconds) needs d = do
-  reportFailed <- newIORef (Nothing :: Maybe SomeException)
-  thrown <- newIORef Nothing
   let roundReport = report . RoundEvent
-      skip why c = report (Skipped c why)
-      go due = do
+      skip why c = Written c (Left why) <$ report (Skipped c why)
+      go previous due = do
         now <- driveMonotonicClock rq
         sleepFor rq (max 0 (due - now))
         r <- readRound rr roundReport regs
         mapM_ (handOver r) needs
-        stepped <- driveStep d (restrict (driveRegisters d) r)
+        stepped <- driveStep d previous (restrict (driveRegisters d) r)
         case stepped of
           Left why -> pure why
           Right cs -> do
-            maybe (mapM_ (skip NoSession) cs) (const (sending cs)) (roundSession r)
+            written <- maybe (mapM (skip NoSession) cs) (const (sending cs)) (roundSession r)
             next <- driveMonotonicClock rq
-            go (max (due + fromIntegral seconds) next)
-      sending [] = pure ()
+            go written (max (due + fromIntegral seconds) next)
+      sending [] = pure []
       sending (c@(Command t v) : cs) = do
         replied <- writeTo link t v
         mapM_ (roundReport . fromLink) (replyBefore replied)
         case replyResult replied of
-          Left why -> mapM_ (skip why) (c : cs)
+          Left why -> mapM (skip why) (c : cs)
           Right x -> do
             report (Wrote c (exchangeResult x))
+            let w = Written c (Right (exchangeResult x))
             case exchangeEnded x of
-              Just why -> roundReport (Dropped why) >> mapM_ (skip NoSession) cs
-              Nothing -> sending cs
-      -- In the finals: what is thrown is kept, the first of each kind, and
-      -- not let through.
+              Just why -> roundReport (Dropped why) >> (w :) <$> mapM (skip NoSession) cs
+              Nothing -> (w :) <$> sending cs
+  mask $ \restore -> do
+    ended <- try (restore (driveMonotonicClock rq >>= go []))
+    released <- release rq (driveReopening d) report (driveFinal d)
+    pure $ case (ended, releasedThrown released) of
+      (Left e, _) -> Interrupted e
+      (Right _, Just e) -> Interrupted e
+      (Right r, Nothing) -> Finished r
+  where
+    link = driveLink rq
+    rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq)
+    regs = needed (needs <> [need (driveRegisters d) (const (pure ()))])
+
+-- | What the finals came to.
+data Released = Released
+  { -- | each final, in its order, and what its last try came to
+    releasedWrites :: [Written],
+    -- | the first exception thrown in the finals, other than a report's
+    releasedThrown :: Maybe SomeException
+  }
+  deriving (Show)
+
+-- | Write the finals, in their order, through the link of the requests,
+-- reporting 'Finals' first. A program that writes without 'drive' calls it
+-- on its way out; 'drive' calls it on every exit.
+--
+-- They go out under the ordinary mask, which an operation that blocks still
+-- interrupts, so that the timeout of every request still works. They take
+-- the link's lock like any write. Where the link opens a session for them,
+-- the 'Reopening' bounds how many it opens and how long it waits before
+-- each, and after a session they lost; a final whose write ended the
+-- connection goes again on the next session, within those openings.
+--
+-- Once begun, the finals go on whatever is thrown in them. A write that
+-- throws, as where a signal's exception lands in a wait for an answer,
+-- counts as the session lost, which the link drops when next asked, and the
+-- final goes again, within the openings. An opening that throws is a failed
+-- one, which the link reports with the result of its next call. A report
+-- that throws is passed over, and the first exception a report threw is
+-- thrown again after the finals; the first other one is in 'Released'.
+release :: DriveRequests s v -> Reopening -> (DriveEventOn v -> IO ()) -> [Command] -> IO Released
+release rq reopening report commands = mask_ $ do
+  reportFailed <- newIORef (Nothing :: Maybe SomeException)
+  thrown <- newIORef Nothing
+  let -- what is thrown is kept, the first of each kind, and not let through
       keepFirst ref e = modifyIORef' ref (maybe (Just e) Just)
       guarded :: IO a -> IO (Either SomeException a)
       guarded act = try act >>= \r -> r <$ either (keepFirst thrown) (const (pure ())) r
       told e = try (report e) >>= either (keepFirst reportFailed) pure
       toldRound = told . RoundEvent
-      finals = do
-        told Finals
-        final tries AtOnce (driveFinal d)
+      skipAll why = mapM (\c -> Written c (Left why) <$ told (Skipped c why))
       -- the openings left, which a final after a loss needs
-      final _ _ [] = pure ()
+      final _ _ [] = pure []
       final left how cs@(c@(Command t v) : rest)
-        | left <= 0, AfterPause <- how = mapM_ (told . (`Skipped` NoSession)) cs
+        | left <= 0, AfterPause <- how = skipAll NoSession cs
         | otherwise = do
             case how of
               AtOnce -> pure ()
-              AfterPause -> void (guarded (sleepFor rq apart))
+              AfterPause -> void (guarded (sleepFor rq (reopeningPause reopening)))
             before <- linkOpenings link
             replied <- guarded (writeTo link t v)
             left' <- (\after -> left - (after - before)) <$> linkOpenings link
@@ -211,31 +281,22 @@ driveWith rq report (Period seconds) needs d = do
                 mapM_ (toldRound . fromLink) (replyBefore reply)
                 case replyResult reply of
                   Left NoSession -> final left' AfterPause cs
-                  Left SoftwareDiffers -> mapM_ (told . (`Skipped` SoftwareDiffers)) cs
+                  Left SoftwareDiffers -> skipAll SoftwareDiffers cs
                   Right x -> do
                     told (Wrote c (exchangeResult x))
                     case exchangeEnded x of
                       Just why -> toldRound (Dropped why) >> final left' AfterPause cs
-                      Nothing -> final left' AtOnce rest
-  mask $ \restore -> do
-    ended <- try (restore (driveMonotonicClock rq >>= go))
-    finals
-    readIORef reportFailed >>= mapM_ throwIO
-    inFinals <- readIORef thrown
-    pure $ case (ended, inFinals) of
-      (Left e, _) -> Interrupted e
-      (Right _, Just e) -> Interrupted e
-      (Right r, Nothing) -> Finished r
+                      Nothing -> (Written c (Right (exchangeResult x)) :) <$> final left' AtOnce rest
+  told Finals
+  written <- final (reopenings reopening) AtOnce commands
+  readIORef reportFailed >>= mapM_ throwIO
+  Released written <$> readIORef thrown
   where
     link = driveLink rq
-    rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq)
-    regs = needed (needs <> [need (driveRegisters d) (const (pure ()))])
-    tries = 3 :: Int
-    apart = 10
 
 -- | When a final is written.
-data Reopening
+data Pace
   = AtOnce
-  | -- | after the pause between tries, as after a failed opening or a
+  | -- | after the pause between openings, as after a failed opening or a
     -- session the finals lost
     AfterPause
