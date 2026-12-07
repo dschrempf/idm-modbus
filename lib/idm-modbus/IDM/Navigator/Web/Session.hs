@@ -16,11 +16,11 @@
 --
 -- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
--- 'sessionSoftware', 'Failure' and 'Ending' share their names with those of the
--- Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP", and so do
--- 'Ended', 'Unsent', 'NoAnswer', 'Lost' and 'Abandoned', which mean there
--- what they mean here: import this module qualified where both channels are
--- in scope.
+-- 'sessionSoftware', 'Unread', 'Failure' and 'Ending' share their names with
+-- those of the Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP",
+-- and so do 'UnreadRefused', 'Ended', 'Unsent', 'NoAnswer', 'Lost' and
+-- 'Abandoned', which mean there what they mean here: import this module
+-- qualified where both channels are in scope.
 module IDM.Navigator.Web.Session
   ( Pin (..),
     Pace (..),
@@ -65,19 +65,16 @@ import IDM.Navigator.Web.Session.Internal (Session (..), Unread (..))
 
 -- | Connect, wait for the controller to accept the PIN, and read the
 -- version. A version the controller answered for but that cannot be read
--- leaves the session open for reads. A version read that ended the
--- connection, as one that got no answer in time does, fails the opening, so
--- that a caller tells a controller it may ask again from one on other
+-- leaves the session open for reads, its 'Unread'. A version read that ended
+-- the connection, as one that got no answer in time does, fails the opening,
+-- so that a caller tells a controller it may ask again from one on other
 -- software: the connection is closed, and its failure returned. An
 -- exception during the version read closes the connection too.
 open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
 open pace host port pin = andThen (C.open pace host port pin) $ \l ->
   (readSoftware l `onException` C.close l) >>= \case
-    Left (Failed e) ->
-      C.ended l >>= \case
-        Just _ -> Left e <$ C.close l
-        Nothing -> pure (Right (Session l (Left (Failed e))))
-    v -> pure (Right (Session l v))
+    Left e -> Left e <$ C.close l
+    Right v -> pure (Right (Session l v))
 
 close :: Session -> IO ()
 close = C.close . sessionLink
@@ -92,8 +89,18 @@ withSession pace host port pin action =
   bracket (open pace host port pin) (either (const (pure ())) close) $
     either (pure . Left) (fmap Right . action)
 
-readSoftware :: C.Session -> IO (Either Unread WebVersion)
-readSoftware l = either (Left . Failed) softwareOf <$> askForOn setting l (SettingDetail n2SystemInfo)
+-- | The version, or why the controller's answer did not give it; 'Left'
+-- where the read ended the connection.
+readSoftware :: C.Session -> IO (Either Failure (Either Unread WebVersion))
+readSoftware l = either unreadOf (Right . softwareOf) <$> askForOn setting l (SettingDetail n2SystemInfo)
+  where
+    unreadOf e = case e of
+      Refused i -> Right (Left (UnreadRefused i))
+      Unrecognized v -> Right (Left (UnreadUnrecognized v))
+      Ended _ -> Left e
+      Unsent _ -> Left e
+      -- only connecting is refused a PIN
+      NotAuthorized _ -> Left e
 
 -- | The version @N2_SYSTEM_INFO@ prints.
 softwareOf :: Setting -> Either Unread WebVersion

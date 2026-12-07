@@ -18,7 +18,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Host (..))
-import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter)
+import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter, unreadText)
 import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Cli (Unparsed (..))
 import qualified IDM.Navigator.Cli as Cli
@@ -134,10 +134,10 @@ showSetting s i =
     r -> [] <$ (orDie r >>= putStr . renderSetting)
 
 softwareLine :: Either Unread WebVersion -> String
-softwareLine = either (\u -> "not read: " <> show u) (T.unpack . webVersionText)
+softwareLine = either (("not read: " <>) . unreadText) (T.unpack . webVersionText)
 
 mismatch :: Mismatch Unread WebVersion -> String
-mismatch = T.unpack . mismatchText (T.pack . show) webVersionText navigator10Software
+mismatch = T.unpack . mismatchText (T.pack . unreadText) webVersionText navigator10Software
 
 writableOrDie :: Session -> IO Writable
 writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . writable

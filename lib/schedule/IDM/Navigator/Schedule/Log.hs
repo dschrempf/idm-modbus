@@ -51,6 +51,7 @@ import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
 import IDM.Navigator.Capture (endingText, hex, number, object, openFailureText, software, stamp, value, watchLineOn)
+import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..))
@@ -84,7 +85,7 @@ beginEntry pid path text =
 -- event.
 driveEntry ::
   -- | the software a session read, by its view
-  (v -> Either Failure ModbusVersion) ->
+  (v -> Either Unread ModbusVersion) ->
   -- | whether a session runs the software the table describes, by its view
   (v -> Bool) ->
   DriveEventOn v ->

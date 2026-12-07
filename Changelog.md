@@ -113,11 +113,15 @@ Nothing has been released yet; this is the package as it stands.
   session opened, an `OpenFailure`: `CouldNotConnect` with what connecting
   threw, or `VersionReadEnded` where the version read ended the
   connection, which a caller tries again as after a failed connect; a
-  version the controller refuses, as 20.24-1574 does, leaves a session that
-  reads but cannot write. `pollIdleLimitMicroseconds` is how long it may
-  stay idle and still be asked, below the 12.25 s after which the
-  controller closes a connection. `writable` gives the `Writable` a write
-  needs only on the software the table describes. `readOne`, `readMany` and
+  version the controller refuses, as 20.24-1574 does, or answers otherwise
+  than as a register, leaves a session that reads but cannot write, its
+  `sessionSoftware` saying why, an `Unread`: `UnreadRefused` with the
+  exception, `UnreadShort`, `UnreadFunctionCode`, `UnreadUnit` or
+  `UnreadCount`, what a read answers without ending the connection.
+  `pollIdleLimitMicroseconds` is how long it may stay idle and still be
+  asked, below the 12.25 s after which the controller closes a connection.
+  `writable` gives the `Writable` a write needs only on the software the
+  table describes. `readOne`, `readMany` and
   `probe` read; `readAddress` reads any address at any width, as a width
   probe asks; `sampleOf` makes a `Sample` from what a read returned on a
   session of the `SessionView` given. A `Sample` holds an `Answer` or a
@@ -196,7 +200,9 @@ Nothing has been released yet; this is the package as it stands.
   `endingText` and `openFailureText`; `IDM.Navigator.Capture.Web` the
   lines of a webwatch,
   and `failureText`, a web failure in words, which a webwatch's `error`
-  records where the lines before 2026-12-07 record Haskell's `show`.
+  records, and `unreadText`, why a version was not read, which its
+  `software` records, where the lines before 2026-12-07 record Haskell's
+  `show`.
   Every line is JSON: a NaN or an infinity is `null`, and a string is
   escaped, a character beyond ASCII written as UTF-8 where the lines
   before 2026-12-07 escape it as `\u`. The test suite checks every line
@@ -260,7 +266,10 @@ Nothing has been released yet; this is the package as it stands.
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`
   the two writes of the level need. A version read that ends the
   connection, as one with no answer in time, fails the opening, so a
-  session without a `Writable` is one whose controller answered. A request
+  session without a `Writable` is one whose controller answered, its
+  `Unread` saying why the version was not read: `UnreadRefused` with the
+  setting, `UnreadUnrecognized` with the answer, `NoVersionRow` or
+  `Unspelled`. A request
   that fails out of step, or that an exception interrupts, ends the
   session, and every later request fails unsent. `Failure` has the Modbus
   channel's shape: `Ended` where the request went out, or may have, and

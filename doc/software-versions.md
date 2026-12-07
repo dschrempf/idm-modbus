@@ -25,6 +25,14 @@ to 526 or over the web from `N2_SYSTEM_INFO`, and every capture since
 read goes ahead on any, decoded by the table, and the library marks each
 with whether the table describes the software it was read on.
 
+A version read that ends the connection opens no session. One the
+controller answers without the version leaves a session that reads but
+does not write, and the session says why, by its channel's `Unread`: over
+Modbus a refusal, as 20.24-1574 refuses 522 to 526, or an answer that is
+not the register; over the web a refusal, an answer not recognized, a page
+without the row `Software Version`, or the row spelled otherwise. A
+capture records the refusal's exception, or the reason in words.
+
 ## Log
 
 | Component               | until 2026-11-05                        | since 2026-11-05                |

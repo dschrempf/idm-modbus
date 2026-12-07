@@ -15,10 +15,10 @@
 -- describes gives.
 --
 -- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
--- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable' and
--- 'sessionSoftware' share their names with those of the web channel,
--- "IDM.Navigator.Web.Session": import one of the two qualified where both
--- are in scope.
+-- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
+-- 'sessionSoftware' and 'Unread' share their names with those of the web
+-- channel, "IDM.Navigator.Web.Session", and so does 'UnreadRefused': import
+-- one of the two qualified where both are in scope.
 module IDM.Navigator.Client
   ( navigatorPort,
     navigatorUnit,
@@ -27,6 +27,7 @@ module IDM.Navigator.Client
     Session,
     sessionPoll,
     sessionSoftware,
+    Unread (..),
     sessionIdleSeconds,
     ended,
     OpenFailure (..),
@@ -51,10 +52,10 @@ module IDM.Navigator.Client
   )
 where
 
+import Control.Applicative (liftA3)
 import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, onException, try)
 import qualified Data.ByteString as B
-import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client.Internal
@@ -75,7 +76,7 @@ navigatorUnit = UnitId 1
 -- session with.
 newtype SessionView = SessionView
   { -- | as 'sessionSoftware'
-    viewSoftware :: Either Failure ModbusVersion
+    viewSoftware :: Either Unread ModbusVersion
   }
   deriving (Show, Eq)
 
@@ -84,12 +85,12 @@ sessionView = SessionView . sessionSoftware
 
 -- | 'Right' where the session runs the software the table describes, major,
 -- minor and patch, as 'writable' requires.
-viewWritable :: SessionView -> Either (Mismatch Failure ModbusVersion) ()
+viewWritable :: SessionView -> Either (Mismatch Unread ModbusVersion) ()
 viewWritable = (() <$) . checked modbusAgreement navigator10Software . viewSoftware
 
 -- | How the software the session read agrees with the software the table
 -- describes, by which every read on it is decoded; 'Nothing' where the
--- controller refused the version.
+-- version was not read.
 viewAgreement :: SessionView -> Maybe Agreement
 viewAgreement = either (const Nothing) (Just . modbusAgreement navigator10Software) . viewSoftware
 
@@ -101,10 +102,10 @@ data OpenFailure
     VersionReadEnded Ending
   deriving (Show, Eq)
 
--- | Connect and read the version. A version the controller refuses leaves
--- the session open for reads; a version read that ended the connection
--- opens none, so that a session that cannot write is one whose controller
--- answered.
+-- | Connect and read the version. A version the controller refuses, or
+-- answers otherwise than as a register, leaves the session open for reads,
+-- its 'Unread'; a version read that ended the connection opens none, so
+-- that a session that cannot write is one whose controller answered.
 open :: Patience -> Poll -> Host -> Port -> UnitId -> IO (Either OpenFailure Session)
 open patience poll host port unit =
   try (connect patience host port unit) >>= \case
@@ -134,36 +135,43 @@ withSession patience poll host port unit action =
     either (pure . Left) (fmap Right . action)
 
 -- | Major, minor and patch, at 522, 524 and 526, each a register of its own:
--- asked for two, each refuses. 'Left' where a read ended the connection.
-readSoftware :: Connection -> Poll -> IO (Either Ending (Either Failure ModbusVersion))
+-- asked for two, each refuses. 'Left' where a read ended the connection,
+-- the first that did.
+readSoftware :: Connection -> Poll -> IO (Either Ending (Either Unread ModbusVersion))
 readSoftware conn poll = do
   major <- part 522
   minor <- part 524
   patch <- part 526
-  pure $ case mapMaybe endedBy [major, minor, patch] of
-    why : _ -> Left why
-    [] -> Right (ModbusVersion <$> major <*> minor <*> patch)
+  pure (liftA3 (liftA3 ModbusVersion) major minor patch)
   where
-    endedBy r = case r of
-      Left (Ended why) -> Just why
-      Left (Unsent why) -> Just why
-      _ -> Nothing
     part a = do
       r <- readRegisters conn (pollFunctionCode poll) (Address a) singleRegister
       case r of
         Left (Unsent _) -> pure ()
         _ -> threadDelay (pollIntervalMicroseconds poll)
-      pure (r >>= word)
-    word bytes = case B.unpack bytes of
-      [hi, lo] -> Right (fromIntegral hi * 256 + fromIntegral lo)
-      _ -> Left (ShortResponse (B.length bytes))
+      -- a read answers as many bytes as it asks for, one register's
+      pure (either (fmap Left . unreadOf) (Right . Right . B.foldl' (\n b -> n * 256 + fromIntegral b) 0) r)
+
+-- | Why a read of the version failed: the connection ended, or the
+-- controller answered something other than the register.
+unreadOf :: Failure -> Either Ending Unread
+unreadOf f = case f of
+  Ended why -> Left why
+  Unsent why -> Left why
+  DeviceException c -> Right (UnreadRefused c)
+  ShortResponse _ -> Right UnreadShort
+  UnexpectedFunctionCode c -> Right (UnreadFunctionCode c)
+  UnexpectedUnit u -> Right (UnreadUnit u)
+  UnexpectedCount n -> Right (UnreadCount n)
+  -- only a write's acknowledgement is read as an echo
+  UnexpectedEcho _ -> error "IDM.Navigator.Client.unreadOf: a read answered as a write"
 
 -- | A session on the software the table describes; see 'writable'.
 newtype Writable = Writable {writableSession :: Session}
 
 -- | The session, if it read the software the table describes, major, minor
 -- and patch.
-writable :: Session -> Either (Mismatch Failure ModbusVersion) Writable
+writable :: Session -> Either (Mismatch Unread ModbusVersion) Writable
 writable s = Writable s <$ viewWritable (sessionView s)
 
 -- | A register that answered, at both levels: the number the machine sent, and

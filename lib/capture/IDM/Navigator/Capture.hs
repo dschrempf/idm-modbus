@@ -54,7 +54,7 @@ import Data.ByteString.Builder (Builder)
 import Data.List (intersperse)
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
-import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..))
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..))
 import IDM.Navigator.Link (SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Asked, AskedOn (..))
@@ -70,7 +70,7 @@ watchLine = watchLineOn viewSoftware
 
 -- | 'watchLine' on any view of a session, given the software it says the
 -- session read.
-watchLineOn :: (v -> Either Failure ModbusVersion) -> AskedOn v -> Encoding
+watchLineOn :: (v -> Either Unread ModbusVersion) -> AskedOn v -> Encoding
 watchLineOn softwareOf a =
   object
     ( ("time", stamp (sentLocal (askedTime a)))
@@ -79,7 +79,7 @@ watchLineOn softwareOf a =
     )
 
 -- | A scan: the software the session read, and a read per sample.
-scanCapture :: Either Failure ModbusVersion -> [Sample] -> Encoding
+scanCapture :: Either Unread ModbusVersion -> [Sample] -> Encoding
 scanCapture version samples =
   document version [readFields (sampleRegister s) (Just (sampleResult s)) | s <- samples]
 
@@ -93,7 +93,7 @@ data WidthRead = WidthRead
 
 -- | A widths capture: the software the session read, and its reads, bytes
 -- and nothing else, since no datatype is known to spell them as a number.
-widthsCapture :: Either Failure ModbusVersion -> [WidthRead] -> Encoding
+widthsCapture :: Either Unread ModbusVersion -> [WidthRead] -> Encoding
 widthsCapture version = document version . map fields
   where
     fields (WidthRead a@(Address n) q r) =
@@ -102,7 +102,7 @@ widthsCapture version = document version . map fields
         <> [("raw", either (const E.null_) (if Table.readsMyIdm a q then const redactedJSON else E.string . hex) r)]
 
 -- | The object of a scan or a widths capture, a field to a line.
-document :: Either Failure ModbusVersion -> [[(Key, Encoding)]] -> Encoding
+document :: Either Unread ModbusVersion -> [[(Key, Encoding)]] -> Encoding
 document version entries =
   E.unsafeToEncoding $
     "{\n"
@@ -121,11 +121,16 @@ stamp :: ZonedTime -> Encoding
 stamp = E.string . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%3Q%Ez"
 
 -- | The version a session read, as a capture records it: like a read, with
--- the three numbers where it answered. A read made on no session has none.
-software :: Maybe (Either Failure ModbusVersion) -> Encoding
+-- the three numbers where it answered, the status @exception@ where the
+-- controller refused it and @error@ where it answered otherwise. A read made
+-- on no session has none.
+software :: Maybe (Either Unread ModbusVersion) -> Encoding
 software Nothing = E.null_
-software (Just version) = object (statusFields (Just version) <> parts)
+software (Just version) = object (statusOf (Just (first unreadRefusal version)) <> parts)
   where
+    unreadRefusal u = case u of
+      UnreadRefused e -> Just e
+      _ -> Nothing
     parts = case version of
       Right v -> [("major", E.int (modbusMajor v)), ("minor", E.int (modbusMinor v)), ("patch", E.int (modbusPatch v))]
       Left _ -> []
