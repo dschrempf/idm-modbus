@@ -129,6 +129,7 @@ library capture
     , base        >=4.7 && <5
     , bytestring  <0.13
     , idm-modbus
+    , text        <2.2
     , time        <1.15
 
 -- The schedule @idm-drive@ runs: a measurement, fixed before a run, and no
