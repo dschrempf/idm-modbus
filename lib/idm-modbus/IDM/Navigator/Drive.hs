@@ -36,7 +36,8 @@
 module IDM.Navigator.Drive
   ( -- * What a drive writes
     Command (..),
-    Written (..),
+    WrittenOn (..),
+    Written,
     DriveOn (..),
     Drive,
     Reopening (..),
@@ -55,7 +56,8 @@ module IDM.Navigator.Drive
     drive,
 
     -- * The finals alone
-    Released (..),
+    ReleasedOn (..),
+    Released,
     release,
   )
 where
@@ -79,13 +81,15 @@ import IDM.Navigator.Write (Outcome (..))
 data Command = Command (Target 'Free) Value
   deriving (Show, Eq)
 
--- | A command, and what came of it.
-data Written = Written
+-- | A command, and what came of it, on sessions viewed as @v@.
+data WrittenOn v = Written
   { writtenCommand :: Command,
     -- | the outcome of its write, or why nothing was sent
-    writtenResult :: Either SkipReason (Outcome 'Free)
+    writtenResult :: Either (SkipReason v) (Outcome 'Free)
   }
   deriving (Show, Eq)
+
+type Written = WrittenOn SessionView
 
 -- | A driver, on sessions viewed as @v@, whose step ends for reasons of
 -- type @r@.
@@ -97,7 +101,7 @@ data DriveOn v r = Drive
     -- only; 'Left' ends the drive, for the step's own reason. The first
     -- round's step, and one after a step that answered none, is handed
     -- none.
-    driveStep :: [Written] -> RoundOn v -> IO (Either r [Command]),
+    driveStep :: [WrittenOn v] -> RoundOn v -> IO (Either r [Command]),
     -- | written in this order on every exit
     driveFinal :: [Command],
     driveReopening :: Reopening
@@ -113,7 +117,7 @@ data DriveEventOn v
   | Wrote Command (Outcome 'Free)
   | -- | nothing was sent: no session, as after a write that ended the one
     -- there was, or one that runs other software than the table describes
-    Skipped Command SkipReason
+    Skipped Command (SkipReason v)
   | -- | the finals begin; their writes follow as 'Wrote' or 'Skipped'
     Finals
 
@@ -228,14 +232,16 @@ driveWith rq report period needs d = do
     lost r = not (null (roundReads r)) && isNothing (roundSession r)
     rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq) (sleepFor rq)
 
--- | What the finals came to.
-data Released = Released
+-- | What the finals came to, on sessions viewed as @v@.
+data ReleasedOn v = Released
   { -- | each final, in its order, and what its last try came to
-    releasedWrites :: [Written],
+    releasedWrites :: [WrittenOn v],
     -- | the first exception thrown in the finals, other than a report's
     releasedThrown :: Maybe SomeException
   }
   deriving (Show)
+
+type Released = ReleasedOn SessionView
 
 -- | Write the finals, in their order, through the link of the requests,
 -- reporting 'Finals' first. A program that writes without 'drive' calls it
@@ -255,7 +261,7 @@ data Released = Released
 -- one, which the link reports with the result of its next call. A report
 -- that throws is passed over, and the first exception a report threw is
 -- thrown again after the finals; the first other one is in 'Released'.
-release :: DriveRequests s v -> Reopening -> (DriveEventOn v -> IO ()) -> [Command] -> IO Released
+release :: DriveRequests s v -> Reopening -> (DriveEventOn v -> IO ()) -> [Command] -> IO (ReleasedOn v)
 release rq reopening report commands = mask_ $ do
   reportFailed <- newIORef (Nothing :: Maybe SomeException)
   thrown <- newIORef Nothing
@@ -283,7 +289,7 @@ release rq reopening report commands = mask_ $ do
                 mapM_ (toldRound . LinkDid) (replyBefore reply)
                 case replyResult reply of
                   Left NoSession -> final left' AfterPause cs
-                  Left SoftwareDiffers -> skipAll SoftwareDiffers cs
+                  Left why@(NotWritableOn _) -> skipAll why cs
                   Right x -> do
                     told (Wrote c (exchangeResult x))
                     case exchangeEnded x of

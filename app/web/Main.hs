@@ -335,10 +335,10 @@ holdEvent e = case e of
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
   HoldLink l -> linkEvent l
 
-notLeftText :: NotLeft -> String
+notLeftText :: NotLeft SessionView -> String
 notLeftText n = case n of
   LeaveUnsent NoSession -> "no session"
-  LeaveUnsent SoftwareDiffers -> "the session runs other software than the table describes"
+  LeaveUnsent (NotWritableOn v) -> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
   LeaveDeclined k -> exitDeclined k
   LeaveWithoutNotice -> noNotice
   LeaveFailed failure -> nothingSent failure

@@ -160,7 +160,7 @@ linkOpenings = coreOpenings . linkCore
 -- | Send a query through the link, and return every message that arrived
 -- until its reply, as 'Session.ask' does.
 ask :: LinkOn s v -> Query -> IO (WebReply v (Either Failure [Value]))
-ask link q = callIO (linkCore link) (\s -> Right (linkAsk link s q))
+ask link q = callIO (linkCore link) (\s -> Just (linkAsk link s q))
 
 -- | Send a query through the link and read its answer; a refusal is a
 -- 'Session.Refused'.
@@ -198,4 +198,4 @@ leaveFachmann link = levelCall link writeLeave
 
 levelCall :: LinkOn s v -> (LevelWrites IO -> IO a) -> IO (WebReply v a)
 levelCall link which =
-  callIO (linkCore link) (\s -> maybe (Left SoftwareDiffers) (Right . which) (linkLevelWrites link s))
+  callIO (linkCore link) (fmap which . linkLevelWrites link)
