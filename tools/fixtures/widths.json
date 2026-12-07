@@ -1,0 +1,68 @@
+{
+"software": {"status": "exception", "exception": 2},
+"entries": [
+ {
+  "address": 1000,
+  "quantity": 1,
+  "status": "exception",
+  "exception": 2,
+  "raw": null
+ },
+ {
+  "address": 1000,
+  "quantity": 2,
+  "status": "ok",
+  "exception": null,
+  "raw": "00004148"
+ },
+ {
+  "address": 1001,
+  "quantity": 1,
+  "status": "exception",
+  "exception": 2,
+  "raw": null
+ },
+ {
+  "address": 1074,
+  "quantity": 1,
+  "status": "ok",
+  "exception": null,
+  "raw": "002d"
+ },
+ {
+  "address": 1074,
+  "quantity": 2,
+  "status": "exception",
+  "exception": 2,
+  "raw": null
+ },
+ {
+  "address": 1075,
+  "quantity": 1,
+  "status": "exception",
+  "exception": 2,
+  "raw": null
+ },
+ {
+  "address": 500,
+  "quantity": 1,
+  "status": "ok",
+  "exception": null,
+  "raw": "<redacted>"
+ },
+ {
+  "address": 500,
+  "quantity": 2,
+  "status": "ok",
+  "exception": null,
+  "raw": "<redacted>"
+ },
+ {
+  "address": 501,
+  "quantity": 1,
+  "status": "error",
+  "exception": null,
+  "raw": null
+ }
+]
+}

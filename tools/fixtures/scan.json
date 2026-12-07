@@ -1,0 +1,47 @@
+{
+"software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0},
+"entries": [
+ {
+  "address": 1000,
+  "status": "ok",
+  "exception": null,
+  "raw": "00004148",
+  "value": 12.5
+ },
+ {
+  "address": 1005,
+  "status": "ok",
+  "exception": null,
+  "raw": "ffff",
+  "value": -1
+ },
+ {
+  "address": 500,
+  "status": "ok",
+  "exception": null,
+  "raw": "<redacted>",
+  "value": "<redacted>"
+ },
+ {
+  "address": 1010,
+  "status": "exception",
+  "exception": 2,
+  "raw": null,
+  "value": null
+ },
+ {
+  "address": 1012,
+  "status": "ok",
+  "exception": null,
+  "raw": "00007fc0",
+  "value": null
+ },
+ {
+  "address": 1014,
+  "status": "error",
+  "exception": null,
+  "raw": null,
+  "value": null
+ }
+]
+}

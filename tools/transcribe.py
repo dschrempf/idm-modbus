@@ -558,6 +558,21 @@ def modbus_entries(path, capture, software):
     return capture["entries"]
 
 
+def observed_of(entries):
+    """The `observed` column by a scan's entries: present where the address
+    answered, absent where it refused, and None where the read failed."""
+    return {
+        r["address"]: {"ok": "present", "exception": "absent"}.get(r["status"])
+        for r in entries
+    }
+
+
+def reads_of(entries):
+    """A widths capture's entries by address and quantity, as `width` reads
+    them."""
+    return {(r["address"], r["quantity"]): r for r in entries}
+
+
 def webapi_entries(path, capture, software):
     """The entries of a webapi capture, once the software it was read on is
     the table's: as the capture records it, or, in a capture from before, as
@@ -963,10 +978,7 @@ def main():
     software = software_described(data / "navigator-10-software.tsv")
     if args.scan:
         scan = json.loads(args.scan.read_text())
-        observed = {
-            r["address"]: {"ok": "present", "exception": "absent"}.get(r["status"])
-            for r in modbus_entries(args.scan, scan, software)
-        }
+        observed = observed_of(modbus_entries(args.scan, scan, software))
     else:
         observed = {a: r["observed"] for a, r in previous.items()}
 
@@ -982,10 +994,7 @@ def main():
     joins = read_joins(data / "navigator-10-gltmon-parameters.tsv")
     if args.webapi:
         widths = json.loads(args.widths.read_text())
-        reads = {
-            (r["address"], r["quantity"]): r
-            for r in modbus_entries(args.widths, widths, software)
-        }
+        reads = reads_of(modbus_entries(args.widths, widths, software))
         capture = webapi_entries(
             args.webapi, json.loads(args.webapi.read_text()), software
         )
