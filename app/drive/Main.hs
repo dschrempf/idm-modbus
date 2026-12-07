@@ -28,7 +28,7 @@ import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value)
 import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
-import IDM.Navigator.Drive (Command (..), DriveEvent, DriveOn (..), Finish (..), defaultReopening, drive)
+import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -37,6 +37,7 @@ import IDM.Navigator.Schedule.Log
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode)
+import IDM.Navigator.Software (mismatchText, modbusVersionText)
 import qualified IDM.Navigator.Table as Table
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
@@ -66,8 +67,10 @@ usage = do
   hPutStrLn stderr "  phase says to 74, 88 and 4108. On every exit, the end of the"
   hPutStrLn stderr "  schedule, the compressor's stop, SIGINT, SIGTERM, SIGHUP or an"
   hPutStrLn stderr "  error, it writes the schedule's final values, to 88, 4108 and 74"
-  hPutStrLn stderr "  in this order. It writes nothing unless the controller runs the"
-  hPutStrLn stderr "  software the table describes, data/navigator-10-software.tsv."
+  hPutStrLn stderr "  in this order. It writes nothing, and steps no phase, unless the"
+  hPutStrLn stderr "  controller runs the software the table describes,"
+  hPutStrLn stderr "  data/navigator-10-software.tsv. On other software a warning on"
+  hPutStrLn stderr "  stderr names both, and it reads on until a signal stops it."
   hPutStrLn stderr "  It prints one JSONL stream: a line per read, as idm-dump --watch"
   hPutStrLn stderr "  prints it, and a line per event, with an \"event\" field. The"
   hPutStrLn stderr "  first event names the pid to send SIGTERM to."
@@ -183,8 +186,18 @@ driveEvent :: (Encoding -> IO ()) -> (Entry -> IO ()) -> DriveEvent -> IO ()
 driveEvent line emit e = do
   case e of
     Drive.Finals -> ignoreSignals
+    RoundEvent (Opened v) -> warn v
     _ -> pure ()
   either line emit (driveEntry viewSoftware (isRight . viewWritable) e)
+
+-- | On the terminal, both versions, where the session read another software
+-- than the table describes.
+warn :: SessionView -> IO ()
+warn v =
+  either
+    (hPutStrLn stderr . ("warning: " <>) . T.unpack . mismatchText (T.pack . show) modbusVersionText Table.navigator10Software)
+    (const (pure ()))
+    (viewWritable v)
 
 -- | The name a @signal@ line gives a signal.
 signalName :: Signal -> String
