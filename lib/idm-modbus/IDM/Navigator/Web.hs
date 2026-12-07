@@ -255,14 +255,18 @@ naming q = case q of
   where
     namesSetting (SettingId i) = holds $ withObject "setting" $ \o -> (== i) <$> o .: "id"
     -- the answer names its graph only by the name @graphs@ gives the id, and
-    -- its span by the instants it reaches from and to
+    -- its span by the instants it reaches from and to. @graphs@ may give the
+    -- name no id, as for graph 2 at Kunde, or several: an answer whose name
+    -- it lacks is taken on its span alone, as a session has one query in
+    -- flight.
     namesGraph (GraphId g) (Span from step) = holds $ withObject "graphDetail" $ \o -> do
       name <- o .: "name"
       graphs <- o .: "graphs" >>= mapM (withObject "graph" $ \x -> (,) <$> x .: "name" <*> x .: "id")
       navigation <- o .: "navigation"
       reached <- (-) <$> navigation .: "to" <*> navigation .: "from"
       stepped <- navigation .: "step"
-      pure ([i | (n, i) <- graphs, n == (name :: Text)] == [g] && reached == from && stepped == step)
+      let ids = [i | (n, i) <- graphs, n == (name :: Text)]
+      pure ((null ids || g `elem` ids) && reached == from && stepped == step)
     holds p = fromMaybe False . parseMaybe p
 
 -- | Who the controller takes the web interface to be. The house document on

@@ -25,7 +25,7 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
-import Data.List (find, group, isInfixOf, nub, sort)
+import Data.List (find, group, intercalate, isInfixOf, nub, sort)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, isJust)
@@ -531,6 +531,28 @@ checks =
             that "the graph's own answer is no reply" (replyTo asked (detail "System" 844063227 844171227) /= Nothing)
             expect (replyTo asked (detail "WW" 844063227 844171227)) Nothing
             expect (replyTo asked (detail "System" 843480027 844171227)) Nothing
+    ),
+    ( "a graph's answer is taken on its span where its list does not name it, and by id where it names it twice",
+      -- the shape of graph 2 at Kunde, which answers as Kältewerte, a name
+      -- its own list leaves out
+      let detail name graphs to =
+            json $
+              "{\"graphDetail\":{\"channels\":[],\"graphs\":["
+                <> intercalate "," ["{\"id\":" <> show (i :: Int) <> ",\"name\":\"" <> n <> "\",\"userLevel\":0}" | (i, n) <- graphs]
+                <> "],\"name\":\""
+                <> name
+                <> "\",\"navigation\":{\"from\":847658257,\"step\":0,\"to\":"
+                <> show (to :: Int)
+                <> "},\"userLevel\":2}}"
+          listed = [(1, "System"), (100, "Warmwasser"), (106, "Temperatures (Fachmann)"), (107, "Pressures and actuators (Fachmann)")]
+          kaeltewerte = "K\\u00e4ltewerte"
+          hour g = GraphDetail (GraphId g) (Span 3600 0)
+       in do
+            that "graph 2 answers as a name its list leaves out" (replyTo (hour 2) (detail kaeltewerte listed 847661857) /= Nothing)
+            expect (replyTo (hour 2) (detail kaeltewerte listed 847665457)) Nothing
+            expect (replyTo (hour 2) (detail "System" listed 847661857)) Nothing
+            that "either of two graphs of one name" (all (\g -> replyTo (hour g) (detail "PV" [(1, "System"), (100, "PV"), (101, "PV")] 847661857) /= Nothing) [100, 101])
+            expect (replyTo (hour 1) (detail "PV" [(1, "System"), (100, "PV"), (101, "PV")] 847661857)) Nothing
     ),
     ( "a setting's answer is its own only if it names the setting",
       do
