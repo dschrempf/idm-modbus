@@ -16,7 +16,7 @@ import Data.Time (diffUTCTime, getZonedTime, zonedTimeToUTC)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
 import IDM.Navigator.Client (SessionView (..), sampleOf)
-import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), driveRequestsOn, driveWith)
+import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..))
 import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, roundRequestsOn)
@@ -303,9 +303,9 @@ finalsBehindRequest = do
   link <- newLink (fakeRequests f 0 answers) (holding Nothing)
   events <- newIORef []
   reader <- concurrently (readAt link register1100)
-  let step _ = takeMVar entered >> pure (Left "done")
+  let step _ _ = takeMVar entered >> pure (Left "done")
       report e = atomicModifyIORef' events (\es -> (e : es, ()))
-  finish <- driveWith (driveRequestsOn link) report (Period 10) [] (Drive [] step finals)
+  finish <- driveWith (driveRequestsOn link) report (Period 10) [] (Drive [] step finals defaultReopening)
   read' <- reader
   seen <- reverse <$> readIORef events
   done <- sortOn doneStart <$> readIORef (fakeDone f)

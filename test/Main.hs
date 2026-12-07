@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE RankNTypes #-}
 
 -- |
 -- Module      :  Main
@@ -35,7 +36,7 @@ import IDM.Navigator.Capture (quote, value, watchLineOn)
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
-import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), SkipReason (..), driveWith)
+import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), Released (..), Reopening (..), SkipReason (..), Written (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Link (LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, holding, newLink, readStep, sessionRequests, withLinkOn)
 import IDM.Navigator.Register
@@ -1196,6 +1197,8 @@ data Seen
   | SawWrote Command (Outcome 'Free)
   | SawSkipped Command SkipReason
   | SawFinals
+  | -- | what the step was handed of the commands before
+    SawHanded [Written]
   deriving (Show, Eq)
 
 -- | A controller that answers each opening and each read with the next of
@@ -1347,9 +1350,37 @@ driveRigged ::
   [IO (Either String [Command])] ->
   [Command] ->
   IO (Either SomeException (Finish String), Controller)
-driveRigged rigged writables openings answers regs steps finals = do
-  controller <- newIORef (Controller openings answers 0 (riggedIdle rigged) 0 [] [] [])
+driveRigged = driveRiggedWith defaultReopening
+
+-- | 'driveRigged' with the finals' openings given.
+driveRiggedWith ::
+  Reopening ->
+  Rigged ->
+  [FakeSession] ->
+  [Either T.Text ()] ->
+  [Either Failure B.ByteString] ->
+  [Register] ->
+  [IO (Either String [Command])] ->
+  [Command] ->
+  IO (Either SomeException (Finish String), Controller)
+driveRiggedWith reopening rigged writables openings answers regs steps finals = do
   pending <- newIORef steps
+  rig rigged writables openings answers $ \run rq report ->
+    let stepNext handed _ = run (saw (SawHanded handed)) >> join (atomicModifyIORef' pending (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
+     in driveWith rq report (Period 10) [] (Drive regs stepNext finals reopening)
+
+-- | An action on the fake controller through a link of drive requests,
+-- with what throws rigged, handed the way into the controller's state and
+-- the report of a drive; and what the action threw.
+rig ::
+  Rigged ->
+  [FakeSession] ->
+  [Either T.Text ()] ->
+  [Either Failure B.ByteString] ->
+  ((forall b. State Controller b -> IO b) -> DriveRequests FakeSession FakeSession -> (DriveEventOn FakeSession -> IO ()) -> IO a) ->
+  IO (Either SomeException a, Controller)
+rig rigged writables openings answers act = do
+  controller <- newIORef (Controller openings answers 0 (riggedIdle rigged) 0 [] [] [])
   written <- newIORef (riggedWrites rigged)
   opened <- newIORef (riggedOpenings rigged)
   let run m = atomicModifyIORef' controller (\c -> let (a, c') = runState m c in (c', a))
@@ -1397,8 +1428,7 @@ driveRigged rigged writables openings answers regs steps finals = do
               Drive.Finals -> SawFinals
         run (saw seen)
         when (riggedReport rigged seen) (throwIO (userError "report"))
-      stepNext _ = join (next pending (pure (Left "no more steps")))
-  finish <- try (withLinkOn linkRequests (\link -> driveWith (requests link) report (Period 10) [] (Drive regs stepNext finals)))
+  finish <- try (withLinkOn linkRequests (\link -> act run (requests link) report))
   (,) finish <$> readIORef controller
 
 -- | What an opening whose version read got no answer comes to through
@@ -1435,6 +1465,10 @@ driveChecks = do
   (_, c11) <- driveRigged (Rigged (== SawRetired s1 11) [] [] [s1]) [s1, s2] [] ein [register 1100] twoRounds exampleFinals
   (_, c12) <- driveRigged (Rigged (== SawDropped NoAnswer) [] [] []) [s1, s2] [] [Left (Ended NoAnswer)] [register 1100] twoRounds exampleFinals
   (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
+  (_, c13) <- driveAgainst [s1, s2] [] ein [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
+  (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged (const False) [] [] []) [] (replicate 5 (Left (T.pack "refused"))) [] [register 1100] [pure (Right [])] exampleFinals
+  (released, c15) <- rig (Rigged (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
+  (releasedThrowing, c16) <- rig (Rigged (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
         do
@@ -1511,6 +1545,34 @@ driveChecks = do
           that ("no wait between the loss and the opening: " <> show (requestsOf c4)) (isInfixOf [Closing s1, SleepFor 10, Opening] (requestsOf c4))
           that ("no wait between the abandonment and the opening: " <> show (requestsOf c6)) (isInfixOf [SleepFor 10, Closing s1, Opening] (requestsOf c6))
           that ("no opening at once after the retirement: " <> show (requestsOf c9)) (isInfixOf [Closing s1, Opening] (requestsOf c9))
+      ),
+      ( "the step is handed what the commands of the round before came to: their outcomes, or why they were skipped",
+        do
+          expect [h | SawHanded h <- seenOf c13] [[], [Written (surplusOf 1) (Right (Sent Confirmed))], [Written (surplusOf 2) (Right (Failed (Ended NoAnswer)))]]
+          expect [h | SawHanded h <- seenOf c2] [[], [Written (surplusOf 1) (Left NoSession)]]
+          expect [h | SawHanded h <- seenOf c3] [[], [Written (surplusOf 1) (Left SoftwareDiffers)]]
+      ),
+      ( "the finals open as many sessions as the drive's reopening says, as far apart",
+        do
+          expect (length [() | Opening <- requestsOf c14]) 4
+          expect (lastOf 3 (requestsOf c14)) [Opening, SleepFor 5, Opening]
+          expect (skipped c14) [(t, NoSession) | Command t _ <- exampleFinals]
+      ),
+      ( "release alone writes the finals on a session of its own, again after a loss, and says what each came to",
+        do
+          case released of
+            Left e -> Left ("threw " <> show e)
+            Right r -> do
+              expect (releasedWrites r) [Written c (Right (Sent Confirmed)) | c <- exampleFinals]
+              expect (show (releasedThrown r)) (show (Nothing :: Maybe SomeException))
+          expect (take 1 (seenOf c15)) [SawFinals]
+          expect (writesOf c15) ((s1, 88, Real 0) : finalsOn s2)
+          case releasedThrowing of
+            Left e -> Left ("threw " <> show e)
+            Right r -> do
+              expect (fromException =<< releasedThrown r) (Just Signalled)
+              expect (releasedWrites r) [Written c (Right (Sent Confirmed)) | c <- exampleFinals]
+          expect (writesOf c16) ((s1, 88, Real 0) : finalsOn s2)
       ),
       ( "a report that throws on a round's retirement or loss of a session leaves it closed",
         do

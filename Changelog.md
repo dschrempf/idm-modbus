@@ -153,18 +153,23 @@ Nothing has been released yet; this is the package as it stands.
   JSON: `quote` escapes a string, and `number` and `value` write a NaN or
   an infinity as `null`.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
-  after round what its needs and its step name, hands the step its reads,
-  and writes the `Command`s it answers with, each to a `Target 'Free`,
-  through the same link, after a round that ended with a session and only
-  where its software is the table's; a command it cannot send is
-  `Skipped`. On every exit, the step's own end or an exception, a signal's
-  included, it writes the final values in their order, letting the link
-  open a session for them where none is, up to three times, 10 s apart and
-  10 s after a session they lost, and nothing thrown once they began stops
-  them. It ends with a `Finish`. It prints nothing and installs no signal
-  handler: each event is a `DriveEvent`, handed to a callback. `driveWith`
-  drives through any link, with a `DriveRequests`, so that a program can
-  share the link with other parts, which it stops before the drive exits.
+  after round what its needs and its step name, hands the step its reads
+  and what the last round's commands came to, each a `Written`, and writes
+  the `Command`s it answers with, each to a `Target 'Free`, through the
+  same link, after a round that ended with a session and only where its
+  software is the table's; a command it cannot send is `Skipped`. On every
+  exit, the step's own end or an exception, a signal's included, it writes
+  the final values in their order, letting the link open a session for
+  them where none is, as often and as far apart as the drive's `Reopening`
+  says, `defaultReopening` three times, 10 s apart, and the same pause after
+  a session they lost; nothing thrown once they began stops them. It ends
+  with a `Finish`. `release` writes the finals alone, for a program that
+  writes without `drive` and calls them on its way out, and says what each
+  came to and the first exception thrown in them, a `Released`. It prints
+  nothing and installs no signal handler: each event is a `DriveEvent`,
+  handed to a callback. `driveWith` drives through any link, with a
+  `DriveRequests`, so that a program can share the link with other parts,
+  which it stops before the drive exits.
 - `IDM.Navigator.Signals`, the signal policy of a program that writes, for
   it to install: `interruptOnSignals` makes the first of SIGINT, SIGTERM and
   SIGHUP run an action and throw an `Interruption`, an asynchronous
