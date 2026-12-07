@@ -114,7 +114,8 @@ The modules stack, each refusing to know the next one's business:
   and its inverse `encode`. Every distinction the manual draws in prose or a
   footnote is a constructor, so a caller cannot silently ignore it.
 - `IDM.Navigator.Table` — parses the TSVs at compile time, so a row that does
-  not parse fails the build; exposes `navigator10`, `readable`, `present`,
+  not parse fails the build; exposes `navigator10`, `readable`,
+  `presentOnReference`, what the reference machine answered for,
   `enumLabel`, `navigator10Software`, the software the table describes, and
   `myIdmAddress`, the register no capture holds.
 - `IDM.Navigator.Software` — a version as the table states it and as each

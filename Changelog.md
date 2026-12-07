@@ -43,7 +43,8 @@ Nothing has been released yet; this is the package as it stands.
   D at 1520 to 1540, the heat sink's 1068 to 1072, the software at 520 to
   526, and 4126 and 4128. Every address in it was read on the machine.
   `IDM.Navigator.Table` exports `navigator10`, `navigator10Enums`,
-  `navigator10Software`, `byAddress`, `readable`, `present`, `enumLabel`,
+  `navigator10Software`, `byAddress`, `readable`, `presentOnReference`,
+  the readable registers the reference machine answered for, `enumLabel`,
   `myIdmAddress` and `readableAt`, the register at an address where a read
   may ask it, or why not, `Unlisted` or `WriteOnlyRegister`.
 - `tools/transcribe.py` reads the PDF with `pdftotext -layout` and

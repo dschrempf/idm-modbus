@@ -20,7 +20,7 @@ module IDM.Navigator.Table
     Unreadable (..),
     readableAt,
     readable,
-    present,
+    presentOnReference,
     enumLabel,
     myIdmAddress,
     readsMyIdm,
@@ -82,10 +82,12 @@ readableAt n
 readable :: [Register]
 readable = filter (isReadable . registerAccess) navigator10
 
--- | Registers that are both readable and were observed on the reference
--- machine. This is the useful set to poll.
-present :: [Register]
-present = filter ((== Present) . registerPresence) readable
+-- | The readable registers the reference machine answered for, the machine
+-- the table was measured on ('registerPresence'). Another installation,
+-- with other hardware fitted, answers for other registers; this is the set to
+-- poll on the reference machine, and a first guess elsewhere.
+presentOnReference :: [Register]
+presentOnReference = filter ((== Present) . registerPresence) readable
 
 enumLabel :: Address -> Int -> Maybe Text
 enumLabel addr code = M.lookup (addr, code) navigator10Enums

@@ -139,7 +139,7 @@ run host mode = case mode of
     connected action =
       withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit action
         >>= either (\why -> hPutStrLn stderr (openFailureText why) >> exitFailure) pure
-    registers Fitted = Table.present
+    registers Fitted = Table.presentOnReference
     registers Documented = Table.readable
 
 render :: Sample -> String
