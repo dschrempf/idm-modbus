@@ -974,7 +974,7 @@ checks =
     ( "a replay whose bytes are not the register's width keeps them",
       -- a FLOAT, 1072, given one register
       let bytes = B.pack [0, 1]
-       in expect (either Just (const Nothing) (sampleResult (sampleOf tableView (register 1072) (Right bytes)))) (Just (WidthDiffers bytes))
+       in expect (sampleResult (sampleOf tableView (register 1072) (Right bytes))) (Left (WidthDiffers bytes))
     ),
     ( "a loss in mid-round closes the session and asks nothing more",
       let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0]), Left (Ended NoAnswer)] (Just (FakeSession 0)) [[register 74, register 88, register 4108]]
@@ -994,7 +994,7 @@ checks =
             -- sent at 1.25, answered at 1.5; 4108 asked at 1.75, unsent
             expect (map (map (ML.sentMonotonic . askedTime) . roundReads) rs) [[0.25, 1.25, 1.75]]
             expect
-              [fmap answerRaw . sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
+              [sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
               [Just (Left (ReadFailed (Ended NoAnswer))), Nothing]
     ),
     ( "a request left unsent ends the session as a loss does",
@@ -2412,7 +2412,7 @@ idleChecks = do
           closeLink link
           (,) r . reverse <$> readIORef seen
         events = map (\e -> case e of ReadDone _ -> "read"; LinkDid (SessionOpened _) -> "opened"; LinkDid (SessionNotOpened _) -> "unopened"; LinkDid (SessionOpeningThrew _) -> "threw"; LinkDid (SessionDropped _) -> "dropped"; LinkDid (SessionRetired _ _) -> "retired")
-        answered r = case [fmap answerRaw . sampleResult . snd <$> askedSent a | a <- roundReads r] of
+        answered r = case [sampleResult . snd <$> askedSent a | a <- roundReads r] of
           [Just (Right _)] -> Right ()
           other -> Left ("expected one read, answered\n      got " <> show other)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
@@ -2424,7 +2424,7 @@ idleChecks = do
             answered rKept
             expect (events eKept) ["read"],
           do
-            expect (map (fmap (fmap answerRaw . sampleResult . snd) . askedSent) (roundReads rLost)) [Just (Left (ReadFailed (Ended ConnectionClosed)))]
+            expect (map (fmap (sampleResult . snd) . askedSent) (roundReads rLost)) [Just (Left (ReadFailed (Ended ConnectionClosed)))]
             expect (events eLost) ["read", "dropped"],
           do
             answered rRetired

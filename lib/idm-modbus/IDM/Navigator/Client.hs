@@ -175,6 +175,7 @@ data Answer = Answer
     answerWritten :: Value,
     answerReading :: Reading Value
   }
+  deriving (Show, Eq)
 
 -- | Why a sample holds no answer.
 data ReadFailure
@@ -205,6 +206,7 @@ data Sample = Sample
     -- refused the version
     sampleAgreement :: Maybe Agreement
   }
+  deriving (Show, Eq)
 
 readOne :: Session -> Register -> IO Sample
 readOne s reg = sampleOf (sessionView s) reg <$> readAddress s (registerAddress reg) (registerWidth (registerDatatype reg))

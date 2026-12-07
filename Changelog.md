@@ -123,7 +123,8 @@ Nothing has been released yet; this is the package as it stands.
   session of the `SessionView` given. A `Sample` holds an `Answer` or a
   `ReadFailure`: `ReadFailed`, the wire's `Failure`, or `WidthDiffers`,
   bytes not as wide as the register, which a replay of a capture made
-  before the table changed a width meets, and which it keeps. A `Sample` is decoded by the table
+  before the table changed a width meets, and which it keeps. `Answer`,
+  `ReadFailure` and `Sample` have `Show` and `Eq`. A `Sample` is decoded by the table
   whatever the software, and its `sampleAgreement`, the `viewAgreement` of
   its session, says whether the table describes that software, so that a
   reading on other software, where a register may have moved, is kept but
