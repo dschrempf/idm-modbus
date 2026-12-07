@@ -98,6 +98,7 @@ import qualified Data.Text.Read as TR
 import Data.Time (LocalTime, utc, utcToLocalTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import IDM.Modbus.TCP (Address (..))
+import IDM.Navigator.Register (ParameterId (..))
 import IDM.Navigator.Table (myIdmAddress)
 import IDM.Navigator.Table.Parse (settingIdOf)
 import IDM.Navigator.Web.Types (SettingId (..), UserLevel (..))
@@ -466,12 +467,6 @@ operation = parseMaybe $ withObject "system" $ \o -> o .: "heatpump" >>= withObj
         testBit info i,
         let b = bit i
       ]
-
--- | The manufacturer's identifier of a parameter, the @FW030@ and @BV002@ of the
--- parameter list. The one place the settings tree and the register table
--- ('IDM.Navigator.Register.registerParameter') speak the same vocabulary.
-newtype ParameterId = ParameterId Text
-  deriving (Show, Eq, Ord)
 
 data Setting = Setting
   { settingId :: SettingId,
