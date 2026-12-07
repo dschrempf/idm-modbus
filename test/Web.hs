@@ -5,7 +5,7 @@
 -- Description :  Checks of a web link, a web round and the hold of the Fachmann level, against fakes
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
-module Web (webLinkChecks, webRoundChecks) where
+module Web (webLinkChecks, webRoundChecks, otherLevel) where
 
 import Check (Check, expect, that)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
@@ -93,12 +93,13 @@ fakeRequests f answer writes =
 
 -- | A status answer at the level given.
 statusMessage :: UserLevel -> A.Value
-statusMessage l = json ("{\"status\":{\"userlevel\":" <> show (code l) <> ",\"jsonVersion\":11,\"timestamp\":1790697120000}}")
-  where
-    code level = case level of
-      Customer -> 0 :: Int
-      Fachmann -> 2
-      OtherLevel n -> n
+statusMessage l = json ("{\"status\":{\"userlevel\":" <> show (userLevelNumber l) <> ",\"jsonVersion\":11,\"timestamp\":1790697120000}}")
+
+-- | Level 4, which the captures have not seen.
+otherLevel :: OtherLevel
+otherLevel = case userLevel 4 of
+  OtherLevel o -> o
+  l -> error ("not another level: " <> show l)
 
 json :: String -> A.Value
 json s = case A.decode (BL.pack s) of
@@ -107,7 +108,7 @@ json s = case A.decode (BL.pack s) of
 
 -- | Every query answered with a status at Kunde, after the seconds given.
 answeringAfter :: Double -> Int -> Query -> IO (Either Failure [A.Value])
-answeringAfter t _ _ = threadDelay (ceiling (t * 1e6)) >> pure (Right [statusMessage Customer])
+answeringAfter t _ _ = threadDelay (ceiling (t * 1e6)) >> pure (Right [statusMessage Kunde])
 
 -- | The session a reply's request went out on, if it went out.
 answeredOn :: Reply v o e a -> Maybe v
@@ -161,7 +162,7 @@ oneAtATime = do
         that "two requests were in flight at once" (not overlapped)
         expect (map answeredOn replies) (replicate 8 (Just 10))
         expect (concatMap replyBefore replies) [SessionOpened 10]
-        expect [statusUserLevel <$> exchangeResult x | Right x <- map replyResult replies] (replicate 8 (Right Customer))
+        expect [statusUserLevel <$> exchangeResult x | Right x <- map replyResult replies] (replicate 8 (Right Kunde))
     )
 
 -- | A request that ended its session, and the opening for the next.
@@ -205,8 +206,8 @@ entryWaitsUnlocked = do
   let writes =
         WL.LevelWrites
           { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
-            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))),
-            WL.writeLeave = pure (Right AlreadyCustomer)
+            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
+            WL.writeLeave = pure (Right AlreadyKunde)
           }
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
@@ -222,7 +223,7 @@ entryWaitsUnlocked = do
         that "a request waited for the entry's wait" (maybe False (const True) asked)
         expect order ["once", "status", "after the hour"]
         expect (replyBefore entry) [SessionOpened 10]
-        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))))
+        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))))
     )
 
 -- | The writes of a session on which an entry takes and a leave fails,
@@ -232,8 +233,8 @@ failingLeave f s
   | s == 1 =
       Just
         WL.LevelWrites
-          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (LevelSent Customer (Right Fachmann) (Right []))))),
-            WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))),
+          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (LevelSent Kunde (Right Fachmann) (Right []))))),
+            WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
             WL.writeLeave = do
               said f "leave"
               endSession f s NoAnswer
@@ -350,18 +351,18 @@ controllerRequests c =
         logged c "enter"
         before <- readIORef (ctlLevel c)
         case before of
-          Customer
-            | ctlTakes c -> onSession (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))) <$ writeIORef (ctlLevel c) Fachmann
-            | otherwise -> pure (onSession (Right (EntrySent (LevelSent Customer (Right Customer) (Right [])))))
+          Kunde
+            | ctlTakes c -> onSession (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))) <$ writeIORef (ctlLevel c) Fachmann
+            | otherwise -> pure (onSession (Right (EntrySent (LevelSent Kunde (Right Kunde) (Right [])))))
           Fachmann -> pure (onSession (Right AlreadyFachmann))
-          OtherLevel n -> pure (onSession (Right (EntryDeclined n))),
+          OtherLevel o -> pure (onSession (Right (EntryDeclined o))),
       holdLeave = do
         logged c "leave"
         before <- readIORef (ctlLevel c)
         case before of
-          Fachmann -> onSession (Right (ExitSent (LevelSent Fachmann (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
-          Customer -> pure (onSession (Right AlreadyCustomer))
-          OtherLevel n -> pure (onSession (Right (ExitDeclined n))),
+          Fachmann -> onSession (Right (ExitSent (LevelSent Fachmann (Right Kunde) (Right [])))) <$ writeIORef (ctlLevel c) Kunde
+          Kunde -> pure (onSession (Right AlreadyKunde))
+          OtherLevel o -> pure (onSession (Right (ExitDeclined o))),
       holdWritable = const True,
       holdReopen = logged c "reopen",
       holdClock = readIORef (ctlClock c),
@@ -390,7 +391,7 @@ untilChange c ch = changes c >>= \cs -> when (ch `notElem` map snd cs) (threadDe
 
 renewing :: IO Check
 renewing = do
-  c <- newController Customer True
+  c <- newController Kunde True
   r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 7000)
   cs <- changes c
   pure
@@ -403,10 +404,10 @@ renewing = do
 
 fallingBack :: IO Check
 fallingBack = do
-  c <- newController Customer True
+  c <- newController Kunde True
   r <- withFachmannOn (controllerRequests c) (reportTo c) $ do
     untilClock c 600
-    writeIORef (ctlLevel c) Customer
+    writeIORef (ctlLevel c) Kunde
     untilChange c LevelFellBack
     untilClock c 1200
   cs <- changes c
@@ -422,11 +423,11 @@ fallingBack = do
 
 givingUp :: IO Check
 givingUp = do
-  c <- newController Customer False
+  c <- newController Kunde False
   r <- withFachmannOn (controllerRequests c) (reportTo c) (untilChange c LevelGaveUp)
   cs <- changes c
   asked <- reverse <$> readIORef (ctlLog c)
-  let failed = LevelFailed (AnsweredAt Customer)
+  let failed = LevelFailed (AnsweredAt Kunde)
   pure
     ( "the hold tries 30 s apart, gives up after three tries, and leaves on exit only after reading Kunde twice",
       do
@@ -450,17 +451,17 @@ beginningAtFachmann = do
 
 refusedAtOtherSoftware :: IO Check
 refusedAtOtherSoftware = do
-  c <- newController Customer True
+  c <- newController Kunde True
   ran <- newIORef False
   r <- withFachmannOn (controllerRequests c) {holdWritable = const False} (reportTo c) (writeIORef ran True)
-  other <- newController (OtherLevel 4) True
+  other <- newController (OtherLevel otherLevel) True
   r' <- withFachmannOn (controllerRequests other) (reportTo other) (writeIORef ran True)
   didRun <- readIORef ran
   pure
     ( "the hold runs nothing on other software or at another level, and says why",
       do
         expect r (Left (HeldUnwritable 1))
-        expect r' (Left (HeldAt 4))
+        expect r' (Left (HeldAt otherLevel))
         that "the action ran" (not didRun)
     )
 
@@ -468,7 +469,7 @@ refusedAtOtherSoftware = do
 -- interrupted before the leave goes out.
 cancelledInRequest :: IO Check
 cancelledInRequest = do
-  c <- newController Customer True
+  c <- newController Kunde True
   started <- newEmptyMVar
   let rq = controllerRequests c
       entering = do
@@ -490,7 +491,7 @@ cancelledInRequest = do
 -- hold's, which neither renews it nor leaves it on exit.
 failedBeforeTheSave :: IO Check
 failedBeforeTheSave = do
-  c <- newController Customer True
+  c <- newController Kunde True
   let entering = do
         logged c "enter"
         writeIORef (ctlLevel c) Fachmann
@@ -509,7 +510,7 @@ failedBeforeTheSave = do
 -- | A hold that throws interrupts the action with its exception.
 holdDies :: IO Check
 holdDies = do
-  c <- newController Customer True
+  c <- newController Kunde True
   reads' <- newIORef (0 :: Int)
   let rq = controllerRequests c
       failingStatus = do
@@ -572,7 +573,7 @@ webRoundChecks =
     requests :: WR.RoundRequests (State [String]) Int
     requests = WR.RoundRequests answer (pure stamp) (pure 1) (const (pure ()))
     answer q = pure $ case q of
-      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
+      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Kunde]) Nothing))
       SystemOverview -> Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession)
       _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left (Ended NoAnswer)) (Just NoAnswer)))
     saw :: WR.RoundEventOn Int -> State [String] ()

@@ -250,7 +250,10 @@ Nothing has been released yet; this is the package as it stands.
   for a setting the user level does not reach, and the session goes on.
   A graph's answer names its graph by the id its own list gives the name,
   and is taken on its span alone where the list leaves the name out, as
-  for graph 2 at Kunde. `operation` reads the `system` overview's `heatpump` to an `Operation`:
+  for graph 2 at Kunde. `status` reads the controller's user level, a
+  `UserLevel`, `Kunde`, `Fachmann` or an `OtherLevel`, which only
+  `userLevel` builds and `otherLevelNumber` reads, and `userLevelNumber`
+  gives the number the controller sends for a level. `operation` reads the `system` overview's `heatpump` to an `Operation`:
   its `OperationMode` and the bits of `info`, each a `Reason`, and
   `Unnamed` for a bit the mode does not name; `reasonBits` and `reasonKey`
   transcribe the web interface's tables. The settings the package knows by
@@ -314,7 +317,10 @@ Nothing has been released yet; this is the package as it stands.
   it could arrive in the next one, and `leaveFachmann`, which acknowledges
   the notice `N2_USERLEVELACTIVE`, from Fachmann only. `enterOnce` is the
   entry without its wait for the hour, `HourTurnsIn` where it would be due,
-  and `enterAfterTheHour` the entry once the hour has turned. A `Left` says
+  and `enterAfterTheHour` the entry once the hour has turned. At a level
+  neither Kunde nor Fachmann each sends nothing, `EntryDeclined` and
+  `ExitDeclined` with the `OtherLevel`; at the level it would go to, each
+  sends nothing either, `AlreadyFachmann` and `AlreadyKunde`. A `Left` says
   that nothing was sent; once the request is tried, the result is a `LevelSent`,
   whose `sentAfter` is the level read after it or why it was not, and whose
   `sentResponses` are what arrived or the failure that ended the session. `settleMicroseconds` is how long either
@@ -336,7 +342,8 @@ Nothing has been released yet; this is the package as it stands.
   alone, reading at it until it falls back, and so one read after an entry
   that failed before it was sent. Where it cannot begin, at
   another level, on other software, or without a session, it runs nothing,
-  and `NotHeld` says why, `HeldNotOpened` with the link's failure where no
+  and `NotHeld` says why, `HeldAt` with the `OtherLevel` at another level,
+  `HeldNotOpened` with the link's failure where no
   session opened. What it does is a `HoldEvent` handed to a
   callback, a `LevelChanged`, with the view of the session the change went
   out on, for each line of a webwatch, and a try that did not take says

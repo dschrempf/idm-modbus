@@ -53,7 +53,7 @@ import Control.Monad (unless, void)
 import Data.Either (isRight)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import GHC.Clock (getMonotonicTime)
-import IDM.Navigator.Web (Status (..), UserLevel (..))
+import IDM.Navigator.Web (OtherLevel, Status (..), UserLevel (..))
 import IDM.Navigator.Web.Fachmann.Core
 import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), settleMicroseconds)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterFachmann, leaveFachmann)
@@ -138,7 +138,7 @@ data NotLeft v
     -- table describes
     LeaveUnsent (SkipReason v)
   | -- | a level neither Kunde nor Fachmann; nothing was sent
-    LeaveDeclined Int
+    LeaveDeclined OtherLevel
   | -- | Fachmann without the notice that would close it; nothing was sent
     LeaveWithoutNotice
   | -- | nothing was sent: the level, or the notices, could not be read
@@ -168,7 +168,7 @@ data NotHeld v
   | -- | the session runs other software than the table describes
     HeldUnwritable v
   | -- | a level neither Kunde nor Fachmann
-    HeldAt Int
+    HeldAt OtherLevel
   | -- | the level was Fachmann, and leaving it, so that the hold knows when
     -- the sixty minutes of its own entry begin, failed
     HeldNotLeft (NotLeft v)
@@ -247,8 +247,8 @@ begin rq report = do
         Right st
           | not (holdWritable rq (exchangeSession x)) -> pure (Left (HeldUnwritable (exchangeSession x)))
           | otherwise -> case statusUserLevel st of
-              Customer -> pure (Right Unentered)
-              OtherLevel n -> pure (Left (HeldAt n))
+              Kunde -> pure (Right Unentered)
+              OtherLevel o -> pure (Left (HeldAt o))
               Fachmann -> leaving
   where
     leaving = do
@@ -260,12 +260,12 @@ begin rq report = do
           dropped report x
           case exchangeResult x of
             Left e -> pure (Left (HeldNotLeft (LeaveFailed e)))
-            Right AlreadyCustomer -> pure (Right Unentered)
-            Right (ExitDeclined n) -> pure (Left (HeldNotLeft (LeaveDeclined n)))
+            Right AlreadyKunde -> pure (Right Unentered)
+            Right (ExitDeclined o) -> pure (Left (HeldNotLeft (LeaveDeclined o)))
             Right NoNotice -> pure (Left (HeldNotLeft LeaveWithoutNotice))
             Right (ExitSent sent) -> case sentAfter sent of
-              Right Customer -> do
-                report (LevelChanged (exchangeSession x) LevelLeaving (Just Customer))
+              Right Kunde -> do
+                report (LevelChanged (exchangeSession x) LevelLeaving (Just Kunde))
                 Right . Paused <$> holdClock rq
               after -> pure (Left (HeldNotLeft (unleft after)))
 
@@ -335,7 +335,7 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
           pure (afterTry started tries a)
     untakenLevel u = case u of
       AnsweredAt l -> Just l
-      Declined n -> Just (OtherLevel n)
+      Declined o -> Just (OtherLevel o)
       FailedWith _ -> Nothing
       UnreadAfter _ -> Nothing
     renewal = do
@@ -347,17 +347,17 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
           let v = exchangeSession x
           h' <- case exchangeResult x of
             Right (ExitSent sent) -> case sentAfter sent of
-              Right Customer -> do
+              Right Kunde -> do
                 writeIORef claim Unclaimed
-                report (LevelChanged v LevelLeaving (Just Customer))
+                report (LevelChanged v LevelLeaving (Just Kunde))
                 Holding tries . Paused <$> holdClock rq
               after -> h <$ report (RenewalNotLeft (unleft after))
             -- fell back between the two reads
-            Right AlreadyCustomer -> do
+            Right AlreadyKunde -> do
               writeIORef claim Unclaimed
-              report (LevelChanged v LevelFellBack (Just Customer))
+              report (LevelChanged v LevelFellBack (Just Kunde))
               pure (Holding tries Unentered)
-            Right (ExitDeclined n) -> h <$ report (RenewalNotLeft (LeaveDeclined n))
+            Right (ExitDeclined o) -> h <$ report (RenewalNotLeft (LeaveDeclined o))
             Right NoNotice -> h <$ report (RenewalNotLeft LeaveWithoutNotice)
             Left e -> h <$ report (RenewalNotLeft (LeaveFailed e))
           h' <$ dropped report x
@@ -371,7 +371,7 @@ data LeaveTry
     -- request failed
     TryAnother
   | -- | the level read Kunde, and nothing was sent
-    FoundCustomer
+    FoundKunde
   | -- | the level was left, or is not to be left: another session, whose
     -- controller answers alike, could not do better
     Finished
@@ -384,7 +384,7 @@ leaveAtExit rq report claim =
     Held -> void leaving
     Pending ->
       leaving >>= \case
-        FoundCustomer -> holdSleep rq (fromIntegral settleMicroseconds / 1e6) >> void leaving
+        FoundKunde -> holdSleep rq (fromIntegral settleMicroseconds / 1e6) >> void leaving
         _ -> pure ()
   where
     leaving =
@@ -404,12 +404,12 @@ leaveAtExit rq report claim =
             Right (ExitSent sent) -> case sentAfter sent of
               Right after -> do
                 report (LevelChanged (exchangeSession x) LevelLeft (Just after))
-                unless (after == Customer) (notLeft (LeaveUnchanged after))
+                unless (after == Kunde) (notLeft (LeaveUnchanged after))
                 pure Finished
               -- the level is not known: another session reads it
               Left e -> TryAnother <$ notLeft (LeaveUnreadAfter e)
-            Right AlreadyCustomer -> pure FoundCustomer
-            Right (ExitDeclined n) -> Finished <$ notLeft (LeaveDeclined n)
+            Right AlreadyKunde -> pure FoundKunde
+            Right (ExitDeclined o) -> Finished <$ notLeft (LeaveDeclined o)
             Right NoNotice -> Finished <$ notLeft LeaveWithoutNotice
             Left e -> TryAnother <$ notLeft (LeaveFailed e)
           r <$ dropped report x

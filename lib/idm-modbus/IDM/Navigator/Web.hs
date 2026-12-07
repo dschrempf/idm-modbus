@@ -53,7 +53,10 @@ module IDM.Navigator.Web
 
     -- * Status
     UserLevel (..),
+    OtherLevel,
+    otherLevelNumber,
     userLevel,
+    userLevelNumber,
     Status (..),
     status,
 
@@ -96,6 +99,7 @@ import qualified Data.Aeson.KeyMap as KM
 import Data.Aeson.Types (Parser, parseMaybe, withObject)
 import Data.Bits (bit, finiteBitSize, testBit)
 import Data.Char (chr, isDigit, isHexDigit)
+import Data.List (find)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -106,7 +110,7 @@ import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Register (ParameterId (..))
 import IDM.Navigator.Table (myIdmAddress)
 import IDM.Navigator.Table.Parse (settingIdOf)
-import IDM.Navigator.Web.Types (SettingId (..), UserLevel (..))
+import IDM.Navigator.Web.Types (OtherLevel (..), SettingId (..), UserLevel (..), otherLevelNumber)
 import Text.Read (readMaybe)
 
 settingsRoot :: SettingId
@@ -292,10 +296,17 @@ naming q = case q of
       pure ((null ids || g `elem` ids) && reached == from && stepped == step)
     holds p = fromMaybe False . parseMaybe p
 
+-- | The level the controller sends as the number given.
 userLevel :: Int -> UserLevel
-userLevel 0 = Customer
-userLevel 2 = Fachmann
-userLevel n = OtherLevel n
+userLevel n = fromMaybe (OtherLevel (MkOtherLevel n)) (find ((== n) . userLevelNumber) [Kunde, Fachmann])
+
+-- | The number the controller sends for the level, the inverse of
+-- 'userLevel'.
+userLevelNumber :: UserLevel -> Int
+userLevelNumber l = case l of
+  Kunde -> 0
+  Fachmann -> 2
+  OtherLevel o -> otherLevelNumber o
 
 -- | The controller's @status@ overview: its user level and its clock.
 data Status = Status
