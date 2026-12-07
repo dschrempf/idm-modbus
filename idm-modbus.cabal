@@ -114,6 +114,7 @@ library
 
   other-modules:
     IDM.Navigator.Client.Internal
+    IDM.Navigator.Rounds.Core
     IDM.Navigator.Table.Parse
     IDM.Navigator.Target.Splice
     IDM.Navigator.Web.Connection

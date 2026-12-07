@@ -308,7 +308,7 @@ watch host pin period queries hold = do
 -- | A query of a round, or what the link did for it.
 roundEvent :: Rounds.RoundEvent -> IO ()
 roundEvent e = case e of
-  Rounds.AskDone a -> do
+  Rounds.ReadDone a -> do
     let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine (Rounds.askedAt a) (Rounds.askedSession a) (Rounds.askedQuery a)
     case Rounds.askedResult a of
       Nothing -> line (Left "not connected")

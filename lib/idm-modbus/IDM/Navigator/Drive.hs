@@ -68,9 +68,10 @@ import Data.Maybe (isNothing)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Navigator.Client (Session, SessionView)
-import IDM.Navigator.Link (Exchange (..), LinkOn, Reply (..), SkipReason (..), linkOpenings, readAt, withLink, writeTo)
+import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), linkOpenings, readAt, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
 import IDM.Navigator.Rounds
+import qualified IDM.Navigator.Rounds.Core as Core
 import IDM.Navigator.Target (Target)
 import IDM.Navigator.Write (Outcome (..))
 
@@ -191,36 +192,31 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 -- as a signal's where stdout is a full pipe, is the report's failure: it is
 -- thrown again rather than returned.
 driveWith :: DriveRequests s v -> (DriveEventOn v -> IO ()) -> Period -> [NeedOn v] -> DriveOn v r -> IO (Finish r)
-driveWith rq report (Period seconds) needs d = do
+driveWith rq report period needs d = do
   let roundReport = report . RoundEvent
       skip why c = Written c (Left why) <$ report (Skipped c why)
-      go n previous due = do
-        now <- driveMonotonicClock rq
-        sleepFor rq (max 0 (due - now))
+      oneRound n previous = do
         let ns = dueAt n needs
         r <- readRound rr roundReport (needed (ns <> [need (driveRegisters d) (const (pure ()))]))
         mapM_ (handOver r) ns
         stepped <- driveStep d previous (restrict (driveRegisters d) r)
         case stepped of
-          Left why -> pure why
-          Right cs -> do
-            written <- if lost r then mapM (skip NoSession) cs else sending cs
-            next <- driveMonotonicClock rq
-            go (n + 1) written (max (due + fromIntegral seconds) next)
+          Left why -> pure (Left why)
+          Right cs -> Right <$> if lost r then mapM (skip NoSession) cs else sending cs
       sending [] = pure []
       sending (c@(Command t v) : cs) = do
         replied <- writeTo link t v
-        mapM_ (roundReport . fromLink) (replyBefore replied)
+        mapM_ (roundReport . LinkDid) (replyBefore replied)
         case replyResult replied of
           Left why -> mapM (skip why) (c : cs)
           Right x -> do
             report (Wrote c (exchangeResult x))
             let w = Written c (Right (exchangeResult x))
             case exchangeEnded x of
-              Just why -> roundReport (Dropped why) >> (w :) <$> mapM (skip NoSession) cs
+              Just why -> roundReport (LinkDid (SessionDropped why)) >> (w :) <$> mapM (skip NoSession) cs
               Nothing -> (w :) <$> sending cs
   mask $ \restore -> do
-    ended <- try (restore (driveMonotonicClock rq >>= go (0 :: Int) []))
+    ended <- try (restore (Core.everyPeriod (driveMonotonicClock rq) (sleepFor rq) period [] oneRound))
     released <- release rq (driveReopening d) report (driveFinal d)
     pure $ case (ended, releasedThrown released) of
       (Left e, _) -> Interrupted e
@@ -230,7 +226,7 @@ driveWith rq report (Period seconds) needs d = do
     link = driveLink rq
     -- a round that read nothing holds no session either
     lost r = not (null (roundReads r)) && isNothing (roundSession r)
-    rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq)
+    rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq) (sleepFor rq)
 
 -- | What the finals came to.
 data Released = Released
@@ -284,14 +280,14 @@ release rq reopening report commands = mask_ $ do
             case replied of
               Left _ -> final left' AfterPause cs
               Right reply -> do
-                mapM_ (toldRound . fromLink) (replyBefore reply)
+                mapM_ (toldRound . LinkDid) (replyBefore reply)
                 case replyResult reply of
                   Left NoSession -> final left' AfterPause cs
                   Left SoftwareDiffers -> skipAll SoftwareDiffers cs
                   Right x -> do
                     told (Wrote c (exchangeResult x))
                     case exchangeEnded x of
-                      Just why -> toldRound (Dropped why) >> final left' AfterPause cs
+                      Just why -> toldRound (LinkDid (SessionDropped why)) >> final left' AfterPause cs
                       Nothing -> (Written c (Right (exchangeResult x)) :) <$> final left' AtOnce rest
   told Finals
   written <- final (reopenings reopening) AtOnce commands

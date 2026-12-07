@@ -23,8 +23,9 @@
 -- link did with its session, is a 'RoundEvent', handed to a callback as it
 -- happens.
 --
--- Its names are those of "IDM.Navigator.Rounds": import one of the two
--- qualified where both are in scope.
+-- Its names are those of "IDM.Navigator.Rounds", whose needs and loop of
+-- rounds it shares: import one of the two qualified where both are in
+-- scope.
 module IDM.Navigator.Web.Rounds
   ( -- * A round
     AskedOn (..),
@@ -57,10 +58,10 @@ where
 
 import Control.Concurrent (threadDelay)
 import Data.Aeson (Value)
-import Data.List (nub)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
-import IDM.Navigator.Rounds (Every (..), Period (..))
+import IDM.Navigator.Rounds.Core (Every (..), Period (..))
+import qualified IDM.Navigator.Rounds.Core as Core
 import IDM.Navigator.Web (Query)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, ask)
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView)
@@ -97,9 +98,12 @@ restrict named (Round as) = Round (filter ((`elem` named) . askedQuery) as)
 -- | What a round reports as it goes, so that a capture can print each query
 -- when it is answered, and a session's opening and loss are in the stream.
 data RoundEventOn v
-  = AskDone (AskedOn v)
+  = -- | a query, as the round asked it
+    ReadDone (AskedOn v)
   | -- | what the link did with its session: before a query, or, as a
-    -- 'SessionDropped', after the query that ended it
+    -- 'SessionDropped', after the query that ended it. A round whose query
+    -- found no session asks nothing more; one that lost its session goes
+    -- on, on a new one.
     LinkDid (LinkEventOn v Ending)
 
 type RoundEvent = RoundEventOn SessionView
@@ -110,12 +114,14 @@ data RoundRequests m v = RoundRequests
     askThrough :: Query -> m (WebReply v (Either Failure [Value])),
     localClock :: m ZonedTime,
     -- | seconds
-    monotonicClock :: m Double
+    monotonicClock :: m Double,
+    -- | wait the seconds given, until the next round is due
+    sleepSeconds :: Double -> m ()
   }
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
-roundRequestsOn link = RoundRequests (ask link) getZonedTime getMonotonicTime
+roundRequestsOn link = RoundRequests (ask link) getZonedTime getMonotonicTime (threadDelay . round . (* 1e6))
 
 -- | One round: ask every query given in order through the link, and report
 -- each as it is answered, after what the link did before it, and before a
@@ -145,11 +151,11 @@ readRound requests report = fmap Round . go True
           a <- reported (Asked q sent sentM (Just (exchangeSession x)) (Just (exchangeResult x)))
           mapM_ (report . LinkDid . SessionDropped) (exchangeEnded x)
           (a :) <$> go True qs
-    reported a = a <$ report (AskDone a)
+    reported a = a <$ report (ReadDone a)
 
 -- | A part of a program: the queries it asks, how often, and what it does
 -- with the answers.
-data NeedOn v = Need Every [Query] (RoundOn v -> IO ())
+type NeedOn v = Core.NeedOver Query (RoundOn v)
 
 type Need = NeedOn SessionView
 
@@ -160,21 +166,21 @@ need = needEvery (Every 1)
 
 -- | 'need', due in every so many rounds only.
 needEvery :: Every -> [Query] -> (RoundOn v -> IO ()) -> NeedOn v
-needEvery = Need
+needEvery = Core.needEvery
 
 -- | The needs due in the round of the number given, the first round being
 -- 0.
 dueAt :: Int -> [NeedOn v] -> [NeedOn v]
-dueAt n = filter (\(Need (Every k) _ _) -> n `mod` max 1 k == 0)
+dueAt = Core.dueAt
 
 -- | The queries a round of the needs asks: every one some need names, each
 -- once, in the order of first mention.
 needed :: [NeedOn v] -> [Query]
-needed needs = nub (concat [qs | Need _ qs _ <- needs])
+needed = Core.needed id
 
 -- | Hand a need the answers of a round to the queries it named.
 handOver :: RoundOn v -> NeedOn v -> IO ()
-handOver r (Need _ named handle) = handle (restrict named r)
+handOver = Core.handOver restrict
 
 -- | Round after round, every period, through the link, until an exception.
 rounds :: LinkOn s v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
@@ -186,12 +192,8 @@ rounds link = roundsWith (roundRequestsOn link)
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
-roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go 0
-  where
-    go n due = do
-      now <- monotonicClock requests
-      threadDelay (round (max 0 (due - now) * 1e6))
-      let ns = dueAt n needs
-      r <- readRound requests report (needed ns)
-      mapM_ (handOver r) ns
-      monotonicClock requests >>= go (n + 1) . max (due + fromIntegral seconds)
+roundsWith requests report period needs =
+  Core.everyPeriod (monotonicClock requests) (sleepSeconds requests) period () $ \n () -> do
+    let ns = dueAt n needs
+    r <- readRound requests report (needed ns)
+    Right () <$ mapM_ (handOver r) ns

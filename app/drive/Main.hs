@@ -30,6 +30,7 @@ import IDM.Navigator.Capture (value)
 import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, drive)
 import qualified IDM.Navigator.Drive as Drive
+import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
@@ -186,7 +187,7 @@ driveEvent :: (Encoding -> IO ()) -> (Entry -> IO ()) -> DriveEvent -> IO ()
 driveEvent line emit e = do
   case e of
     Drive.Finals -> ignoreSignals
-    RoundEvent (Opened v) -> warn v
+    RoundEvent (LinkDid (SessionOpened v)) -> warn v
     _ -> pure ()
   either line emit (driveEntry viewSoftware (isRight . viewWritable) e)
 

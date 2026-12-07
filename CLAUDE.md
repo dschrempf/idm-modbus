@@ -162,7 +162,11 @@ The modules stack, each refusing to know the next one's business:
   so a wait for another part's request is not in it. Nothing prints: a
   read, and what the link did with
   its session, an opening, a loss and a retirement, are each a
-  `RoundEvent`, handed to a callback.
+  `RoundEvent`, `ReadDone` or `LinkDid`, handed to a callback. What does
+  not depend on the channel, the needs, which are due in a round, and the
+  loop that starts one every period on an injected clock and sleep, is the
+  hidden `IDM.Navigator.Rounds.Core`, which the web backend's rounds and
+  `IDM.Navigator.Drive` run too.
 - `IDM.Navigator.Drive` — the loop every driver shares: after each round it
   writes through the link the `Command`s its step answers with, to a
   `Target 'Free` only and only where the link's session runs the table's
@@ -200,8 +204,10 @@ The web backend has a stack of its own beside it, joined to the first only by
   to turn with the lock released.
 - `IDM.Navigator.Web.Rounds` — asking what each part of a program needs,
   round after round, through a web link, as `IDM.Navigator.Rounds` reads
-  registers; nothing prints, each query and what the link did is an event
-  handed to a callback.
+  registers, on the same core and with the same names; nothing prints,
+  each query and what the link did is an event handed to a callback. A
+  round stops at a query that found no session, as a Modbus round does, but
+  goes on after a loss.
 - `IDM.Navigator.Web.Fachmann` — holding the Fachmann level while a program
   reads: `withFachmann` enters it, renews it 55 minutes from each entry,
   enters again where it fell back, and reads on at Kunde after three entries
