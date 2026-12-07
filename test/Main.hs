@@ -987,7 +987,7 @@ checks =
             -- one clock, a quarter on at every look: 74 asked at 0 and sent
             -- at 0.25, answered at 0.5; 88 asked at 0.75, paced at 1 and
             -- sent at 1.25, answered at 1.5; 4108 asked at 1.75, unsent
-            expect (map (map askedMonotonic . roundReads) rs) [[0.25, 1.25, 1.75]]
+            expect (map (map (ML.sentMonotonic . askedTime) . roundReads) rs) [[0.25, 1.25, 1.75]]
             expect
               [fmap answerRaw . sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
               [Just (Left (Ended NoAnswer)), Nothing]
@@ -1446,7 +1446,7 @@ saw e = modify (\c -> c {controllerSeen = e : controllerSeen c})
 
 seenRound :: RoundEventOn FakeSession -> Seen
 seenRound e = case e of
-  ReadDone a -> SawRead (registerAddress (askedRegister a)) (askedSession a) (fmap answerRaw . sampleResult <$> askedSample a)
+  ReadDone a -> SawRead (registerAddress (askedRegister a)) (fst <$> askedSent a) (fmap answerRaw . sampleResult . snd <$> askedSent a)
   LinkDid (SessionOpened s) -> SawOpened s
   LinkDid (SessionNotOpened why) -> SawNotOpened why
   LinkDid (SessionOpeningThrew what) -> SawOpeningThrew what
@@ -1825,10 +1825,8 @@ watchLineAt t version a result =
   rendered . watchLineOn id $
     Asked
       { askedRegister = register a,
-        askedAt = zoned t,
-        askedMonotonic = 0,
-        askedSession = version,
-        askedSample = sampleOf (maybe tableView SessionView version) (register a) <$> result
+        askedTime = ML.SentAt (zoned t) 0,
+        askedSent = (\v r -> (v, sampleOf (SessionView v) (register a) r)) <$> version <*> result
       }
 
 zoned :: String -> ZonedTime
@@ -1874,7 +1872,7 @@ watchLineIn o = do
   a <- o .: K.fromString "address"
   version <- o .: K.fromString "software" >>= traverse softwareIn
   result <- failureIn o >>= either (pure . Left) (const (Right <$> (o .: K.fromString "raw" >>= unhex)))
-  pure (watchLineOn id (Asked (register a) (zoned t) 0 version (Just (sampleOf (maybe tableView SessionView version) (register a) result))))
+  pure (watchLineOn id (Asked (register a) (ML.SentAt (zoned t) 0) ((\v -> (v, sampleOf (SessionView v) (register a) result)) <$> version)))
   where
     softwareIn v =
       failureIn v
@@ -2132,7 +2130,7 @@ logChecks = do
       writeOf c o = event (Wrote c o)
       phase0 = Phase (Constant 2.0) Nothing (Just 0.0) Nothing AtStart
       phase1 = Phase (Export 2.0 (Bounds (Just (-0.1)) (Just 0.1))) Nothing Nothing Nothing AtStop
-      readOf = Asked (register 74) (zoned (t' "00:01.000")) 0 (Just (FakeSession 1)) (Just (sampleOf tableView (register 74) (Right (B.pack [0, 0, 0xbf, 0]))))
+      readOf = Asked (register 74) (ML.SentAt (zoned (t' "00:01.000")) 0) (Just (FakeSession 1, sampleOf tableView (register 74) (Right (B.pack [0, 0, 0xbf, 0]))))
       line' t name fields = Log.eventLine (zoned t) (entryOf name fields)
       text =
         "round = 10\nwatch = [74]\n\n[final]\nsurplus = -0.5\ntarget = 0.0\nlimit = -1.0\n\n\
@@ -2409,7 +2407,7 @@ idleChecks = do
           closeLink link
           (,) r . reverse <$> readIORef seen
         events = map (\e -> case e of ReadDone _ -> "read"; LinkDid (SessionOpened _) -> "opened"; LinkDid (SessionNotOpened _) -> "unopened"; LinkDid (SessionOpeningThrew _) -> "threw"; LinkDid (SessionDropped _) -> "dropped"; LinkDid (SessionRetired _ _) -> "retired")
-        answered r = case [fmap answerRaw . sampleResult <$> askedSample a | a <- roundReads r] of
+        answered r = case [fmap answerRaw . sampleResult . snd <$> askedSent a | a <- roundReads r] of
           [Just (Right _)] -> Right ()
           other -> Left ("expected one read, answered\n      got " <> show other)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
@@ -2421,7 +2419,7 @@ idleChecks = do
             answered rKept
             expect (events eKept) ["read"],
           do
-            expect (map (fmap (fmap answerRaw . sampleResult) . askedSample) (roundReads rLost)) [Just (Left (Ended ConnectionClosed))]
+            expect (map (fmap (fmap answerRaw . sampleResult . snd) . askedSent) (roundReads rLost)) [Just (Left (Ended ConnectionClosed))]
             expect (events eLost) ["read", "dropped"],
           do
             answered rRetired

@@ -271,7 +271,7 @@ exitGivesUpOnUnreadSoftware = do
         expect (length leaves) 1
         expect
           [e | e <- events, notLink e]
-          [ LevelChanged (Just 10) LevelEntered (Just Fachmann),
+          [ LevelChanged 10 LevelEntered (Just Fachmann),
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveUnsent (NotWritableOn 20))
           ]
@@ -289,7 +289,7 @@ exitGivesUpWithoutSession = do
         expect r (Right ())
         expect
           [e | e <- events, notLink e]
-          [ LevelChanged (Just 10) LevelEntered (Just Fachmann),
+          [ LevelChanged 10 LevelEntered (Just Fachmann),
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveUnsent NoSession)
           ]
@@ -582,11 +582,11 @@ webRoundChecks =
         "asked "
           <> show (WR.askedQuery a)
           <> " at "
-          <> show (WR.askedMonotonic a)
+          <> show (sentMonotonic (WR.askedTime a))
           <> " on "
-          <> maybe "none" show (WR.askedSession a)
+          <> maybe "none" (show . fst) (WR.askedSent a)
           <> ": "
-          <> maybe "unsent" (either (const "failed") (const "answered")) (WR.askedResult a)
+          <> maybe "unsent" (either (const "failed") (const "answered") . snd) (WR.askedSent a)
       WR.LinkDid (SessionOpened v) -> "link opened " <> show v
       WR.LinkDid (SessionNotOpened _) -> "link not opened"
       WR.LinkDid (SessionDropped _) -> "link dropped"

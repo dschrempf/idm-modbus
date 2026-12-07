@@ -30,7 +30,7 @@ import IDM.Navigator.Capture (value)
 import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, drive)
 import qualified IDM.Navigator.Drive as Drive
-import IDM.Navigator.Link (LinkEventOn (..))
+import IDM.Navigator.Link (LinkEventOn (..), SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
@@ -160,7 +160,7 @@ observation begun r = do
   now <- getMonotonicTime
   pure
     Observation
-      { observedAt = Instant (maybe now askedMonotonic (askedOf r 1100) - begun),
+      { observedAt = Instant (maybe now (sentMonotonic . askedTime) (askedOf r 1100) - begun),
         observedCompressor = compressorOf =<< readingAt 1100,
         observedDraw = drawOf =<< readingAt 4122
       }
@@ -178,7 +178,7 @@ stepEvent emitAt r e = case e of
   CompressorStopped -> at1100
   _ -> getZonedTime >>= \t -> emitAt t (stepEntry e)
   where
-    at1100 = maybe getZonedTime (pure . askedAt) (askedOf r 1100) >>= \t -> emitAt t (stepEntry e)
+    at1100 = maybe getZonedTime (pure . sentLocal . askedTime) (askedOf r 1100) >>= \t -> emitAt t (stepEntry e)
 
 -- | The line of what the drive did: a read as a watch writes it, and the
 -- rest as events. The finals ignore SIGINT, SIGTERM and SIGHUP from their

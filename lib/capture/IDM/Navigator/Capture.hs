@@ -54,6 +54,7 @@ import Data.List (intersperse)
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), Sample (..), SessionView (..))
+import IDM.Navigator.Link (SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Asked, AskedOn (..))
 import IDM.Navigator.Software (ModbusVersion (..))
@@ -71,9 +72,9 @@ watchLine = watchLineOn viewSoftware
 watchLineOn :: (v -> Either Failure ModbusVersion) -> AskedOn v -> Encoding
 watchLineOn softwareOf a =
   object
-    ( ("time", stamp (askedAt a))
-        : ("software", software (softwareOf <$> askedSession a))
-        : readFields (askedRegister a) (sampleResult <$> askedSample a)
+    ( ("time", stamp (sentLocal (askedTime a)))
+        : ("software", software (softwareOf . fst <$> askedSent a))
+        : readFields (askedRegister a) (sampleResult . snd <$> askedSent a)
     )
 
 -- | A scan: the software the session read, and a read per sample.

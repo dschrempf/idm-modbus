@@ -75,19 +75,13 @@ import qualified IDM.Navigator.Rounds.Core as Core
 -- it as a 'SessionView'.
 data AskedOn v = Asked
   { askedRegister :: Register,
-    -- | the local time the link sent the read, after its wait for another
-    -- request and the pause after it, 'sentLocal'; where it sent nothing,
-    -- the time the read was asked of it. The stamp of its capture line;
-    -- 'Data.Time.zonedTimeToUTC' compares two across processes.
-    askedAt :: ZonedTime,
-    -- | the same moment on the monotonic clock, in seconds, for durations
-    -- within the process
-    askedMonotonic :: Double,
-    -- | the session the read went out on; 'Nothing' where no session was
-    -- open
-    askedSession :: Maybe v,
-    -- | 'Nothing' where no session was open, so nothing was sent
-    askedSample :: Maybe Sample
+    -- | when the link sent the read, after its wait for another request
+    -- and the pause after it; where it sent nothing, when the read was
+    -- asked of it. Its 'sentLocal' is the stamp of its capture line.
+    askedTime :: SentAt,
+    -- | the session the read went out on, and what came back; 'Nothing'
+    -- where no session was open, so nothing was sent
+    askedSent :: Maybe (v, Sample)
   }
 
 type Asked = AskedOn SessionView
@@ -106,7 +100,7 @@ type Round = RoundOn SessionView
 -- | The sample of an address, where the round asked it on a session: an
 -- answer or a failure.
 roundSample :: RoundOn v -> Address -> Maybe Sample
-roundSample r a = find ((== a) . registerAddress . askedRegister) (roundReads r) >>= askedSample
+roundSample r a = snd <$> (find ((== a) . registerAddress . askedRegister) (roundReads r) >>= askedSent)
 
 -- | The round with the reads of the registers given only.
 restrict :: [Register] -> RoundOn v -> RoundOn v
@@ -153,27 +147,22 @@ readRound requests report = go True Nothing []
   where
     go _ held done [] = pure (Round (reverse done) held)
     go False _ done (r : rs) = do
-      a <- asked r Nothing Nothing
+      a <- now >>= \t -> reported (Asked r t Nothing)
       go False Nothing (a : done) rs
     go True _ done (r : rs) = do
-      t <- localClock requests
-      m <- monotonicClock requests
+      t <- now
       reply <- readThrough requests r
       mapM_ (report . LinkDid) (replyBefore reply)
       case replyResult reply of
         Left _ -> do
-          a <- reported (Asked r t m Nothing Nothing)
+          a <- reported (Asked r t Nothing)
           go False Nothing (a : done) rs
         Right x -> do
-          let SentAt t' m' = exchangeSent x
-          a <- reported (Asked r t' m' (Just (exchangeSession x)) (Just (exchangeResult x)))
+          a <- reported (Asked r (exchangeSent x) (Just (exchangeSession x, exchangeResult x)))
           case exchangeEnded x of
             Just why -> report (LinkDid (SessionDropped why)) >> go False Nothing (a : done) rs
             Nothing -> go True (Just (exchangeSession x)) (a : done) rs
-    asked r session sample = do
-      t <- localClock requests
-      m <- monotonicClock requests
-      reported (Asked r t m session sample)
+    now = SentAt <$> localClock requests <*> monotonicClock requests
     reported a = a <$ report (ReadDone a)
 
 -- | A part of a program: the registers it reads, how often, and what it
