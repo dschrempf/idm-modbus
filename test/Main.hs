@@ -1321,12 +1321,12 @@ checks =
       -- the answer of 2026-11-10 20:56, seconds after a leave
       let ignored =
             EntrySent
-              ( Level.Sent
+              ( Level.LevelSent
                   Customer
                   (Right Customer)
                   (Right [json "{\"settingSave\":{\"note\":{\"text\":\"action has been executed successfully!\",\"type\":\"success\"}}}"])
               )
-          unread = EntrySent (Level.Sent Customer (Left (Web.Unsent Web.NoAnswer)) (Left (Web.Ended Web.NoAnswer)))
+          unread = EntrySent (Level.LevelSent Customer (Left (Web.Unsent Web.NoAnswer)) (Left (Web.Ended Web.NoAnswer)))
           untaken = [Right ignored, Right unread]
           unsent = [Right (EntryDeclined 4), Left (Web.Ended Web.NoAnswer)]
        in do
@@ -1335,7 +1335,7 @@ checks =
             expect (attempt (Right ignored)) (Untaken (AnsweredAt Customer))
             expect (attempt (Right unread)) (Untaken (UnreadAfter (Web.Unsent Web.NoAnswer)))
             expect
-              (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.Sent Customer (Right Fachmann) (Right []))))))
+              (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.LevelSent Customer (Right Fachmann) (Right []))))))
               (Holding (Tries 0) (Entered 60))
     ),
     ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
@@ -1357,7 +1357,7 @@ checks =
               ]
     ),
     ( "the hold claims the level after an entry that went out or may have, and not after one it did not send",
-      let sent after = Right (EntrySent (Level.Sent Customer after (Right [])))
+      let sent after = Right (EntrySent (Level.LevelSent Customer after (Right [])))
        in do
             expect (map (claimAfter . attempt) [sent (Right Fachmann), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [Held, Pending, Pending]
             -- a failure before the save, as a status read that got no answer

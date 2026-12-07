@@ -55,7 +55,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import GHC.Clock (getMonotonicTime)
 import IDM.Navigator.Web (Status (..), UserLevel (..))
 import IDM.Navigator.Web.Fachmann.Core
-import IDM.Navigator.Web.Level (Entry (..), Exit (..), Sent (..), settleMicroseconds)
+import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), settleMicroseconds)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterFachmann, leaveFachmann)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)

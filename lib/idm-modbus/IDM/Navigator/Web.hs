@@ -48,7 +48,7 @@ module IDM.Navigator.Web
     Query (..),
     queryJSON,
     answerKey,
-    Reply (..),
+    Response (..),
     replyTo,
 
     -- * Status
@@ -236,7 +236,7 @@ answerKey q = case q of
   SystemOverview -> "system"
 
 -- | What a message says to the query it answers.
-data Reply
+data Response
   = -- | the payload under the query's 'answerKey'
     Answered Value
   | -- | @setting item [N] is not accessible!@: the user level does not reach
@@ -246,7 +246,7 @@ data Reply
   deriving (Show, Eq)
 
 -- | What the message says to the query, if it is the reply to it.
-replyTo :: Query -> Value -> Maybe Reply
+replyTo :: Query -> Value -> Maybe Response
 replyTo q (Object o) = answered <|> refused
   where
     answered = do
