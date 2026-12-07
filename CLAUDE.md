@@ -159,6 +159,10 @@ The modules stack, each refusing to know the next one's business:
   software, and on every exit the final values, which nothing thrown once
   they began stops. The step is where a strategy goes, so the module holds
   none, and it installs no signal handler.
+- `IDM.Navigator.Signals` — what a program that writes calls once, so that
+  the first SIGINT, SIGTERM or SIGHUP interrupts the thread whose exit
+  writes the finals, as an `Interruption`, and all three are ignored from
+  then on. Nothing in the package installs it of its own accord.
 
 The web backend has a stack of its own beside it, joined to the first only by
 `Host` and by the parameter identifier:

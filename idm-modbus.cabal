@@ -78,6 +78,7 @@ library
     IDM.Navigator.Drive
     IDM.Navigator.Link
     IDM.Navigator.Rounds
+    IDM.Navigator.Signals
     IDM.Navigator.Software
     IDM.Navigator.Table
     IDM.Navigator.Target
@@ -110,6 +111,7 @@ library
     , template-haskell  <2.24
     , text              <2.2
     , time              <1.15
+    , unix              <2.9
     , websockets        <0.14
 
 -- The schedule @idm-drive@ runs: a measurement, fixed before a run, and no
@@ -175,7 +177,6 @@ executable idm-web
     , idm-modbus
     , text        <2.2
     , time        <1.15
-    , unix        <2.9
 
 executable idm-write
   import:         exec
@@ -214,4 +215,5 @@ test-suite idm-modbus-test
     , text
     , time
     , transformers
+    , unix
     , websockets

@@ -8,17 +8,16 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
-import Control.Concurrent (ThreadId, myThreadId, throwTo)
-import Control.Exception (AsyncException (UserInterrupt), finally, onException)
-import Control.Monad (void)
+import Control.Concurrent (myThreadId)
+import Control.Exception (finally, handle, onException)
 import Data.Aeson (Value (..), encode, object, pairs, (.=))
 import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy.Char8 as BL
-import Data.IORef (atomicModifyIORef', newIORef)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime, getZonedTime)
 import IDM.Modbus.TCP (Host (..))
+import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
@@ -29,9 +28,8 @@ import IDM.Navigator.Web.Rounds (Period (..))
 import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
 import System.Environment (getArgs, getProgName, lookupEnv)
-import System.Exit (ExitCode (..), exitFailure)
+import System.Exit (exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
-import System.Posix.Signals (Handler (..), Signal, installHandler, sigHUP, sigINT, sigTERM)
 import Text.Printf (printf)
 import Text.Read (readMaybe)
 
@@ -300,8 +298,8 @@ watch host pin period queries hold = do
       reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
   flip finally (closeLink link) $ case hold of
     AsItIs -> reading
-    HoldFachmann -> do
-      myThreadId >>= interruptOnSignals
+    HoldFachmann -> handle (exitWith . interruptionExitCode) $ do
+      myThreadId >>= interruptOnSignals (const (pure ()))
       withFachmann link holdEvent (reading `onException` ignoreSignals)
         >>= either (die . notHeldText) pure
 
@@ -350,33 +348,6 @@ notHeldText n = case n of
   HeldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
   HeldAt k -> declined (OtherLevel k)
   HeldNotLeft why -> notLeftText why
-
--- | Handle SIGINT, SIGTERM and SIGHUP, in place of GHC's default for SIGINT
--- and the system's for SIGHUP, which would end the watch without leaving the
--- level, as where the ssh session it runs in drops. The first of them
--- ignores all three from then on and interrupts the watch, whose leave then
--- runs under the ordinary mask, so that its requests' timeouts still work.
-interruptOnSignals :: ThreadId -> IO ()
-interruptOnSignals mainThread = do
-  fired <- newIORef False
-  let on signal interruption = void (installHandler signal (Catch (once fired interruption)) Nothing)
-  on sigINT (throwTo mainThread UserInterrupt)
-  -- the exit status of a process the signal ended
-  on sigTERM (throwTo mainThread (ExitFailure (128 + fromIntegral sigTERM)))
-  on sigHUP (throwTo mainThread (ExitFailure (128 + fromIntegral sigHUP)))
-  where
-    once fired interruption = do
-      first <- atomicModifyIORef' fired (\f -> (True, not f))
-      if first then ignoreSignals >> interruption else pure ()
-
--- | Ignore SIGINT, SIGTERM and SIGHUP, also for an exit that no signal began: under
--- the ordinary mask, a second interruption would arrive at the first wait
--- for an answer.
-ignoreSignals :: IO ()
-ignoreSignals = mapM_ ignore [sigINT, sigTERM, sigHUP]
-  where
-    ignore :: Signal -> IO ()
-    ignore signal = void (installHandler signal Ignore Nothing)
 
 changeText :: Change -> String
 changeText c = case c of

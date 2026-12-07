@@ -35,7 +35,6 @@ module IDM.Navigator.Schedule.Log
     stepEntry,
     signalEntry,
     endEntry,
-    Interruption (..),
 
     -- * Fields
     phaseKeys,
@@ -46,11 +45,10 @@ module IDM.Navigator.Schedule.Log
   )
 where
 
-import Control.Exception (Exception, SomeException (..), displayException, fromException)
+import Control.Exception (SomeException (..), displayException, fromException)
 import Data.List (intercalate)
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
-import Foreign.C.Types (CInt)
 import IDM.Modbus.TCP (Address (..), Failure (..))
 import IDM.Navigator.Capture (endingText, field, hex, number, quote, software, stamp, value, watchLineOn)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
@@ -58,6 +56,7 @@ import IDM.Navigator.Register (Cost (..), Register (..))
 import IDM.Navigator.Rounds (RoundEventOn (..))
 import IDM.Navigator.Schedule (Bounds (..), End (..), Phase (..), Seconds (..), Surplus (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
+import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software (ModbusVersion)
 import IDM.Navigator.Target (Target, targetRegister)
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
@@ -132,13 +131,6 @@ stepEntry e = case e of
 -- | A signal, by its name.
 signalEntry :: String -> Entry
 signalEntry name = Entry "signal" [("name", quote name)]
-
--- | The signal that interrupted a drive: what the executable's handler
--- throws to it.
-newtype Interruption = Interruption CInt
-  deriving (Show)
-
-instance Exception Interruption
 
 -- | The last line: why the drive ended.
 endEntry :: Finish Done -> Entry
