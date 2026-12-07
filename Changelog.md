@@ -62,7 +62,9 @@ Nothing has been released yet; this is the package as it stands.
 - The hand-written inputs: `data/navigator-10-targets.tsv`, the registers a
   write may go to, each with the name the table gives the register, which
   `tools/transcribe.py` refuses to generate a target on where the table
-  names it otherwise, so that another row at the address is tried anew; `data/navigator-10-gltmon-parameters.tsv`, the parameter
+  names it otherwise, so that another row at the address is tried anew,
+  and a note of what the machine showed, which becomes the constructor's
+  Haddock; `data/navigator-10-gltmon-parameters.tsv`, the parameter
   identifiers of 1520 to 1540, joined by moving one setting at a time;
   `data/navigator-10-measured-enums.tsv`, the codes measured that the
   manual does not print, 1005's -1 "Aus" and 3 "Urlaub"; and
@@ -143,7 +145,8 @@ Nothing has been released yet; this is the package as it stands.
   already; a volatile one always sends; both read back. The decision is
   `writeWith` in `IDM.Navigator.Write.Core`, over any register and any
   monad, which the test suite runs against a fake controller. What each
-  target did on the machine is in `Readme.md`.
+  target did on the machine is in `Readme.md` and in its constructor's
+  Haddock.
 - `IDM.Navigator.Rounds`: a part of a program names its `Need`, and
   `rounds` reads the union of the needs due once per `Period`, seconds from
   the start of one round to the next, through a link of its own, each

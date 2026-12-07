@@ -81,6 +81,7 @@ import json
 import re
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 from webprobe import REDACTED
@@ -720,6 +721,8 @@ FAMILY_MEMBER = re.compile(r"(?:^|\s)[A-G](?:\s|$)|^Zonenmodul \d+ ")
 CONSTRUCTOR = re.compile(r"[A-Z][A-Za-z0-9]*")
 # what Haddock would read as markup inside @...@
 HADDOCK_SPECIAL = re.compile(r"([\\/'`\"@<>*_$#])")
+# and in prose, but for an apostrophe between two letters
+PROSE_SPECIAL = re.compile(r"([\\/`\"@<>*_$#]|(?<!\w)'|'(?!\w))")
 
 
 def read_targets(path, registers):
@@ -730,18 +733,21 @@ def read_targets(path, registers):
     write costs an EEPROM cycle, which a write saves only by reading first, a
     name that is no constructor or names two registers, and a member of a
     family, which would need a circuit or a zone module as an argument and is
-    not written yet. The register's name pins the row the write was tried on:
-    a revision or a measurement that puts another row at the address asks for
-    the write to be tried again.
+    not written yet, and a target without a note of what the machine showed.
+    The register's name pins the row the write was tried on: a revision or a
+    measurement that puts another row at the address asks for the write to
+    be tried again.
     """
     with path.open(newline="") as fh:
         listed = list(csv.DictReader(fh, delimiter="\t"))
-    rows = [(int(r["address"]), r["name"]) for r in listed]
-    names = [n for _, n in rows]
-    for (a, n), row in zip(rows, listed):
+    rows = [(int(r["address"]), r["name"], r["note"].strip()) for r in listed]
+    names = [n for _, n, _ in rows]
+    for (a, n, note), row in zip(rows, listed):
         r = registers.get(a)
         if r is None:
             sys.exit(f"target {n} at {a}: the table has no register there")
+        if not note:
+            sys.exit(f"target {n} at {a}: no note of what the machine showed")
         if r["name"] != row["register"]:
             sys.exit(
                 f"target {n} at {a}: the table names the register {r['name']!r}, "
@@ -755,7 +761,7 @@ def read_targets(path, registers):
             sys.exit(f"target {n} at {a}: not a constructor name, or not unique")
         if FAMILY_MEMBER.search(r["name"]):
             sys.exit(f"target {n} at {a}: {r['name']!r} is a family member")
-    if len({a for a, _ in rows}) != len(rows):
+    if len({a for a, _, _ in rows}) != len(rows):
         sys.exit("a target address is named twice")
     return sorted(rows)
 
@@ -764,16 +770,32 @@ def haddock_code(text):
     return "@" + HADDOCK_SPECIAL.sub(r"\\\1", text) + "@"
 
 
+def haddock_prose(text, indent):
+    """Plain text as Haddock prose, wrapped as comment lines.
+
+    An apostrophe inside a word, as in "pump's", links nothing and stays.
+    """
+    escaped = PROSE_SPECIAL.sub(r"\\\1", text)
+    return [
+        f"{indent}-- {line}"
+        for line in textwrap.wrap(escaped, 78 - len(indent) - 3, break_on_hyphens=False)
+    ]
+
+
 def target_module(targets, registers):
     """The source of IDM.Navigator.Target."""
 
     def cost(a):
         return "Free" if registers[a]["persistence"] == "volatile" else "EepromCycle"
 
-    def comment(a):
+    def comment(a, note):
         r = registers[a]
         unit = f", {r['unit']}" if r["unit"] else ""
-        return f"  -- | {a} {haddock_code(r['name'])}{unit}"
+        return [
+            f"  -- | {a} {haddock_code(r['name'])}{unit}",
+            "  --",
+            *haddock_prose(note, "  "),
+        ]
 
     out = [
         "{-# LANGUAGE DataKinds #-}",
@@ -794,7 +816,7 @@ def target_module(targets, registers):
         "-- Of the writable registers of the table, only those listed there are",
         "-- reachable. Listing one goes with trying on a machine that a write to it",
         "-- takes effect. Each constructor's comment gives the register's name in the",
-        "-- parameter list.",
+        "-- parameter list, and what the machine showed for a write to it.",
         "module IDM.Navigator.Target",
         "  ( Target (..),",
         "    SomeTarget (..),",
@@ -811,8 +833,8 @@ def target_module(targets, registers):
         "-- | A register a write may go to, by what a write to it costs.",
         "data Target (c :: Cost) where",
     ]
-    for a, n in targets:
-        out += [comment(a), f"  {n} :: Target '{cost(a)}"]
+    for a, n, note in targets:
+        out += [*comment(a, note), f"  {n} :: Target '{cost(a)}"]
     out += [
         "",
         "deriving instance Show (Target c)",
@@ -827,7 +849,7 @@ def target_module(targets, registers):
         "targetRegister :: Target c -> Register",
         "targetRegister t = case t of",
     ]
-    out += [f"  {n} -> $$(registerOf (Address {a}))" for a, n in targets]
+    out += [f"  {n} -> $$(registerOf (Address {a}))" for a, n, _ in targets]
     out += [
         "",
         "-- | What a write costs, from the table; the build fails where a",
@@ -835,14 +857,14 @@ def target_module(targets, registers):
         "targetCost :: Target c -> SCost c",
         "targetCost t = case t of",
     ]
-    out += [f"  {n} -> $(costAt (Address {a}))" for a, n in targets]
+    out += [f"  {n} -> $(costAt (Address {a}))" for a, n, _ in targets]
     out += [
         "",
         "-- | Every target, in address order.",
         "targets :: [SomeTarget]",
         "targets =",
     ]
-    out += [f"  {'[' if i == 0 else ','} SomeTarget {n}" for i, (_, n) in enumerate(targets)]
+    out += [f"  {'[' if i == 0 else ','} SomeTarget {n}" for i, (_, n, _) in enumerate(targets)]
     out += ["  ]", ""]
     return "\n".join(out)
 
