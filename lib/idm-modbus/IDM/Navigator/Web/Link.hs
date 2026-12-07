@@ -73,14 +73,14 @@ import IDM.Navigator.Link.Core
 import IDM.Navigator.Web (Query (..), Status, status)
 import IDM.Navigator.Web.Level (Entry, EntryStep (..), Exit, enterAfterTheHour, enterOnce)
 import qualified IDM.Navigator.Web.Level as Level
-import IDM.Navigator.Web.Session (Failure, Session, SessionView, answerOf, close, ended, sessionView, writable)
+import IDM.Navigator.Web.Session (Ending, Failure, Session, SessionView, answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
 
 -- | Why a web session ended, as the session says.
-type LinkEvent = LinkEventOn SessionView String
+type LinkEvent = LinkEventOn SessionView Ending
 
 -- | What a call through a web link came to, on sessions viewed as @v@.
-type WebReply v a = Reply v String a
+type WebReply v a = Reply v Ending a
 
 -- | The two writes of the level on one session, which runs the software the
 -- table describes.
@@ -96,7 +96,7 @@ data LevelWrites m = LevelWrites
 -- | The requests a web link is made of, on sessions of type @s@, viewed as
 -- @v@.
 data LinkRequests m s v = LinkRequests
-  { linkSessions :: Sessions m s v String,
+  { linkSessions :: Sessions m s v Ending,
     -- | 'Session.ask'
     askOn :: s -> Query -> m (Either Failure [Value]),
     -- | 'Nothing' on a session that runs other software than the table
@@ -136,7 +136,7 @@ sessionRequests opening =
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
 data LinkOn s v = Link
-  { linkCore :: LinkCore s v String,
+  { linkCore :: LinkCore s v Ending,
     linkAsk :: s -> Query -> IO (Either Failure [Value]),
     linkLevelWrites :: s -> Maybe (LevelWrites IO)
   }
@@ -145,7 +145,7 @@ type Link = LinkOn Session SessionView
 
 -- | A link in the state given; 'holding' 'Nothing' for one that opens its
 -- session when first asked.
-newLink :: LinkRequests IO s v -> LinkState s String -> IO (LinkOn s v)
+newLink :: LinkRequests IO s v -> LinkState s Ending -> IO (LinkOn s v)
 newLink rq st = (\c -> Link c (askOn rq) (levelWritesOn rq)) <$> newLinkCore (linkSessions rq) st
 
 -- | Close the session the link holds, once the call in progress, if any, has

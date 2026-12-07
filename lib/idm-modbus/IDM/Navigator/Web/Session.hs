@@ -16,7 +16,7 @@
 --
 -- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
--- 'sessionSoftware' and 'Failure' share their names with those of the
+-- 'sessionSoftware', 'Failure' and 'Ending' share their names with those of the
 -- Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP": import this
 -- module qualified where both channels are in scope.
 module IDM.Navigator.Web.Session
@@ -24,6 +24,7 @@ module IDM.Navigator.Web.Session
     Pace (..),
     defaultPace,
     Failure (..),
+    Ending (..),
     Session,
     webPort,
     sessionSoftware,
@@ -56,7 +57,7 @@ import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, WebVersion, checked, webAgreement, webVersion)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Pin (..), andThen, defaultPace, exchange, webPort)
+import IDM.Navigator.Web.Connection (Ending (..), Failure (..), Pace (..), Pin (..), andThen, defaultPace, exchange, webPort)
 import qualified IDM.Navigator.Web.Connection as C
 import IDM.Navigator.Web.Session.Internal (Session (..), Unread (..))
 
@@ -80,7 +81,7 @@ close :: Session -> IO ()
 close = C.close . sessionLink
 
 -- | Why the session ended, if it has.
-ended :: Session -> IO (Maybe String)
+ended :: Session -> IO (Maybe Ending)
 ended = C.ended . sessionLink
 
 -- | Open a session, run an action, close it again.

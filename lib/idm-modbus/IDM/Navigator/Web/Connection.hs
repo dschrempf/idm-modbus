@@ -16,6 +16,7 @@ module IDM.Navigator.Web.Connection
     Pace (..),
     defaultPace,
     Failure (..),
+    Ending (..),
     Session,
     webPort,
     paceOf,
@@ -78,9 +79,9 @@ data Failure
   | -- | the answer did not come in time. It may still come and be taken for
     -- the answer to a later request, so the session ends.
     NoAnswer
-  | -- | the connection, or a send that was cut; every later request fails
-    -- with the same reason, unsent
-    Lost String
+  | -- | the session ended, in this request or before it; every later
+    -- request fails with the same reason, unsent
+    Lost Ending
   | -- | a message that is not JSON. The answer may still be on its way, so
     -- the session ends.
     Garbled B.ByteString
@@ -91,6 +92,20 @@ data Failure
     Refused SettingId
   deriving (Show, Eq)
 
+-- | Why a session ended.
+data Ending
+  = -- | an answer did not come in time, and may still come
+    Unanswered
+  | -- | a message was not JSON, and the answer may still be on its way
+    NotJson
+  | -- | a send was cut short, leaving half a frame on the wire
+    SendCut
+  | -- | an exception interrupted a request, as a signal's or a timeout's
+    Abandoned
+  | -- | the connection, as the websocket library or the socket says
+    Disconnected String
+  deriving (Show, Eq)
+
 -- | A thread receives every message as it arrives, so a request that runs out
 -- of patience never interrupts a frame half read.
 data Session = Session
@@ -99,7 +114,7 @@ data Session = Session
     sessionPace :: Pace,
     sessionInbox :: TQueue B.ByteString,
     -- | why the session ended, first reason only
-    sessionLost :: TVar (Maybe String),
+    sessionLost :: TVar (Maybe Ending),
     sessionReader :: ThreadId
   }
 
@@ -140,7 +155,7 @@ open pace (Host host) (Port port) (Pin pin) =
       reader <-
         forkIO $
           forever (WS.receiveData conn >>= atomically . writeTQueue inbox)
-            `catch` (\(e :: SomeException) -> loseWith lost (show e))
+            `catch` (\(e :: SomeException) -> loseWith lost (Disconnected (show e)))
       pure (Session sock conn pace inbox lost reader)
 
 close :: Session -> IO ()
@@ -156,10 +171,10 @@ hangUp sock conn = do
   N.close sock
 
 -- | Why the session ended, if it has.
-ended :: Session -> IO (Maybe String)
+ended :: Session -> IO (Maybe Ending)
 ended = readTVarIO . sessionLost
 
-loseWith :: TVar (Maybe String) -> String -> IO ()
+loseWith :: TVar (Maybe Ending) -> Ending -> IO ()
 loseWith lost reason = atomically (modifyTVar' lost (<|> Just reason))
 
 -- | Send a request and collect the messages that arrive until one satisfies
@@ -192,7 +207,7 @@ drain s request micros = do
 -- controller cannot read another.
 send :: Session -> Value -> IO (Either Failure ())
 send s request =
-  maybe (Left (Lost "a send was cut")) Right
+  maybe (Left (Lost SendCut)) Right
     <$> timeout (pacePatienceMicroseconds (sessionPace s)) (WS.sendTextData (sessionConnection s) (encode request))
 
 collect :: Session -> Double -> (Value -> Bool) -> [Value] -> IO (Either Failure ([Value], Bool))
@@ -226,22 +241,18 @@ paced s action =
   ended s >>= \case
     Just reason -> pure (Left (Lost reason))
     Nothing -> do
-      r <- caught action `onException` loseWith (sessionLost s) interrupted
+      r <- caught action `onException` loseWith (sessionLost s) Abandoned
       mapM_ (loseWith (sessionLost s)) (either ending (const Nothing) r)
       threadDelay (paceIntervalMicroseconds (sessionPace s))
       pure r
 
--- | Why an exception ended the session.
-interrupted :: String
-interrupted = "an exception interrupted a request"
-
 -- | Why a failure ends the session, if it does.
-ending :: Failure -> Maybe String
+ending :: Failure -> Maybe Ending
 ending e = case e of
   NotAuthorized _ -> Nothing
-  NoAnswer -> Just "an answer did not come in time"
+  NoAnswer -> Just Unanswered
   Lost reason -> Just reason
-  Garbled _ -> Just "a message was not JSON"
+  Garbled _ -> Just NotJson
   Unrecognized _ -> Nothing
   Refused _ -> Nothing
 
@@ -256,8 +267,8 @@ caught action =
   try action >>= \case
     Right x -> pure x
     Left e
-      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Lost (show ws)))
-      | Just (io :: IOException) <- fromException e -> pure (Left (Lost (show io)))
+      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Lost (Disconnected (show ws))))
+      | Just (io :: IOException) <- fromException e -> pure (Left (Lost (Disconnected (show io))))
       | otherwise -> throwIO e
 
 andThen :: IO (Either e a) -> (a -> IO (Either e b)) -> IO (Either e b)

@@ -26,7 +26,7 @@ import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), Sent (..)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), Reply (..), SentAt (..), Sessions (..), SkipReason (..))
 import qualified IDM.Navigator.Web.Link as WL
 import qualified IDM.Navigator.Web.Rounds as WR
-import IDM.Navigator.Web.Session (Failure (..))
+import IDM.Navigator.Web.Session (Ending (..), Failure (..))
 import System.Timeout (timeout)
 
 -- | What a fake web backend has seen, its sessions numbered from 1 in the
@@ -39,7 +39,7 @@ data Fake = Fake
     -- | whether a request arrived while another was in flight
     fakeOverlapped :: IORef Bool,
     -- | as a connection does: a request's failure
-    fakeEnded :: IORef [(Int, String)],
+    fakeEnded :: IORef [(Int, Ending)],
     -- | what the fake was asked, latest first
     fakeLog :: IORef [String]
   }
@@ -64,7 +64,7 @@ asking f act = do
     leave = atomicModifyIORef' (fakeInFlight f) (\k -> (k - 1, ()))
 
 -- | End the session given, as a request's failure does.
-endSession :: Fake -> Int -> String -> IO ()
+endSession :: Fake -> Int -> Ending -> IO ()
 endSession f s why = atomicModifyIORef' (fakeEnded f) (\es -> ((s, why) : es, ()))
 
 -- | A web link's requests of the fake: the answers to a query and the
@@ -167,7 +167,7 @@ reopened :: IO Check
 reopened = do
   f <- newFake 2
   let answer s q
-        | s == 1 = Left NoAnswer <$ endSession f s "an answer did not come in time"
+        | s == 1 = Left NoAnswer <$ endSession f s Unanswered
         | otherwise = answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const Nothing)) (WL.holding Nothing)
   first <- WL.ask link StatusOverview
@@ -175,7 +175,7 @@ reopened = do
   pure
     ( "a web link drops a session a request ended, and opens another for the next",
       do
-        expect (fmap exchangeEnded (replyResult first)) (Right (Just "an answer did not come in time"))
+        expect (fmap exchangeEnded (replyResult first)) (Right (Just Unanswered))
         expect (replyBefore first) [SessionOpened 10]
         expect (replyBefore second) [SessionOpened 20]
         expect (answeredOn second) (Just 20)
@@ -234,7 +234,7 @@ failingLeave f s
             WL.writeEntryAfterTheHour = pure (Right (EntrySent (Sent Customer Fachmann []))),
             WL.writeLeave = do
               said f "leave"
-              endSession f s "an answer did not come in time"
+              endSession f s Unanswered
               pure (Left NoAnswer)
           }
   -- the sessions after the first could not read the software
@@ -242,7 +242,7 @@ failingLeave f s
 
 -- | A hold through a link of the fake, whose action returns once the entry
 -- took; the events it reported.
-holdThrough :: Fake -> IO (Either (NotHeld Int) (), [HoldEventOn Int String])
+holdThrough :: Fake -> IO (Either (NotHeld Int) (), [HoldEventOn Int Ending])
 holdThrough f = do
   link <- WL.newLink (fakeRequests f (answeringAfter 0) (failingLeave f)) (WL.holding Nothing)
   events <- newIORef []
@@ -308,7 +308,7 @@ data Controller = Controller
     -- | what was asked, and when, latest first
     ctlLog :: IORef [(Double, String)],
     -- | what the hold reported, and when, latest first
-    ctlEvents :: IORef [(Double, HoldEventOn Int String)]
+    ctlEvents :: IORef [(Double, HoldEventOn Int Ending)]
   }
 
 newController :: UserLevel -> Bool -> IO Controller
@@ -318,13 +318,13 @@ logged :: Controller -> String -> IO ()
 logged c m = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlLog c) ((t, m) :)
 
 -- | A reply on session 1, sent at once.
-onSession :: a -> Reply Int String a
+onSession :: a -> Reply Int Ending a
 onSession a = Reply [] (Right (Exchange 1 (SentAt stamp 0) a Nothing))
 
 stamp :: ZonedTime
 stamp = parseTimeOrError False defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Ez" "2026-12-06T12:00:00+01:00"
 
-controllerRequests :: Controller -> HoldRequests IO Int String
+controllerRequests :: Controller -> HoldRequests IO Int Ending
 controllerRequests c =
   HoldRequests
     { holdStatus = do
@@ -354,7 +354,7 @@ controllerRequests c =
       holdSleep = \t -> modifyIORef' (ctlClock c) (+ t) >> threadDelay 100
     }
 
-reportTo :: Controller -> HoldEventOn Int String -> IO ()
+reportTo :: Controller -> HoldEventOn Int Ending -> IO ()
 reportTo c e = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlEvents c) ((t, e) :)
 
 -- | The changes the hold reported, and when.
@@ -525,7 +525,7 @@ webRoundChecks =
     ask q = pure $ case q of
       StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
       SystemOverview -> Reply [SessionNotOpened (T.pack "refused")] (Left NoSession)
-      _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left NoAnswer) (Just "an answer did not come in time")))
+      _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left NoAnswer) (Just Unanswered)))
     saw :: WR.RoundEventOn Int -> State [String] ()
     saw e = modify (describe e :)
     describe e = case e of

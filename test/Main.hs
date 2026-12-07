@@ -141,8 +141,8 @@ webChecks = do
           second <- timeout 1000000 (Web.askStatus s)
           pure $ do
             expect (either fromException (const Nothing) first) (Just Signalled)
-            expect lost (Just "an exception interrupted a request")
-            expect second (Just (Left (Web.Lost "an exception interrupted a request")))
+            expect lost (Just Web.Abandoned)
+            expect second (Just (Left (Web.Lost Web.Abandoned)))
   pure
     [ ( "an exception that interrupts a web request ends the session, and the next request fails unsent",
         fromMaybe timedOut results
