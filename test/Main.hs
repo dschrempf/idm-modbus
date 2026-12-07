@@ -1908,7 +1908,8 @@ entryOf name fields = Log.Entry name [(K.fromString k, E.unsafeToEncoding (BB.st
 -- @tools/transcribe.py@ are tested on, against what the executables print:
 -- each line of a watch, rebuilt from the values it states and printed again,
 -- is the line, as JSON, and a scan and a widths capture are the capture of
--- the reads they were written from.
+-- the reads they were written from. The redaction fixture, which
+-- @tools/test_webprobe.py@ checks too, keeps the two redactions in step.
 fixtureChecks :: IO [Check]
 fixtureChecks = do
   watch <- fixture "watch.jsonl"
@@ -1916,6 +1917,7 @@ fixtureChecks = do
   web <- fixture "webwatch.jsonl"
   scan <- BL.readFile "tools/fixtures/scan.json"
   widths <- BL.readFile "tools/fixtures/widths.json"
+  redaction <- BL.readFile "tools/fixtures/redaction.json"
   let driveReads = [l | l <- drive, either (const True) (not . KM.member (K.fromString "event")) (A.eitherDecode l :: Either String A.Object)]
   pure
     [ ( "every line of the watch fixture, and every read of the drive fixture, is the watch line of what it states",
@@ -1929,6 +1931,12 @@ fixtureChecks = do
       ),
       ( "the widths fixture is the widths capture of its reads, on a software that was not read",
         sameJSON (widthsCapture (Left (DeviceException IllegalDataAddress)) widthReads) widths
+      ),
+      ( "the redaction fixture's message redacts to its redacted form, as tools/webprobe.py redacts it",
+        do
+          pair <- A.eitherDecode redaction
+          (message, expected) <- parseEither (\o -> (,) <$> o .: K.fromString "message" <*> o .: K.fromString "redacted") pair
+          expect (redact message) expected
       )
     ]
   where
