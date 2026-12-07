@@ -26,6 +26,18 @@ import Data.List.NonEmpty (NonEmpty)
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period (..))
 
+-- | A schedule is valid as 'IDM.Navigator.Schedule.Parse.parseSchedule' makes
+-- it, the only thing that builds one. It holds four rules the types allow
+-- a schedule to break:
+--
+-- * 'AtStop' ends the last phase only: a run ends with it, and
+--   @IDM.Navigator.Schedule.Step@ never moves past it, so a phase after one
+--   would never run;
+-- * an export's 'boundMin' is at most its 'boundMax';
+-- * a phase's 'phaseEvery' is at least 'scheduleRound';
+-- * every 'Seconds' is positive.
+--
+-- Its numbers in kW are finite too.
 data Schedule = Schedule
   { -- | the period of the rounds, shared by the watch and the driver
     scheduleRound :: Period,
