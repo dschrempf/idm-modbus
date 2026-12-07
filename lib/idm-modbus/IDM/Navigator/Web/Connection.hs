@@ -39,7 +39,7 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
 import Data.Maybe (fromMaybe)
 import GHC.Clock (getMonotonicTime)
-import IDM.Modbus.TCP (Host (..), Port (..))
+import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Web (SettingId, redact)
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -126,20 +126,21 @@ paceOf = sessionPace
 webPort :: Port
 webPort = Port 61220
 
--- | Connect and wait for the controller to accept the PIN. A connection
--- that does not come up in time, or fails, is 'Ended'.
+-- | Connect and wait for the controller to accept the PIN, all within the
+-- patience. A connection that does not come up in time, or fails, is
+-- 'Ended'. Each address the host resolves to is tried in turn, by
+-- 'openFirst'.
+--
+-- The patience does not bound resolving a name: 'N.getAddrInfo' is a safe
+-- foreign call, which 'timeout' cannot interrupt, so a resolver that hangs
+-- holds 'open' until it returns. A numeric address needs no resolver.
 open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
 open pace (Host host) (Port port) (Pin pin) =
   guarded pace $ do
-    addrs <- N.getAddrInfo (Just hints) (Just host) (Just (show port))
-    addr <- case addrs of
-      [] -> ioError (userError ("cannot resolve " <> host))
-      (a : _) -> pure a
     bracketOnError
-      (N.socket (N.addrFamily addr) (N.addrSocketType addr) (N.addrProtocol addr))
+      (N.getAddrInfo (Just hints) (Just host) (Just (show port)) >>= openFirst host)
       N.close
       $ \sock -> do
-        N.connect sock (N.addrAddress addr)
         stream <- WS.makeSocketStream sock
         conn <- WS.newClientConnection stream host ("/?auth_code=" <> pin) WS.defaultConnectionOptions []
         hello <- decodeStrict <$> WS.receiveData conn
