@@ -6,12 +6,17 @@ The manufacturer's manual is a PDF and is not redistributed here. Obtain it
 it on request, and doc/sources.md says where else it is), put it in manual/,
 which git ignores, and feed it in:
 
-    tools/transcribe.py manual/812663-rev0.pdf [--scan SCAN]
+    tools/transcribe.py [manual/812663-rev0.pdf] [--scan SCAN]
         [--webapi WEBAPI --widths WIDTHS]
 
 The script reads the PDF with pdftotext, which the development shell
 provides: its text with the column layout preserved, and the height of each
 word, which is what tells a remark from a name.
+
+Without the PDF, the manual's rows and enumerations are carried over from
+the tables being replaced, so that a target, a measured code or a join can
+be added where the manual is not at hand. A manual row the reads once
+dropped, as 1072's, then stays dropped, whatever a new widths capture says.
 
 The observed column says whether the reference machine answered for an
 address. It comes from the scan, captures/navigator-10-scan-SOFTWARE-DATE.json, when
@@ -383,6 +388,33 @@ def read_measured_enums(path, registers, enums):
             r["max"] = str(c)
         out[(a, c)] = label
     return out
+
+
+def carried_manual(previous, enum_table, measured_enums):
+    """The manual's rows and enumerations as the tables being replaced hold
+    them, for a run without the PDF.
+
+    The codes of the measured enumerations are left out, as the manual does
+    not print them, so that adding them again is checked as with the PDF.
+    """
+    fields = (
+        "datatype access persistence name parameter min max default unit source"
+    ).split()
+    registers = {
+        a: {"address": a, **{f: r[f] for f in fields}}
+        for a, r in previous.items()
+        if r["source"] == "manual"
+    }
+    with measured_enums.open(newline="") as fh:
+        measured = {
+            (int(r["address"]), int(r["code"])) for r in csv.DictReader(fh, delimiter="\t")
+        }
+    with enum_table.open(newline="") as fh:
+        enums = {
+            (int(r["address"]), int(r["code"])): r["label"]
+            for r in csv.DictReader(fh, delimiter="\t")
+        }
+    return registers, {k: v for k, v in enums.items() if k not in measured}
 
 
 def scale(r, labeled):
@@ -807,7 +839,7 @@ def target_module(targets, registers):
 
 def main():
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    args.add_argument("manual", type=Path)
+    args.add_argument("manual", type=Path, nargs="?")
     args.add_argument("--scan", type=Path)
     args.add_argument("--webapi", type=Path)
     args.add_argument("--widths", type=Path)
@@ -815,10 +847,10 @@ def main():
     if (args.webapi is None) != (args.widths is None):
         sys.exit("--webapi and --widths go together")
 
-    text = pdftotext(args.manual, "-layout")
-    height = font_heights(text, pdftotext(args.manual, "-bbox"))
     data = HERE / "data"
     table = data / "navigator-10-registers.tsv"
+    enum_table = data / "navigator-10-enums.tsv"
+    measured_enums = data / "navigator-10-measured-enums.tsv"
     with table.open(newline="") as fh:
         previous = {int(r["address"]): r for r in csv.DictReader(fh, delimiter="\t")}
     software = read_software(data / "navigator-10-software.tsv")
@@ -831,10 +863,15 @@ def main():
     else:
         observed = {a: r["observed"] for a, r in previous.items()}
 
-    registers = parse_rows(text, height)
-    enums = share_within_families(parse_enums(text, registers), registers)
-    for r in registers.values():
-        r["source"] = "manual"
+    if args.manual:
+        text = pdftotext(args.manual, "-layout")
+        height = font_heights(text, pdftotext(args.manual, "-bbox"))
+        registers = parse_rows(text, height)
+        enums = share_within_families(parse_enums(text, registers), registers)
+        for r in registers.values():
+            r["source"] = "manual"
+    else:
+        registers, enums = carried_manual(previous, enum_table, measured_enums)
     joins = read_joins(data / "navigator-10-gltmon-parameters.tsv")
     if args.webapi:
         widths = json.loads(args.widths.read_text())
@@ -858,7 +895,7 @@ def main():
     join_parameters(joins, registers)
     if args.webapi:
         check_joins(joins, page, capture)
-    enums = read_measured_enums(data / "navigator-10-measured-enums.tsv", registers, enums)
+    enums = read_measured_enums(measured_enums, registers, enums)
     labeled = {a for a, _ in enums}
 
     rows = [
@@ -886,7 +923,7 @@ def main():
         module, encoding="utf-8"
     )
 
-    with (data / "navigator-10-enums.tsv").open("w", newline="") as fh:
+    with enum_table.open("w", newline="") as fh:
         w = csv.writer(fh, delimiter="\t", lineterminator="\n")
         w.writerow(["address", "code", "label"])
         for (a, c), label in sorted(enums.items()):

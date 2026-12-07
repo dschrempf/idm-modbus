@@ -55,7 +55,10 @@ Nothing has been released yet; this is the package as it stands.
   unless the width measured contradicts its datatype. It refuses a scan or
   webapi capture read on other software than the table describes, and
   generates `IDM.Navigator.Target`. Where it refuses an input, a target
-  among them, it writes none of the three files.
+  among them, it writes none of the three files. Without the PDF it carries
+  the manual's rows and enumerations over from the two TSVs, so that a
+  target, a measured code or a join can be added where the manual is not at
+  hand.
 - The hand-written inputs: `data/navigator-10-targets.tsv`, the registers a
   write may go to; `data/navigator-10-gltmon-parameters.tsv`, the parameter
   identifiers of 1520 to 1540, joined by moving one setting at a time;
