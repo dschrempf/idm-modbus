@@ -167,7 +167,7 @@ reopened :: IO Check
 reopened = do
   f <- newFake 2
   let answer s q
-        | s == 1 = Left NoAnswer <$ endSession f s Unanswered
+        | s == 1 = Left (Ended NoAnswer) <$ endSession f s NoAnswer
         | otherwise = answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const Nothing)) (WL.holding Nothing)
   first <- WL.ask link StatusOverview
@@ -175,7 +175,7 @@ reopened = do
   pure
     ( "a web link drops a session a request ended, and opens another for the next",
       do
-        expect (fmap exchangeEnded (replyResult first)) (Right (Just Unanswered))
+        expect (fmap exchangeEnded (replyResult first)) (Right (Just NoAnswer))
         expect (replyBefore first) [SessionOpened 10]
         expect (replyBefore second) [SessionOpened 20]
         expect (answeredOn second) (Just 20)
@@ -234,8 +234,8 @@ failingLeave f s
             WL.writeEntryAfterTheHour = pure (Right (EntrySent (Sent Customer Fachmann []))),
             WL.writeLeave = do
               said f "leave"
-              endSession f s Unanswered
-              pure (Left NoAnswer)
+              endSession f s NoAnswer
+              pure (Left (Ended NoAnswer))
           }
   -- the sessions after the first could not read the software
   | otherwise = Nothing
@@ -270,7 +270,7 @@ exitGivesUpOnUnreadSoftware = do
         expect
           [e | e <- events, notLink e]
           [ LevelChanged (Just 10) LevelEntered (Just Fachmann),
-            ExitNotLeft (LeaveFailed NoAnswer),
+            ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveUnsent SoftwareDiffers)
           ]
         that "the second session was not opened" (HoldLink (SessionOpened 20) `elem` events)
@@ -288,7 +288,7 @@ exitGivesUpWithoutSession = do
         expect
           [e | e <- events, notLink e]
           [ LevelChanged (Just 10) LevelEntered (Just Fachmann),
-            ExitNotLeft (LeaveFailed NoAnswer),
+            ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveUnsent NoSession)
           ]
     )
@@ -538,7 +538,7 @@ webRoundChecks =
     ask q = pure $ case q of
       StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
       SystemOverview -> Reply [SessionNotOpened (T.pack "refused")] (Left NoSession)
-      _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left NoAnswer) (Just Unanswered)))
+      _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left (Ended NoAnswer)) (Just NoAnswer)))
     saw :: WR.RoundEventOn Int -> State [String] ()
     saw e = modify (describe e :)
     describe e = case e of

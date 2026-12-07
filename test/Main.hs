@@ -142,7 +142,7 @@ webChecks = do
           pure $ do
             expect (either fromException (const Nothing) first) (Just Signalled)
             expect lost (Just Web.Abandoned)
-            expect second (Just (Left (Web.Lost Web.Abandoned)))
+            expect second (Just (Left (Web.Unsent Web.Abandoned)))
   pure
     [ ( "an exception that interrupts a web request ends the session, and the next request fails unsent",
         fromMaybe timedOut results
@@ -1155,7 +1155,7 @@ checks =
                   Customer
                   [json "{\"settingSave\":{\"note\":{\"text\":\"action has been executed successfully!\",\"type\":\"success\"}}}"]
               )
-          untaken = [Right ignored, Right (EntryDeclined 4), Left Web.NoAnswer]
+          untaken = [Right ignored, Right (EntryDeclined 4), Left (Web.Ended Web.NoAnswer)]
        in do
             mapM_ (\r -> inCase (show r) (expect (afterTry (60 :: Int) (Tries 1) (attempt r)) (Holding (Tries 2) (Tried 60)))) untaken
             expect (attempt (Right ignored)) (Untaken (AnsweredAt Customer))
@@ -1184,7 +1184,7 @@ checks =
     ( "the hold claims the level after an entry that went out or may have, and not after one it did not send",
       let sent after = Right (EntrySent (Level.Sent Customer after []))
        in do
-            expect (map (claimAfter . attempt) [sent Fachmann, sent Customer, Left Web.NoAnswer]) [Held, Pending, Pending]
+            expect (map (claimAfter . attempt) [sent Fachmann, sent Customer, Left (Web.Ended Web.NoAnswer)]) [Held, Pending, Pending]
             expect (map (claimAfter . attempt) [Right (EntryDeclined 4), Right AlreadyFachmann]) (replicate 2 Unclaimed)
     ),
     ( "the hold decides to try nothing without a Writable, and to say so once",
@@ -1754,7 +1754,7 @@ webLineIn o = do
       name <- o .: K.fromString "level"
       level <- o .: K.fromString "userLevel" >>= traverse levelIn
       let -- a failure the line spells only as text, of those without an argument
-          failures = [LevelFailed (AnsweredAt l) | Just l <- [level]] <> [LevelFailed (Declined n) | Just (OtherLevel n) <- [level]] <> [LevelFailed (FailedWith Web.NoAnswer)]
+          failures = [LevelFailed (AnsweredAt l) | Just l <- [level]] <> [LevelFailed (Declined n) | Just (OtherLevel n) <- [level]] <> [LevelFailed (FailedWith (Web.Ended Web.NoAnswer))]
           changes = [LevelEntered, LevelLeaving, LevelRenewed, LevelFellBack, LevelGaveUp, LevelNotWritable, LevelLeft] <> failures
       change <- maybe (fail (name <> ": not a change, or an error the check cannot rebuild")) pure (find (\c -> CaptureWeb.changeText c == name && CaptureWeb.changeError c == e) changes)
       pure (CaptureWeb.levelLine t version change level)

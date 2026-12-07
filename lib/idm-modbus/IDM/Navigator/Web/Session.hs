@@ -17,8 +17,10 @@
 -- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware', 'Failure' and 'Ending' share their names with those of the
--- Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP": import this
--- module qualified where both channels are in scope.
+-- Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP", and so do
+-- 'Ended', 'Unsent', 'NoAnswer', 'Lost' and 'Abandoned', which mean there
+-- what they mean here: import this module qualified where both channels are
+-- in scope.
 module IDM.Navigator.Web.Session
   ( Pin (..),
     Pace (..),
@@ -149,7 +151,8 @@ answerOf :: (Value -> Maybe a) -> Query -> [Value] -> Either Failure a
 answerOf parse q ms =
   -- the answer is last
   case reverse ms of
-    [] -> Left NoAnswer
+    -- 'ask' returns the answer last, so none is no answer
+    [] -> Left (Ended NoAnswer)
     (message : _) -> case replyTo q message of
       Just (Answered a) -> maybe (Left (Unrecognized message)) Right (parse a)
       Just (Inaccessible i) -> Left (Refused i)

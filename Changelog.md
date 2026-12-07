@@ -211,10 +211,12 @@ Nothing has been released yet; this is the package as it stands.
   connection, as one with no answer in time, fails the opening, so a
   session without a `Writable` is one whose controller answered. A request
   that fails out of step, or that an exception interrupts, ends the
-  session, and every later request fails with `Lost`, unsent; `ended` and
-  `Lost` say why, an `Ending`: `Unanswered`, `NotJson`, `SendCut`,
-  `Abandoned`, or `Disconnected` with what the websocket or the socket
-  said.
+  session, and every later request fails unsent. `Failure` has the Modbus
+  channel's shape: `Ended` where the request went out, or may have, and
+  ended the session, `Unsent` where it did not go out, `NotAuthorized`,
+  `Unrecognized` and `Refused`; `ended`, `Ended` and `Unsent` say why, an
+  `Ending`: `NoAnswer`, `NotJson`, `SendCut`, `Abandoned`, or `Lost` with
+  what the websocket or the socket said.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
   whether the level may be changed on it. `answerOf` reads the answer to a
