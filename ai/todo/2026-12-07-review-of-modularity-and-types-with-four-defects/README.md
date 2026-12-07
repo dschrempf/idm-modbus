@@ -19,7 +19,27 @@ passed; the machine was not contacted.
 
 ## Where it stands
 
-Nothing is fixed yet; every question is answered (Decided, below). The layering
+Built on 2026-12-07, in worktrees, one commit per item, each building and
+passing: B1 to B11, M1 to M6, T1 to T11, T13 and T14, C2 to C7, O1 and O4 to
+O6. What remains is T12, durations as `NominalDiffTime`, then N1, C1 with
+O3, and O2, in [left-open.md](left-open.md), with what the build found. Its
+answer to whether the fixes hold on the machine is the next run of
+`pv-control-of-74-and-88`, whose
+`next-run-tries-the-review-fixes-and-the-link.md` lists what to watch for.
+
+Where the build went past a proposal:
+
+- B2: `afterTry` also records a try that sent nothing as `Unentered`, since
+  `decide` would otherwise take a Fachmann level read after it for a late
+  entry of its own and renew it.
+- M4: the hold's decisions need seven web types and `holding` needs
+  `Link.Core`, so all of them moved into the private sublibrary `internal`,
+  re-exported from their old modules.
+- T3: `NotWritableOn`, since `NotWritable` is a `Refusal` already.
+- M6: a missing maximum is `Infinity`, so `Range` keeps both bounds.
+- T13: one `error`, which N1 removes.
+
+What the review found, as it stood at `4afb2e5`. The layering
 holds. Framing, decoding, the write decision, the version guard, the cost index
 and `Writable` were found sound by every reviewer who reached them, and no fix
 of the earlier review has come back. The idm-manager sketch of the change
@@ -43,30 +63,17 @@ What the review found falls into five groups:
 - **Small naming and documentation debts,** in [types.md](types.md) and
   [checks-and-docs.md](checks-and-docs.md).
 
-## Recommended order
+## Order of what remains
 
-1. **Before the next run on the machine,** which tries the link and the hold
-   (`next-run-tries-the-review-fixes-and-the-link.md` of
-   `pv-control-of-74-and-88`), so that it tries the fixes too:
-   - B2 with T2, the web failure that says whether the save went out;
-   - B3, the bounded close;
-   - B5, the drive's gate;
-   - B11, a web round that stops on no session;
-   - B1 and B7, small.
-2. **B4 before the controller's next update,** since only an update makes it
-   bite. The fuller fix is recommended: a TSV of setting ids that the
-   transcription checks.
-3. **M2, with its note column, before adding target 1710**
-   (`what-glt-requests-1710-1712-1713-do-unsettled`).
-4. **The API series, before idm-manager builds on it,** each item with its
-   Changelog entry:
-   - M1, then T1, T3 and T8, which change the same events;
-   - T12, durations as `NominalDiffTime`;
-   - T13, the unread version typed exactly;
-   - T14, `presentOnReference`;
-   - M4, the test-only exports into a private sublibrary.
-5. **M6, the measured ranges,** with 4122's.
-6. **The rest as convenient.** C1 goes with O3, and M3 with C3.
+1. **T12, then N1,** before idm-manager builds on the API: both change types
+   it would use.
+2. **C1 with O3,** alone: it moves every check.
+3. **O2,** any time.
+4. **What the build found,** as convenient; the web close's `Ending` and
+   4124's range first.
+
+The item closes once 1 to 3 are built; what the build found moves to todos
+or ideas of its own then.
 
 ## Decided
 
@@ -109,3 +116,5 @@ All on 2026-12-07, each as recommended, but for 9 and 10.
 - [types.md](types.md): T1 to T14, the vocabulary as a consumer meets it.
 - [checks-and-docs.md](checks-and-docs.md): C1 to C7, the suite and the tools;
   O1 to O6, what drifted in documents and notes.
+- [left-open.md](left-open.md): what remains, N1, decided while building,
+  and what the build found.
