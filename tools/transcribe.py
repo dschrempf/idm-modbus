@@ -98,7 +98,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from webprobe import REDACTED
+from webprobe import REDACTED, software_described, web_version
 
 ROW = re.compile(
     r"^\s*(?P<eeprom>\*?)(?P<addr>\d{1,4})\s+"
@@ -518,32 +518,9 @@ GLT_ROW = re.compile(
 GLT_NAME = re.compile(r"^(?P<name>.*?)\s*(?:\((?P<unit>[^()]*)\))?$")
 
 
-def read_software(path):
-    """The software the table describes, written by hand: series, major and
-    minor, and the patch, None where it is unknown."""
-    with path.open(newline="") as fh:
-        rows = list(csv.DictReader(fh, delimiter="\t"))
-    if len(rows) != 1:
-        sys.exit(f"{path}: one row expected, found {len(rows)}")
-    (r,) = rows
-    return {
-        "series": int(r["series"]),
-        "major": int(r["major"]),
-        "minor": int(r["minor"]),
-        "patch": None if r["patch"] == "unknown" else int(r["patch"]),
-    }
-
-
 def software_text(s):
     patch = "unknown" if s["patch"] is None else s["patch"]
     return f"{s['series']}.{s['major']}-{s['minor']}, patch {patch}"
-
-
-def web_version(text):
-    """Series, major and minor of the version N2_SYSTEM_INFO prints,
-    T_NAV10_20.24-2608-g0c686ed41, or None."""
-    m = re.fullmatch(r"(\d+)\.(\d+)-(\d+)(?:-.*)?", text.rsplit("_", 1)[-1])
-    return tuple(int(g) for g in m.groups()) if m else None
 
 
 def system_info_version(frames):
@@ -980,7 +957,7 @@ def main():
     measured_enums = data / "navigator-10-measured-enums.tsv"
     with table.open(newline="") as fh:
         previous = {int(r["address"]): r for r in csv.DictReader(fh, delimiter="\t")}
-    software = read_software(data / "navigator-10-software.tsv")
+    software = software_described(data / "navigator-10-software.tsv")
     if args.scan:
         scan = json.loads(args.scan.read_text())
         observed = {

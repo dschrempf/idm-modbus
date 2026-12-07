@@ -530,11 +530,26 @@ def read_software(session):
     return m.group(1) if m else {"error": "no row Software Version"}
 
 
+def software_described(path=SOFTWARE):
+    """The software the table describes, written by hand: series, major and
+    minor, and the patch, None where it is unknown."""
+    with path.open(newline="") as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    if len(rows) != 1:
+        sys.exit(f"{path}: one row expected, found {len(rows)}")
+    (r,) = rows
+    return {
+        "series": int(r["series"]),
+        "major": int(r["major"]),
+        "minor": int(r["minor"]),
+        "patch": None if r["patch"] == "unknown" else int(r["patch"]),
+    }
+
+
 def described():
     """Series, major and minor of the software the table describes."""
-    with SOFTWARE.open(newline="") as fh:
-        (row,) = csv.DictReader(fh, delimiter="\t")
-    return int(row["series"]), int(row["major"]), int(row["minor"])
+    s = software_described()
+    return s["series"], s["major"], s["minor"]
 
 
 def web_version(text):
