@@ -6,11 +6,12 @@
 module Main (main) where
 
 import Control.Concurrent (threadDelay)
-import qualified Data.ByteString as B
+import Data.Aeson.Encoding (Encoding, encodingToLazyByteString)
+import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture
+import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, scanCapture, watchLine, widthsCapture)
 import IDM.Navigator.Client
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period (..), RoundEventOn (..), need, rounds)
@@ -127,12 +128,12 @@ run host mode = case mode of
   Capture -> connected $ \s -> do
     warn (sessionView s)
     samples <- probe s Table.navigator10
-    putStrLn (capture s (map (\sample -> readFields (sampleRegister sample) (Just (sampleResult sample))) samples))
+    putCapture (scanCapture (sessionSoftware s) samples)
   Watch period regs -> watch (open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit) period regs
   Widths addrs -> connected $ \s -> do
     warn (sessionView s)
     answers <- mapM (widths s) addrs
-    putStrLn (capture s (map widthEntry (concat answers)))
+    putCapture (widthsCapture (sessionSoftware s) (concat answers))
   where
     connected = withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
     registers Fitted = Table.present
@@ -177,21 +178,8 @@ warn v =
     (const (pure ()))
     (viewWritable v)
 
--- | A capture: the software the session read, and the entries.
-capture :: Session -> [[(String, String)]] -> String
-capture s entries =
-  "{\n"
-    <> field ("software", software (Just (sessionSoftware s)))
-    <> ",\n"
-    <> field ("entries", "[\n" <> intercalate ",\n" (map entry entries) <> "\n]")
-    <> "\n}"
-
-entry :: [(String, String)] -> String
-entry fs = " {\n" <> intercalate ",\n" (map (("  " <>) . field) fs) <> "\n }"
-
--- | One read of a width probe: an address, how many registers were asked for
--- from it, and what came back.
-data WidthRead = WidthRead Address Quantity (Either Failure B.ByteString)
+putCapture :: Encoding -> IO ()
+putCapture = BL.putStrLn . encodingToLazyByteString
 
 -- | What tells one register from two: a value two registers wide answers when
 -- asked for two, while the address inside it refuses on its own. A register
@@ -204,13 +192,6 @@ widths s a@(Address n) =
     [(a, singleRegister), (a, registerPair), (Address (n + 1), singleRegister)]
   where
     pause = threadDelay (pollIntervalMicroseconds defaultPoll)
-
--- | Bytes and nothing else: no datatype is known to spell them as a number.
-widthEntry :: WidthRead -> [(String, String)]
-widthEntry (WidthRead (Address a) q r) =
-  [("address", show a), ("quantity", show (quantityCount q))]
-    <> statusFields (Just r)
-    <> [("raw", either (const "null") (if Table.readsMyIdm (Address a) q then const redactedJSON else quote . hex) r)]
 
 -- | Read the same registers round after round, a line per read, until
 -- interrupted.
@@ -226,7 +207,7 @@ watch opening period regs = do
   rounds opening report period [need regs (const (pure ()))]
   where
     report e = case e of
-      ReadDone a -> putStrLn (watchLine a)
+      ReadDone a -> putCapture (watchLine a)
       Opened v -> warn v
       NotOpened why -> hPutStrLn stderr (T.unpack why)
       Dropped why -> hPutStrLn stderr (endingText why)

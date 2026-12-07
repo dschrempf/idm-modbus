@@ -152,8 +152,6 @@ The modules stack, each refusing to know the next one's business:
   read, and what the link did with
   its session, an opening, a loss and a retirement, are each a
   `RoundEvent`, handed to a callback.
-- `IDM.Navigator.Capture` — the line of a watch capture, `watchLine`, and the
-  fields the other captures share with it.
 - `IDM.Navigator.Drive` — the loop every driver shares: after each round it
   writes through the link the `Command`s its step answers with, to a
   `Target 'Free` only and only where the link's session runs the table's
@@ -200,6 +198,16 @@ The web backend has a stack of its own beside it, joined to the first only by
   leaves it on every exit where an entry of its own may stand. Its
   decisions have no IO, and the hold runs on any `HoldRequests`, so that the
   test suite runs it on a fake.
+
+What the executables print as a capture is evidence, not interface: the
+private sublibrary `capture` writes every line of it with aeson, in the
+field order and spacing `tools/` reads, and the test suite checks every
+line of `tools/fixtures/` against it. `IDM.Navigator.Capture` holds the
+lines of a watch, a scan and a widths probe, and the fields the drive log,
+`IDM.Navigator.Schedule.Log`, shares with them; `IDM.Navigator.Capture.Web`
+a webwatch's line of a request and of a change of level. The redaction
+stays in `IDM.Navigator.Web`: the connection redacts every message as it
+arrives, so no session holds what names the machine.
 
 Writing some registers wears out an EEPROM (a register's `Persistence`), so
 the cost is in the type of every target and every outcome rather than in an
