@@ -166,7 +166,7 @@ reportLevel :: UserLevel -> IO ()
 reportLevel = printf "user level  %s\n" . levelText
 
 -- | The request went out, or may have.
-reportSent :: UserLevel -> Sent -> IO ()
+reportSent :: UserLevel -> LevelSent -> IO ()
 reportSent wanted sent = do
   case sentResponses sent of
     Left failure -> putStrLn ("answer      " <> failureText failure)

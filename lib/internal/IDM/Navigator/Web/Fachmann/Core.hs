@@ -39,7 +39,7 @@ module IDM.Navigator.Web.Fachmann.Core
   )
 where
 
-import IDM.Navigator.Web.Types (Entry (..), Failure, Sent (..), UserLevel (..))
+import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), UserLevel (..))
 
 -- | Whether the round's session gave a
 -- 'IDM.Navigator.Web.Session.Writable': whether it is on the software the

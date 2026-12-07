@@ -8,7 +8,7 @@
 -- the hold of the Fachmann level, "IDM.Navigator.Web.Fachmann.Core", need
 -- no connection. Each is exported where it belongs: 'SettingId' and
 -- 'UserLevel' by "IDM.Navigator.Web", 'Failure' and 'Ending' by
--- "IDM.Navigator.Web.Session", and 'Entry', 'Exit' and 'Sent' by
+-- "IDM.Navigator.Web.Session", and 'Entry', 'Exit' and 'LevelSent' by
 -- "IDM.Navigator.Web.Level".
 module IDM.Navigator.Web.Types
   ( SettingId (..),
@@ -17,7 +17,7 @@ module IDM.Navigator.Web.Types
     Ending (..),
     Entry (..),
     Exit (..),
-    Sent (..),
+    LevelSent (..),
   )
 where
 
@@ -85,7 +85,7 @@ data Entry
   | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the code
     -- does there is unknown.
     EntryDeclined Int
-  | EntrySent Sent
+  | EntrySent LevelSent
   deriving (Show, Eq)
 
 -- | What 'IDM.Navigator.Web.Level.leaveFachmann' came to.
@@ -97,12 +97,12 @@ data Exit
     ExitDeclined Int
   | -- | Fachmann without the notice that would close it. Nothing was sent.
     NoNotice
-  | ExitSent Sent
+  | ExitSent LevelSent
   deriving (Show, Eq)
 
 -- | A request to change the level that went out, or may have, with the
 -- level by the controller's own account before and after.
-data Sent = Sent
+data LevelSent = LevelSent
   { sentBefore :: UserLevel,
     -- | the level read after the request, or why it was not: a request
     -- that ended the session leaves it unread

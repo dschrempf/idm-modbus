@@ -24,13 +24,13 @@
 -- which 'IDM.Navigator.Web.Session.writable' checks.
 --
 -- A 'Left' of either says that nothing was sent.
--- Once the request is tried, the result is a 'Sent', which says what came
+-- Once the request is tried, the result is a 'LevelSent', which says what came
 -- of it, a failure included.
 module IDM.Navigator.Web.Level
   ( fachmannCode,
     Entry (..),
     Exit (..),
-    Sent (..),
+    LevelSent (..),
     enterFachmann,
     EntryStep (..),
     enterOnce,
@@ -49,7 +49,7 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Connection (Failure (..), Pace (..), andThen, drain, paceOf)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
-import IDM.Navigator.Web.Types (Entry (..), Exit (..), Sent (..))
+import IDM.Navigator.Web.Types (Entry (..), Exit (..), LevelSent (..))
 
 -- | The code of the Fachmann level, from the controller's clock: the last
 -- digit of the hour, the first digit of the hour, and the last digits of the
@@ -159,14 +159,14 @@ leaveFachmann w = andThen (askStatus s) $ \before ->
 
 -- | Send a request whose answer is not known, and ask for the level after.
 -- 'Left' only where the request did not go out.
-change :: Session -> UserLevel -> Value -> IO (Either Failure Sent)
+change :: Session -> UserLevel -> Value -> IO (Either Failure LevelSent)
 change s before request =
   drain (sessionLink s) request settleMicroseconds >>= \case
     Left f@(Unsent _) -> pure (Left f)
     responses -> do
       -- after a request that ended the session, this fails unsent at once
       after <- fmap statusUserLevel <$> askStatus s
-      pure (Right (Sent before after responses))
+      pure (Right (LevelSent before after responses))
 
 -- | How long to listen after a change before asking for the level. The web
 -- interface asks for the notifications a second after acknowledging one.

@@ -245,8 +245,9 @@ Nothing has been released yet; this is the package as it stands.
   Settings arrive with the manufacturer's parameter identifier, a
   `ParameterId` from `IDM.Navigator.Register`, which `registerParameter`
   holds too, so that a setting joins the register table on it; and info
-  pages parse to rows of designator, label, value and unit. A setting the
-  user level does not reach is `Inaccessible`, and the session goes on.
+  pages parse to rows of designator, label, value and unit. `replyTo` reads
+  a message as the `Response` to a query: `Answered`, or `Inaccessible`
+  for a setting the user level does not reach, and the session goes on.
   A graph's answer names its graph by the id its own list gives the name,
   and is taken on its span alone where the list leaves the name out, as
   for graph 2 at Kunde. `operation` reads the `system` overview's `heatpump` to an `Operation`:
@@ -314,7 +315,7 @@ Nothing has been released yet; this is the package as it stands.
   the notice `N2_USERLEVELACTIVE`, from Fachmann only. `enterOnce` is the
   entry without its wait for the hour, `HourTurnsIn` where it would be due,
   and `enterAfterTheHour` the entry once the hour has turned. A `Left` says
-  that nothing was sent; once the request is tried, the result is a `Sent`,
+  that nothing was sent; once the request is tried, the result is a `LevelSent`,
   whose `sentAfter` is the level read after it or why it was not, and whose
   `sentResponses` are what arrived or the failure that ended the session. `settleMicroseconds` is how long either
   listens before it reads the level again. The controller ends the level

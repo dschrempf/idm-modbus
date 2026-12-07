@@ -20,10 +20,10 @@ import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
 import Data.Time (LocalTime (..), ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
 import GHC.Clock (getMonotonicTime)
-import IDM.Navigator.Web (Query (..), SettingId (..), Status (..), UserLevel (..))
+import IDM.Navigator.Web
 import IDM.Navigator.Web.Fachmann
-import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), Sent (..))
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), Reply (..), SentAt (..), Sessions (..), SkipReason (..))
+import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), LevelSent (..))
+import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import qualified IDM.Navigator.Web.Rounds as WR
 import IDM.Navigator.Web.Session (Ending (..), Failure (..))
@@ -205,7 +205,7 @@ entryWaitsUnlocked = do
   let writes =
         WL.LevelWrites
           { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
-            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))),
+            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))),
             WL.writeLeave = pure (Right AlreadyCustomer)
           }
       answer s q = said f "status" >> answeringAfter 0 s q
@@ -222,7 +222,7 @@ entryWaitsUnlocked = do
         that "a request waited for the entry's wait" (maybe False (const True) asked)
         expect order ["once", "status", "after the hour"]
         expect (replyBefore entry) [SessionOpened 10]
-        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))))
+        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))))
     )
 
 -- | The writes of a session on which an entry takes and a leave fails,
@@ -232,8 +232,8 @@ failingLeave f s
   | s == 1 =
       Just
         WL.LevelWrites
-          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (Sent Customer (Right Fachmann) (Right []))))),
-            WL.writeEntryAfterTheHour = pure (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))),
+          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (LevelSent Customer (Right Fachmann) (Right []))))),
+            WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))),
             WL.writeLeave = do
               said f "leave"
               endSession f s NoAnswer
@@ -351,15 +351,15 @@ controllerRequests c =
         before <- readIORef (ctlLevel c)
         case before of
           Customer
-            | ctlTakes c -> onSession (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))) <$ writeIORef (ctlLevel c) Fachmann
-            | otherwise -> pure (onSession (Right (EntrySent (Sent Customer (Right Customer) (Right [])))))
+            | ctlTakes c -> onSession (Right (EntrySent (LevelSent Customer (Right Fachmann) (Right [])))) <$ writeIORef (ctlLevel c) Fachmann
+            | otherwise -> pure (onSession (Right (EntrySent (LevelSent Customer (Right Customer) (Right [])))))
           Fachmann -> pure (onSession (Right AlreadyFachmann))
           OtherLevel n -> pure (onSession (Right (EntryDeclined n))),
       holdLeave = do
         logged c "leave"
         before <- readIORef (ctlLevel c)
         case before of
-          Fachmann -> onSession (Right (ExitSent (Sent Fachmann (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
+          Fachmann -> onSession (Right (ExitSent (LevelSent Fachmann (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
           Customer -> pure (onSession (Right AlreadyCustomer))
           OtherLevel n -> pure (onSession (Right (ExitDeclined n))),
       holdWritable = const True,
@@ -512,10 +512,10 @@ holdDies = do
   c <- newController Customer True
   reads' <- newIORef (0 :: Int)
   let rq = controllerRequests c
-      status = do
+      failingStatus = do
         n <- atomicModifyIORef' reads' (\k -> (k + 1, k + 1))
         if n > 1 then throwIO Boom else holdStatus rq
-  r <- timeout 2000000 (try (withFachmannOn rq {holdStatus = status} (reportTo c) (threadDelay 10000000)))
+  r <- timeout 2000000 (try (withFachmannOn rq {holdStatus = failingStatus} (reportTo c) (threadDelay 10000000)))
   pure
     ( "a hold that throws interrupts the action, and its exception comes out of withFachmann",
       case r of
@@ -570,8 +570,8 @@ webRoundChecks =
     sensors = SettingDetail (SettingId (T.pack "4768"))
     roundOf qs = (\(a, s) -> (a, reverse s)) (runState (WR.readRound requests saw qs) [])
     requests :: WR.RoundRequests (State [String]) Int
-    requests = WR.RoundRequests ask (pure stamp) (pure 1) (const (pure ()))
-    ask q = pure $ case q of
+    requests = WR.RoundRequests answer (pure stamp) (pure 1) (const (pure ()))
+    answer q = pure $ case q of
       StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
       SystemOverview -> Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession)
       _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left (Ended NoAnswer)) (Just NoAnswer)))
