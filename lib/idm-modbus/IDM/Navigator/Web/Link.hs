@@ -42,8 +42,6 @@ module IDM.Navigator.Web.Link
     sessionRequests,
 
     -- * The link
-    LinkState,
-    holding,
     LinkOn,
     Link,
     newLink,
@@ -143,10 +141,9 @@ data LinkOn s v = Link
 
 type Link = LinkOn Session SessionView
 
--- | A link in the state given; 'holding' 'Nothing' for one that opens its
--- session when first asked.
-newLink :: LinkRequests IO s v -> LinkState s Ending -> IO (LinkOn s v)
-newLink rq st = (\c -> Link c (askOn rq) (levelWritesOn rq)) <$> newLinkCore (linkSessions rq) st
+-- | A link that opens its session when first asked.
+newLink :: LinkRequests IO s v -> IO (LinkOn s v)
+newLink rq = (\c -> Link c (askOn rq) (levelWritesOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
 
 -- | Close the session the link holds, once the call in progress, if any, has
 -- returned. The link opens a new one when next asked.
@@ -155,7 +152,7 @@ closeLink = closeLinkCore . linkCore
 
 -- | A link for the action given, closed when it returns or throws.
 withLinkOn :: LinkRequests IO s v -> (LinkOn s v -> IO a) -> IO a
-withLinkOn rq = bracket (newLink rq (holding Nothing)) closeLink
+withLinkOn rq = bracket (newLink rq) closeLink
 
 -- | 'withLinkOn' the controller, a session made by the action given.
 withLink :: IO (Either Failure Session) -> (Link -> IO a) -> IO a

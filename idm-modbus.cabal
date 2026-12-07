@@ -70,6 +70,18 @@ library core
     , template-haskell  <2.24
     , text              <2.2
 
+-- What the test suite needs of a link and a consumer must not reach: the
+-- core of a link runs any action on its session, and a link's state may
+-- hold a session its caller keeps.
+library internal
+  import:          lib
+  exposed-modules: IDM.Navigator.Link.Core
+  hs-source-dirs:  lib/internal
+  build-depends:
+    , base  >=4.7 && <5
+    , text  <2.2
+    , time  <1.15
+
 library
   import:             lib
   reexported-modules:
@@ -95,7 +107,6 @@ library
 
   other-modules:
     IDM.Navigator.Client.Internal
-    IDM.Navigator.Link.Core
     IDM.Navigator.Table.Parse
     IDM.Navigator.Target.Splice
     IDM.Navigator.Web.Connection
@@ -103,19 +114,20 @@ library
 
   hs-source-dirs:     lib/idm-modbus
   build-depends:
-    , aeson             <2.3
-    , async             >=2.2 && <2.3
-    , base              >=4.7 && <5
-    , bytestring        <0.13
-    , containers        <0.8
+    , aeson                <2.3
+    , async                >=2.2 && <2.3
+    , base                 >=4.7 && <5
+    , bytestring           <0.13
+    , containers           <0.8
     , idm-modbus:core
-    , network           <3.3
-    , stm               <2.6
-    , template-haskell  <2.24
-    , text              <2.2
-    , time              <1.15
-    , unix              <2.9
-    , websockets        <0.14
+    , idm-modbus:internal
+    , network              <3.3
+    , stm                  <2.6
+    , template-haskell     <2.24
+    , text                 <2.2
+    , time                 <1.15
+    , unix                 <2.9
+    , websockets           <0.14
 
 -- The lines of the captures the executables print, and the fields they
 -- share: evidence of what the controller answered, and no interface.
@@ -238,6 +250,7 @@ test-suite idm-modbus-test
     , idm-modbus:capture
     , idm-modbus:cli
     , idm-modbus:core
+    , idm-modbus:internal
     , idm-modbus:schedule
     , network
     , text

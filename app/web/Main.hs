@@ -13,6 +13,7 @@ import Control.Exception (finally, handle, onException)
 import Data.Aeson (encode)
 import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy.Char8 as BL
+import Data.IORef (atomicModifyIORef', newIORef)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (getZonedTime)
@@ -25,7 +26,7 @@ import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Fachmann
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SkipReason (..), closeLink, holding, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SkipReason (..), closeLink, newLink, sessionRequests)
 import IDM.Navigator.Web.Rounds (Period (..))
 import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
@@ -284,14 +285,17 @@ watch host pin period queries hold = do
   let opening = open defaultPace host webPort pin
   -- a PIN that is refused now will be refused at every round
   first <- opening
-  held <- case (first, hold) of
+  case (first, hold) of
     (Left e@(NotAuthorized _), _) -> die (failureText e)
-    (Left e, AsItIs) -> Nothing <$ complain (failureText e)
+    (Left e, AsItIs) -> complain (failureText e)
     -- the level must be read before anything is sent
     (Left e, HoldFachmann) -> die (failureText e)
-    (Right s, AsItIs) -> Just s <$ warn (sessionView s)
-    (Right s, HoldFachmann) -> pure (Just s)
-  link <- newLink (sessionRequests opening) (holding held)
+    (Right _, _) -> pure ()
+  -- the link's first opening takes the session opened here, and warns where
+  -- it runs other software
+  pending <- newIORef (either (const Nothing) Just first)
+  let handedOver = atomicModifyIORef' pending (\s -> (Nothing, s)) >>= maybe opening (pure . Right)
+  link <- newLink (sessionRequests handedOver)
   let reading :: IO ()
       reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
   flip finally (closeLink link) $ case hold of

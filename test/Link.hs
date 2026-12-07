@@ -148,7 +148,7 @@ viewed :: IO Check
 viewed = do
   f <- newFake
   let rq = fakeRequests f 0 (answering 0)
-  link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = show . (* 10)}} (holding Nothing)
+  link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = show . (* 10)}}
   r <- readAt link register1100
   pure
     ( "a link's reply and events carry the view of its session",
@@ -164,7 +164,7 @@ sentAfterWait = do
   f <- newFake
   entered <- newEmptyMVar
   let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 200000) >> pure (Right (B.pack [0, 1]))}
-  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  link <- newLink (fakeRequests f 0 answers)
   other <- concurrently (readAt link register1100)
   takeMVar entered
   asked <- getMonotonicTime
@@ -187,7 +187,7 @@ sentAfterWait = do
 overlap :: IO Check
 overlap = do
   f <- newFake
-  link <- newLink (fakeRequests f 0 (answering 0.002)) (holding Nothing)
+  link <- newLink (fakeRequests f 0 (answering 0.002))
   readers <- concurrently (replicateM 20 (readAt link register1100))
   writes <- concurrently (replicateM 10 (writeTo link PvSurplus (Real 1) >> readAt link register1100))
   rs <- readers
@@ -207,7 +207,7 @@ overlap = do
 pacing :: IO Check
 pacing = do
   f <- newFake
-  link <- newLink (fakeRequests f 0.02 (answering 0)) (holding Nothing)
+  link <- newLink (fakeRequests f 0.02 (answering 0))
   a <- concurrently (replicateM 8 (readAt link register1100))
   b <- concurrently (replicateM 8 (readAt link register1100))
   _ <- a
@@ -231,7 +231,7 @@ endedByWrite :: IO Check
 endedByWrite = do
   f <- newFake
   let answers = (answering 0) {writeAnswer = \s -> pure (if s == 1 then Left (Ended NoAnswer) else Right ())}
-  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  link <- newLink (fakeRequests f 0 answers)
   w <- writeTo link PvSurplus (Real 1)
   closed <- readIORef (fakeClosed f)
   r <- readAt link register1100
@@ -253,7 +253,7 @@ interrupted = do
   entered <- newEmptyMVar
   never <- newEmptyMVar
   let answers = (answering 0) {readAnswer = \s -> if s == 1 then putMVar entered () >> takeMVar never else pure (Right (B.pack [0, 1]))}
-  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  link <- newLink (fakeRequests f 0 answers)
   done <- newEmptyMVar
   reader <- forkIO (try (readAt link register1100) >>= putMVar done)
   takeMVar entered
@@ -278,7 +278,7 @@ interrupted = do
 blockedReport :: IO Check
 blockedReport = do
   f <- newFake
-  link <- newLink (fakeRequests f 0 (answering 0)) (holding Nothing)
+  link <- newLink (fakeRequests f 0 (answering 0))
   release <- newEmptyMVar
   reported <- newEmptyMVar
   blocked <- concurrently $ readRound (roundRequestsOn link) (\_ -> putMVar reported () >> takeMVar release) [register1100]
@@ -300,7 +300,7 @@ finalsBehindRequest = do
   entered <- newEmptyMVar
   let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >> threadDelay 300000 >> pure (Right (B.pack [0, 1]))}
       finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
-  link <- newLink (fakeRequests f 0 answers) (holding Nothing)
+  link <- newLink (fakeRequests f 0 answers)
   events <- newIORef []
   reader <- concurrently (readAt link register1100)
   let step _ _ = takeMVar entered >> pure (Left "done")

@@ -145,11 +145,14 @@ The modules stack, each refusing to know the next one's business:
   caller to report once the lock is released, and names the session by a
   `SessionView`, its software, never the session itself. It is parametric in its
   session, `LinkOn s v` over a `LinkRequests`, so the test suite runs it
-  on a fake from several threads. What does not depend on the channel,
-  the lock and what it does with the session, is the hidden
-  `IDM.Navigator.Link.Core`, generic in the session, its view and its
-  ending, for the web backend's link to share; it runs any action on the
-  session, which is why the package does not expose it.
+  on a fake from several threads. `newLink` takes no session: a link
+  opens its own. What does not depend on the channel, the lock and what it
+  does with the session, is `IDM.Navigator.Link.Core`, generic in the
+  session, its view and its ending, for the web backend's link to share.
+  It runs any action on the session, and its `holding` hands a link a
+  session the caller keeps, which is why it lives in `lib/internal/`, the
+  private sublibrary `internal`, which the library depends on and does not
+  re-export, and the test suite reaches.
 - `IDM.Navigator.Rounds` — reading what each part of a program needs, round
   after round: the union of the `Need`s due once per `Period`, a need due
   `Every` so many rounds, through a link, and each part handed the reads it

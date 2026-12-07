@@ -140,11 +140,14 @@ Nothing has been released yet; this is the package as it stands.
   session, never the session, so that nothing asks it but through the link.
   An `Exchange` says when its request went out, a `SentAt` on the local and
   the monotonic clock, after the wait for the lock and the pause. `withLink` makes one of the controller,
-  `LinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
+  `newLink` and `withLinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
   channel, how they open, close, end, idle and pace, and its reads and
-  writes. `readStep` makes a read of it in any monad, for the test suite.
-  What does not depend on the channel is a module of its own, hidden,
-  which the web backend's link shares.
+  writes. A link opens its session when first asked, and takes none from
+  its caller, which would ask on it beside the lock.
+  `readStep` makes a read of it in any monad, for the test suite.
+  What does not depend on the channel is a module of its own, in a private
+  sublibrary, which the web backend's link shares and the test suite
+  reaches.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or
   `'EepromCycle`, with a constructor per row of
   `data/navigator-10-targets.tsv`: `PvSurplus` at 74, `PvTarget` at 88 and
@@ -258,7 +261,8 @@ Nothing has been released yet; this is the package as it stands.
   runs the table's software, and skip with `SoftwareDiffers` otherwise. A
   level write holds the lock for all its requests, but an entry near the
   hour waits for it to turn with the lock released. `withLink` makes one of
-  the controller, `LinkOn` one of any session, with a `LinkRequests`.
+  the controller, `newLink` and `withLinkOn` one of any session, with a
+  `LinkRequests`; as on Modbus, a link opens its session itself.
 - `IDM.Navigator.Web.Rounds`, what `IDM.Navigator.Rounds` is for Modbus,
   for the web backend: `rounds` asks the union of the queries of the
   `Need`s due once per `Period` through a web link, and hands each need the
