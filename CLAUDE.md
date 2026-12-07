@@ -254,9 +254,11 @@ and `tools/runtable.py` lines up what it wrote with what the controller did.
 `idm-drive` ships with the package and computes 74 from 4122, the PV a
 phase states less the heat pump's draw, and stays a measurement all the
 same: the schedule, fixed before the run, states what it computes and when. The
-schedule, its parser and its step are the private sublibrary `schedule`,
-which a consumer does not reach, and the loop they run on,
-`IDM.Navigator.Drive`, holds no strategy.
+schedule, its parser, its step, and the drive that steps it, in which rounds
+and on what it reads of them, are the private sublibrary `schedule`, which a
+consumer does not reach, and the loop they run on, `IDM.Navigator.Drive`,
+holds no strategy. `app/drive` keeps the arguments, the signals, the
+printing and the link.
 
 ## Things the wire does that surprise people
 

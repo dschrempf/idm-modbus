@@ -54,6 +54,7 @@ import IDM.Navigator.Link.Core (holding)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
+import IDM.Navigator.Schedule.Drive
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
@@ -1698,6 +1699,27 @@ driveChecks = do
     rig (Rigged (const False) [] [] []) [s1] [] [float, word, word, float, word] $ \_ rq report ->
       driveWith rq report (Period 10) [needEvery (Every 2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
   (releasedThrowing, c16) <- rig (Rigged (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
+  let twoPhases =
+        either (error . unlines) id . parseSchedule . T.pack $
+          withPhases [["target = 1.0", "surplus = 1.0", "until = \"start\""], ["target = -0.5", "surplus = 2.0", "until = \"stop\""]]
+      aus = Right (B.pack [0, 0])
+      ein1 = Right (B.pack [0, 1])
+      drawn = Right (B.pack [0, 0, 0, 0])
+  steps <- newIORef []
+  -- the second round reads Ein, then loses the session on 4122
+  (scheduled, c19) <-
+    rig (Rigged (const False) [] [] []) [s1, s2] [] [aus, drawn, ein1, Left (Ended NoAnswer), ein1, drawn, aus, drawn] $ \run rq report -> do
+      begun <- run (gets controllerClock)
+      d <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
+      (,) begun <$> driveWith rq report (scheduleRound twoPhases) [] d
+  stepped <- reverse <$> readIORef steps
+  othersSteps <- newIORef []
+  -- on other software, until the report of a second session stops the drive
+  (_, c20) <-
+    rig (Rigged (== SawOpened s2) [] [] []) [] [] [aus, drawn, ein1, drawn] $ \_ rq report -> do
+      d <- scheduleDrive (const False) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
+      driveWith rq report (scheduleRound twoPhases) [] d
+  steppedOnOthers <- readIORef othersSteps
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
         do
@@ -1811,6 +1833,24 @@ driveChecks = do
               expect (fromException =<< releasedThrown r) (Just Signalled)
               expect (releasedWrites r) [Written c (Right (Sent Confirmed)) | c <- exampleFinals]
           expect (writesOf c16) ((s1, 88, Real 0) : finalsOn s2)
+      ),
+      ( "a schedule steps only in a round that can write, so a phase's 88 waits for one, and none on other software; its observation is stamped with the send time of 1100",
+        do
+          expect (map registerAddress observedRegisters) [Address 1100, Address 4122]
+          expect (either (const Nothing) (reason . snd) scheduled) (Just Stopped)
+          expect (writesOf c19) ([(s1, 88, Real 1), (s1, 74, Real 1), (s2, 88, Real (-0.5)), (s2, 74, Real 2)] <> finalsOn s2)
+          expect (skipped c19) []
+          expect (length steppedOnOthers) 0
+          expect (writesOf c20) []
+          expect (map fst (skipped c20)) [t | Command t _ <- exampleFinals]
+          let phases = schedulePhases twoPhases
+          expect (map steppedEvents stepped) [[BeganPhase 0 (NE.head phases)], [CompressorStarted, BeganPhase 1 (phases NE.!! 1)], [CompressorStopped]]
+          case scheduled of
+            Left e -> Left ("threw " <> show e)
+            Right (begun, _) ->
+              expect
+                (map (observedAt . steppedObservation) stepped)
+                [Instant (ML.sentMonotonic (askedTime a) - begun) | st <- stepped, a <- roundReads (steppedRound st), registerAddress (askedRegister a) == Address 1100]
       ),
       ( "a report that throws on a round's retirement or loss of a session leaves it closed",
         do

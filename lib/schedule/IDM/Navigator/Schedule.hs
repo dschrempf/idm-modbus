@@ -9,7 +9,8 @@
 -- starts or stops, and the values all three get on every exit. A schedule
 -- is a measurement, not a strategy, so it lives in a private sublibrary and
 -- the package does not expose it. @IDM.Navigator.Schedule.Parse@ reads one
--- from a file, @IDM.Navigator.Schedule.Step@ runs it round by round.
+-- from a file, @IDM.Navigator.Schedule.Step@ runs it round by round, and
+-- @IDM.Navigator.Schedule.Drive@ makes it a drive.
 module IDM.Navigator.Schedule
   ( Schedule (..),
     Period (..),

@@ -14,8 +14,9 @@
 -- by 'eventLine'. The executable keeps the clocks, the printing and the
 -- signals.
 --
--- The schedule is stepped only in a round with a writable session, so a
--- round that cannot write leaves no line for what it held back: its
+-- The schedule is stepped only in a round with a writable session
+-- ('IDM.Navigator.Schedule.Drive.scheduleDrive'), so a round that cannot
+-- write leaves no line for what it held back: its
 -- @session@, @lost@ or @unopened@ line implies it. A @retired@ line, with the
 -- seconds the session had been idle, precedes the @session@ line of the one
 -- opened in its place. Outside the finals, a

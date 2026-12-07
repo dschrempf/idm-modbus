@@ -17,29 +17,27 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.ByteString.Lazy.Char8 as BLC
 import Data.Either (isRight)
-import Data.IORef (newIORef, readIORef, writeIORef)
-import Data.List (find, intercalate)
+import Data.List (intercalate)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (ZonedTime, getZonedTime)
-import Data.Word (Word16)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value)
 import IDM.Navigator.Cli (warn)
-import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
-import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, drive)
+import IDM.Navigator.Client (SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
+import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Link (LinkEventOn (..), SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
+import IDM.Navigator.Schedule.Drive
 import IDM.Navigator.Schedule.Log
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode)
-import qualified IDM.Navigator.Table as Table
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
@@ -111,38 +109,21 @@ run host path (text, s) = do
   let line l = withMVar lock (const (BLC.putStrLn (encodingToLazyByteString l)))
       emitAt t entry = line (eventLine t entry)
       emit entry = getZonedTime >>= \t -> emitAt t entry
-  driver <- either (\e -> hPutStrLn stderr e >> exitFailure) pure (traverse readable [1100, 4122])
   pid <- getProcessID
   -- the drive records the signal, and its finals run on its interruption
   myThreadId >>= interruptOnSignals (emit . signalEntry . signalName)
   emit (beginEntry pid path text)
-  begun <- getMonotonicTime
-  progress <- newIORef notBegun
-  let -- A round whose commands could not go out is not stepped, so a phase's
-      -- 88, which goes in its first round only, waits for one that can write.
-      -- The schedule is fixed before the run, so what its writes came to
-      -- does not steer it; the log has them.
-      stepping _ r
-        | Just session <- roundSession r,
-          Right _ <- viewWritable session = do
-            o <- observation begun r
-            (p', es, result) <- (\p -> step s p o) <$> readIORef progress
-            writeIORef progress p'
-            mapM_ (stepEvent emitAt r) es
-            pure result
-        | otherwise = pure (Right [])
-      opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
+  scheduled <- scheduleDrive (isRight . viewWritable) getMonotonicTime (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
+  let opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
   finish <-
     drive
       opening
       (driveEvent line emit)
       (scheduleRound s)
       [need (scheduleWatch s) (const (pure ()))]
-      (Drive driver stepping (finalCommands (scheduleFinal s)) defaultReopening)
+      scheduled
   emit (endEntry finish)
   exitWith (exitCode finish)
-  where
-    readable n = either (const (Left (show n <> ": not readable"))) Right (Table.readableAt n)
 
 -- | 0 where the schedule or the compressor ended the drive, the shell's
 -- status of the signal where one did, and 1 for an error.
@@ -153,23 +134,6 @@ exitCode f = case f of
     Just i -> interruptionExitCode (i :: Interruption)
     Nothing -> ExitFailure 1
 
--- | What the schedule sees of a round: 1100 and 4122, and the time the read
--- of 1100 went out, on the monotonic clock, since the drive began.
-observation :: Double -> Round -> IO Observation
-observation begun r = do
-  now <- getMonotonicTime
-  pure
-    Observation
-      { observedAt = Instant (maybe now (sentMonotonic . askedTime) (askedOf r 1100) - begun),
-        observedCompressor = compressorOf =<< readingAt 1100,
-        observedDraw = drawOf =<< readingAt 4122
-      }
-  where
-    readingAt a = either (const Nothing) (Just . answerReading) . sampleResult =<< roundSample r (Address a)
-
-askedOf :: Round -> Word16 -> Maybe Asked
-askedOf r a = find ((== Address a) . registerAddress . askedRegister) (roundReads r)
-
 -- | The line of what the step did. The run's start and stop are stamped with
 -- the time the read of 1100 went out.
 stepEvent :: Emit -> Round -> Event -> IO ()
@@ -178,7 +142,7 @@ stepEvent emitAt r e = case e of
   CompressorStopped -> at1100
   _ -> getZonedTime >>= \t -> emitAt t (stepEntry e)
   where
-    at1100 = maybe getZonedTime (pure . sentLocal . askedTime) (askedOf r 1100) >>= \t -> emitAt t (stepEntry e)
+    at1100 = maybe getZonedTime (pure . sentLocal) (compressorSent r) >>= \t -> emitAt t (stepEntry e)
 
 -- | The line of what the drive did: a read as a watch writes it, and the
 -- rest as events. The finals ignore SIGINT, SIGTERM and SIGHUP from their

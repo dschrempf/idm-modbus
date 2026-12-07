@@ -9,7 +9,8 @@
 -- 'step' is pure, so the test suite runs a schedule without a machine. It
 -- sees of a round only what the schedule reads, the 'Observation', and
 -- answers with the commands to send after the round, or why the schedule
--- ended.
+-- ended. "IDM.Navigator.Schedule.Drive" makes the observation and decides
+-- which rounds are stepped.
 module IDM.Navigator.Schedule.Step
   ( -- * A round as the schedule sees it
     Observation (..),
