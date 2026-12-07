@@ -194,7 +194,8 @@ Nothing has been released yet; this is the package as it stands.
   ended. The package builds on a POSIX system only.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
   websocket on port 61220, `webPort`, which `open` and `withSession` take
-  as the Modbus session takes 502. `Query` has a constructor for each read,
+  as the Modbus session takes 502, and which tries each address the host
+  resolves to in turn, as a Modbus connection does. `Query` has a constructor for each read,
   `overview`, `detail` and `traverse`, and none for `save` or `execute`.
   Settings arrive with the manufacturer's parameter identifier, and info
   pages parse to rows of designator, label, value and unit. A setting the
