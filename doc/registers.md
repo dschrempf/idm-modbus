@@ -97,7 +97,7 @@ which the page does not list and the table leaves out.
 
 ### 4122
 
-`Aktuelle Leistungsaufnahme Wärmepumpe` is the inverter's motor power: it
+`Elektrische Gesamtleistung Wärmepumpe` is the inverter's motor power: it
 follows the modulation page's `motor power` to its decimal through heating,
 hot water, defrost and the start, on both softwares
 ([2026-10-16-draw](verification/2026-10-16-draw.md),
@@ -117,9 +117,10 @@ maximum, and `decode` reads -1.0 as `NoValue`.
 
 ### 4126 and 1790
 
-4126, `thermische Leistung (Durchflusssensor)`, is computed from the heat
-sink: divided by the flow at 1072 and the spread from 1068 to 1070 it gives
-4.12 to 4.26 kJ/(kg·K), median 4.186, the specific heat of water. It reads 0
+4126, `thermische Leistung (basierend auf Durchflusssensor)`, is computed
+from the heat sink: divided by the flow at 1072 and the spread from 1068 to
+1070 it gives 4.12 to 4.26 kJ/(kg·K), median 4.186, the specific heat of
+water. It reads 0
 while the charge pump stands at its minimum with no flow, though the
 compressor runs, and goes negative in a defrost
 ([2026-10-15-heat-sink](verification/2026-10-15-heat-sink.md),
