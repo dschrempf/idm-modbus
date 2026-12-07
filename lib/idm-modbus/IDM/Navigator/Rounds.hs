@@ -91,7 +91,8 @@ data RoundOn v = Round
   { -- | every register asked, each once, in the order given
     roundReads :: [AskedOn v],
     -- | the session the round's last read went out on, where that read did
-    -- not end it; 'Nothing' if it was lost or none could be opened
+    -- not end it; 'Nothing' if it was lost or none could be opened, and
+    -- where the round asked nothing
     roundSession :: Maybe v
   }
 

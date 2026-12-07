@@ -165,8 +165,9 @@ Nothing has been released yet; this is the package as it stands.
   after round what its needs due and its step name, hands the step its reads
   and what the last round's commands came to, each a `Written`, and writes
   the `Command`s it answers with, each to a `Target 'Free`, through the
-  same link, after a round that ended with a session and only where its
-  software is the table's; a command it cannot send is `Skipped`. On every
+  same link, unless the round's read found no session or lost it, and only
+  where its software is the table's; after a round that read nothing, the
+  link opens a session for them. A command it cannot send is `Skipped`. On every
   exit, the step's own end or an exception, a signal's included, it writes
   the final values in their order, letting the link open a session for
   them where none is, as often and as far apart as the drive's `Reopening`

@@ -21,11 +21,13 @@
 -- 'Control.Exception.bracket'.
 --
 -- A command goes to a free target only, so a loop that renews its values
--- cannot wear out an EEPROM register. It goes out only after a round that
--- ended with a session, and only where the link's session runs the software
--- the table describes; otherwise it is skipped, and nothing is sent. Other
--- software comes with an update, which restarts the controller and resets
--- 74 to 0 and 4108 to -1 (@doc\/verification\/2026-11-07-restart.md@).
+-- cannot wear out an EEPROM register. After a round that read nothing,
+-- the link opens a session for it where it holds none. It is skipped, and
+-- nothing sent, after a round whose read found no session or lost it, and
+-- where the link's session runs other software than the table describes.
+-- Other software comes with an update, which restarts the controller and
+-- resets 74 to 0 and 4108 to -1
+-- (@doc\/verification\/2026-11-07-restart.md@).
 --
 -- Nothing here prints, and nothing installs a signal handler: a signal
 -- reaches a drive as the exception its handler throws, and the program that
@@ -62,6 +64,7 @@ import Control.Concurrent (threadDelay)
 import Control.Exception (SomeException, mask, mask_, throwIO, try)
 import Control.Monad (void)
 import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.Maybe (isNothing)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Navigator.Client (Session, SessionView)
@@ -171,10 +174,11 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 -- the order it answers. The first round begins at once; a round that
 -- overran its period starts the next at once.
 --
--- The commands of a round that ended without a session are skipped. A
--- write whose failure ended the connection skips the commands after it,
--- and the next round's first read opens a new session. The step of the
--- next round is handed what each command came to.
+-- The commands of a round whose read found no session, or lost it, are
+-- skipped; those of a round that read nothing go out. A write whose failure
+-- ended the connection skips the commands after it, and the next round's
+-- first read opens a new session. The step of the next round is handed
+-- what each command came to.
 --
 -- The finals go out on every exit, as in 'Control.Exception.finally', and
 -- as 'release' writes them, with the drive's 'driveReopening'. A program
@@ -200,7 +204,7 @@ driveWith rq report (Period seconds) needs d = do
         case stepped of
           Left why -> pure why
           Right cs -> do
-            written <- maybe (mapM (skip NoSession) cs) (const (sending cs)) (roundSession r)
+            written <- if lost r then mapM (skip NoSession) cs else sending cs
             next <- driveMonotonicClock rq
             go (n + 1) written (max (due + fromIntegral seconds) next)
       sending [] = pure []
@@ -224,6 +228,8 @@ driveWith rq report (Period seconds) needs d = do
       (Right r, Nothing) -> Finished r
   where
     link = driveLink rq
+    -- a round that read nothing holds no session either
+    lost r = not (null (roundReads r)) && isNothing (roundSession r)
     rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq)
 
 -- | What the finals came to.
