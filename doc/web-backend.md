@@ -15,11 +15,11 @@ controller's JavaScript names five commands: three read, `overview`,
 `detail` and `traverse`, and two write, `save` and `execute`
 ([2026-09-20-webapi](verification/2026-09-20-webapi.md)). `overview` on a
 menu yields its children, `detail` on a leaf its value, unit, limits and
-`param`. `IDM.Navigator.Web` has a constructor for each read and none for a
-write; the two writes of `IDM.Navigator.Web.Level` are the exception. Nor
-does it, or `tools/webprobe.py`, send two reads: `relaytest`/`overview`,
-which opens the relay test, and `authentication`/`overview`, which asks with
-`userlevel` 4.
+`param`. `IDM.Navigator.Web` has a constructor for each read the library
+needs and none for a write; the two writes of `IDM.Navigator.Web.Level` are
+the exception. Nor does it, or `tools/webprobe.py`, send two reads:
+`relaytest`/`overview`, which opens the relay test, and
+`authentication`/`overview`, which asks with `userlevel` 4.
 
 Unlike Modbus TCP, the websocket stays open while idle: a watch every 60 s,
 with nothing sent between rounds, read every round on one connection

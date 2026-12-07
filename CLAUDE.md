@@ -112,9 +112,12 @@ The modules stack, each refusing to know the next one's business:
   connection, and later requests fail unsent. `IDM.Modbus.TCP` is what a
   consumer may reach of it: the vocabulary of a request and its failure, no
   connection, so neither connecting nor reading nor writing.
-- `IDM.Navigator.Register` — the manual's vocabulary as types, plus `decode`
-  and its inverse `encode`. Every distinction the manual draws in prose or a
-  footnote is a constructor, so a caller cannot silently ignore it.
+- `IDM.Navigator.Register` — the manual's vocabulary as types, plus
+  `asWritten`, a read's bytes as the wire carries them, its inverse
+  `encode`, and `decode`, which adds the conventions the manual leaves out:
+  a sentinel decodes to `NoValue`, which nothing encodes. Every distinction
+  the manual draws in prose or a footnote is a constructor, so a caller
+  cannot silently ignore it.
 - `IDM.Navigator.Table` — parses the TSVs at compile time, so a row that does
   not parse fails the build; exposes `navigator10`, `readable`,
   `presentOnReference`, what the reference machine answered for,
@@ -183,13 +186,17 @@ The modules stack, each refusing to know the next one's business:
   writes the finals, as an `Interruption`, and all three are ignored from
   then on. Nothing in the package installs it of its own accord.
 
-The web backend has a stack of its own beside it, joined to the first only by
-`Host` and by the parameter identifier:
+The web backend has a stack of its own beside it. It takes from the first
+`Host` and `Port` and the socket's opening, the parameter identifier, the
+table's software, `myIdmAddress`, which its redaction reads, the setting ids
+`IDM.Navigator.Table.Parse` splices from `data/navigator-10-settings.tsv`,
+`IDM.Navigator.Duration`, and the cores of the link and the rounds:
 
 - `IDM.Navigator.Web` — the protocol's vocabulary: `Query`, which has a
-  constructor for each read and none for `save` or `execute`, rendered through
-  a private type of the three read commands, and parsers that hand back an
-  answer they do not recognize rather than read it as empty.
+  constructor for each read the library needs and none for `save` or
+  `execute`, rendered through a private type of the three read commands, and
+  parsers that hand back an answer they do not recognize rather than read it
+  as empty.
 - `IDM.Navigator.Web.Connection` — the websocket; sends any JSON, so the
   package does not expose it.
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the
