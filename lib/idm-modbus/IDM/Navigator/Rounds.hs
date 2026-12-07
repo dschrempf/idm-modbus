@@ -63,8 +63,8 @@ import Data.List (find)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Address, Ending)
-import IDM.Navigator.Client (Sample (..), SessionView)
-import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), readAt)
+import IDM.Navigator.Client (OpenFailure, Sample (..), SessionView)
+import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
 import IDM.Navigator.Register (Register (..))
 import IDM.Navigator.Rounds.Core (Every (..), Period (..))
 import qualified IDM.Navigator.Rounds.Core as Core
@@ -123,14 +123,14 @@ data RoundEventOn v
   | -- | what the link did with its session: before a read, or, as a
     -- 'SessionDropped', after the read that ended it. A round whose read
     -- found no session, or lost it, asks nothing more.
-    LinkDid (LinkEventOn v Ending)
+    LinkDid (LinkEventOn v OpenFailure Ending)
 
 type RoundEvent = RoundEventOn SessionView
 
 -- | The requests a round is made of.
 data RoundRequests m v = RoundRequests
   { -- | a read through the link
-    readThrough :: Register -> m (Reply v Ending Sample),
+    readThrough :: Register -> m (LinkReply v Sample),
     localClock :: m ZonedTime,
     -- | seconds
     monotonicClock :: m Double,

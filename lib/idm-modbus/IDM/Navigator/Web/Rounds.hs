@@ -104,7 +104,7 @@ data RoundEventOn v
     -- 'SessionDropped', after the query that ended it. A round whose query
     -- found no session asks nothing more; one that lost its session goes
     -- on, on a new one.
-    LinkDid (LinkEventOn v Ending)
+    LinkDid (LinkEventOn v Failure Ending)
 
 type RoundEvent = RoundEventOn SessionView
 

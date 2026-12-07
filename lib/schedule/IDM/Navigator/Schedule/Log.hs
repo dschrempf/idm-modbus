@@ -50,7 +50,7 @@ import qualified Data.Aeson.Encoding as E
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
-import IDM.Navigator.Capture (endingText, hex, number, object, software, stamp, value, watchLineOn)
+import IDM.Navigator.Capture (endingText, hex, number, object, openFailureText, software, stamp, value, watchLineOn)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..))
@@ -99,7 +99,8 @@ driveEntry softwareOf writableOn e = case e of
             ("writable", E.bool (writableOn s))
           ]
       )
-  RoundEvent (LinkDid (SessionNotOpened why)) -> Right (Entry "unopened" [("why", E.text why)])
+  RoundEvent (LinkDid (SessionNotOpened why)) -> Right (Entry "unopened" [("why", E.string (openFailureText why))])
+  RoundEvent (LinkDid (SessionOpeningThrew what)) -> Right (Entry "unopened" [("why", E.string what)])
   RoundEvent (LinkDid (SessionDropped why)) -> Right (Entry "lost" [("why", E.string (endingText why))])
   RoundEvent (LinkDid (SessionRetired _ idle)) -> Right (Entry "retired" [("idle", number idle)])
   Wrote (Command t v) o ->

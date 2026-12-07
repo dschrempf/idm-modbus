@@ -46,7 +46,7 @@ module IDM.Modbus.TCP.Internal
 where
 
 import Control.Applicative ((<|>))
-import Control.Exception (Exception, IOException, bracket, bracketOnError, onException, try)
+import Control.Exception (IOException, bracket, bracketOnError, onException, try)
 import Data.Bits ((.&.), (.|.))
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
@@ -155,8 +155,6 @@ data Failure
   | -- | not sent: the connection had ended
     Unsent Ending
   deriving (Show, Eq)
-
-instance Exception Failure
 
 -- | Why a connection ended. Each leaves the stream out of step, or gone: an
 -- answer still on its way would be taken for the answer to the next request.

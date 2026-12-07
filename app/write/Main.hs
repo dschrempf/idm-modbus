@@ -65,8 +65,9 @@ run host addrArg valueArg consent = case plan addrArg valueArg consent of
         <> " 300000 cycles. Repeat with --eeprom."
   Right (Plan t v) -> do
     let reg = targetRegister t
-    outcome <- withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit $ \s ->
-      either (die . refusal) (\w -> write w t v) (writable s)
+    outcome <-
+      withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit (\s -> either (die . refusal) (\w -> write w t v) (writable s))
+        >>= either (die . ("no session, nothing written: " <>) . show) pure
     let (line, ok) = report reg (targetCost t) v outcome
     putStrLn (describe reg <> ": " <> line)
     if ok then pure () else exitFailure

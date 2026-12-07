@@ -63,11 +63,11 @@ import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
 -- | The requests a hold is made of, on sessions viewed as @v@ that end for
 -- reasons of type @e@.
 data HoldRequests m v e = HoldRequests
-  { holdStatus :: m (Reply v e (Either Failure Status)),
+  { holdStatus :: m (Reply v Failure e (Either Failure Status)),
     -- | 'Link.enterFachmann'
-    holdEnter :: m (Reply v e (Either Failure Entry)),
+    holdEnter :: m (Reply v Failure e (Either Failure Entry)),
     -- | 'Link.leaveFachmann'
-    holdLeave :: m (Reply v e (Either Failure Exit)),
+    holdLeave :: m (Reply v Failure e (Either Failure Exit)),
     -- | whether the level may be changed on a session of the view
     holdWritable :: v -> Bool,
     -- | let go of the session held, so that the next request opens another
@@ -106,7 +106,7 @@ data HoldEventOn v e
     ExitNotLeft NotLeft
   | -- | what the link did with its session for the hold, as
     -- "IDM.Navigator.Web.Link" reports it
-    HoldLink (LinkEventOn v e)
+    HoldLink (LinkEventOn v Failure e)
   deriving (Show, Eq)
 
 type HoldEvent = HoldEventOn SessionView Ending
@@ -159,7 +159,9 @@ unleft = either LeaveUnreadAfter LeaveUnchanged
 -- | Why 'withFachmann' did not run its action. Nothing was sent but where
 -- 'HeldNotLeft' says so.
 data NotHeld v
-  = -- | no session could be opened
+  = -- | no session could be opened, and the link said why
+    HeldNotOpened Failure
+  | -- | no session, and the reply named no failure to open one
     HeldNoSession
   | -- | the level could not be read
     HeldUnread Failure
@@ -224,7 +226,7 @@ withFachmannOn rq report action =
         either (throwIO :: SomeException -> IO b) (pure . Right) r
 
 -- | What the link did with its session in a call, as the hold reports it.
-linked :: (HoldEventOn v e -> IO ()) -> Reply v e a -> IO ()
+linked :: (HoldEventOn v e -> IO ()) -> Reply v Failure e a -> IO ()
 linked report = mapM_ (report . HoldLink) . replyBefore
 
 -- | A loss the request caused, as the hold reports it.
@@ -237,7 +239,7 @@ begin rq report = do
   reply <- holdStatus rq
   linked report reply
   case replyResult reply of
-    Left _ -> pure (Left HeldNoSession)
+    Left _ -> pure (Left (maybe HeldNoSession HeldNotOpened (lastFailure reply)))
     Right x -> do
       dropped report x
       case exchangeResult x of
@@ -266,6 +268,12 @@ begin rq report = do
                 report (LevelChanged (Just (exchangeSession x)) LevelLeaving (Just Customer))
                 Right . Paused <$> holdClock rq
               after -> pure (Left (HeldNotLeft (unleft after)))
+
+-- | Why the link last failed to open a session in a call, if it did.
+lastFailure :: Reply v o e a -> Maybe o
+lastFailure reply = case reverse [why | SessionNotOpened why <- replyBefore reply] of
+  why : _ -> Just why
+  [] -> Nothing
 
 -- | The hold's rounds, the first at once, until it gives up.
 holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> Holding Double -> IO ()

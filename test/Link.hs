@@ -128,7 +128,7 @@ concurrently act = do
   pure (readMVar done)
 
 -- | The session a reply's request went out on, if it went out.
-answeredOn :: Reply Int Ending a -> Maybe Int
+answeredOn :: LinkReply Int a -> Maybe Int
 answeredOn r = either (const Nothing) (Just . exchangeSession) (replyResult r)
 
 register1100 :: Register

@@ -41,7 +41,7 @@ import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Capture (value, watchLineOn)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
-import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), Released (..), Reopening (..), SkipReason (..), Written (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
@@ -74,6 +74,7 @@ import System.Directory (listDirectory)
 import System.Environment (getArgs)
 import System.Exit (ExitCode (..), exitFailure)
 import System.FilePath (takeExtension, (</>))
+import System.IO.Error (doesNotExistErrorType, ioeSetErrorString, mkIOError)
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
 import Text.Read (readMaybe)
@@ -1033,11 +1034,11 @@ checks =
         (Right (entryOf "retired" [("idle", "11.0")]))
     ),
     ( "a session that does not open asks nothing, and the next round tries again",
-      let (rs, c) = roundsAgainst [Left (T.pack "refused")] [Right (B.pack [0, 0, 0xbf, 0])] Nothing [[register 74, register 88], [register 74]]
+      let (rs, c) = roundsAgainst [Left refusedConnect] [Right (B.pack [0, 0, 0xbf, 0])] Nothing [[register 74, register 88], [register 74]]
        in do
             expect
               (seenOf c)
-              [ SawNotOpened (T.pack "refused"),
+              [ SawNotOpened refusedConnect,
                 SawRead (Address 74) Nothing Nothing,
                 SawRead (Address 88) Nothing Nothing,
                 SawOpened (FakeSession 1),
@@ -1332,7 +1333,8 @@ data RoundRequest
 data Seen
   = SawRead Address (Maybe FakeSession) (Maybe (Either Failure B.ByteString))
   | SawOpened FakeSession
-  | SawNotOpened T.Text
+  | SawNotOpened OpenFailure
+  | SawOpeningThrew String
   | SawDropped Ending
   | SawRetired FakeSession Double
   | SawWrote Command (Outcome 'Free)
@@ -1346,7 +1348,7 @@ data Seen
 -- its answers: once they run out, an opening succeeds and a read is not
 -- answered.
 data Controller = Controller
-  { controllerOpenings :: [Either T.Text ()],
+  { controllerOpenings :: [Either OpenFailure ()],
     controllerAnswers :: [Either Failure B.ByteString],
     controllerSessions :: Int,
     -- | the sessions idle past their limit
@@ -1364,11 +1366,11 @@ data Controller = Controller
 
 -- | Rounds read one after another off the fake controller, each from the
 -- session the one before it ended with.
-roundsAgainst :: [Either T.Text ()] -> [Either Failure B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
+roundsAgainst :: [Either OpenFailure ()] -> [Either Failure B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
 roundsAgainst = roundsIdle []
 
 -- | 'roundsAgainst', with the sessions given idle past their limit.
-roundsIdle :: [FakeSession] -> [Either T.Text ()] -> [Either Failure B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
+roundsIdle :: [FakeSession] -> [Either OpenFailure ()] -> [Either Failure B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
 roundsIdle idle openings answers held regss =
   let ((done, _), c) = runState (foldM next ([], holding held) regss) (Controller openings answers 0 idle 0 [] [] [])
    in (reverse done, c)
@@ -1378,7 +1380,7 @@ roundsIdle idle openings answers held regss =
       pure (r : done, st')
 
 -- | The requests of a round of the fake controller, through a link to it.
-fakeRounds :: RoundRequests (StateT (LinkState FakeSession Ending) (State Controller)) FakeSession
+fakeRounds :: RoundRequests (StateT (LinkState FakeSession OpenFailure Ending) (State Controller)) FakeSession
 fakeRounds =
   RoundRequests
     { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> readStep fakeLink st r),
@@ -1447,6 +1449,7 @@ seenRound e = case e of
   ReadDone a -> SawRead (registerAddress (askedRegister a)) (askedSession a) (fmap answerRaw . sampleResult <$> askedSample a)
   LinkDid (SessionOpened s) -> SawOpened s
   LinkDid (SessionNotOpened why) -> SawNotOpened why
+  LinkDid (SessionOpeningThrew what) -> SawOpeningThrew what
   LinkDid (SessionDropped why) -> SawDropped why
   LinkDid (SessionRetired s idle) -> SawRetired s idle
 
@@ -1457,7 +1460,7 @@ seenRound e = case e of
 -- outcomes given, and is confirmed once they run out.
 driveAgainst ::
   [FakeSession] ->
-  [Either T.Text ()] ->
+  [Either OpenFailure ()] ->
   [Either Failure B.ByteString] ->
   [Outcome 'Free] ->
   [Register] ->
@@ -1486,7 +1489,7 @@ data Rigged = Rigged
 driveRigged ::
   Rigged ->
   [FakeSession] ->
-  [Either T.Text ()] ->
+  [Either OpenFailure ()] ->
   [Either Failure B.ByteString] ->
   [Register] ->
   [IO (Either String [Command])] ->
@@ -1499,7 +1502,7 @@ driveRiggedWith ::
   Reopening ->
   Rigged ->
   [FakeSession] ->
-  [Either T.Text ()] ->
+  [Either OpenFailure ()] ->
   [Either Failure B.ByteString] ->
   [Register] ->
   [IO (Either String [Command])] ->
@@ -1517,7 +1520,7 @@ driveRiggedWith reopening rigged writables openings answers regs steps finals = 
 rig ::
   Rigged ->
   [FakeSession] ->
-  [Either T.Text ()] ->
+  [Either OpenFailure ()] ->
   [Either Failure B.ByteString] ->
   ((forall b. State Controller b -> IO b) -> DriveRequests FakeSession FakeSession -> (DriveEventOn FakeSession -> IO ()) -> IO a) ->
   IO (Either SomeException a, Controller)
@@ -1575,8 +1578,13 @@ rig rigged writables openings answers act = do
 
 -- | What an opening whose version read got no answer comes to through
 -- 'sessionRequests', as the loopback checks find.
-versionEnded :: T.Text
-versionEnded = T.pack "user error (the connection ended while the software was read: NoAnswer)"
+versionEnded :: OpenFailure
+versionEnded = VersionReadEnded NoAnswer
+
+-- | An opening whose connect the host refused, as 'IDM.Navigator.Client.open'
+-- reports it.
+refusedConnect :: OpenFailure
+refusedConnect = CouldNotConnect (ioeSetErrorString (mkIOError doesNotExistErrorType "connect" Nothing Nothing) "Connection refused")
 
 -- | The writes a drive made of the fake controller, in order.
 writesOf :: Controller -> [(FakeSession, Word16, Value)]
@@ -1591,7 +1599,7 @@ driveChecks :: IO [Check]
 driveChecks = do
   (ended, c0) <- driveAgainst [s1] [] ein [] [register 1100] [pure (Left "done")] exampleFinals
   (thrown, c1) <- driveAgainst [s1] [] ein [] [register 1100] [pure (Right [surplusOf 1]), throwIO (userError "step")] exampleFinals
-  (unopened, c2) <- driveAgainst [] (replicate 5 (Left (T.pack "refused"))) [] [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
+  (unopened, c2) <- driveAgainst [] (replicate 5 (Left refusedConnect)) [] [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
   (other, c3) <- driveAgainst [] [] ein [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
   (_, c4) <- driveAgainst [s1, s2] [] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   let firstFinal = SawWrote (Command PvTarget (Real 0)) (Sent Confirmed)
@@ -1609,7 +1617,7 @@ driveChecks = do
   (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   (_, c13) <- driveAgainst [s1, s2] [] ein [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
   (readNothing, c18) <- driveAgainst [s1] [] [] [] [] [pure (Right [surplusOf 1]), pure (Left "done")] exampleFinals
-  (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged (const False) [] [] []) [] (replicate 5 (Left (T.pack "refused"))) [] [register 1100] [pure (Right [])] exampleFinals
+  (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged (const False) [] [] []) [] (replicate 5 (Left refusedConnect)) [] [register 1100] [pure (Right [])] exampleFinals
   (released, c15) <- rig (Rigged (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   counted <- newIORef (0 :: Int)
   let threeRounds _ _ = atomicModifyIORef' counted (\k -> (k + 1, if k >= 2 then Left "done" else Right []))
@@ -1675,7 +1683,7 @@ driveChecks = do
         do
           signalledBy reopened
           expect (writesOf c7) ((s1, 88, Real 0) : finalsOn s2)
-          expect (length [() | SawNotOpened _ <- seenOf c7]) 2
+          expect (length [() | SawNotOpened _ <- seenOf c7] + length [() | SawOpeningThrew _ <- seenOf c7]) 2
           expect (length [() | Opening <- requestsOf c7]) 4
           expect (length [() | Opening <- requestsOf c8]) 4
           expect (writesOf c8) [(s1, 88, Real 0)]
@@ -1770,13 +1778,13 @@ cadenceChecks = do
   let note x = atomicModifyIORef' seen (\xs -> (x : xs, ()))
       advance t = atomicModifyIORef' clock (\c -> (c + t, ()))
       local = zoned "2026-11-10T12:00:00.000+01:00"
-      readThrough r = do
+      answering r = do
         t <- readIORef clock
         note (Left (registerAddress r, t))
         atomicModifyIORef' costs (\cs -> (drop 1 cs, take 1 cs)) >>= mapM_ advance
         let sample = sampleOf tableView r (Right (B.pack [0, 0, 0, 0]))
         pure (ML.Reply [] (Right (ML.Exchange (FakeSession 1) (ML.SentAt local t) sample Nothing)))
-      requests = RoundRequests readThrough (pure local) (readIORef clock) (\t -> note (Right t) >> advance t)
+      requests = RoundRequests answering (pure local) (readIORef clock) (\t -> note (Right t) >> advance t)
       -- the fourth round ends the rounds, once it has read
       counted _ = do
         n <- atomicModifyIORef' started (\k -> (k + 1, k + 1))
@@ -2137,7 +2145,7 @@ logChecks = do
         do
           exactly (t' "00:00.000") (Log.beginEntry 4242 "schedules/example.toml" (T.pack text))
           event (RoundEvent (LinkDid (SessionOpened (FakeSession 1)))) >>= exactly (t' "00:00.100")
-          event (RoundEvent (LinkDid (SessionNotOpened (T.pack "connect: does not exist (Connection refused)")))) >>= exactly (t' "00:51.000")
+          event (RoundEvent (LinkDid (SessionNotOpened refusedConnect))) >>= exactly (t' "00:51.000")
           event (RoundEvent (LinkDid (SessionDropped NoAnswer))) >>= exactly (t' "00:46.600")
           expect
             (fmap (Log.eventLine (zoned (t' "00:00.100"))) (Log.driveEntry (const version) (const False) (RoundEvent (LinkDid (SessionOpened (FakeSession 1))))))
@@ -2265,7 +2273,7 @@ connectionChecks = do
       throwTo opener Signalled
       thrown <- takeMVar done
       closed <- timeout 2000000 (takeMVar rest)
-      mapM_ Client.close (either (const Nothing) Just thrown)
+      mapM_ Client.close (either (const Nothing) (either (const Nothing) Just) thrown)
       pure $ do
         expect (either fromException (const Nothing) thrown) (Just Signalled)
         expect closed (Just B.empty)
@@ -2283,7 +2291,7 @@ connectionChecks = do
       pure $ case Client.writable <$> o of
         Right (Left m) -> expect m (NotRead (DeviceException IllegalDataAddress))
         Right (Right _) -> Left "the session can write"
-        Left why -> Left ("the session did not open: " <> T.unpack why)
+        Left why -> Left ("the session did not open: " <> show why)
     pure (interrupted, unanswered, opening, ended >> refused, closed)
   pure
     [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
@@ -2400,7 +2408,7 @@ idleChecks = do
           r <- once
           closeLink link
           (,) r . reverse <$> readIORef seen
-        events = map (\e -> case e of ReadDone _ -> "read"; LinkDid (SessionOpened _) -> "opened"; LinkDid (SessionNotOpened _) -> "unopened"; LinkDid (SessionDropped _) -> "dropped"; LinkDid (SessionRetired _ _) -> "retired")
+        events = map (\e -> case e of ReadDone _ -> "read"; LinkDid (SessionOpened _) -> "opened"; LinkDid (SessionNotOpened _) -> "unopened"; LinkDid (SessionOpeningThrew _) -> "threw"; LinkDid (SessionDropped _) -> "dropped"; LinkDid (SessionRetired _ _) -> "retired")
         answered r = case [fmap answerRaw . sampleResult <$> askedSample a | a <- roundReads r] of
           [Just (Right _)] -> Right ()
           other -> Left ("expected one read, answered\n      got " <> show other)

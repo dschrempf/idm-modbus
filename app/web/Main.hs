@@ -321,7 +321,8 @@ roundEvent e = case e of
 linkEvent :: LinkEvent -> IO ()
 linkEvent l = case l of
   SessionOpened v -> warn v
-  SessionNotOpened why -> complain (T.unpack why)
+  SessionNotOpened why -> complain (failureText why)
+  SessionOpeningThrew what -> complain what
   SessionDropped _ -> pure ()
   SessionRetired _ _ -> pure ()
 
@@ -346,6 +347,7 @@ notLeftText n = case n of
 
 notHeldText :: NotHeld SessionView -> String
 notHeldText n = case n of
+  HeldNotOpened failure -> "no session: " <> failureText failure
   HeldNoSession -> "no session"
   HeldUnread failure -> failureText failure
   HeldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
