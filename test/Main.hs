@@ -120,16 +120,19 @@ signalChecks = do
     restore = mapM_ (\signal -> installHandler signal Default Nothing) [sigINT, sigTERM, sigHUP]
 
 -- | The checks of a web session against a fake backend on the loopback
--- interface, which takes any PIN, refuses the version read, and answers
--- nothing after it.
+-- interface, which refuses the PIN @bad@ and takes any other, refuses the
+-- version read, answers a notifications overview with a message that is not
+-- JSON, and nothing else.
 webChecks :: IO [Check]
 webChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
     let pace = Web.defaultPace {Web.paceIntervalMicroseconds = 0, Web.pacePatienceMicroseconds = 2000000}
-    bracket (forkIO (backend lsock)) killThread $ \_ ->
-      bracket (Web.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin "0000")) (either (const (pure ())) Web.close) $ \case
-        Left e -> pure (Left ("the session did not open: " <> show e))
+        opening pin = bracket (Web.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin pin)) (either (const (pure ())) Web.close)
+        unopened e = pure (Left ("the session did not open: " <> show e))
+    bracket (forkIO (backend lsock)) killThread $ \_ -> do
+      interrupted <- opening "0000" $ \case
+        Left e -> unopened e
         Right s -> do
           done <- newEmptyMVar
           asker <- forkIO (try (Web.askStatus s) >>= putMVar done)
@@ -143,12 +146,27 @@ webChecks = do
             expect (either fromException (const Nothing) first) (Just Signalled)
             expect lost (Just Web.Abandoned)
             expect second (Just (Left (Web.Unsent Web.Abandoned)))
-  pure
-    [ ( "an exception that interrupts a web request ends the session, and the next request fails unsent",
-        fromMaybe timedOut results
-      )
-    ]
+      garbled <- opening "0000" $ \case
+        Left e -> unopened e
+        Right s -> do
+          r <- Web.askNotifications s
+          lost <- Web.ended s
+          pure $ do
+            expect r (Left (Web.Ended (Web.NotJson (length garbage))))
+            expect lost (Just (Web.NotJson (length garbage)))
+            expect (either CaptureWeb.failureText (const "answered") r) "a message that is not JSON, 21 bytes"
+      refused <- opening "bad" $ \r ->
+        pure (expect (either CaptureWeb.failureText (const "opened") r) "the PIN was refused: {\"authorized\":false,\"mac\":\"<redacted>\"}")
+      pure [interrupted, garbled, refused]
+  pure $
+    zip
+      [ "an exception that interrupts a web request ends the session, and the next request fails unsent",
+        "a web message that is not JSON ends the session, and only its length is kept",
+        "a refused PIN keeps the controller's greeting, redacted"
+      ]
+      (fromMaybe (repeat timedOut) results)
   where
+    garbage = "MAC 00:1A:2B:3C:4D:5E"
     listener = do
       sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
       N.bind sock (N.SockAddrInet 0 (N.tupleToHostAddress (127, 0, 0, 1)))
@@ -158,10 +176,18 @@ webChecks = do
       (sock, _) <- N.accept lsock
       forkIO . void $ (try (serve sock) :: IO (Either SomeException ())) `finally` N.close sock
     serve sock = do
-      conn <- WS.acceptRequest =<< WS.makePendingConnection sock WS.defaultConnectionOptions
-      WS.sendTextData conn (BL.pack "{\"authorized\":true}")
-      _ <- WS.receiveDataMessage conn
-      WS.sendTextData conn (BL.pack "{\"setting\":{\"note\":{\"text\":\"setting item [4754] is not accessible!\"}}}")
+      pending <- WS.makePendingConnection sock WS.defaultConnectionOptions
+      let refusing = TE.encodeUtf8 (T.pack "auth_code=bad") `B.isInfixOf` WS.requestPath (WS.pendingRequest pending)
+      conn <- WS.acceptRequest pending
+      if refusing
+        then WS.sendTextData conn (BL.pack "{\"authorized\":false,\"mac\":\"00:1A:2B:3C:4D:5E\"}")
+        else do
+          WS.sendTextData conn (BL.pack "{\"authorized\":true}")
+          _ <- WS.receiveDataMessage conn
+          WS.sendTextData conn (BL.pack "{\"setting\":{\"note\":{\"text\":\"setting item [4754] is not accessible!\"}}}")
+          forever $ do
+            m <- WS.receiveData conn
+            when (T.pack "\"notification\"" `T.isInfixOf` m) (WS.sendTextData conn (BL.pack garbage))
       forever (WS.receiveDataMessage conn)
 
 -- | Each phase of the schedules in @schedules/@, as @idm-drive@'s log and

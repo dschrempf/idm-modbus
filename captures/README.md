@@ -75,7 +75,8 @@ bytes as a number.
 
 A `webwatch` capture is a line per request, each an entry of a `webapi`
 capture — `request`, `captured`, `responses` — with the time to the
-millisecond and an `error`, null unless nothing came back. Its requests are
+millisecond and an `error`, null unless nothing came back, in words; before
+2026-12-07 it is what Haskell's `show` printed. Its requests are
 `setting` `detail`s, and with `--reason` the `system` `overview` first in
 every round, whose `heatpump` holds `operationMode` and, while a request
 stands, `info`.

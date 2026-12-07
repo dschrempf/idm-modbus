@@ -155,7 +155,9 @@ Nothing has been released yet; this is the package as it stands.
   line of a capture the executables print, written with aeson.
   `IDM.Navigator.Capture` holds the lines of a watch, `watchLine`, of a
   scan and of a widths probe, the fields the drive log shares with them,
-  and `endingText`; `IDM.Navigator.Capture.Web` the lines of a webwatch.
+  and `endingText`; `IDM.Navigator.Capture.Web` the lines of a webwatch,
+  and `failureText`, a web failure in words, which a webwatch's `error`
+  records where the lines before 2026-12-07 record Haskell's `show`.
   Every line is JSON: a NaN or an infinity is `null`, and a string is
   escaped, a character beyond ASCII written as UTF-8 where the lines
   before 2026-12-07 escape it as `\u`. The test suite checks every line
@@ -215,8 +217,10 @@ Nothing has been released yet; this is the package as it stands.
   channel's shape: `Ended` where the request went out, or may have, and
   ended the session, `Unsent` where it did not go out, `NotAuthorized`,
   `Unrecognized` and `Refused`; `ended`, `Ended` and `Unsent` say why, an
-  `Ending`: `NoAnswer`, `NotJson`, `SendCut`, `Abandoned`, or `Lost` with
-  what the websocket or the socket said.
+  `Ending`: `NoAnswer`, `NotJson` with the length of the message, which is
+  not kept since only JSON is redacted, `SendCut`, `Abandoned`, or `Lost`
+  with what the websocket or the socket said. A refused PIN's greeting is
+  redacted too.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
   whether the level may be changed on it. `answerOf` reads the answer to a

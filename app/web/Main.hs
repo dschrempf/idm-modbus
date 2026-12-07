@@ -17,7 +17,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Host (..))
-import IDM.Navigator.Capture.Web (declined, levelText, nothingSent, unreadAfter)
+import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
@@ -148,7 +148,7 @@ usage = do
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
   Watch period ids hold -> watch host pin period ids hold
-  _ -> withSession defaultPace host webPort pin (session mode) >>= either (die . show) pure
+  _ -> withSession defaultPace host webPort pin (session mode) >>= either (die . failureText) pure
   where
     session m s = do
       printf "software    %s\n" (softwareLine (sessionSoftware s))
@@ -226,7 +226,7 @@ reportLevel = printf "user level  %s\n" . levelText
 reportSent :: UserLevel -> Sent -> IO ()
 reportSent wanted sent = do
   case sentResponses sent of
-    Left failure -> putStrLn ("answer      " <> show failure)
+    Left failure -> putStrLn ("answer      " <> failureText failure)
     Right [] -> putStrLn "answer      none"
     Right responses -> mapM_ (BL.putStrLn . encode) responses
   case sentAfter sent of
@@ -285,10 +285,10 @@ watch host pin period queries hold = do
   -- a PIN that is refused now will be refused at every round
   first <- opening
   held <- case (first, hold) of
-    (Left e@(NotAuthorized _), _) -> die (show e)
-    (Left e, AsItIs) -> Nothing <$ complain (show e)
+    (Left e@(NotAuthorized _), _) -> die (failureText e)
+    (Left e, AsItIs) -> Nothing <$ complain (failureText e)
     -- the level must be read before anything is sent
-    (Left e, HoldFachmann) -> die (show e)
+    (Left e, HoldFachmann) -> die (failureText e)
     (Right s, AsItIs) -> Just s <$ warn (sessionView s)
     (Right s, HoldFachmann) -> pure (Just s)
   link <- newLink (sessionRequests opening) (holding held)
@@ -308,7 +308,7 @@ roundEvent e = case e of
     let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine (Rounds.askedAt a) (Rounds.askedSession a) (Rounds.askedQuery a)
     case Rounds.askedResult a of
       Nothing -> line (Left "not connected")
-      Just (Left failure) -> complain (show failure) >> line (Left (show failure))
+      Just (Left failure) -> complain (failureText failure) >> line (Left (failureText failure))
       Just (Right ms) -> line (Right ms)
   Rounds.LinkDid l -> linkEvent l
 
@@ -325,7 +325,7 @@ linkEvent l = case l of
 holdEvent :: HoldEvent -> IO ()
 holdEvent e = case e of
   LevelChanged v change level -> levelLine v change level
-  LevelUnread failure -> complain (show failure)
+  LevelUnread failure -> complain (failureText failure)
   RenewalNotLeft why -> complain ("leaving to renew: " <> notLeftText why)
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
   HoldLink l -> linkEvent l
@@ -343,7 +343,7 @@ notLeftText n = case n of
 notHeldText :: NotHeld SessionView -> String
 notHeldText n = case n of
   HeldNoSession -> "no session"
-  HeldUnread failure -> show failure
+  HeldUnread failure -> failureText failure
   HeldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
   HeldAt k -> declined (OtherLevel k)
   HeldNotLeft why -> notLeftText why
@@ -358,7 +358,7 @@ complain :: String -> IO ()
 complain = hPutStrLn stderr
 
 orDie :: Either Failure a -> IO a
-orDie = either (die . show) pure
+orDie = either (die . failureText) pure
 
 die :: String -> IO a
 die m = hPutStrLn stderr m >> exitFailure

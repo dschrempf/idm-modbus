@@ -18,6 +18,7 @@ module IDM.Navigator.Capture.Web
     -- * Fields
     changeText,
     changeError,
+    failureText,
     nothingSent,
     unreadAfter,
     levelText,
@@ -29,12 +30,15 @@ where
 import Data.Aeson (Value, (.=))
 import Data.Aeson.Encoding (Encoding)
 import qualified Data.Aeson.Encoding as E
+import Data.Aeson.Text (encodeToLazyText)
+import qualified Data.Text as T
+import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (stamp)
 import IDM.Navigator.Software (WebVersion (..))
-import IDM.Navigator.Web (Query, UserLevel (..), queryJSON)
+import IDM.Navigator.Web (Query, SettingId (..), UserLevel (..), queryJSON)
 import IDM.Navigator.Web.Fachmann (Change (..), Untaken (..))
-import IDM.Navigator.Web.Session (Failure, SessionView (..), Unread)
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread)
 
 -- | A line of a watch: an entry of a @webapi@ capture, with the time to the
 -- millisecond, the software of the session, and what went wrong if nothing
@@ -95,11 +99,35 @@ changeError c = case c of
 
 -- | Why a change of level failed before anything was sent.
 nothingSent :: Failure -> String
-nothingSent failure = "nothing sent: " <> show failure
+nothingSent failure = "nothing sent: " <> failureText failure
 
 -- | Why the level is not known after a change that went out, or may have.
 unreadAfter :: Failure -> String
-unreadAfter failure = "sent, but the level was not read after it: " <> show failure
+unreadAfter failure = "sent, but the level was not read after it: " <> failureText failure
+
+-- | Why a request did not produce its answer, as a capture or a person reads
+-- it. What it quotes of the controller's messages was redacted as they
+-- arrived.
+failureText :: Failure -> String
+failureText f = case f of
+  NotAuthorized Nothing -> "the PIN was refused"
+  NotAuthorized (Just greeting) -> "the PIN was refused: " <> json greeting
+  Ended e -> endingText e
+  Unsent e -> "not sent, the session had ended: " <> endingText e
+  Unrecognized v -> "an answer not recognized: " <> json v
+  Refused (SettingId i) -> "setting " <> T.unpack i <> " is not accessible at this user level"
+  where
+    json = TL.unpack . encodeToLazyText
+
+-- | Why a session ended, as 'IDM.Navigator.Capture.endingText' says it of a
+-- Modbus connection.
+endingText :: Ending -> String
+endingText e = case e of
+  NoAnswer -> "no answer in time"
+  NotJson n -> "a message that is not JSON, " <> show n <> " bytes"
+  SendCut -> "a send was cut short"
+  Abandoned -> "the request was interrupted"
+  Lost why -> why
 
 -- | A user level, as a line records it and a person reads it.
 levelText :: UserLevel -> String

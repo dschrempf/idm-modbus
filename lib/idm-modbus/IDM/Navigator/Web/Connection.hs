@@ -72,7 +72,8 @@ defaultPace =
 -- channel's 'IDM.Modbus.TCP.Failure': whether the request went out, and,
 -- where the session ended, why.
 data Failure
-  = -- | the controller refused the PIN; its greeting, if it sent one
+  = -- | the controller refused the PIN; its greeting, if it sent one,
+    -- redacted
     NotAuthorized (Maybe Value)
   | -- | the request went out, or may have, and ended the session; every
     -- later request fails 'Unsent' with the same reason. Also the opening's
@@ -93,9 +94,9 @@ data Failure
 data Ending
   = -- | no answer in time, which may still come
     NoAnswer
-  | -- | a message that is not JSON, as received; the answer may still be on
-    -- its way
-    NotJson B.ByteString
+  | -- | a message that is not JSON, of so many bytes; the answer may still
+    -- be on its way. It is not kept, since only JSON is redacted.
+    NotJson Int
   | -- | a send was cut short, leaving half a frame on the wire
     SendCut
   | -- | an exception interrupted a request, as a signal's or a timeout's;
@@ -145,7 +146,7 @@ open pace (Host host) (Port port) (Pin pin) =
         case hello of
           Just greeting@(Object o)
             | KM.lookup "authorized" o == Just (Bool True) -> Right <$> listen sock conn
-            | otherwise -> Left (NotAuthorized (Just greeting)) <$ hangUp sock conn
+            | otherwise -> Left (NotAuthorized (Just (redact greeting))) <$ hangUp sock conn
           _ -> Left (NotAuthorized Nothing) <$ hangUp sock conn
   where
     hints = N.defaultHints {N.addrSocketType = N.Stream}
@@ -230,7 +231,7 @@ collect s deadline done earlier = go (reverse earlier)
     next = (Right <$> readTQueue (sessionInbox s)) `orElse` (readTVar (sessionLost s) >>= maybe retry (pure . Left))
 
 decoded :: B.ByteString -> Either Ending Value
-decoded bytes = maybe (Left (NotJson bytes)) Right (decodeStrict bytes)
+decoded bytes = maybe (Left (NotJson (B.length bytes))) Right (decodeStrict bytes)
 
 -- | Run a request, end the session after a failure that leaves it out of
 -- step, and pause afterwards, whatever came of it. An exception that
