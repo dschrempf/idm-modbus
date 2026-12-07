@@ -207,8 +207,11 @@ The web backend has a stack of its own beside it, joined to the first only by
   enters again where it fell back, and reads on at Kunde after three entries
   that did not take, in a thread of its own through the web link, and
   leaves it on every exit where an entry of its own may stand. Its
-  decisions have no IO, and the hold runs on any `HoldRequests`, so that the
-  test suite runs it on a fake.
+  decisions have no IO and are `IDM.Navigator.Web.Fachmann.Core`, in the
+  private sublibrary `internal` too, with the web backend's types they
+  need, `IDM.Navigator.Web.Types`, which the library re-exports from the
+  modules where they belong. The hold runs on any `HoldRequests`, so that
+  the test suite runs it on a fake.
 
 What the executables print as a capture is evidence, not interface: the
 private sublibrary `capture` writes every line of it with aeson, in the

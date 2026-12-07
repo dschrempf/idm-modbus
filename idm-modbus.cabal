@@ -70,17 +70,24 @@ library core
     , template-haskell  <2.24
     , text              <2.2
 
--- What the test suite needs of a link and a consumer must not reach: the
--- core of a link runs any action on its session, and a link's state may
--- hold a session its caller keeps.
+-- What the test suite needs of a link and of the hold of the Fachmann level,
+-- and a consumer must not reach: the core of a link runs any action on its
+-- session, and a link's state may hold a session its caller keeps; the
+-- hold's decisions, with the web backend's types they need, which the
+-- library re-exports from the modules where they belong.
 library internal
   import:          lib
-  exposed-modules: IDM.Navigator.Link.Core
+  exposed-modules:
+    IDM.Navigator.Link.Core
+    IDM.Navigator.Web.Fachmann.Core
+    IDM.Navigator.Web.Types
+
   hs-source-dirs:  lib/internal
   build-depends:
-    , base  >=4.7 && <5
-    , text  <2.2
-    , time  <1.15
+    , aeson  <2.3
+    , base   >=4.7 && <5
+    , text   <2.2
+    , time   <1.15
 
 library
   import:             lib

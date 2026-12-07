@@ -1,0 +1,114 @@
+-- |
+-- Module      :  IDM.Navigator.Web.Types
+-- Description :  The types of the web backend that the hold's decisions need
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+--
+-- Defined below the modules that connect and send, so that the decisions of
+-- the hold of the Fachmann level, "IDM.Navigator.Web.Fachmann.Core", need
+-- no connection. Each is exported where it belongs: 'SettingId' and
+-- 'UserLevel' by "IDM.Navigator.Web", 'Failure' and 'Ending' by
+-- "IDM.Navigator.Web.Session", and 'Entry', 'Exit' and 'Sent' by
+-- "IDM.Navigator.Web.Level".
+module IDM.Navigator.Web.Types
+  ( SettingId (..),
+    UserLevel (..),
+    Failure (..),
+    Ending (..),
+    Entry (..),
+    Exit (..),
+    Sent (..),
+  )
+where
+
+import Data.Aeson (Value)
+import Data.Text (Text)
+
+-- | A node of the settings tree. The protocol sends it as a string of digits,
+-- and the root as @-1@.
+newtype SettingId = SettingId Text
+  deriving (Show, Eq, Ord)
+
+-- | Who the controller takes the web interface to be. The house document on
+-- the codes names three levels; the captures have seen 0 and 2 only.
+data UserLevel
+  = -- | Kundenebene, no code
+    Customer
+  | -- | the code of the hour, 'IDM.Navigator.Web.Level.fachmannCode'
+    Fachmann
+  | OtherLevel Int
+  deriving (Show, Eq)
+
+-- | Why a request did not produce its answer, in the shape of the Modbus
+-- channel's 'IDM.Modbus.TCP.Failure': whether the request went out, and,
+-- where the session ended, why.
+data Failure
+  = -- | the controller refused the PIN; its greeting, if it sent one,
+    -- redacted
+    NotAuthorized (Maybe Value)
+  | -- | the request went out, or may have, and ended the session; every
+    -- later request fails 'Unsent' with the same reason. Also the opening's
+    -- failure where the connection did not come up.
+    Ended Ending
+  | -- | not sent: the session had ended, or ended before the request went
+    -- out, on a message that arrived before it
+    Unsent Ending
+  | -- | an answer the parsers of "IDM.Navigator.Web" do not read
+    Unrecognized Value
+  | -- | the user level does not reach the setting; see
+    -- 'IDM.Navigator.Web.Inaccessible'
+    Refused SettingId
+  deriving (Show, Eq)
+
+-- | Why a session ended. Each leaves it out of step, or gone: an answer
+-- still on its way would be taken for the answer to the next request.
+data Ending
+  = -- | no answer in time, which may still come
+    NoAnswer
+  | -- | a message that is not JSON, of so many bytes; the answer may still
+    -- be on its way. It is not kept, since only JSON is redacted.
+    NotJson Int
+  | -- | a send was cut short, leaving half a frame on the wire
+    SendCut
+  | -- | an exception interrupted a request, as a signal's or a timeout's;
+    -- the exception goes on to the caller, so no 'Failure' carries this, but
+    -- every later request fails 'Unsent' with it
+    Abandoned
+  | -- | the connection, as the websocket library or the socket says
+    Lost String
+  deriving (Show, Eq)
+
+-- | What 'IDM.Navigator.Web.Level.enterFachmann' came to.
+data Entry
+  = -- | nothing was sent
+    AlreadyFachmann
+  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the code
+    -- does there is unknown.
+    EntryDeclined Int
+  | EntrySent Sent
+  deriving (Show, Eq)
+
+-- | What 'IDM.Navigator.Web.Level.leaveFachmann' came to.
+data Exit
+  = -- | nothing was sent
+    AlreadyCustomer
+  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what
+    -- acknowledging the notice does there is unknown.
+    ExitDeclined Int
+  | -- | Fachmann without the notice that would close it. Nothing was sent.
+    NoNotice
+  | ExitSent Sent
+  deriving (Show, Eq)
+
+-- | A request to change the level that went out, or may have, with the
+-- level by the controller's own account before and after.
+data Sent = Sent
+  { sentBefore :: UserLevel,
+    -- | the level read after the request, or why it was not: a request
+    -- that ended the session leaves it unread
+    sentAfter :: Either Failure UserLevel,
+    -- | what arrived before the level was asked for again, possibly
+    -- nothing, or the failure that ended the session in the request
+    sentResponses :: Either Failure [Value]
+  }
+  deriving (Show, Eq)

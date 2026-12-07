@@ -49,6 +49,7 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Connection (Failure (..), Pace (..), andThen, drain, paceOf)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
+import IDM.Navigator.Web.Types (Entry (..), Exit (..), Sent (..))
 
 -- | The code of the Fachmann level, from the controller's clock: the last
 -- digit of the hour, the first digit of the hour, and the last digits of the
@@ -60,41 +61,6 @@ fachmannCode t = foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 1
   where
     (y, m, d) = toGregorian (localDay t)
     h = todHour (localTimeOfDay t)
-
--- | What 'enterFachmann' came to.
-data Entry
-  = -- | nothing was sent
-    AlreadyFachmann
-  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the code
-    -- does there is unknown.
-    EntryDeclined Int
-  | EntrySent Sent
-  deriving (Show, Eq)
-
--- | What 'leaveFachmann' came to.
-data Exit
-  = -- | nothing was sent
-    AlreadyCustomer
-  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what
-    -- acknowledging the notice does there is unknown.
-    ExitDeclined Int
-  | -- | Fachmann without the notice that would close it. Nothing was sent.
-    NoNotice
-  | ExitSent Sent
-  deriving (Show, Eq)
-
--- | A request to change the level that went out, or may have, with the
--- level by the controller's own account before and after.
-data Sent = Sent
-  { sentBefore :: UserLevel,
-    -- | the level read after the request, or why it was not: a request
-    -- that ended the session leaves it unread
-    sentAfter :: Either Failure UserLevel,
-    -- | what arrived before the level was asked for again, possibly
-    -- nothing, or the failure that ended the session in the request
-    sentResponses :: Either Failure [Value]
-  }
-  deriving (Show, Eq)
 
 -- | Enter the Fachmann level with the code of the controller's clock, from
 -- Kunde only. Near the hour it waits for the hour to turn first, at most

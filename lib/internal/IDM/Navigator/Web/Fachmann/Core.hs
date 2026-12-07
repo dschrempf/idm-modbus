@@ -1,0 +1,246 @@
+{-# LANGUAGE DeriveFunctor #-}
+
+-- |
+-- Module      :  IDM.Navigator.Web.Fachmann.Core
+-- Description :  What the hold of the Fachmann level decides, without IO
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+--
+-- The decisions of "IDM.Navigator.Web.Fachmann": what a round does after it
+-- read the level, what a try came to, where the hold stands after it, and
+-- whether a Fachmann level may be the hold's own, which it leaves on exit.
+-- They have no IO, so that the test suite reaches them. The package
+-- re-exports 'Untaken', which a change of level carries, 'Tries' and the
+-- hold's timings but 'periodFits', and nothing else of them.
+module IDM.Navigator.Web.Fachmann.Core
+  ( -- * What a round decides
+    Writability (..),
+    Tries (..),
+    Since (..),
+    Holding (..),
+    Decision (..),
+    decide,
+    nextDue,
+
+    -- * What a try came to
+    Attempt (..),
+    Untaken (..),
+    attempt,
+    afterTry,
+    Claim (..),
+    claimAfter,
+
+    -- * Timings
+    renewAfterSeconds,
+    renewalMarginSeconds,
+    periodFits,
+    gapSeconds,
+    maxTries,
+  )
+where
+
+import IDM.Navigator.Web.Types (Entry (..), Failure, Sent (..), UserLevel (..))
+
+-- | Whether the round's session gave a
+-- 'IDM.Navigator.Web.Session.Writable': whether it is on the software the
+-- table describes.
+data Writability = CanWrite | CannotWrite
+  deriving (Show, Eq)
+
+-- | Tries in a row that did not take. An entry that takes resets them.
+newtype Tries = Tries Int
+  deriving (Show, Eq, Ord)
+
+-- | What the hold last did about the level, and when.
+data Since t
+  = -- | nothing yet, the level fell back, or a try sent nothing: an entry
+    -- is due, and a Fachmann level read is not the hold's
+    Unentered
+  | -- | an entry took
+    Entered t
+  | -- | the hold left the level, to enter it again after 'gapSeconds'
+    Paused t
+  | -- | a try went out, or may have, and did not take
+    Tried t
+  | -- | the session gave no 'IDM.Navigator.Web.Session.Writable', and the
+    -- hold said so
+    Barred
+  deriving (Show, Eq, Functor)
+
+-- | Where the hold stands with the level. The hold keeps instants;
+-- 'decide' is given the seconds since them.
+data Holding t = Holding
+  { holdingTries :: Tries,
+    holdingSince :: Since t
+  }
+  deriving (Show, Eq, Functor)
+
+-- | What the hold does in a round, after reading the level.
+data Decision
+  = -- | send nothing. Also where the level is Fachmann and the hold has no
+    -- entry of its own that may stand: a person's at the display or another
+    -- session's, which the hold reads at until it falls back.
+    Hold
+  | -- | try an entry
+    Try
+  | -- | leave the level, to enter it again 'gapSeconds' later. Also where
+    -- an entry of the hold that did not take at once turned Fachmann, so
+    -- that it knows when the sixty minutes began.
+    Renew
+  | -- | the level is not Fachmann where an entry took; the next round tries
+    FellBack
+  | -- | 'maxTries' tries in a row did not take; try no more
+    GiveUp
+  | -- | the session gives no 'IDM.Navigator.Web.Session.Writable'; try
+    -- nothing
+    Unwritable
+  deriving (Show, Eq)
+
+-- | The decision for a round. From 'maxTries' tries on, it is 'GiveUp'
+-- whatever else holds, so a hold that has given up tries nothing again.
+decide ::
+  Writability ->
+  -- | the level the round read, if it did
+  Maybe UserLevel ->
+  -- | with the seconds since what the hold did last
+  Holding Double ->
+  Decision
+decide writability level (Holding tries since)
+  | tries >= maxTries = GiveUp
+  | writability == CannotWrite = if since == Barred then Hold else Unwritable
+  | otherwise = case (level, since) of
+      (Nothing, _) -> Hold
+      (Just Fachmann, Entered t)
+        | t >= renewAfterSeconds -> Renew
+        | otherwise -> Hold
+      -- an entry that took late: when the sixty minutes began is not known
+      (Just Fachmann, Tried _) -> Renew
+      -- not the hold's: it sends nothing
+      (Just Fachmann, _) -> Hold
+      (Just _, Entered _) -> FellBack
+      (Just _, Paused t) -> after t
+      (Just _, Tried t) -> after t
+      (Just _, Unentered) -> Try
+      (Just _, Barred) -> Try
+  where
+    after t = if t >= gapSeconds then Try else Hold
+
+-- | When the next round is due, at the latest at the instant given: sooner
+-- where a renewal, or a try after 'gapSeconds', is due before it.
+nextDue :: Double -> Holding Double -> Double
+nextDue latest (Holding _ since) = case since of
+  Entered t -> min latest (t + renewAfterSeconds)
+  Paused t -> min latest (t + gapSeconds)
+  Tried t -> min latest (t + gapSeconds)
+  _ -> latest
+
+-- | What a try came to.
+data Attempt
+  = -- | the level is Fachmann now
+    Took
+  | Untaken Untaken
+  | -- | Fachmann already, though the round read another level; nothing was
+    -- sent, and the level is not the hold's
+    Preempted
+  deriving (Show, Eq)
+
+-- | Why a try did not take.
+data Untaken
+  = -- | the entry answered, and the controller reported this level after it
+    AnsweredAt UserLevel
+  | -- | a level neither Kunde nor Fachmann; nothing was sent
+    Declined Int
+  | -- | nothing was sent: the level could not be read before the entry
+    FailedWith Failure
+  | -- | the entry went out, or may have, and the level could not be read
+    -- after it
+    UnreadAfter Failure
+  deriving (Show, Eq)
+
+-- | What an entry, or its failure, came to as a try of the hold.
+attempt :: Either Failure Entry -> Attempt
+attempt r = case r of
+  Right (EntrySent sent) -> case sentAfter sent of
+    Right Fachmann -> Took
+    Right l -> Untaken (AnsweredAt l)
+    Left e -> Untaken (UnreadAfter e)
+  Right (EntryDeclined n) -> Untaken (Declined n)
+  Right AlreadyFachmann -> Preempted
+  Left e -> Untaken (FailedWith e)
+
+-- | Where the hold stands after a try begun at the instant. A try that sent
+-- nothing counts, but leaves no entry that may take late.
+afterTry :: t -> Tries -> Attempt -> Holding t
+afterTry t tries@(Tries n) a = case a of
+  Took -> Holding (Tries 0) (Entered t)
+  Untaken (FailedWith _) -> Holding (Tries (n + 1)) Unentered
+  Untaken (Declined _) -> Holding (Tries (n + 1)) Unentered
+  Untaken _ -> Holding (Tries (n + 1)) (Tried t)
+  Preempted -> Holding tries Unentered
+
+-- | Whether a Fachmann level may be the hold's own, which it leaves on
+-- exit. A level the hold did not enter, a person's at the display or a
+-- remote session's, it leaves alone then.
+data Claim
+  = -- | no entry of the hold stands: it sent none, left the level since, or
+    -- saw it fall back
+    Unclaimed
+  | -- | an entry of the hold went out, or may have, and the level did not
+    -- read Fachmann after it: it may still take. The hold counts an entry
+    -- as one from before it is sent.
+    Pending
+  | -- | an entry of the hold took
+    Held
+  deriving (Show, Eq)
+
+-- | The claim after a try. An entry that answered but left the level at
+-- Kunde may still take, and one whose level was not read after it may have
+-- gone out. An entry that failed before it was sent claims nothing: the
+-- round's read found the level not Fachmann, 'gapSeconds' or more after
+-- the hold's last entry.
+claimAfter :: Attempt -> Claim
+claimAfter a = case a of
+  Took -> Held
+  Untaken (AnsweredAt _) -> Pending
+  Untaken (UnreadAfter _) -> Pending
+  -- nothing was sent
+  Untaken (FailedWith _) -> Unclaimed
+  Untaken (Declined _) -> Unclaimed
+  Preempted -> Unclaimed
+
+-- | Seconds from an entry to its renewal, 'renewalMarginSeconds' short of
+-- the sixty minutes the controller grants
+-- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@).
+renewAfterSeconds :: Double
+renewAfterSeconds = 60 * 60 - renewalMarginSeconds
+
+-- | Seconds from a renewal's due time to the end of the level: room for a
+-- round's period, the pause of 'gapSeconds' and the entry's own wait for the
+-- hour to turn.
+renewalMarginSeconds :: Double
+renewalMarginSeconds = 5 * 60
+
+-- | Whether a hold whose rounds start the seconds apart renews in time: the
+-- round that leaves the level must fall within 'renewalMarginSeconds'. With
+-- a longer period the level ends before the hold renews it, and the pages
+-- of the Fachmann level are refused until a round enters it again.
+-- 'IDM.Navigator.Web.Fachmann.holdPeriodSeconds' fits.
+periodFits :: Double -> Bool
+periodFits period = period < renewalMarginSeconds
+
+-- | Seconds from a leave to the entry after it, and from a try that did not
+-- take to the next. An entry sent seconds after a leave answered success and
+-- left the level at Kunde; sent again 20 s later it took
+-- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@). 30 s
+-- leave a margin.
+gapSeconds :: Double
+gapSeconds = 30
+
+-- | Tries in a row before the hold gives up. Repeated wrong entries block
+-- the code input for a while, @N2_USERLEVELINPUTBLOCKED@, as
+-- Xerolux/idm-heatpump-hass reports, untested here; an entry that did not
+-- take may count as one. On 2026-11-10 the second try took
+-- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@), so three
+-- leave one spare.
+maxTries :: Tries
+maxTries = Tries 3
