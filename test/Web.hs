@@ -590,5 +590,6 @@ webRoundChecks =
           <> maybe "unsent" (either (const "failed") (const "answered") . snd) (WR.askedSent a)
       WR.LinkDid (SessionOpened v) -> "link opened " <> show v
       WR.LinkDid (SessionNotOpened _) -> "link not opened"
+      WR.LinkDid (SessionOpeningThrew _) -> "link opening threw"
       WR.LinkDid (SessionDropped _) -> "link dropped"
       WR.LinkDid (SessionRetired _ _) -> "link retired"
