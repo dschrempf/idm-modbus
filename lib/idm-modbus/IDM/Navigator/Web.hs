@@ -100,12 +100,8 @@ import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Table (myIdmAddress)
 import IDM.Navigator.Table.Parse (settingIdOf)
+import IDM.Navigator.Web.Types (SettingId (..), UserLevel (..))
 import Text.Read (readMaybe)
-
--- | A node of the settings tree. The protocol sends it as a string of digits,
--- and the root as @-1@.
-newtype SettingId = SettingId Text
-  deriving (Show, Eq, Ord)
 
 settingsRoot :: SettingId
 settingsRoot = SettingId "-1"
@@ -273,16 +269,6 @@ naming q = case q of
       let ids = [i | (n, i) <- graphs, n == (name :: Text)]
       pure ((null ids || g `elem` ids) && reached == from && stepped == step)
     holds p = fromMaybe False . parseMaybe p
-
--- | Who the controller takes the web interface to be. The house document on
--- the codes names three levels; the captures have seen 0 and 2 only.
-data UserLevel
-  = -- | Kundenebene, no code
-    Customer
-  | -- | the code of the hour, 'IDM.Navigator.Web.Level.fachmannCode'
-    Fachmann
-  | OtherLevel Int
-  deriving (Show, Eq)
 
 userLevel :: Int -> UserLevel
 userLevel 0 = Customer

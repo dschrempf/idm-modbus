@@ -162,6 +162,7 @@ port 502 with unit id 1, `navigatorPort` and `navigatorUnit`.
 | `lib/idm-modbus/IDM/Navigator/Target.hs`      | the write targets; generated                                                                                                                       |
 | `lib/idm-modbus/IDM/Navigator/Write.hs`       | writing, with the cost in the type                                                                                                                 |
 | `lib/core/IDM/Navigator/Write/Core.hs`        | what a write sends and what it results in, for any register; private to the package                                                                |
+| `lib/internal/`                               | the core of a link, which both channels share, and what the hold of the Fachmann level decides; private to the package                             |
 | `lib/idm-modbus/IDM/Navigator/Web.hs`, `Web/` | the web backend: its protocol, a read-only session, and the user level                                                                             |
 | `doc/`                                        | what is known about the controller, by topic, and from where; `doc/README.md` lists the documents                                                  |
 | `doc/verification/`                           | one measurement each, dated; the title states the result                                                                                           |

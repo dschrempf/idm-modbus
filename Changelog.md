@@ -296,16 +296,18 @@ Nothing has been released yet; this is the package as it stands.
   reads the level every `holdPeriodSeconds`, 30, and when a renewal or a
   try is due. A hold that throws interrupts the action. On every exit it
   ends the hold's thread first, then leaves the level where an entry of its
-  own may stand, its `Claim`, on a new session where the link's fails, and
+  own may stand, on a new session where the link's fails, and
   after an entry it did not see take, reads Kunde again a second later
   before it gives up the leave. A Fachmann level it did not enter it leaves
   alone, reading at it until it falls back, and so one read after an entry
   that failed before it was sent. Where it cannot begin, at
   another level, on other software, or without a session, it runs nothing,
   and `NotHeld` says why. What it does is a `HoldEvent` handed to a
-  callback, a `LevelChanged` for each line of a webwatch. `decide`,
-  `attempt`, `afterTry` and `claimAfter` are its decisions without IO, and
-  `withFachmannOn` runs it on any `HoldRequests`, for the test suite.
+  callback, a `LevelChanged` for each line of a webwatch, and a try that
+  did not take says why, an `Untaken`. Its timings are exported:
+  `renewAfterSeconds`, `renewalMarginSeconds`, `gapSeconds` and
+  `maxTries`. Its decisions have no IO and are in a private sublibrary,
+  which the test suite reaches, and `withFachmannOn` runs it on any `HoldRequests`, for the test suite.
 - `idm-dump`: `HOST` reads the registers the reference machine answered
   for, `--all` the whole parameter list, `--json` writes a scan capture,
   `--widths ADDRESS...` measures how many registers wide a value is, and

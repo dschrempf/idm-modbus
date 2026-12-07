@@ -59,6 +59,7 @@ import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Fachmann
+import IDM.Navigator.Web.Fachmann.Core
 import IDM.Navigator.Web.Level (Entry (..), fachmannCode)
 import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Session (softwareOf)
