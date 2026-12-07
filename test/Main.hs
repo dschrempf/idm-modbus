@@ -2544,7 +2544,7 @@ idleChecks = do
         events = map (\e -> case e of ReadDone _ -> "read"; LinkDid (SessionOpened _) -> "opened"; LinkDid (SessionNotOpened _) -> "unopened"; LinkDid (SessionOpeningThrew _) -> "threw"; LinkDid (SessionDropped _) -> "dropped"; LinkDid (SessionRetired _ _) -> "retired")
         answered r = case [sampleResult . snd <$> askedSent a | a <- roundReads r] of
           [Just (Right _)] -> Right ()
-          other -> Left ("expected one read, answered\n      got " <> show other)
+          _ -> Left ("expected one read, answered\n      got " <> show r)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
       (rKept, eKept) <- reading 200000 0
       (rLost, eLost) <- reading 10000000 500000

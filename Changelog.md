@@ -186,7 +186,7 @@ Nothing has been released yet; this is the package as it stands.
   it did not send with the time it was asked, its `askedTime`, a `SentAt`;
   its `askedSent` holds the session's view and the `Sample` together, or
   `Nothing` where nothing was sent. A web round's `AskedOn` has the same
-  two fields. A read that finds no session, or loses it, ends the
+  two fields. Both channels' `AskedOn` and `RoundOn` have `Show` and `Eq`. A read that finds no session, or loses it, ends the
   round, and the next round's first read opens a new one. The library
   prints nothing: each read is a `ReadDone`, and each opening, failed
   opening, loss and retirement the `LinkDid` of the link's event, a
