@@ -230,7 +230,9 @@ Nothing has been released yet; this is the package as it stands.
   as the Modbus session takes 502, and which tries each address the host
   resolves to in turn, as a Modbus connection does. `Query` has a constructor for each read,
   `overview`, `detail` and `traverse`, and none for `save` or `execute`.
-  Settings arrive with the manufacturer's parameter identifier, and info
+  Settings arrive with the manufacturer's parameter identifier, a
+  `ParameterId` from `IDM.Navigator.Register`, which `registerParameter`
+  holds too, so that a setting joins the register table on it; and info
   pages parse to rows of designator, label, value and unit. A setting the
   user level does not reach is `Inaccessible`, and the session goes on.
   A graph's answer names its graph by the id its own list gives the name,

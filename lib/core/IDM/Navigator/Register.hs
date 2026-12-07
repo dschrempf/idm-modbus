@@ -32,6 +32,7 @@ module IDM.Navigator.Register
     Source (..),
     Range (..),
     Presence (..),
+    ParameterId (..),
     Register (..),
     Reading (..),
     reading,
@@ -196,6 +197,13 @@ data Presence
     Untested
   deriving (Show, Eq, Ord, Lift)
 
+-- | The manufacturer's identifier of a parameter, the @FW030@ and @BV002@ of the
+-- parameter list. The one place the register table and the web backend's
+-- settings tree ('IDM.Navigator.Web.settingParameter') speak the same
+-- vocabulary, so a join of the two compares these.
+newtype ParameterId = ParameterId Text
+  deriving (Show, Eq, Ord, Lift)
+
 -- | Which document describes a register.
 data Source
   = -- | the parameter list, document 812663, the Navigator 10's Modbus manual
@@ -216,7 +224,7 @@ data Register = Register
     registerPersistence :: Persistence,
     registerName :: Text,
     -- | identifier of the same parameter in the controller menu, e.g. @FW030@
-    registerParameter :: Maybe Text,
+    registerParameter :: Maybe ParameterId,
     registerRange :: Maybe Range,
     registerDefault :: Maybe Double,
     registerUnit :: Maybe Unit,

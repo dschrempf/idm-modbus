@@ -433,7 +433,7 @@ checks =
         [(registerAddress r, p) | r <- gltmon, Just p <- [registerParameter r]]
         ( zip
             (map Address [1520, 1524, 1526, 1534, 1538, 1540])
-            (map T.pack ["HSA05", "HSC05", "HSD05", "HSA04", "HSC04", "HSD04"])
+            (map (ParameterId . T.pack) ["HSA05", "HSC05", "HSD05", "HSA04", "HSC04", "HSD04"])
         )
     ),
     ( "a register of unstated encoding is read as it came, never as absence",
