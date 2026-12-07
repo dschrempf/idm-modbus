@@ -195,7 +195,9 @@ Nothing has been released yet; this is the package as it stands.
   Settings arrive with the manufacturer's parameter identifier, and info
   pages parse to rows of designator, label, value and unit. A setting the
   user level does not reach is `Inaccessible`, and the session goes on.
-  `operation` reads the `system` overview's `heatpump` to an `Operation`:
+  A graph's answer names its graph by the id its own list gives the name,
+  and is taken on its span alone where the list leaves the name out, as
+  for graph 2 at Kunde. `operation` reads the `system` overview's `heatpump` to an `Operation`:
   its `OperationMode` and the bits of `info`, each a `Reason`, and
   `Unnamed` for a bit the mode does not name; `reasonBits` and `reasonKey`
   transcribe the web interface's tables. The settings the package knows by

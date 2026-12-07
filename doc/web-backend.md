@@ -149,6 +149,11 @@ none, and a mixed one its Kunde channels. The built-in graph 2
 ([2026-11-10-a-graph-answers-the-channels-of-the-current-level](verification/2026-11-10-a-graph-answers-the-channels-of-the-current-level.md)).
 So a run reads the refrigerant circuit live, from 4768 and 5888, not from a
 graph.
+A `detail`'s answer carries no id: it names its graph, and its own list of
+graphs gives the name its id, but for graph 2 at Kunde, which it leaves
+out. A session takes an answer whose name the list leaves out by its span,
+as it has one request in flight, and one whose name the list gives two
+graphs, named by hand, as the answer of either.
 
 **A temperature's point is the mean over the interval it closes**, stamped
 at the interval's end. The controller thins what it keeps: points every 5

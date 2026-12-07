@@ -19,7 +19,9 @@ capture.
 A response is filed under the request it answers, as IDM.Navigator.Web matches
 them: by the key it arrives under, which the request's controller and command
 name, and, for a setting or a graph, by the setting or graph and span it names.
-An answer that comes after the next request went out is filed under its own
+A graph's answer names its graph by the id its own list gives the name, and
+where the list leaves the name out, as for graph 2 at Kunde, it is taken by
+its span for the request in flight. An answer that comes after the next request went out is filed under its own
 all the same, and a walk goes on only from the answer it waited for. A message
 that answers no request still waiting is filed under the request in flight, or
 on its own after the last one.
@@ -327,9 +329,11 @@ def answer_key(request):
     return request["controller"].rsplit(".", 1)[-1] + suffix
 
 
-def answers(request, message):
+def answers(request, message, in_flight):
     """Whether the message is the answer to the request, as `replyTo` of
-    IDM.Navigator.Web decides it."""
+    IDM.Navigator.Web decides it. `in_flight` says whether the request is the
+    one in flight, the only one a graph's answer that names no id is taken
+    for."""
     if not isinstance(message, dict):
         return False
     payload = message.get(answer_key(request))
@@ -345,11 +349,12 @@ def answers(request, message):
         if not isinstance(payload, dict):
             return False
         # the answer names its graph only by the name `graphs` gives the id,
-        # and its span by the instants it reaches from and to
+        # and its span by the instants it reaches from and to. `graphs` may
+        # give the name no id, as for graph 2 at Kunde, or several.
         navigation = payload.get("navigation") or {}
         ids = [g.get("id") for g in payload.get("graphs") or [] if g.get("name") == payload.get("name")]
         return (
-            ids == [data.get("id")]
+            (data.get("id") in ids or (not ids and in_flight))
             and navigation.get("to", 0) - navigation.get("from", 0) == data.get("fromSecs")
             and navigation.get("step") == data.get("stepSecs")
         )
@@ -399,7 +404,7 @@ class Session:
         answers, and return that entry; otherwise under the current entry, or
         on its own where there is none."""
         for entry in self.unanswered:
-            if answers(entry["request"], message):
+            if answers(entry["request"], message, entry is current):
                 self.unanswered.remove(entry)
                 entry["responses"].append(message)
                 return entry
