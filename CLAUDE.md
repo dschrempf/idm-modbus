@@ -185,8 +185,9 @@ The web backend has a stack of its own beside it, joined to the first only by
 `Host` and by the parameter identifier:
 
 - `IDM.Navigator.Web` — the protocol's vocabulary: `Query`, which has a
-  constructor for each read and none for `save` or `execute`, and parsers that
-  hand back an answer they do not recognize rather than read it as empty.
+  constructor for each read and none for `save` or `execute`, rendered through
+  a private type of the three read commands, and parsers that hand back an
+  answer they do not recognize rather than read it as empty.
 - `IDM.Navigator.Web.Connection` — the websocket; sends any JSON, so the
   package does not expose it.
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the

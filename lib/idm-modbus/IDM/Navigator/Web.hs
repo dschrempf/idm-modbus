@@ -14,7 +14,12 @@
 -- @doc\/verification\/2026-09-20-webapi.md@.
 --
 -- A request names a controller and a command. The commands that read are
--- @overview@, @detail@ and @traverse@, and 'Query' can express nothing else.
+-- @overview@, @detail@ and @traverse@, and 'Query' can express nothing else:
+-- 'queryJSON' spells a command only from a type private to this module, with
+-- a constructor for each of the three, so that a new 'Query' cannot render
+-- @save@ or @execute@. The two writes of "IDM.Navigator.Web.Level" spell
+-- their JSON there, and only the hidden "IDM.Navigator.Web.Connection" sends
+-- it.
 -- A response is an object with a single key, the controller's last dotted
 -- segment followed by the command, capitalized, unless the command is
 -- @overview@: @settingDetail@, @graphTraverse@, @status@.
@@ -185,22 +190,38 @@ data Query
 
 queryJSON :: Query -> Value
 queryJSON q = case q of
-  StatusOverview -> request "status" "overview" []
-  NotificationOverview -> request "notification" "overview" []
-  SettingOverview i -> request "setting" "overview" (onSetting i)
-  SettingDetail i -> request "setting" "detail" (onSetting i)
-  GraphOverview -> request "graph" "overview" []
-  GraphTraverse -> request "graph" "traverse" []
+  StatusOverview -> request "status" Overview []
+  NotificationOverview -> request "notification" Overview []
+  SettingOverview i -> request "setting" Overview (onSetting i)
+  SettingDetail i -> request "setting" Detail (onSetting i)
+  GraphOverview -> request "graph" Overview []
+  GraphTraverse -> request "graph" Traverse []
   GraphDetail (GraphId g) (Span from step) ->
-    request "graph" "detail" ["id" .= g, "fromSecs" .= from, "stepSecs" .= step]
-  SystemOverview -> request "system" "overview" []
+    request "graph" Detail ["id" .= g, "fromSecs" .= from, "stepSecs" .= step]
+  SystemOverview -> request "system" Overview []
   where
-    request :: Text -> Text -> [(K.Key, Value)] -> Value
-    request c m d =
-      object $
-        ["controller" .= c, "command" .= m]
-          <> ["data" .= object d | not (null d)]
     onSetting (SettingId i) = ["settingId" .= i]
+
+-- | The commands a request of this module may name: the three reads, and no
+-- @save@ or @execute@.
+data Command
+  = Overview
+  | Detail
+  | Traverse
+
+-- | A request to a controller, the last dotted segment of its name, with a
+-- command and its data. The only way this module builds one.
+request :: Text -> Command -> [(K.Key, Value)] -> Value
+request controller command d =
+  object $
+    ["controller" .= controller, "command" .= commandText]
+      <> ["data" .= object d | not (null d)]
+  where
+    commandText :: Text
+    commandText = case command of
+      Overview -> "overview"
+      Detail -> "detail"
+      Traverse -> "traverse"
 
 -- | The key the answer to a query arrives under.
 answerKey :: Query -> K.Key
