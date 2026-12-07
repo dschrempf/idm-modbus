@@ -22,6 +22,10 @@
 --
 -- Both go only to a controller running the software the table describes,
 -- which 'IDM.Navigator.Web.Session.writable' checks.
+--
+-- A 'Left' of either says that nothing was sent.
+-- Once the request is tried, the result is a 'Sent', which says what came
+-- of it, a failure included.
 module IDM.Navigator.Web.Level
   ( fachmannCode,
     Entry (..),
@@ -42,7 +46,7 @@ import Data.List (find)
 import Data.Text (Text)
 import Data.Time (LocalTime (..), TimeOfDay (..), toGregorian)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Failure, Pace (..), andThen, drain, paceOf)
+import IDM.Navigator.Web.Connection (Failure (..), Pace (..), andThen, drain, paceOf)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
 
@@ -79,13 +83,16 @@ data Exit
   | ExitSent Sent
   deriving (Show, Eq)
 
--- | A request to change the level that was sent, with the level by the
--- controller's own account before and after.
+-- | A request to change the level that went out, or may have, with the
+-- level by the controller's own account before and after.
 data Sent = Sent
   { sentBefore :: UserLevel,
-    sentAfter :: UserLevel,
-    -- | what arrived before the level was asked for again; possibly nothing
-    sentResponses :: [Value]
+    -- | the level read after the request, or why it was not: a request
+    -- that ended the session leaves it unread
+    sentAfter :: Either Failure UserLevel,
+    -- | what arrived before the level was asked for again, possibly
+    -- nothing, or the failure that ended the session in the request
+    sentResponses :: Either Failure [Value]
   }
   deriving (Show, Eq)
 
@@ -185,11 +192,15 @@ leaveFachmann w = andThen (askStatus s) $ \before ->
     code (NotificationCode c) = c
 
 -- | Send a request whose answer is not known, and ask for the level after.
+-- 'Left' only where the request did not go out.
 change :: Session -> UserLevel -> Value -> IO (Either Failure Sent)
 change s before request =
-  andThen (drain (sessionLink s) request settleMicroseconds) $ \responses ->
-    andThen (askStatus s) $ \after ->
-      pure (Right (Sent before (statusUserLevel after) responses))
+  drain (sessionLink s) request settleMicroseconds >>= \case
+    Left f@(Unsent _) -> pure (Left f)
+    responses -> do
+      -- after a request that ended the session, this fails unsent at once
+      after <- fmap statusUserLevel <$> askStatus s
+      pure (Right (Sent before after responses))
 
 -- | How long to listen after a change before asking for the level. The web
 -- interface asks for the notifications a second after acknowledging one.

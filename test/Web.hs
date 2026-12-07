@@ -135,6 +135,7 @@ webLinkChecks = do
           beginningAtFachmann,
           refusedAtOtherSoftware,
           cancelledInRequest,
+          failedBeforeTheSave,
           holdDies
         ]
   pure $ case results of
@@ -203,7 +204,7 @@ entryWaitsUnlocked = do
   let writes =
         WL.LevelWrites
           { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
-            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (Sent Customer Fachmann []))),
+            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))),
             WL.writeLeave = pure (Right AlreadyCustomer)
           }
       answer s q = said f "status" >> answeringAfter 0 s q
@@ -220,7 +221,7 @@ entryWaitsUnlocked = do
         that "a request waited for the entry's wait" (maybe False (const True) asked)
         expect order ["once", "status", "after the hour"]
         expect (replyBefore entry) [SessionOpened 10]
-        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (Sent Customer Fachmann []))))
+        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))))
     )
 
 -- | The writes of a session on which an entry takes and a leave fails,
@@ -230,8 +231,8 @@ failingLeave f s
   | s == 1 =
       Just
         WL.LevelWrites
-          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (Sent Customer Fachmann [])))),
-            WL.writeEntryAfterTheHour = pure (Right (EntrySent (Sent Customer Fachmann []))),
+          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (Sent Customer (Right Fachmann) (Right []))))),
+            WL.writeEntryAfterTheHour = pure (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))),
             WL.writeLeave = do
               said f "leave"
               endSession f s NoAnswer
@@ -336,15 +337,15 @@ controllerRequests c =
         before <- readIORef (ctlLevel c)
         case before of
           Customer
-            | ctlTakes c -> onSession (Right (EntrySent (Sent Customer Fachmann []))) <$ writeIORef (ctlLevel c) Fachmann
-            | otherwise -> pure (onSession (Right (EntrySent (Sent Customer Customer []))))
+            | ctlTakes c -> onSession (Right (EntrySent (Sent Customer (Right Fachmann) (Right [])))) <$ writeIORef (ctlLevel c) Fachmann
+            | otherwise -> pure (onSession (Right (EntrySent (Sent Customer (Right Customer) (Right [])))))
           Fachmann -> pure (onSession (Right AlreadyFachmann))
           OtherLevel n -> pure (onSession (Right (EntryDeclined n))),
       holdLeave = do
         logged c "leave"
         before <- readIORef (ctlLevel c)
         case before of
-          Fachmann -> onSession (Right (ExitSent (Sent Fachmann Customer []))) <$ writeIORef (ctlLevel c) Customer
+          Fachmann -> onSession (Right (ExitSent (Sent Fachmann (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
           Customer -> pure (onSession (Right AlreadyCustomer))
           OtherLevel n -> pure (onSession (Right (ExitDeclined n))),
       holdWritable = const True,
@@ -468,6 +469,27 @@ cancelledInRequest = do
       do
         expect r (Right ())
         expect asked ["enter", "interrupted", "leave", "leave"]
+    )
+
+-- | An entry fails before its save, its status read unanswered, and a
+-- person enters Fachmann at the display meanwhile: the level is not the
+-- hold's, which neither renews it nor leaves it on exit.
+failedBeforeTheSave :: IO Check
+failedBeforeTheSave = do
+  c <- newController Customer True
+  let entering = do
+        logged c "enter"
+        writeIORef (ctlLevel c) Fachmann
+        pure (onSession (Left (Ended NoAnswer)))
+  r <- withFachmannOn (controllerRequests c) {holdEnter = entering} (reportTo c) (untilClock c 120)
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  cs <- changes c
+  pure
+    ( "an entry that failed before its save claims nothing: the hold neither renews nor leaves a Fachmann level read after it",
+      do
+        expect r (Right ())
+        expect asked ["enter"]
+        expect (map snd cs) [LevelFailed (FailedWith (Ended NoAnswer))]
     )
 
 -- | A hold that throws interrupts the action with its exception.

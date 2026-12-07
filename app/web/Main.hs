@@ -17,7 +17,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Host (..))
-import IDM.Navigator.Capture.Web (declined, levelText)
+import IDM.Navigator.Capture.Web (declined, levelText, nothingSent, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
@@ -168,8 +168,8 @@ run host pin mode = case mode of
           warn (sessionView s)
           refused <- concat <$> traverse (showSetting s) ids
           if null refused then pure () else exitFailure
-        Enter -> writableOrDie s >>= enterFachmann >>= orDie >>= reportEntry
-        Leave -> writableOrDie s >>= leaveFachmann >>= orDie >>= reportExit
+        Enter -> writableOrDie s >>= enterFachmann >>= either (die . nothingSent) pure >>= reportEntry
+        Leave -> writableOrDie s >>= leaveFachmann >>= either (die . nothingSent) pure >>= reportExit
         Watch {} -> pure ()
     codeText (NotificationCode c) = c
 
@@ -222,13 +222,18 @@ noNotice = "user level " <> levelText Fachmann <> ", but no " <> T.unpack userLe
 reportLevel :: UserLevel -> IO ()
 reportLevel = printf "user level  %s\n" . levelText
 
+-- | The request went out, or may have.
 reportSent :: UserLevel -> Sent -> IO ()
 reportSent wanted sent = do
   case sentResponses sent of
-    [] -> putStrLn "answer      none"
-    responses -> mapM_ (BL.putStrLn . encode) responses
-  printf "user level  %s -> %s\n" (levelText (sentBefore sent)) (levelText (sentAfter sent))
-  if sentAfter sent == wanted then pure () else die "the level did not change"
+    Left failure -> putStrLn ("answer      " <> show failure)
+    Right [] -> putStrLn "answer      none"
+    Right responses -> mapM_ (BL.putStrLn . encode) responses
+  case sentAfter sent of
+    Right after -> do
+      printf "user level  %s -> %s\n" (levelText (sentBefore sent)) (levelText after)
+      if after == wanted then pure () else die "the level did not change"
+    Left failure -> die (unreadAfter failure)
 
 renderSetting :: Setting -> String
 renderSetting st = header <> body (settingValue st)
@@ -331,7 +336,8 @@ notLeftText n = case n of
   LeaveUnsent SoftwareDiffers -> "the session runs other software than the table describes"
   LeaveDeclined k -> exitDeclined k
   LeaveWithoutNotice -> noNotice
-  LeaveFailed failure -> show failure
+  LeaveFailed failure -> nothingSent failure
+  LeaveUnreadAfter failure -> unreadAfter failure
   LeaveUnchanged level -> "user level " <> levelText level <> ", the level did not change"
 
 notHeldText :: NotHeld SessionView -> String

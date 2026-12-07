@@ -248,8 +248,10 @@ Nothing has been released yet; this is the package as it stands.
   it could arrive in the next one, and `leaveFachmann`, which acknowledges
   the notice `N2_USERLEVELACTIVE`, from Fachmann only. `enterOnce` is the
   entry without its wait for the hour, `HourTurnsIn` where it would be due,
-  and `enterAfterTheHour` the entry once the hour has turned. The result says
-  whether anything was sent. `settleMicroseconds` is how long either
+  and `enterAfterTheHour` the entry once the hour has turned. A `Left` says
+  that nothing was sent; once the request is tried, the result is a `Sent`,
+  whose `sentAfter` is the level read after it or why it was not, and whose
+  `sentResponses` are what arrived or the failure that ended the session. `settleMicroseconds` is how long either
   listens before it reads the level again. The controller ends the level
   sixty minutes after the entry.
 - `IDM.Navigator.Web.Fachmann`, holding the Fachmann level while a program
@@ -265,7 +267,8 @@ Nothing has been released yet; this is the package as it stands.
   own may stand, its `Claim`, on a new session where the link's fails, and
   after an entry it did not see take, reads Kunde again a second later
   before it gives up the leave. A Fachmann level it did not enter it leaves
-  alone, reading at it until it falls back. Where it cannot begin, at
+  alone, reading at it until it falls back, and so one read after an entry
+  that failed before it was sent. Where it cannot begin, at
   another level, on other software, or without a session, it runs nothing,
   and `NotHeld` says why. What it does is a `HoldEvent` handed to a
   callback, a `LevelChanged` for each line of a webwatch. `decide`,
