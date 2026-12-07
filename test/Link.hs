@@ -176,9 +176,9 @@ sentAfterWait = do
     ( "a read through a link is stamped when the link sent it, after another thread's request, on both clocks",
       case (roundReads r, done) of
         ([a], [d, _]) -> do
-          that "the read is stamped before the other request ended" (askedMonotonic a >= doneEnd d)
-          let waited = askedMonotonic a - asked
-              stamped = realToFrac (diffUTCTime (zonedTimeToUTC (askedAt a)) (zonedTimeToUTC askedLocal)) :: Double
+          that "the read is stamped before the other request ended" (sentMonotonic (askedTime a) >= doneEnd d)
+          let waited = sentMonotonic (askedTime a) - asked
+              stamped = realToFrac (diffUTCTime (zonedTimeToUTC (sentLocal (askedTime a))) (zonedTimeToUTC askedLocal)) :: Double
           that ("the local stamp is " <> show stamped <> " s after the ask, the monotonic one " <> show waited) (abs (stamped - waited) < 0.05)
         _ -> Left "not one read in the round, and two at the fake"
     )

@@ -174,8 +174,10 @@ Nothing has been released yet; this is the package as it stands.
   need of `need` is due in every round, one of `needEvery (Every n)` in
   every n-th, the first included, so `Every 6` at a period of 10 s reads
   every 60 s; `dueAt` says which are due in a round. A read is stamped with the time the link sent it, and one
-  it did not send with the time it was asked; `askedAt` is a `ZonedTime`,
-  which `zonedTimeToUTC` compares across processes. A read that finds no session, or loses it, ends the
+  it did not send with the time it was asked, its `askedTime`, a `SentAt`;
+  its `askedSent` holds the session's view and the `Sample` together, or
+  `Nothing` where nothing was sent. A web round's `AskedOn` has the same
+  two fields. A read that finds no session, or loses it, ends the
   round, and the next round's first read opens a new one. The library
   prints nothing: each read is a `ReadDone`, and each opening, failed
   opening, loss and retirement the `LinkDid` of the link's event, a
@@ -315,8 +317,9 @@ Nothing has been released yet; this is the package as it stands.
   another level, on other software, or without a session, it runs nothing,
   and `NotHeld` says why, `HeldNotOpened` with the link's failure where no
   session opened. What it does is a `HoldEvent` handed to a
-  callback, a `LevelChanged` for each line of a webwatch, and a try that
-  did not take says why, an `Untaken`. Its timings are exported:
+  callback, a `LevelChanged`, with the view of the session the change went
+  out on, for each line of a webwatch, and a try that did not take says
+  why, an `Untaken`. Its timings are exported:
   `renewAfterSeconds`, `renewalMarginSeconds`, `gapSeconds` and
   `maxTries`. Its decisions have no IO and are in a private sublibrary,
   which the test suite reaches, and `withFachmannOn` runs it on any `HoldRequests`, for the test suite.

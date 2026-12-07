@@ -97,7 +97,7 @@ data HoldEventOn v e
   = -- | a change of the level, or a decision about it: the session the
     -- request went out on, the change, and the level the controller
     -- reported after it. A line of a webwatch.
-    LevelChanged (Maybe v) Change (Maybe UserLevel)
+    LevelChanged v Change (Maybe UserLevel)
   | -- | the level could not be read; the round decides nothing
     LevelUnread Failure
   | -- | a renewal did not leave the level; the next round decides again
@@ -265,7 +265,7 @@ begin rq report = do
             Right NoNotice -> pure (Left (HeldNotLeft LeaveWithoutNotice))
             Right (ExitSent sent) -> case sentAfter sent of
               Right Customer -> do
-                report (LevelChanged (Just (exchangeSession x)) LevelLeaving (Just Customer))
+                report (LevelChanged (exchangeSession x) LevelLeaving (Just Customer))
                 Right . Paused <$> holdClock rq
               after -> pure (Left (HeldNotLeft (unleft after)))
 
@@ -304,7 +304,7 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
       level <- either (\e -> Nothing <$ report (LevelUnread e)) (pure . Just . statusUserLevel) (exchangeResult x)
       now <- holdClock rq
       let writability = if holdWritable rq v then CanWrite else CannotWrite
-          noted change = report (LevelChanged (Just v) change level)
+          noted change = report (LevelChanged v change level)
       case decide writability level (fmap (now -) h) of
         Hold -> pure (Just h)
         Unwritable -> Just h {holdingSince = Barred} <$ noted LevelNotWritable
@@ -328,8 +328,8 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
               v = exchangeSession x
           writeIORef claim (claimAfter a)
           case a of
-            Took -> report (LevelChanged (Just v) (took since) (Just Fachmann))
-            Untaken u -> report (LevelChanged (Just v) (LevelFailed u) (untakenLevel u))
+            Took -> report (LevelChanged v (took since) (Just Fachmann))
+            Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
             Preempted -> pure ()
           dropped report x
           pure (afterTry started tries a)
@@ -349,13 +349,13 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
             Right (ExitSent sent) -> case sentAfter sent of
               Right Customer -> do
                 writeIORef claim Unclaimed
-                report (LevelChanged (Just v) LevelLeaving (Just Customer))
+                report (LevelChanged v LevelLeaving (Just Customer))
                 Holding tries . Paused <$> holdClock rq
               after -> h <$ report (RenewalNotLeft (unleft after))
             -- fell back between the two reads
             Right AlreadyCustomer -> do
               writeIORef claim Unclaimed
-              report (LevelChanged (Just v) LevelFellBack (Just Customer))
+              report (LevelChanged v LevelFellBack (Just Customer))
               pure (Holding tries Unentered)
             Right (ExitDeclined n) -> h <$ report (RenewalNotLeft (LeaveDeclined n))
             Right NoNotice -> h <$ report (RenewalNotLeft LeaveWithoutNotice)
@@ -403,7 +403,7 @@ leaveAtExit rq report claim =
           r <- case exchangeResult x of
             Right (ExitSent sent) -> case sentAfter sent of
               Right after -> do
-                report (LevelChanged (Just (exchangeSession x)) LevelLeft (Just after))
+                report (LevelChanged (exchangeSession x) LevelLeft (Just after))
                 unless (after == Customer) (notLeft (LeaveUnchanged after))
                 pure Finished
               -- the level is not known: another session reads it

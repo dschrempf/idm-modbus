@@ -26,7 +26,7 @@ import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Fachmann
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SkipReason (..), closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
 import IDM.Navigator.Web.Rounds (Period (..))
 import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
@@ -309,8 +309,8 @@ watch host pin period queries hold = do
 roundEvent :: Rounds.RoundEvent -> IO ()
 roundEvent e = case e of
   Rounds.ReadDone a -> do
-    let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine (Rounds.askedAt a) (Rounds.askedSession a) (Rounds.askedQuery a)
-    case Rounds.askedResult a of
+    let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine (sentLocal (Rounds.askedTime a)) (fst <$> Rounds.askedSent a) (Rounds.askedQuery a)
+    case snd <$> Rounds.askedSent a of
       Nothing -> line (Left "not connected")
       Just (Left failure) -> complain (failureText failure) >> line (Left (failureText failure))
       Just (Right ms) -> line (Right ms)
@@ -329,7 +329,7 @@ linkEvent l = case l of
 -- | What the hold of the level did.
 holdEvent :: HoldEvent -> IO ()
 holdEvent e = case e of
-  LevelChanged v change level -> levelLine v change level
+  LevelChanged v change level -> levelLine (Just v) change level
   LevelUnread failure -> complain (failureText failure)
   RenewalNotLeft why -> complain ("leaving to renew: " <> notLeftText why)
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)

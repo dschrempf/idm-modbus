@@ -71,17 +71,13 @@ import IDM.Navigator.Web.Session (Ending, Failure, SessionView)
 -- ask a round of a fake backend.
 data AskedOn v = Asked
   { askedQuery :: Query,
-    -- | the local time the link sent the query, the stamp of its capture
-    -- line; where nothing was sent, the time it was asked of the link
-    askedAt :: ZonedTime,
-    -- | the same moment on the monotonic clock, in seconds, for durations
-    askedMonotonic :: Double,
-    -- | 'Nothing' where no session was open
-    askedSession :: Maybe v,
-    -- | every message that arrived until the answer, as
-    -- 'IDM.Navigator.Web.Session.ask' returns them; 'Nothing' where no
-    -- session was open, so nothing was sent
-    askedResult :: Maybe (Either Failure [Value])
+    -- | when the link sent the query; where nothing was sent, when it was
+    -- asked of the link. Its 'sentLocal' is the stamp of its capture line.
+    askedTime :: SentAt,
+    -- | the session the query went out on, and every message that arrived
+    -- until the answer, as 'IDM.Navigator.Web.Session.ask' returns them;
+    -- 'Nothing' where no session was open, so nothing was sent
+    askedSent :: Maybe (v, Either Failure [Value])
   }
 
 type Asked = AskedOn SessionView
@@ -133,24 +129,21 @@ readRound requests report = fmap Round . go True
   where
     go _ [] = pure []
     go False (q : qs) = do
-      t <- localClock requests
-      m <- monotonicClock requests
-      a <- reported (Asked q t m Nothing Nothing)
+      a <- now >>= \t -> reported (Asked q t Nothing)
       (a :) <$> go False qs
     go True (q : qs) = do
-      t <- localClock requests
-      m <- monotonicClock requests
+      t <- now
       reply <- askThrough requests q
       mapM_ (report . LinkDid) (replyBefore reply)
       case replyResult reply of
         Left _ -> do
-          a <- reported (Asked q t m Nothing Nothing)
+          a <- reported (Asked q t Nothing)
           (a :) <$> go False qs
         Right x -> do
-          let SentAt sent sentM = exchangeSent x
-          a <- reported (Asked q sent sentM (Just (exchangeSession x)) (Just (exchangeResult x)))
+          a <- reported (Asked q (exchangeSent x) (Just (exchangeSession x, exchangeResult x)))
           mapM_ (report . LinkDid . SessionDropped) (exchangeEnded x)
           (a :) <$> go True qs
+    now = SentAt <$> localClock requests <*> monotonicClock requests
     reported a = a <$ report (ReadDone a)
 
 -- | A part of a program: the queries it asks, how often, and what it does
