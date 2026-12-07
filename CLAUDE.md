@@ -62,7 +62,8 @@ The register table is data, not code, and it flows one way:
 manual impossible to apply cleanly. A defect in a register name, unit or
 range is a defect in that script, not in the Haskell parser. The hand-written
 inputs are `data/navigator-10-targets.tsv`, the registers a write may go
-to, `data/navigator-10-gltmon-parameters.tsv`,
+to, each with the register's name it was tried on and a `note` of what the
+machine showed, which becomes its constructor's Haddock, `data/navigator-10-gltmon-parameters.tsv`,
 `data/navigator-10-measured-enums.tsv`, the codes measured beside the
 manual's, and `data/navigator-10-software.tsv`. Listing a target goes with trying on the
 machine that a write to it takes effect. Note `table-transcription`: what the
@@ -274,8 +275,9 @@ controller's software, so it says which software a measurement was made on.
 - A change a user or consumer can see — a target, a module's exports, an
   executable's arguments or output, a tool — goes into `Changelog.md` under
   "Unreleased", and into `Readme.md` where the README states what it changes:
-  its status lists the targets and what the machine showed for each. A
-  measurement that changes what a target does updates both.
+  its status lists the targets and what the machine showed for each, as
+  does each target's `note` in `data/navigator-10-targets.tsv`. A
+  measurement that changes what a target does updates all three.
 - Haddock header on every module: name, description, copyright, license.
 - German register names and the manufacturer's identifiers (`FLOAT`, `FW030`,
   `B32`) are quoted verbatim; prose is US English.

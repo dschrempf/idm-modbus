@@ -16,7 +16,7 @@
 -- Of the writable registers of the table, only those listed there are
 -- reachable. Listing one goes with trying on a machine that a write to it
 -- takes effect. Each constructor's comment gives the register's name in the
--- parameter list.
+-- parameter list, and what the machine showed for a write to it.
 module IDM.Navigator.Target
   ( Target (..),
     SomeTarget (..),
@@ -33,10 +33,27 @@ import IDM.Navigator.Target.Splice (costAt, registerOf)
 -- | A register a write may go to, by what a write to it costs.
 data Target (c :: Cost) where
   -- | 74 @Aktueller PV-Überschuss@, kW
+  --
+  -- The controller reads the value in kW and adds the heat pump's own draw
+  -- back on top, so writing 0 keeps a running charge going and a negative
+  -- value ends it. Once the start program is over, the controller adjusts the
+  -- compressor's speed to hold the value at +0.25 kW, so a value between 0
+  -- and +0.25 keeps a charge at the lowest speed, about 0.7 kW, until the
+  -- store is full.
   PvSurplus :: Target 'Free
   -- | 88 @PV-Zielwert (Smartfox und Solar-Log)@, kW
+  --
+  -- Writes are accepted and read back, but none of the values tried so far
+  -- had any effect on a PV run, also not while the controller was adjusting
+  -- the speed.
   PvTarget :: Target 'Free
   -- | 4108 @Leistungsbegrenzung Wärmepumpe@, kW
+  --
+  -- A limit from 1.0 to 1.5 kW caps a PV run after its start program, also
+  -- when it is lowered while the run goes on; a limit below 1.0 kW ends the
+  -- run. A run capped at 1.0 kW held 30 minutes and then ended before the
+  -- store reached its PV maximum, for a reason not yet known. The value is
+  -- lost when the controller restarts.
   HeatPumpPowerLimit :: Target 'Free
 
 deriving instance Show (Target c)
