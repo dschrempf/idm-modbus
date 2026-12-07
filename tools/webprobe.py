@@ -18,13 +18,14 @@ capture.
 
 A response is filed under the request it answers, as IDM.Navigator.Web matches
 them: by the key it arrives under, which the request's controller and command
-name, and, for a setting or a graph, by the setting or graph and span it names.
-A graph's answer names its graph by the id its own list gives the name, and
+name, and, for a setting or a graph, by the setting or graph and span it names;
+a heating circuit's page by the circuit's `id`, a statistic by its `type`. A
+graph's answer names its graph by the id its own list gives the name, and
 where the list leaves the name out, as for graph 2 at Kunde, it is taken by
-its span for the request in flight. An answer that comes after the next request went out is filed under its own
-all the same, and a walk goes on only from the answer it waited for. A message
-that answers no request still waiting is filed under the request in flight, or
-on its own after the last one.
+its span for the request in flight. An answer that comes after the next
+request went out is filed under its own all the same, and a walk goes on only
+from the answer it waited for. A message that answers no request still waiting
+is filed under the request in flight, or on its own after the last one.
 
 Three kinds of request. The pages of the web interface answer with whatever they
 display, keyed by their own names. The settings tree answers with the
@@ -358,6 +359,11 @@ def answers(request, message, in_flight):
             and navigation.get("to", 0) - navigation.get("from", 0) == data.get("fromSecs")
             and navigation.get("step") == data.get("stepSecs")
         )
+    # a circuit's page and a statistic name themselves
+    if request["controller"] == "system.heatingcircuit" and request["command"] == "detail":
+        return isinstance(payload, dict) and payload.get("id") == data.get("hcId")
+    if request["controller"] == "statistic" and request["command"] == "detail":
+        return isinstance(payload, dict) and payload.get("type") == data.get("statisticType")
     return payload is not None
 
 
