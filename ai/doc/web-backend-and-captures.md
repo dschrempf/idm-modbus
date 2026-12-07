@@ -55,7 +55,10 @@ It writes the capture over the websocket the web interface itself uses,
 sending only the three read commands the controller's own JavaScript names,
 `overview`, `detail` and `traverse`. The protocol's `save` and `execute` must
 stay out of that script, and so must the two reads that open the relay test
-and ask for user level 4.
+and ask for user level 4. In the library the fence is a type: a `Query`
+renders its command only through `IDM.Navigator.Web`'s private `Command`,
+which has a constructor for each of the three reads and none other, and the
+level's two `save`s are spelled only in `IDM.Navigator.Web.Level`.
 
 What the capture contains depends on the user level the controller is left
 at; the script never raises it. At Fachmann level the settings tree also
@@ -84,22 +87,26 @@ again 20 s later it took (2026-11-10,
 protection wizard's code page is not a way in: it answers "wizard is not
 available!" unless a wizard runs.
 
-`idm-web --watch --fachmann` holds the level for a watch through those two
-writes. It reads the level with a `status` `overview` first in every round,
-and `decide` in `IDM.Navigator.Web.Fachmann`, the private sublibrary
-`fachmann`, says what to do: enter it from Kunde; renew it, `renewAfterSeconds`
+`withFachmann` in `IDM.Navigator.Web.Fachmann` holds the level for a program
+through those two writes, and `idm-web --watch --fachmann` runs on it. In a
+thread of its own, through the program's web link, it reads the level with a
+`status` `overview` every `holdPeriodSeconds`, and `decide`, in
+`IDM.Navigator.Web.Fachmann.Core` of the private sublibrary `internal`, says
+what to do: enter it from Kunde; renew it, `renewAfterSeconds`
 from the entry, by leaving it and entering `gapSeconds` later, the reads
 going on at Kunde meanwhile; leave a Fachmann level it did not enter and
 enter it the same way, so that it knows when the sixty minutes began; enter
 again where the level fell back. An entry that answered but left the level
 at Kunde, one declined and one that failed are each a try that did not
-take; after `maxTries` of them in a row, `gapSeconds` apart, the watch
+take. Only one that went out, or may have, leaves an entry that may take
+late: after one that sent nothing, a Fachmann level read is not the hold's
+(B2 of `review-of-modularity-and-types-with-four-defects`). After `maxTries` of them in a row, `gapSeconds` apart, the watch
 reads on at Kunde and tries no more, so that it cannot run into
 `N2_USERLEVELINPUTBLOCKED`. The module documents the three constants and
 the measurement behind each. Without a `Writable` it tries nothing. On
 every exit, with SIGINT, SIGTERM and SIGHUP ignored from the first of them
 on, it leaves the level only where an entry of its own may stand, a `Claim`
-of `fachmann`: a Fachmann level it did not enter it leaves alone there.
+of `Fachmann.Core`: a Fachmann level it did not enter it leaves alone there.
 After an entry it did not see take, it reads the level again
 `settleMicroseconds` later before it gives up the leave. `leaveFachmann`
 acts from Fachmann only, and at Kunde it sends nothing. It exits
