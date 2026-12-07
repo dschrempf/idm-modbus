@@ -26,11 +26,11 @@ is done; its first run on the machine rides along with the PV runs
 
 ## 3. Library work, from the review of 2026-12-07
 
-`review-of-modularity-and-types-with-four-defects`, in its README's order:
-the defects of its first step before the next run of track 1, so that the
-run tries them with the link; B4 before the controller's next update; its
-M2, the targets pipeline, before the target 1710 of track 5; then the
-API series it orders, before idm-manager builds on the API.
+`review-of-modularity-and-types-with-four-defects`, built on 2026-12-07
+but for what its README orders: T12 and N1 before idm-manager builds on the
+API, then the test split. Its defects' fixes, B4 and the targets pipeline
+are built, so track 1's next run tries them, and track 5's target 1710 can
+be added without the manual.
 
 ## 4. Questions about the controller, reading only
 
