@@ -58,6 +58,8 @@ Where a sentinel could be a reading, the documented range decides:
   hundredths and stands at -1.00 whenever the average does. So -1.0 is
   `NoValue` only where a documented range excludes it, and `NoValueOr`, no
   value or -1, elsewhere ([2026-09-19-scan](verification/2026-09-19-scan.md)).
+  A range measured where the manual prints none excludes it too, as 4122's
+  from 0 ([registers.md](registers.md#4122)).
 - **`WORD`.** A `WORD` is two's complement where the parameter list
   documents a negative minimum for it, or a negative default for a read-only
   one, and there 65535 is -1, a value. The bivalence points 1120 and 1121

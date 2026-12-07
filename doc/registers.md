@@ -108,6 +108,13 @@ the pumps and the controller are not in it. At standstill it reads 0.0, with
 `PV008` set too, not the forecast 812184 describes; the forecast is on the
 PV page ([pv-control.md](pv-control.md)).
 
+It reads below 0 only in a restart, -1.0, the sentinel the registers watched
+beside it answered too; no draw is negative
+([2026-12-07-4122-reads-below-0-only-in-a-restart](verification/2026-12-07-4122-reads-below-0-only-in-a-restart.md)).
+The manual prints no range for it, so
+`data/navigator-10-measured-ranges.tsv`, written by hand, states 0 with no
+maximum, and `decode` reads -1.0 as `NoValue`.
+
 ### 4126 and 1790
 
 4126, `thermische Leistung (Durchflusssensor)`, is computed from the heat

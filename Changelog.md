@@ -67,9 +67,13 @@ Nothing has been released yet; this is the package as it stands.
   Haddock; `data/navigator-10-gltmon-parameters.tsv`, the parameter
   identifiers of 1520 to 1540, joined by moving one setting at a time;
   `data/navigator-10-measured-enums.tsv`, the codes measured that the
-  manual does not print, 1005's -1 "Aus" and 3 "Urlaub"; and
-  `data/navigator-10-software.tsv`, the software the table describes; and
-  `data/navigator-10-settings.tsv`, the id and the name of each web setting
+  manual does not print, 1005's -1 "Aus" and 3 "Urlaub";
+  `data/navigator-10-measured-ranges.tsv`, the ranges measured where the
+  manual prints none, 4122's from 0 with no maximum, so that its -1.0
+  decodes to `NoValue`, each with its evidence, which `tools/transcribe.py`
+  refuses where it reaches beyond the range the manual prints or leaves out
+  a labeled code; `data/navigator-10-software.tsv`, the software the table
+  describes; and `data/navigator-10-settings.tsv`, the id and the name of each web setting
   the package names, which `tools/transcribe.py` refuses where a webapi
   capture's walk names the id otherwise or not at all.
 - `IDM.Navigator.Register`, the manual's vocabulary as types. `Access` has
@@ -80,8 +84,9 @@ Nothing has been released yet; this is the package as it stands.
   `registerSource` and `registerScale`, `Magnitude` or `Enumeration`.
   `decode` returns a `Reading`: `NoValue` for the sentinel of an unfitted
   sensor, `NoValueOr` where the value the sentinel spells is one the
-  register may hold, as -1.0 for a `FLOAT` no documented range rules it
-  out of, and `Measured`. A `Value` is `Real`, `Count`, `Code` for an
+  register may hold, as -1.0 for a `FLOAT` no documented or measured
+  range rules it out of, and `Measured`. A measured range states no
+  maximum by `Infinity`. A `Value` is `Real`, `Count`, `Code` for an
   enumeration, `Flag`, or a `DriveSignal`: `NotDriven`, or
   `Driven` so many percent, `Driven 0` being a pump at its minimum speed. A
   `WORD` is two's complement where the parameter list documents a negative

@@ -55,6 +55,13 @@ its evidence; this script reads that file, never writes it, and widens the
 register's range to a code outside it. A code the manual prints is refused
 there, so a revision that prints one forces its row out.
 
+A range the manual does not print, or prints wider, is measured too: 4122
+reads -1.0 only as the sentinel of a restart, and no draw is negative. Such
+ranges are written by hand in data/navigator-10-measured-ranges.tsv, each with
+the document holding its evidence; this script reads that file, never writes
+it, and refuses a range reaching beyond the manual's. A maximum of Infinity
+states none.
+
 The scale column says whether a register's number is a magnitude or a code of
 an enumeration, which decoding keeps apart. It is derived from the labels.
 
@@ -397,6 +404,48 @@ def read_measured_enums(path, registers, enums):
             r["max"] = str(c)
         out[(a, c)] = label
     return out
+
+
+# a bound of a measured range: a number, or none on that side
+BOUND = re.compile(r"-?\d+(?:\.\d+)?|-?Infinity")
+
+
+def read_measured_ranges(path, registers, enums):
+    """The hand-written ranges measured where the manual states none, or
+    within the one it states, each with the document that holds its evidence.
+
+    Refused: an address the table lacks, a bound that is no number or
+    Infinity, a minimum above the maximum, evidence that is not a file of the
+    repository, a range reaching beyond the one the manual states, and a
+    range leaving out a code the register is labeled with. Without the PDF
+    the range the manual states is the one carried over, which is the
+    measured one already.
+    """
+    with path.open(newline="") as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    labeled = {}
+    for a, c in enums:
+        labeled.setdefault(a, []).append(c)
+    for row in rows:
+        a, lo, hi = int(row["address"]), row["minimum"], row["maximum"]
+        r = registers.get(a)
+        if r is None:
+            sys.exit(f"{path}: {a} is not a register of the table")
+        if not (BOUND.fullmatch(lo) and BOUND.fullmatch(hi)) or float(lo) > float(hi):
+            sys.exit(f"{path}: {a}: no range from {lo!r} to {hi!r}")
+        if not (HERE / row["evidence"]).is_file():
+            sys.exit(f"{path}: {a}: no file {row['evidence']}")
+        if r["min"] != "" and (
+            float(lo) < float(r["min"]) or float(hi) > float(r["max"])
+        ):
+            sys.exit(
+                f"{path}: {a}: {lo} to {hi} reaches beyond the {r['min']} to "
+                f"{r['max']} of the table"
+            )
+        outside = [c for c in labeled.get(a, []) if not float(lo) <= c <= float(hi)]
+        if outside:
+            sys.exit(f"{path}: {a}: {lo} to {hi} leaves out the labeled {outside[0]}")
+        r["min"], r["max"] = lo, hi
 
 
 def carried_manual(previous, enum_table, measured_enums):
@@ -977,6 +1026,7 @@ def main():
         check_joins(joins, page, capture)
         check_settings(settings_table, settings, capture)
     enums = read_measured_enums(measured_enums, registers, enums)
+    read_measured_ranges(data / "navigator-10-measured-ranges.tsv", registers, enums)
     labeled = {a for a, _ in enums}
 
     rows = [

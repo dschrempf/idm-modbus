@@ -63,8 +63,7 @@ compressorOf r = case r of
   Measured (Code 0) -> Just Aus
   _ -> Nothing
 
--- | 4122's reading, in kW. A 'NoValueOr' is no value: at 4122 it is the
--- sentinel -1.0, which would put the export 1 kW too high.
+-- | 4122's reading, in kW, where it gave one.
 drawOf :: Reading Value -> Maybe Double
 drawOf r = case r of
   Measured (Real x) -> Just x

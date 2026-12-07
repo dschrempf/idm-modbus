@@ -169,9 +169,11 @@ data Scale
     Enumeration
   deriving (Show, Eq, Ord, Lift)
 
--- | Documented bounds for a writable register.
+-- | The bounds the parameter list prints for a register, or those measured,
+-- within any it prints (@data\/navigator-10-measured-ranges.tsv@).
 data Range = Range
   { rangeMinimum :: Double,
+    -- | Infinity where a measured range states no maximum, as 4122's
     rangeMaximum :: Double
   }
   deriving (Show, Eq, Lift)
@@ -318,7 +320,7 @@ decode reg bytes = navigator reg <$> asWritten reg bytes
 navigator :: Register -> Value -> Reading Value
 navigator reg v = case (registerDatatype reg, v) of
   -- No @FLOAT@ documents a negative minimum, and most document none at all,
-  -- so only a printed range can rule -1 out.
+  -- so only a range, printed or measured, can rule -1 out.
   (Float32, Real x)
     | x /= -1 -> Measured v
     | outOfRange x -> NoValue
