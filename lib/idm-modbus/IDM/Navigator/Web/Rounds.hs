@@ -5,9 +5,10 @@
 -- License     :  BSD-3-Clause
 --
 -- What "IDM.Navigator.Rounds" is for Modbus, for the web backend. A part of
--- a program names its 'Need', the queries it asks. A round asks the union of
--- the needs once, through a web link ("IDM.Navigator.Web.Link"), and hands
--- each part the answers to the queries it named.
+-- a program names its 'Need', the queries it asks and how often, 'Every'
+-- so many rounds of the 'Period'. A round asks the union of the needs due
+-- in it once, through a web link ("IDM.Navigator.Web.Link"), and hands each
+-- part the answers to the queries it named.
 --
 -- Each query takes the link's lock for itself, so another part of the
 -- program, the hold of the Fachmann level among them, may ask between two
@@ -38,9 +39,12 @@ module IDM.Navigator.Web.Rounds
 
     -- * Round after round
     Period (..),
+    Every (..),
     NeedOn,
     Need,
     need,
+    needEvery,
+    dueAt,
     needed,
     handOver,
     rounds,
@@ -53,7 +57,7 @@ import Data.Aeson (Value)
 import Data.List (nub)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
-import IDM.Navigator.Rounds (Period (..))
+import IDM.Navigator.Rounds (Every (..), Period (..))
 import IDM.Navigator.Web (Query)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, ask)
 import IDM.Navigator.Web.Session (Failure, SessionView)
@@ -130,41 +134,51 @@ readRound requests report qs = Round <$> mapM one qs
           pure a
     reported a = a <$ report (AskDone a)
 
--- | A part of a program: the queries it asks each round, and what it does
+-- | A part of a program: the queries it asks, how often, and what it does
 -- with the answers.
-data NeedOn v = Need [Query] (RoundOn v -> IO ())
+data NeedOn v = Need Every [Query] (RoundOn v -> IO ())
 
 type Need = NeedOn SessionView
 
--- | A need of the queries given, which a round hands the answers to those
--- queries, and to no others.
+-- | A need of the queries given, due in every round, which a round hands
+-- the answers to those queries, and to no others.
 need :: [Query] -> (RoundOn v -> IO ()) -> NeedOn v
-need = Need
+need = needEvery (Every 1)
+
+-- | 'need', due in every so many rounds only.
+needEvery :: Every -> [Query] -> (RoundOn v -> IO ()) -> NeedOn v
+needEvery = Need
+
+-- | The needs due in the round of the number given, the first round being
+-- 0.
+dueAt :: Int -> [NeedOn v] -> [NeedOn v]
+dueAt n = filter (\(Need (Every k) _ _) -> n `mod` max 1 k == 0)
 
 -- | The queries a round of the needs asks: every one some need names, each
 -- once, in the order of first mention.
 needed :: [NeedOn v] -> [Query]
-needed needs = nub (concat [qs | Need qs _ <- needs])
+needed needs = nub (concat [qs | Need _ qs _ <- needs])
 
 -- | Hand a need the answers of a round to the queries it named.
 handOver :: RoundOn v -> NeedOn v -> IO ()
-handOver r (Need named handle) = handle (restrict named r)
+handOver r (Need _ named handle) = handle (restrict named r)
 
 -- | Round after round, every period, through the link, until an exception.
 rounds :: LinkOn s v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
 rounds link = roundsWith (roundRequestsOn link)
 
--- | Round after round, every period, until an exception.
+-- | Round after round, every period, until an exception, each asking what
+-- the needs due in it name.
 --
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
-roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go
+roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go 0
   where
-    qs = needed needs
-    go due = do
+    go n due = do
       now <- monotonicClock requests
       threadDelay (round (max 0 (due - now) * 1e6))
-      r <- readRound requests report qs
-      mapM_ (handOver r) needs
-      monotonicClock requests >>= go . max (due + fromIntegral seconds)
+      let ns = dueAt n needs
+      r <- readRound requests report (needed ns)
+      mapM_ (handOver r) ns
+      monotonicClock requests >>= go (n + 1) . max (due + fromIntegral seconds)

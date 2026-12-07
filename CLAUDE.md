@@ -143,8 +143,9 @@ The modules stack, each refusing to know the next one's business:
   ending, for the web backend's link to share; it runs any action on the
   session, which is why the package does not expose it.
 - `IDM.Navigator.Rounds` — reading what each part of a program needs, round
-  after round: the union of the `Need`s once per `Period`, through a link,
-  and each part handed the reads it named. A read that finds no session,
+  after round: the union of the `Need`s due once per `Period`, a need due
+  `Every` so many rounds, through a link, and each part handed the reads it
+  named. A read that finds no session,
   or loses it, ends the round, and the next round's first read has the
   link open a new one. A read is stamped with the time the link sent it,
   so a wait for another part's request is not in it. Nothing prints: a

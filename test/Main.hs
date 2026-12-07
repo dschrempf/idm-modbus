@@ -924,6 +924,13 @@ checks =
             (map registerAddress (needed [need [register 74, register 88] ignore, need [register 4108, register 74] ignore, need [register 88, register 1100] ignore]))
             (map Address [74, 88, 4108, 1100])
     ),
+    ( "a need is due in every so many rounds, the first included, and one below 1 in every round",
+      let ignore = const (pure ())
+          needs = [need [register 74] ignore, needEvery (Every 3) [register 88] ignore, needEvery (Every 0) [register 4108] ignore]
+       in expect
+            [map registerAddress (needed (dueAt n needs)) | n <- [0 .. 3]]
+            [map Address [74, 88, 4108], map Address [74, 4108], map Address [74, 4108], map Address [74, 88, 4108]]
+    ),
     ( "a watch line is the line of a capture, byte for byte",
       -- lines of captures/navigator-10-watch-20.24-2608-2026-11-09-1235.jsonl
       -- and -2026-11-07-2120.jsonl, which the watch wrote before it read in
@@ -1468,6 +1475,13 @@ driveChecks = do
   (_, c13) <- driveAgainst [s1, s2] [] ein [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
   (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged (const False) [] [] []) [] (replicate 5 (Left (T.pack "refused"))) [] [register 1100] [pure (Right [])] exampleFinals
   (released, c15) <- rig (Rigged (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
+  counted <- newIORef (0 :: Int)
+  let threeRounds _ _ = atomicModifyIORef' counted (\k -> (k + 1, if k >= 2 then Left "done" else Right []))
+      float = Right (B.pack [0, 0, 0, 0])
+      word = Right (B.pack [0, 1])
+  (_, c17) <-
+    rig (Rigged (const False) [] [] []) [s1] [] [float, word, word, float, word] $ \_ rq report ->
+      driveWith rq report (Period 10) [needEvery (Every 2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
   (releasedThrowing, c16) <- rig (Rigged (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
@@ -1551,6 +1565,9 @@ driveChecks = do
           expect [h | SawHanded h <- seenOf c13] [[], [Written (surplusOf 1) (Right (Sent Confirmed))], [Written (surplusOf 2) (Right (Failed (Ended NoAnswer)))]]
           expect [h | SawHanded h <- seenOf c2] [[], [Written (surplusOf 1) (Left NoSession)]]
           expect [h | SawHanded h <- seenOf c3] [[], [Written (surplusOf 1) (Left SoftwareDiffers)]]
+      ),
+      ( "a drive reads a need in the rounds it is due in, and the step's registers in every round",
+        expect [a | ReadOn _ (Address a) <- requestsOf c17] [4108, 1100, 1100, 4108, 1100]
       ),
       ( "the finals open as many sessions as the drive's reopening says, as far apart",
         do
