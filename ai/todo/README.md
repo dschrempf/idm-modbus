@@ -3,7 +3,8 @@
 The order the open todos are worked in, and why; what each needs stays in
 its own note. Three tracks run beside each other, since each waits on
 something different: the PV runs on the machine and the weather, the
-library on nothing, the reading questions on the season or an evening.
+Fachmann probe on an hour of the machine, the reading questions on the
+season or an evening.
 Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
@@ -14,14 +15,14 @@ waits for it; the clamp around the target on a sunny day. Whichever run
 comes first also tries the review's fixes and the link, which no run has
 yet.
 
-## 2. The library for idm-manager, at the desk
+## 2. The Fachmann level, on the machine
 
-`what-idm-manager-needs-from-the-library`, in its README's order: D2 is
-built and waits for its first run on the machine, which rides along with
-the PV runs; D9, the signals, is next at the desk.
 `whether-an-entry-at-fachmann-restarts-the-sixty-minutes`, its probe ready,
 needs an hour of the machine at Kunde with no one at the display; until it
-runs, a renewal leaves the level for 30 s.
+runs, a renewal leaves the level for 30 s. The library work for idm-manager
+is done; its first run on the machine rides along with the PV runs
+(`next-run-tries-the-review-fixes-and-the-link.md` of
+`pv-control-of-74-and-88`).
 
 ## 3. Questions about the controller, reading only
 

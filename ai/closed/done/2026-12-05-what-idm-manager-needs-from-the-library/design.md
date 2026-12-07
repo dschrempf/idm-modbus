@@ -69,6 +69,9 @@ version read counted as a failed opening, is built (6770cb5, 970ee7a).
 
 ## D4. Rates per need
 
+**Built 2026-12-07** (7e4c9b0): `needEvery (Every n)`, due in every n-th
+round of the `Period`, the first included; `dueAt` says which.
+
 `rounds` and `drive` take one `Period`, and a `Need` is a fixed register
 list. The manager's first requirement is several rates: power and modes
 every few seconds, temperatures every 30 to 60. The consumer sketch built a
@@ -77,6 +80,10 @@ tick with groups every N ticks on `readRound`. The proposal: a cadence on
 union of the needs due. The same holds for a web need once D2 has one.
 
 ## D5. `Drive` for a service, not only for a measurement
+
+**Built 2026-12-07** (f2892ae), as proposed: the step is handed
+`[Written]`, `driveReopening` with `defaultReopening`, and
+`release :: DriveRequests s v -> Reopening -> report -> [Command] -> IO Released`.
 
 `Drive` is exposed as interface, but its choices are a measurement's:
 
@@ -101,6 +108,17 @@ answers the question `idm-drive-takes-a-new-value-without-ending-the-run`
 raises for the library.
 
 ## D6. Captures are the executables' evidence, not the library's interface
+
+**Built 2026-12-07** (9df3402): the private sublibrary `capture`, with
+`IDM.Navigator.Capture` and `IDM.Navigator.Capture.Web`, on aeson; no
+parsers, the test suite renders every fixture line again from what it
+states. Departures: the Modbus lines keep their `", "` spacing through an
+`object` of their own, as `pairs` writes compact JSON; `Schedule.Log` stays
+in `schedule`, on the capture's primitives; the redaction stays in
+`IDM.Navigator.Web`, since the connection redacts every message as it
+arrives. A character beyond ASCII is now raw UTF-8 in a Modbus or drive
+line; every real watch, drive and webwatch line rendered again byte for
+byte.
 
 **Now.** `IDM.Navigator.Capture` is public. It builds JSON as `String`s by
 hand, and exports `field`, `quote`, `number`, `value` and `hex`; since
@@ -163,6 +181,10 @@ format that has no parser (decision 1 of the README).
   Recordings compare times across processes.
 
 ## D9. Signal handling a writer needs
+
+**Built 2026-12-07** (efb56ed): `IDM.Navigator.Signals`, with an
+asynchronous `Interruption` and `interruptionExitCode`; the library now
+needs `unix`, so a POSIX system.
 
 `interruptOnSignals` and `ignoreSignals` are near-identical in
 `app/drive/Main.hs` and `app/web/Main.hs`. `Drive` rightly installs no
