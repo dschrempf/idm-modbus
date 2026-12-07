@@ -24,7 +24,8 @@
 --
 -- Nothing here prints, and nothing installs a signal handler: a signal
 -- reaches a drive as the exception its handler throws, and the program that
--- installs the handler decides which.
+-- installs the handler decides which, as with
+-- 'IDM.Navigator.Signals.interruptOnSignals'.
 module IDM.Navigator.Drive
   ( -- * What a drive writes
     Command (..),

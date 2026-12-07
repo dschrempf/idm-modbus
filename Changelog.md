@@ -165,6 +165,14 @@ Nothing has been released yet; this is the package as it stands.
   handler: each event is a `DriveEvent`, handed to a callback. `driveWith`
   drives through any link, with a `DriveRequests`, so that a program can
   share the link with other parts, which it stops before the drive exits.
+- `IDM.Navigator.Signals`, the signal policy of a program that writes, for
+  it to install: `interruptOnSignals` makes the first of SIGINT, SIGTERM and
+  SIGHUP run an action and throw an `Interruption`, an asynchronous
+  exception, to the thread given, and ignores all three from then on, so
+  that the finals or the leave of the level go out under the ordinary mask.
+  `ignoreSignals` ignores them for an exit that no signal began, and
+  `interruptionExitCode` is the status a shell gives a process the signal
+  ended. The package builds on a POSIX system only.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
   websocket on port 61220, `webPort`, which `open` and `withSession` take
   as the Modbus session takes 502. `Query` has a constructor for each read,

@@ -8,13 +8,12 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
-import Control.Concurrent (ThreadId, myThreadId, throwTo)
+import Control.Concurrent (myThreadId)
 import Control.Concurrent.MVar (newMVar, withMVar)
-import Control.Exception (IOException, fromException, try)
-import Control.Monad (void)
+import Control.Exception (fromException)
 import qualified Data.ByteString as B
 import Data.Either (isRight)
-import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef)
+import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (find, intercalate)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
@@ -33,12 +32,13 @@ import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Log
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
+import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode)
 import qualified IDM.Navigator.Table as Table
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import System.Posix.Process (getProcessID)
-import System.Posix.Signals (Handler (..), installHandler, sigHUP, sigINT, sigTERM)
+import System.Posix.Signals (Signal, sigHUP, sigINT, sigTERM)
 
 main :: IO ()
 main = do
@@ -103,7 +103,8 @@ run host path (text, s) = do
       emit entry = getZonedTime >>= \t -> emitAt t entry
   driver <- either (\e -> hPutStrLn stderr e >> exitFailure) pure (traverse readable [1100, 4122])
   pid <- getProcessID
-  myThreadId >>= interruptOnSignals emit
+  -- the drive records the signal, and its finals run on its interruption
+  myThreadId >>= interruptOnSignals (emit . signalEntry . signalName)
   emit (beginEntry pid path text)
   begun <- getMonotonicTime
   progress <- newIORef notBegun
@@ -137,7 +138,7 @@ exitCode :: Finish r -> ExitCode
 exitCode f = case f of
   Finished _ -> ExitSuccess
   Interrupted e -> case fromException e of
-    Just (Interruption signal) -> ExitFailure (128 + fromIntegral signal)
+    Just i -> interruptionExitCode (i :: Interruption)
     Nothing -> ExitFailure 1
 
 -- | What the schedule sees of a round: 1100 and 4122, and the time the read
@@ -177,32 +178,10 @@ driveEvent line emit e = do
     _ -> pure ()
   either line emit (driveEntry viewSoftware (isRight . viewWritable) e)
 
--- | On the first SIGINT, SIGTERM or SIGHUP, ignore all three from then on,
--- write a @signal@ line, and interrupt the drive, whose finals then run under the
--- ordinary mask, so that the timeouts of their requests still work. The
--- drive is interrupted also where the line cannot be written, as when
--- stdout is a pipe whose reader the same SIGINT ended.
-interruptOnSignals :: (Entry -> IO ()) -> ThreadId -> IO ()
-interruptOnSignals emit mainThread = do
-  fired <- newIORef False
-  let on signal name = void (installHandler signal (Catch (once fired signal name)) Nothing)
-  on sigINT "SIGINT"
-  on sigTERM "SIGTERM"
-  -- a hangup, as where the ssh session the drive runs in drops, would
-  -- otherwise end it without the finals
-  on sigHUP "SIGHUP"
-  where
-    once fired signal name = do
-      first <- atomicModifyIORef' fired (\f -> (True, not f))
-      if first
-        then do
-          ignoreSignals
-          void (try (emit (signalEntry name)) :: IO (Either IOException ()))
-          throwTo mainThread (Interruption signal)
-        else pure ()
-
--- | Ignore SIGINT, SIGTERM and SIGHUP, also for an exit that no signal began: under
--- the ordinary mask, a second interruption would arrive at the first wait
--- for an answer.
-ignoreSignals :: IO ()
-ignoreSignals = mapM_ (\signal -> void (installHandler signal Ignore Nothing)) [sigINT, sigTERM, sigHUP]
+-- | The name a @signal@ line gives a signal.
+signalName :: Signal -> String
+signalName signal
+  | signal == sigINT = "SIGINT"
+  | signal == sigTERM = "SIGTERM"
+  | signal == sigHUP = "SIGHUP"
+  | otherwise = show signal

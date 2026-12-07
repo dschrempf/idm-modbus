@@ -44,6 +44,7 @@ import IDM.Navigator.Schedule
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
+import IDM.Navigator.Signals (Interruption (..), interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
@@ -60,8 +61,9 @@ import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS
 import System.Directory (listDirectory)
 import System.Environment (getArgs)
-import System.Exit (exitFailure)
+import System.Exit (ExitCode (..), exitFailure)
 import System.FilePath (takeExtension, (</>))
+import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
 import Web (webLinkChecks, webRoundChecks)
 
@@ -77,9 +79,37 @@ main = do
   web <- webChecks
   links <- linkChecks
   webLinks <- webLinkChecks
+  signals <- signalChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web <> links <> webLinks <> webRoundChecks)
+  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web <> links <> webLinks <> webRoundChecks <> signals)
   if passed then putStrLn "all checks passed" else exitFailure
+
+-- | The checks of 'interruptOnSignals' on the test process itself, whose
+-- handlers are the defaults again afterwards.
+signalChecks :: IO [Check]
+signalChecks = do
+  seen <- newIORef []
+  result <- flip finally restore $ do
+    caught <- newEmptyMVar
+    worker <- forkIO (try (threadDelay 10000000) >>= putMVar caught)
+    interruptOnSignals (\signal -> atomicModifyIORef' seen (\ss -> (ss <> [signal], ()))) worker
+    raiseSignal sigHUP
+    first <- timeout 2000000 (takeMVar caught)
+    -- ignored now, so it neither runs the action nor ends the process
+    raiseSignal sigTERM
+    threadDelay 100000
+    pure first
+  signalled <- readIORef seen
+  pure
+    [ ( "the first of SIGINT, SIGTERM and SIGHUP runs the action and interrupts the thread, and the next is ignored",
+        do
+          expect (either fromException (const Nothing) <$> result) (Just (Just (Interruption sigHUP)))
+          expect signalled [sigHUP]
+      ),
+      ("a signal ends a process with 128 and its number", expect (interruptionExitCode (Interruption sigTERM)) (ExitFailure 143))
+    ]
+  where
+    restore = mapM_ (\signal -> installHandler signal Default Nothing) [sigINT, sigTERM, sigHUP]
 
 -- | The checks of a web session against a fake backend on the loopback
 -- interface, which takes any PIN, refuses the version read, and answers
@@ -1795,7 +1825,7 @@ logChecks = do
           event Drive.Finals >>= exactly (t' "01:01.500")
           exactly (t' "01:01.900") (Log.endEntry (Finished Stopped))
           expect (Log.endEntry (Finished ScheduleDone)) (Log.Entry "end" [("why", "\"schedule\""), ("detail", "null")])
-          expect (Log.endEntry (Interrupted (toException (Log.Interruption 15)))) (Log.Entry "end" [("why", "\"signal\""), ("detail", "null")])
+          expect (Log.endEntry (Interrupted (toException (Interruption 15)))) (Log.Entry "end" [("why", "\"signal\""), ("detail", "null")])
           expect (Log.endEntry (Interrupted (toException (userError "step")))) (Log.Entry "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
       ),
       ( "a capture's and idm-drive's JSON strings are ASCII, and read back as the text they escape",
