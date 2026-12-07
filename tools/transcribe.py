@@ -62,7 +62,8 @@ unchecked, with a note.
 
 Of the writable registers, those listed in data/navigator-10-targets.tsv,
 which this script reads and never writes, are the ones a write may go to. The
-file gives each an English name, and the script writes them as the type
+file gives each an English name and the register's name in the table, which
+must match, and the script writes them as the type
 lib/idm-modbus/IDM/Navigator/Target.hs, with what a write to each costs taken
 from the table.
 
@@ -724,19 +725,28 @@ HADDOCK_SPECIAL = re.compile(r"([\\/'`\"@<>*_$#])")
 def read_targets(path, registers):
     """The hand-written names of the registers a write may go to.
 
-    Refused: an address the table lacks or nothing may write, a write-only
-    register whose write costs an EEPROM cycle, which a write saves only by
-    reading first, a name that is no constructor or names two registers, and
-    a member of a family, which would need a circuit or a zone module as an
-    argument and is not written yet.
+    Refused: an address the table lacks or nothing may write, a register the
+    table names otherwise than the file does, a write-only register whose
+    write costs an EEPROM cycle, which a write saves only by reading first, a
+    name that is no constructor or names two registers, and a member of a
+    family, which would need a circuit or a zone module as an argument and is
+    not written yet. The register's name pins the row the write was tried on:
+    a revision or a measurement that puts another row at the address asks for
+    the write to be tried again.
     """
     with path.open(newline="") as fh:
-        rows = [(int(r["address"]), r["name"]) for r in csv.DictReader(fh, delimiter="\t")]
+        listed = list(csv.DictReader(fh, delimiter="\t"))
+    rows = [(int(r["address"]), r["name"]) for r in listed]
     names = [n for _, n in rows]
-    for a, n in rows:
+    for (a, n), row in zip(rows, listed):
         r = registers.get(a)
         if r is None:
             sys.exit(f"target {n} at {a}: the table has no register there")
+        if r["name"] != row["register"]:
+            sys.exit(
+                f"target {n} at {a}: the table names the register {r['name']!r}, "
+                f"the targets {row['register']!r}; try the write on the machine again"
+            )
         if r["access"] == "RO":
             sys.exit(f"target {n} at {a}: the register is read-only")
         if r["access"] == "W" and r["persistence"] != "volatile":
