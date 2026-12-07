@@ -20,9 +20,9 @@ passed; the machine was not contacted.
 ## Where it stands
 
 Built on 2026-12-07, in worktrees, one commit per item, each building and
-passing: B1 to B11, M1 to M6, T1 to T11, T13 and T14, C2 to C7, O1 and O4 to
-O6. What remains is T12, durations as `NominalDiffTime`, then N1, C1 with
-O3, and O2, in [left-open.md](left-open.md), with what the build found. Its
+passing: B1 to B11, M1 to M6, T1 to T14, C2 to C7, O1 and O4 to O6. What
+remains is N1, C1 with O3, and O2, in [left-open.md](left-open.md), with
+what the build found. Its
 answer to whether the fixes hold on the machine is the next run of
 `pv-control-of-74-and-88`, whose
 `next-run-tries-the-review-fixes-and-the-link.md` lists what to watch for.
@@ -38,6 +38,10 @@ Where the build went past a proposal:
 - T3: `NotWritableOn`, since `NotWritable` is a `Refusal` already.
 - M6: a missing maximum is `Infinity`, so `Range` keeps both bounds.
 - T13: one `error`, which N1 removes.
+- T12: a monotonic instant is a `NominalDiffTime` too, since an unspecified
+  origin; a link's `idleLimit` is a `Maybe`, as the web's "never" was
+  `1 / 0`; a schedule's round and the executables' periods stay whole
+  seconds. CLAUDE.md gained a convention for it, to confirm.
 
 What the review found, as it stood at `4afb2e5`. The layering
 holds. Framing, decoding, the write decision, the version guard, the cost index
@@ -65,8 +69,8 @@ What the review found falls into five groups:
 
 ## Order of what remains
 
-1. **T12, then N1,** before idm-manager builds on the API: both change types
-   it would use.
+1. **N1,** before idm-manager builds on the API: it changes a type it would
+   use.
 2. **C1 with O3,** alone: it moves every check.
 3. **O2,** any time.
 4. **What the build found,** as convenient; the web close's `Ending` and

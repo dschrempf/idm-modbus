@@ -27,8 +27,8 @@ is done; its first run on the machine rides along with the PV runs
 ## 3. Library work, from the review of 2026-12-07
 
 `review-of-modularity-and-types-with-four-defects`, built on 2026-12-07
-but for what its README orders: T12 and N1 before idm-manager builds on the
-API, then the test split. Its defects' fixes, B4 and the targets pipeline
+but for what its README orders: N1 before idm-manager builds on the API,
+then the test split. Its defects' fixes, B4 and the targets pipeline
 are built, so track 1's next run tries them, and track 5's target 1710 can
 be added without the manual.
 
