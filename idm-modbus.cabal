@@ -261,9 +261,23 @@ test-suite idm-modbus-test
   type:           exitcode-stdio-1.0
   main-is:        Main.hs
   other-modules:
+    Capture
     Check
+    Cli
+    Drive
+    FakeController
+    Hold
     Link
+    Modbus
+    Register
+    Rounds
+    Schedule
+    Signals
+    Software
+    Support
     Web
+    WebProtocol
+    WriteCore
 
   hs-source-dirs: test
   build-depends:

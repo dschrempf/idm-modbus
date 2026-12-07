@@ -1,0 +1,302 @@
+-- |
+-- Module      :  Modbus
+-- Description :  Checks of the framing, and of a connection against listeners on the loopback interface
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+module Modbus (modbusChecks) where
+
+import Check (Check, expect, timedOut)
+import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
+import Control.Exception (IOException, SomeException, bracket, fromException, try)
+import Control.Monad (void, when)
+import qualified Data.ByteString as B
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import qualified IDM.Modbus.TCP.Internal as TCP
+import IDM.Navigator.Client (Poll (..), Unread (..), defaultPoll)
+import qualified IDM.Navigator.Client as Client
+import IDM.Navigator.Link (LinkRequests (..), Sessions (..), sessionRequests)
+import IDM.Navigator.Software
+import qualified Network.Socket as N
+import qualified Network.Socket.ByteString as NB
+import Support (Signalled (..), versionEnded)
+import System.Timeout (timeout)
+
+-- | The checks of the framing and of a connection.
+modbusChecks :: IO [Check]
+modbusChecks = do
+  connections <- connectionChecks
+  addresses <- addressChecks
+  pure (frameChecks <> connections <> addresses)
+
+-- | The checks of a frame, which need no connection.
+frameChecks :: [Check]
+frameChecks =
+  [ ( "an answer is read only as the answer to its own request",
+      -- transaction 7, unit 1, two bytes from function code 3
+      let frame = B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12, 0x34]
+       in do
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Right (B.pack [0x12, 0x34]))
+            expect (parseResponse (TransactionId 8) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (Ended (UnexpectedTransaction (TransactionId 7))))
+    ),
+    ( "an exception code round-trips through its number",
+      mapM_ (\n -> expect (exceptionByte (exceptionCode n)) n) [minBound .. maxBound]
+    ),
+    ( "a refusal is the device's, and leaves the connection open",
+      expect
+        (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2]))
+        (Left (DeviceException IllegalDataAddress))
+    ),
+    ( "a frame whose length field disagrees with its length ends the connection",
+      mapM_
+        (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (Ended (Malformed frame))))
+        [ B.pack [0, 7, 0, 0, 0, 1, 1, 3],
+          B.pack [0, 7, 0, 0, 0, 5, 1, 3, 2, 0x12],
+          B.pack [0, 7, 0, 0]
+        ]
+    ),
+    ( "a refusal of another function is no refusal of this request, and leaves the connection open",
+      -- 0x84 refuses function code 4, not the 3 that was sent
+      do
+        expect
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2]))
+          (Left (UnexpectedFunctionCode 0x84))
+        expect
+          (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2]))
+          (Left (UnexpectedFunctionCode 0x86))
+    ),
+    ( "an answer from another unit is refused, and leaves the connection open",
+      do
+        expect
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 5, 2, 3, 2, 0x12, 0x34]))
+          (Left (UnexpectedUnit (UnitId 2)))
+        expect
+          (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 0, 0x83, 2]))
+          (Left (UnexpectedUnit (UnitId 0)))
+        expect
+          (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0, 0, 0, 6, 2, 6, 0x06, 0xAE, 0, 1]))
+          (Left (UnexpectedUnit (UnitId 2)))
+    ),
+    ( "a read answered with another number of registers than asked is refused, and leaves the connection open",
+      let frame = B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x12, 0x34, 0x56, 0x78]
+       in do
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (UnexpectedCount 4))
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters registerPair frame) (Right (B.pack [0x12, 0x34, 0x56, 0x78]))
+    ),
+    ( "a frame of another protocol, or a read whose byte count disagrees with its length, ends the connection",
+      do
+        mapM_
+          (\frame -> expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (Ended (Malformed frame))))
+          [ B.pack [0, 7, 0, 1, 0, 5, 1, 3, 2, 0x12, 0x34],
+            B.pack [0, 7, 0, 0, 0, 5, 1, 3, 4, 0x12, 0x34],
+            B.pack [0, 7, 0, 0, 0, 7, 1, 3, 2, 0x12, 0x34, 0x56, 0x78],
+            B.pack [0, 7, 0, 0, 0, 3, 1, 3, 2]
+          ]
+        expect
+          (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1]))
+          (Left (Ended (Malformed (B.pack [0, 7, 0x80, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1]))))
+    ),
+    ( "a write of one register is acknowledged by its echo, and only by it",
+      let w = Write (Address 1710) (One 1)
+       in do
+            expect (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])) (Right ())
+            expect
+              (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 0]))
+              (Left (UnexpectedEcho (B.pack [0x06, 0xAE, 0, 0])))
+            expect
+              (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2]))
+              (Left (DeviceException IllegalDataAddress))
+    ),
+    ( "a write of several registers is acknowledged by its address and quantity",
+      let w = Write (Address 74) (Two 0 0x4040)
+       in do
+            expect (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 2])) (Right ())
+            expect
+              (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 1]))
+              (Left (UnexpectedEcho (B.pack [0, 74, 0, 1])))
+    ),
+    ( "a read asks for 1 to 125 registers, as Modbus allows",
+      do
+        expect (quantity 0) Nothing
+        expect (fmap quantityCount (quantity 1)) (Just 1)
+        expect (fmap quantityCount (quantity 125)) (Just 125)
+        expect (quantity 126) Nothing
+    )
+  ]
+
+-- | The checks of a connection against a listener on the loopback interface
+-- that accepts and never answers. The whole runs under a time limit, so a
+-- defect fails the checks rather than hanging the suite.
+connectionChecks :: IO [Check]
+connectionChecks = do
+  results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
+    port <- N.socketPort lsock
+    let open p = connect (Patience p) (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)
+        ask conn = readRegisters conn ReadHoldingRegisters (Address 1100) singleRegister
+    interrupted <- serving lsock $ \(request, rest) -> bracket (open 10) disconnect $ \conn -> do
+      done <- newEmptyMVar
+      reader <- forkIO (try (ask conn) >>= putMVar done)
+      sent <- takeMVar request
+      throwTo reader Signalled
+      first <- takeMVar done
+      second <- ask conn
+      after <- takeMVar rest
+      pure $ do
+        expect (B.length sent) 12
+        expect (either fromException (const Nothing) first) (Just Signalled)
+        expect second (Left (Unsent Abandoned))
+        expect after B.empty
+    unanswered <- serving lsock $ \(_, rest) -> do
+      conn <- open 0.2
+      first <- ask conn
+      second <- ask conn
+      disconnect conn
+      why <- TCP.endedWith conn
+      _ <- takeMVar rest
+      pure $ do
+        expect first (Left (Ended NoAnswer))
+        expect second (Left (Unsent NoAnswer))
+        expect why (Just NoAnswer)
+    closed <- serving lsock $ \(request, rest) -> do
+      conn <- open 10
+      disconnect conn
+      why <- TCP.endedWith conn
+      r <- ask conn
+      sent <- takeMVar request
+      after <- takeMVar rest
+      pure $ do
+        expect why (Just Closed)
+        expect r (Left (Unsent Closed))
+        expect (sent, after) (B.empty, B.empty)
+    -- the answer to 522 sends the opening into its pause, where the
+    -- exception lands
+    opening <- answeringFirst lsock $ \(answered, rest) -> do
+      done <- newEmptyMVar
+      let slow = defaultPoll {pollInterval = 10}
+      opener <- forkIO (try (Client.open (Patience 10) slow (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit) >>= putMVar done)
+      takeMVar answered
+      threadDelay 100000
+      throwTo opener Signalled
+      thrown <- takeMVar done
+      remaining <- timeout 2000000 (takeMVar rest)
+      mapM_ Client.close (either (const Nothing) (either (const Nothing) Just) thrown)
+      pure $ do
+        expect (either fromException (const Nothing) thrown) (Just Signalled)
+        expect remaining (Just B.empty)
+    let opened p = openSession (linkSessions (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit)))
+    ended <- serving lsock $ \(_, rest) -> do
+      o <- opened 0.2
+      after <- takeMVar rest
+      mapM_ Client.close (either (const Nothing) Just o)
+      pure $ do
+        either (\why -> expect why versionEnded) (const (Left "the session opened")) o
+        expect after B.empty
+    let unwritable answer =
+          answeringEvery lsock answer $ do
+            o <- opened 10
+            mapM_ Client.close (either (const Nothing) Just o)
+            pure $ case Client.writable <$> o of
+              Right (Left m) -> Right m
+              Right (Right _) -> Left "the session can write"
+              Left why -> Left ("the session did not open: " <> show why)
+    -- 0x83, the refusal of a read of holding registers, with code 2
+    refused <- unwritable (\unit -> [0, 3, unit, 0x83, 2])
+    -- four bytes, where one register is two
+    miscounted <- unwritable (\unit -> [0, 7, unit, 3, 4, 0, 0, 0, 0])
+    let unread = do
+          refused >>= \m -> expect m (NotRead (UnreadRefused IllegalDataAddress))
+          miscounted >>= \m -> expect m (NotRead (UnreadCount 4))
+    pure (interrupted, unanswered, opening, ended >> unread, closed)
+  pure
+    [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
+        maybe timedOut (\(i, _, _, _, _) -> i) results
+      ),
+      ( "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
+        maybe timedOut (\(_, u, _, _, _) -> u) results
+      ),
+      ( "an exception during an opening's version read goes on, and closes the connection",
+        maybe timedOut (\(_, _, o, _, _) -> o) results
+      ),
+      ( "a version read that ends the connection is a failed opening, and closes it; one refused, or answered otherwise than as a register, opens a session that cannot write, its version unread as it was answered",
+        maybe timedOut (\(_, _, _, v, _) -> v) results
+      ),
+      ( "a closed connection sends nothing, and a later request fails unsent Closed; one a request ended keeps its reason",
+        maybe timedOut (\(_, _, _, _, c) -> c) results
+      )
+    ]
+  where
+    listener = do
+      sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
+      N.bind sock (N.SockAddrInet 0 (N.tupleToHostAddress (127, 0, 0, 1)))
+      N.listen sock 1
+      pure sock
+    -- Accept one connection and answer nothing: hand over the first 12
+    -- bytes, a read request, and then what else arrives until the client
+    -- closes.
+    serving lsock k = do
+      request <- newEmptyMVar
+      rest <- newEmptyMVar
+      let serve = bracket (fst <$> N.accept lsock) N.close $ \sock -> do
+            recvUpTo sock 12 B.empty >>= putMVar request
+            recvUpTo sock maxBound B.empty >>= putMVar rest
+      bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (request, rest)))
+    -- Accept one connection, answer its first read request with a register
+    -- of zeros, and say so; then hand over what else arrives until the
+    -- client closes.
+    answeringFirst lsock k = do
+      answered <- newEmptyMVar
+      rest <- newEmptyMVar
+      let serve = bracket (fst <$> N.accept lsock) N.close $ \sock -> do
+            req <- recvUpTo sock 12 B.empty
+            NB.sendAll sock (B.take 4 req <> B.pack [0, 5, B.index req 6, 3, 2, 0, 0])
+            putMVar answered ()
+            recvUpTo sock maxBound B.empty >>= putMVar rest
+      bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (answered, rest)))
+    -- Accept one connection and answer every read request alike, until the
+    -- client closes: the transaction and protocol ids, then the bytes given
+    -- the unit id, from the length field on.
+    answeringEvery lsock answer k = do
+      let serve = bracket (fst <$> N.accept lsock) N.close each
+          each sock =
+            recvUpTo sock 12 B.empty >>= \req -> when (B.length req == 12) $ do
+              NB.sendAll sock (B.take 4 req <> B.pack (answer (B.index req 6)))
+              each sock
+      bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const k)
+    recvUpTo sock n acc
+      | B.length acc >= n = pure acc
+      | otherwise = do
+          chunk <- NB.recv sock (min 4096 (n - B.length acc))
+          if B.null chunk then pure acc else recvUpTo sock n (acc <> chunk)
+
+-- | The checks of trying the addresses a host resolves to, against a
+-- listener on the loopback interface and a port bound there that refuses.
+-- The whole runs under a time limit.
+addressChecks :: IO [Check]
+addressChecks = do
+  results <- timeout 20000000 $ bracket (bound True) N.close $ \listening -> bracket (bound False) N.close $ \refusing -> do
+    open <- addressOf <$> N.socketPort listening
+    refused <- addressOf <$> N.socketPort refusing
+    reached <- try (bracket (openFirst "test" [refused, open]) N.close N.getPeerName)
+    none <- try (openFirst "test" [refused, refused] >>= N.close)
+    unresolved <- try (openFirst "test" [] >>= N.close)
+    pure
+      ( either (\e -> Left ("no address connected: " <> show e)) (\a -> expect a (N.addrAddress open)) (reached :: Either IOException N.SockAddr),
+        do
+          either (const (Right ())) (const (Left "it connected where every address refuses")) (none :: Either IOException ())
+          either (const (Right ())) (const (Left "it connected where there is no address")) (unresolved :: Either IOException ())
+      )
+  pure
+    [ ( "a connection tries the next address where one refuses",
+        maybe timedOut fst results
+      ),
+      ( "a connection fails where every address refuses, or there is none",
+        maybe timedOut snd results
+      )
+    ]
+  where
+    loopback = N.tupleToHostAddress (127, 0, 0, 1)
+    bound listening = do
+      sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
+      N.bind sock (N.SockAddrInet 0 loopback)
+      when listening (N.listen sock 1)
+      pure sock
+    addressOf port = N.defaultHints {N.addrFamily = N.AF_INET, N.addrSocketType = N.Stream, N.addrAddress = N.SockAddrInet port loopback}

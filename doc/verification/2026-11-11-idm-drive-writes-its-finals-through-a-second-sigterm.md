@@ -57,7 +57,7 @@ signal, against 0.83 s there.
 
 - **The other ends of a run on the machine**: the end of the schedule,
   the compressor's stop, an error, and a lost connection. The checks of
-  `test/Main.hs` cover them against a fake controller.
+  `test/Drive.hs` cover them against a fake controller.
 - **A phase that writes anything but the finals' values**, and so whether
   the finals restore a value the run changed.
 

@@ -1,0 +1,123 @@
+{-# LANGUAGE LambdaCase #-}
+
+-- |
+-- Module      :  Cli
+-- Description :  Checks of the executables' arguments
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+module Cli (cliChecks) where
+
+import Check (Check, expect, that)
+import qualified Data.Text as T
+import IDM.Modbus.TCP.Internal (Address (..), Host (..))
+import IDM.Navigator.Cli (Unparsed (..))
+import qualified IDM.Navigator.Cli.Dump as Dump
+import qualified IDM.Navigator.Cli.Web as WebCli
+import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
+import IDM.Navigator.Register
+import IDM.Navigator.Rounds
+import qualified IDM.Navigator.Table as Table
+import IDM.Navigator.Target
+import IDM.Navigator.Web
+import Support (register)
+
+-- | The checks of the executables' arguments.
+cliChecks :: [Check]
+cliChecks = writeArguments <> readArguments
+
+-- | What @idm-write@ decides before it connects.
+writeArguments :: [Check]
+writeArguments =
+  [ ( "idm-write sends nothing for an EEPROM target without --eeprom, and needs it for no other",
+      do
+        expect (consentFor NotConsented SEepromCycle) (Left MissingConsent)
+        expect (consentFor Consented SEepromCycle) (Right ())
+        expect (consentFor NotConsented SFree) (Right ())
+        expect (consentFor Consented SFree) (Right ())
+    ),
+    ( "idm-write takes a target's address and a value its datatype spells",
+      do
+        planned "74" "3.0" (Address 74, Real 3)
+        planned "74" "-0.5" (Address 74, Real (-0.5))
+        planned "4108" "2" (Address 4108, Real 2)
+        refused "75" "3.0" notATarget
+        refused "-74" "3.0" notATarget
+        refused "74" "three" notAValue
+    ),
+    ( "a value is parsed as its register's datatype spells it",
+      let at a = case filter ((== Address a) . registerAddress) Table.navigator10 of
+            r : _ -> r
+            [] -> error ("no register at " <> show a)
+       in do
+            -- 1005, the operating mode, an enumeration; 1710, a BOOL request
+            expect (registerScale (at 1005)) Enumeration
+            expect (parseValue (at 1005) (T.pack "2")) (Just (Code 2))
+            expect (registerDatatype (at 1710)) Boolean
+            expect (map (parseValue (at 1710) . T.pack) ["0", "1", "2", "true"]) [Just (Flag False), Just (Flag True), Nothing, Nothing]
+            expect (parseValue (at 74) (T.pack "1")) (Just (Real 1))
+    )
+  ]
+  where
+    planned a v expected = case plan a v NotConsented of
+      Right (Plan t x) -> expect (registerAddress (targetRegister t), x) expected
+      Left u -> Left ("refused: " <> show u)
+    refused a v (what, kind) = case plan a v NotConsented of
+      Right (Plan t x) -> Left ("planned " <> show (registerAddress (targetRegister t), x) <> ", expected " <> what)
+      Left u -> that ("expected " <> what <> ", got " <> show u) (kind u)
+    notATarget = ("not a target", \case NotATarget _ -> True; _ -> False)
+    notAValue = ("not a value", \case NotAValue _ _ -> True; _ -> False)
+
+-- | How @idm-dump@ and @idm-web@ read their arguments.
+readArguments :: [Check]
+readArguments =
+  [ ( "idm-dump reads a host and a mode",
+      do
+        expect (Dump.dumpArguments ["h"]) (Right (Host "h", Dump.Report Dump.Fitted))
+        expect (Dump.dumpArguments ["h", "--all"]) (Right (Host "h", Dump.Report Dump.Documented))
+        expect (Dump.dumpArguments ["h", "--json"]) (Right (Host "h", Dump.Capture))
+        expect (Dump.dumpArguments ["h", "--watch", "10", "1066", "1012"]) (Right (Host "h", Dump.Watch (Period 10) [register 1066, register 1012]))
+        expect (Dump.dumpArguments ["h", "--widths", "1534", "65534"]) (Right (Host "h", Dump.Widths [Address 1534, Address 65534]))
+    ),
+    ( "idm-dump refuses what fits no form, a period that is not positive, an address it cannot read",
+      do
+        mapM_ (\args -> expect (Dump.dumpArguments args) (Left Usage)) [[], ["h", "--watch", "10"], ["h", "--widths"], ["h", "--all", "--json"], ["h", "--bogus"]]
+        expect (Dump.dumpArguments ["h", "--watch", "0", "1000"]) (Left (Invalid "0: not a positive whole number of seconds"))
+        -- the period is read first
+        expect (Dump.dumpArguments ["h", "--watch", "x", "1"]) (Left (Invalid "x: not a positive whole number of seconds"))
+        expect (Dump.dumpArguments ["h", "--watch", "10", "1650"]) (Left (Invalid "1650: write-only"))
+        expect (Dump.dumpArguments ["h", "--watch", "10", "1"]) (Left (Invalid "1: not an address in the parameter list"))
+        expect (Dump.dumpArguments ["h", "--widths", "65535"]) (Left (Invalid "65535: not an address below 65535"))
+    ),
+    ( "idm-web reads a host and a mode",
+      do
+        expect (WebCli.webArguments ["h", "--status"]) (Right (Host "h", WebCli.Report))
+        expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [idOf "4768", idOf "5888"]))
+        expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.AsItIs))
+        expect (WebCli.webArguments ["h", "--enter-fachmann"]) (Right (Host "h", WebCli.Enter))
+        expect (WebCli.webArguments ["h", "--leave-fachmann"]) (Right (Host "h", WebCli.Leave))
+    ),
+    ( "idm-web --watch takes --reason and --fachmann in either order, each once, before the settings, which --reason makes optional",
+      do
+        let watching args = WebCli.webArguments (["h", "--watch", "10"] <> args)
+            both = Right (Host "h", WebCli.Watch (Period 10) [SystemOverview, SettingDetail (idOf "4768")] WebCli.HoldFachmann)
+        expect (watching ["--reason", "--fachmann", "4768"]) both
+        expect (watching ["--fachmann", "--reason", "4768"]) both
+        expect (watching ["--reason"]) (Right (Host "h", WebCli.Watch (Period 10) [SystemOverview] WebCli.AsItIs))
+        expect (watching ["--fachmann", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.HoldFachmann))
+        expect (watching []) (Left Usage)
+        expect (watching ["--fachmann"]) (Left Usage)
+        expect (watching ["--reason", "--reason", "4768"]) (Left (Invalid "--reason: given twice"))
+        expect (watching ["--fachmann", "--reason", "--fachmann"]) (Left (Invalid "--fachmann: given twice"))
+        expect (watching ["4768", "--reason"]) (Left (Invalid "--reason: a flag goes before the settings"))
+        expect (watching ["--reason", "4768", "--fachmann"]) (Left (Invalid "--fachmann: a flag goes before the settings"))
+    ),
+    ( "idm-web refuses what fits no form, a period that is not positive, a setting id that is not a whole number from 0",
+      do
+        mapM_ (\args -> expect (WebCli.webArguments args) (Left Usage)) [[], ["h"], ["h", "--show"], ["h", "--status", "--show", "1"], ["h", "--watch"], ["h", "--bogus"]]
+        expect (WebCli.webArguments ["h", "--watch", "-1", "4768"]) (Left (Invalid "-1: not a positive whole number of seconds"))
+        expect (WebCli.webArguments ["h", "--show", "-1"]) (Left (Invalid "-1: not a setting id"))
+        expect (WebCli.webArguments ["h", "--watch", "10", "--reason", "x"]) (Left (Invalid "x: not a setting id"))
+    )
+  ]
+  where
+    idOf = SettingId . T.pack
