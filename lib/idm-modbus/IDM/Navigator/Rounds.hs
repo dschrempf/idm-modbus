@@ -4,10 +4,14 @@
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- A part of a program names its 'Need', the registers it reads. A round reads
--- the union of the needs once, through a link ("IDM.Navigator.Link"), and
--- hands each part the reads it named, so the controller has one client
--- however many parts there are.
+-- A part of a program names its 'Need', the registers it reads and how
+-- often. A round reads the union of the needs due in it once, through a
+-- link ("IDM.Navigator.Link"), and hands each part the reads it named, so
+-- the controller has one client however many parts there are.
+--
+-- Rounds start every 'Period', and a need is due 'Every' so many of them:
+-- at a period of 10 s, a need of @Every 6@ is read every 60 s, and one of
+-- 'need' every 10 s.
 --
 -- A round holds reads only, each with its own time and session. Each read
 -- takes the link's lock for itself, so another part of the program may ask
@@ -36,9 +40,12 @@ module IDM.Navigator.Rounds
 
     -- * Round after round
     Period (..),
+    Every (..),
     NeedOn,
     Need,
     need,
+    needEvery,
+    dueAt,
     needed,
     handOver,
     rounds,
@@ -175,42 +182,59 @@ readRound requests report = go True Nothing []
 newtype Period = Period Int
   deriving (Show, Eq, Ord)
 
--- | A part of a program: the registers it reads each round, and what it does
--- with them.
-data NeedOn v = Need [Register] (RoundOn v -> IO ())
+-- | How often a need is due: in every so many rounds, the first round
+-- included, so every so many periods. A round that overran its period
+-- delays the next, which counts as one all the same. A number below 1
+-- counts as 1.
+newtype Every = Every Int
+  deriving (Show, Eq, Ord)
+
+-- | A part of a program: the registers it reads, how often, and what it
+-- does with them.
+data NeedOn v = Need Every [Register] (RoundOn v -> IO ())
 
 type Need = NeedOn SessionView
 
--- | A need of the registers given, which a round hands the reads of those
--- registers, and of no others.
+-- | A need of the registers given, due in every round, which a round hands
+-- the reads of those registers, and of no others.
 need :: [Register] -> (RoundOn v -> IO ()) -> NeedOn v
-need = Need
+need = needEvery (Every 1)
+
+-- | 'need', due in every so many rounds only.
+needEvery :: Every -> [Register] -> (RoundOn v -> IO ()) -> NeedOn v
+needEvery = Need
+
+-- | The needs due in the round of the number given, the first round being
+-- 0.
+dueAt :: Int -> [NeedOn v] -> [NeedOn v]
+dueAt n = filter (\(Need (Every k) _ _) -> n `mod` max 1 k == 0)
 
 -- | The registers a round of the needs reads: every one some need names,
 -- each once, in the order of first mention.
 needed :: [NeedOn v] -> [Register]
-needed needs = nubBy ((==) `on` registerAddress) (concat [regs | Need regs _ <- needs])
+needed needs = nubBy ((==) `on` registerAddress) (concat [regs | Need _ regs _ <- needs])
 
 -- | Hand a need the reads of a round that it named.
 handOver :: RoundOn v -> NeedOn v -> IO ()
-handOver r (Need named handle) = handle (restrict named r)
+handOver r (Need _ named handle) = handle (restrict named r)
 
 -- | Round after round, every period, on a link of its own, until an
 -- exception, which closes the session open at the time.
 rounds :: IO Session -> (RoundEvent -> IO ()) -> Period -> [Need] -> IO a
 rounds opening report period needs = withLink opening (\link -> roundsWith (roundRequestsOn link) report period needs)
 
--- | Round after round, every period, until an exception.
+-- | Round after round, every period, until an exception, each reading what
+-- the needs due in it name.
 --
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
-roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go
+roundsWith requests report (Period seconds) needs = monotonicClock requests >>= go 0
   where
-    regs = needed needs
-    go due = do
+    go n due = do
       now <- monotonicClock requests
       threadDelay (round (max 0 (due - now) * 1e6))
-      r <- readRound requests report regs
-      mapM_ (handOver r) needs
-      monotonicClock requests >>= go . max (due + fromIntegral seconds)
+      let ns = dueAt n needs
+      r <- readRound requests report (needed ns)
+      mapM_ (handOver r) ns
+      monotonicClock requests >>= go (n + 1) . max (due + fromIntegral seconds)

@@ -138,9 +138,12 @@ Nothing has been released yet; this is the package as it stands.
   monad, which the test suite runs against a fake controller. What each
   target did on the machine is in `Readme.md`.
 - `IDM.Navigator.Rounds`: a part of a program names its `Need`, and
-  `rounds` reads the union of the needs once per `Period`, through a link
-  of its own, each register once, and hands each need a `Round` of the
-  reads it named. A read is stamped with the time the link sent it, and one
+  `rounds` reads the union of the needs due once per `Period`, seconds from
+  the start of one round to the next, through a link of its own, each
+  register once, and hands each need a `Round` of the reads it named. A
+  need of `need` is due in every round, one of `needEvery (Every n)` in
+  every n-th, the first included, so `Every 6` at a period of 10 s reads
+  every 60 s; `dueAt` says which are due in a round. A read is stamped with the time the link sent it, and one
   it did not send with the time it was asked; `askedAt` is a `ZonedTime`,
   which `zonedTimeToUTC` compares across processes. A read that finds no session, or loses it, ends the
   round, and the next round's first read opens a new one. The library
@@ -153,7 +156,7 @@ Nothing has been released yet; this is the package as it stands.
   JSON: `quote` escapes a string, and `number` and `value` write a NaN or
   an infinity as `null`.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
-  after round what its needs and its step name, hands the step its reads
+  after round what its needs due and its step name, hands the step its reads
   and what the last round's commands came to, each a `Written`, and writes
   the `Command`s it answers with, each to a `Target 'Free`, through the
   same link, after a round that ended with a session and only where its
@@ -215,8 +218,9 @@ Nothing has been released yet; this is the package as it stands.
   hour waits for it to turn with the lock released. `withLink` makes one of
   the controller, `LinkOn` one of any session, with a `LinkRequests`.
 - `IDM.Navigator.Web.Rounds`, what `IDM.Navigator.Rounds` is for Modbus,
-  for the web backend: `rounds` asks the union of the `Need`s' queries once
-  per `Period` through a web link, and hands each need the answers it named.
+  for the web backend: `rounds` asks the union of the queries of the
+  `Need`s due once per `Period` through a web link, and hands each need the
+  answers it named; `needEvery` and `Every` as for Modbus.
   Each query is an `AskDone`, stamped with the time the link sent it, and
   what the link did with its session a `LinkDid`, handed to a callback; a
   round prints nothing. A round goes on after a query that found no session

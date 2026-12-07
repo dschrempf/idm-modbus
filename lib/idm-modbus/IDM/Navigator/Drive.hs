@@ -166,8 +166,8 @@ driveRequestsOn link =
 drive :: IO Session -> (DriveEvent -> IO ()) -> Period -> [Need] -> Drive r -> IO (Finish r)
 drive opening report period needs d = withLink opening (\link -> driveWith (driveRequestsOn link) report period needs d)
 
--- | Round after round, every period, read the union of what the needs and
--- the step name, hand each its reads, and write what the step answers, in
+-- | Round after round, every period, read the union of what the needs due
+-- in the round and the step name, hand each its reads, and write what the step answers, in
 -- the order it answers. The first round begins at once; a round that
 -- overran its period starts the next at once.
 --
@@ -190,18 +190,19 @@ driveWith :: DriveRequests s v -> (DriveEventOn v -> IO ()) -> Period -> [NeedOn
 driveWith rq report (Period seconds) needs d = do
   let roundReport = report . RoundEvent
       skip why c = Written c (Left why) <$ report (Skipped c why)
-      go previous due = do
+      go n previous due = do
         now <- driveMonotonicClock rq
         sleepFor rq (max 0 (due - now))
-        r <- readRound rr roundReport regs
-        mapM_ (handOver r) needs
+        let ns = dueAt n needs
+        r <- readRound rr roundReport (needed (ns <> [need (driveRegisters d) (const (pure ()))]))
+        mapM_ (handOver r) ns
         stepped <- driveStep d previous (restrict (driveRegisters d) r)
         case stepped of
           Left why -> pure why
           Right cs -> do
             written <- maybe (mapM (skip NoSession) cs) (const (sending cs)) (roundSession r)
             next <- driveMonotonicClock rq
-            go written (max (due + fromIntegral seconds) next)
+            go (n + 1) written (max (due + fromIntegral seconds) next)
       sending [] = pure []
       sending (c@(Command t v) : cs) = do
         replied <- writeTo link t v
@@ -215,7 +216,7 @@ driveWith rq report (Period seconds) needs d = do
               Just why -> roundReport (Dropped why) >> (w :) <$> mapM (skip NoSession) cs
               Nothing -> (w :) <$> sending cs
   mask $ \restore -> do
-    ended <- try (restore (driveMonotonicClock rq >>= go []))
+    ended <- try (restore (driveMonotonicClock rq >>= go (0 :: Int) []))
     released <- release rq (driveReopening d) report (driveFinal d)
     pure $ case (ended, releasedThrown released) of
       (Left e, _) -> Interrupted e
@@ -224,7 +225,6 @@ driveWith rq report (Period seconds) needs d = do
   where
     link = driveLink rq
     rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq)
-    regs = needed (needs <> [need (driveRegisters d) (const (pure ()))])
 
 -- | What the finals came to.
 data Released = Released
