@@ -60,7 +60,7 @@ import GHC.Clock (getMonotonicTime)
 import IDM.Navigator.Rounds (Every (..), Period (..))
 import IDM.Navigator.Web (Query)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, ask)
-import IDM.Navigator.Web.Session (Failure, SessionView)
+import IDM.Navigator.Web.Session (Ending, Failure, SessionView)
 
 -- | One query of a round: what was asked, when, on which session, and what
 -- came back. The session's view is a parameter so that the test suite can
@@ -97,7 +97,7 @@ data RoundEventOn v
   = AskDone (AskedOn v)
   | -- | what the link did with its session: before a query, or, as a
     -- 'SessionDropped', after the query that ended it
-    LinkDid (LinkEventOn v String)
+    LinkDid (LinkEventOn v Ending)
 
 type RoundEvent = RoundEventOn SessionView
 

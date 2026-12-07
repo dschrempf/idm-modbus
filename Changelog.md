@@ -208,7 +208,10 @@ Nothing has been released yet; this is the package as it stands.
   connection, as one with no answer in time, fails the opening, so a
   session without a `Writable` is one whose controller answered. A request
   that fails out of step, or that an exception interrupts, ends the
-  session, and every later request fails with `Lost`, unsent.
+  session, and every later request fails with `Lost`, unsent; `ended` and
+  `Lost` say why, an `Ending`: `Unanswered`, `NotJson`, `SendCut`,
+  `Abandoned`, or `Disconnected` with what the websocket or the socket
+  said.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
   whether the level may be changed on it. `answerOf` reads the answer to a

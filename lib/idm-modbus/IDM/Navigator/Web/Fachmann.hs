@@ -70,7 +70,7 @@ import IDM.Navigator.Web (Status (..), UserLevel (..))
 import IDM.Navigator.Web.Level (Entry (..), Exit (..), Sent (..), settleMicroseconds)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterFachmann, leaveFachmann)
 import qualified IDM.Navigator.Web.Link as Link
-import IDM.Navigator.Web.Session (Failure, SessionView, viewWritable)
+import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
 
 -- | The requests a hold is made of, on sessions viewed as @v@ that end for
 -- reasons of type @e@.
@@ -91,7 +91,7 @@ data HoldRequests m v e = HoldRequests
 
 -- | The requests of a hold through the link given, the level changed only
 -- on a session whose view the predicate accepts.
-holdRequestsOn :: (v -> Bool) -> LinkOn s v -> HoldRequests IO v String
+holdRequestsOn :: (v -> Bool) -> LinkOn s v -> HoldRequests IO v Ending
 holdRequestsOn canWrite link =
   HoldRequests
     { holdStatus = Link.askStatus link,
@@ -121,7 +121,7 @@ data HoldEventOn v e
     HoldLink (LinkEventOn v e)
   deriving (Show, Eq)
 
-type HoldEvent = HoldEventOn SessionView String
+type HoldEvent = HoldEventOn SessionView Ending
 
 -- | A change of level, or a decision about it, as a line of a webwatch
 -- names it.
