@@ -18,8 +18,8 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
-import Data.Time (LocalTime (..), ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
-import GHC.Clock (getMonotonicTime)
+import Data.Time (LocalTime (..), NominalDiffTime, ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Fachmann
 import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), LevelSent (..))
@@ -81,10 +81,10 @@ fakeRequests f answer writes =
             viewOf = (* 10),
             endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
             idleFor = const (pure 0),
-            idleLimit = const (1 / 0),
+            idleLimit = const Nothing,
             pauseBetween = const 0,
-            pacingClock = getMonotonicTime,
-            pacingSleep = threadDelay . ceiling . (* 1e6),
+            pacingClock = monotonicNow,
+            pacingSleep = delayFor,
             wallClock = getZonedTime
           },
       WL.askOn = \s q -> asking f (answer s q),
@@ -106,9 +106,9 @@ json s = case A.decode (BL.pack s) of
   Just v -> v
   Nothing -> error ("not JSON: " <> s)
 
--- | Every query answered with a status at Kunde, after the seconds given.
-answeringAfter :: Double -> Int -> Query -> IO (Either Failure [A.Value])
-answeringAfter t _ _ = threadDelay (ceiling (t * 1e6)) >> pure (Right [statusMessage Kunde])
+-- | Every query answered with a status at Kunde, after the time given.
+answeringAfter :: NominalDiffTime -> Int -> Query -> IO (Either Failure [A.Value])
+answeringAfter t _ _ = delayFor t >> pure (Right [statusMessage Kunde])
 
 -- | The session a reply's request went out on, if it went out.
 answeredOn :: Reply v o e a -> Maybe v
@@ -320,11 +320,11 @@ data Controller = Controller
   { ctlLevel :: IORef UserLevel,
     -- | whether an entry takes
     ctlTakes :: Bool,
-    ctlClock :: IORef Double,
+    ctlClock :: IORef NominalDiffTime,
     -- | what was asked, and when, latest first
-    ctlLog :: IORef [(Double, String)],
+    ctlLog :: IORef [(NominalDiffTime, String)],
     -- | what the hold reported, and when, latest first
-    ctlEvents :: IORef [(Double, HoldEventOn Int Ending)]
+    ctlEvents :: IORef [(NominalDiffTime, HoldEventOn Int Ending)]
   }
 
 newController :: UserLevel -> Bool -> IO Controller
@@ -374,15 +374,15 @@ reportTo :: Controller -> HoldEventOn Int Ending -> IO ()
 reportTo c e = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlEvents c) ((t, e) :)
 
 -- | The changes the hold reported, and when.
-changes :: Controller -> IO [(Double, Change)]
+changes :: Controller -> IO [(NominalDiffTime, Change)]
 changes c = mapMaybe change . reverse <$> readIORef (ctlEvents c)
   where
     change (t, e) = case e of
       LevelChanged _ ch _ -> Just (t, ch)
       _ -> Nothing
 
--- | Wait until the controller's clock reaches the seconds given.
-untilClock :: Controller -> Double -> IO ()
+-- | Wait until the controller's clock reaches the instant given.
+untilClock :: Controller -> NominalDiffTime -> IO ()
 untilClock c t = readIORef (ctlClock c) >>= \now -> when (now < t) (threadDelay 200 >> untilClock c t)
 
 -- | Wait until the hold reports the change given.
@@ -417,7 +417,7 @@ fallingBack = do
         expect r (Right ())
         expect (map snd cs) [LevelEntered, LevelFellBack, LevelEntered, LevelLeft]
         case cs of
-          [_, (fell, _), (again, _), _] -> expect (again - fell) holdPeriodSeconds
+          [_, (fell, _), (again, _), _] -> expect (again - fell) holdPeriod
           _ -> Right ()
     )
 
@@ -538,11 +538,11 @@ webRoundChecks =
         expect
           seen
           [ "link opened 10",
-            "asked StatusOverview at 5.0 on 10: answered",
-            "asked SettingDetail (SettingId \"4768\") at 6.0 on 10: failed",
+            "asked StatusOverview at 5s on 10: answered",
+            "asked SettingDetail (SettingId \"4768\") at 6s on 10: failed",
             "link dropped",
             "link not opened",
-            "asked SystemOverview at 1.0 on none: unsent"
+            "asked SystemOverview at 1s on none: unsent"
           ]
     ),
     ( "a web round asks nothing after a query that found no session, and has each query it cost in it, unasked",
@@ -552,9 +552,9 @@ webRoundChecks =
         expect
           seen
           [ "link not opened",
-            "asked SystemOverview at 1.0 on none: unsent",
-            "asked StatusOverview at 1.0 on none: unsent",
-            "asked SettingDetail (SettingId \"4768\") at 1.0 on none: unsent"
+            "asked SystemOverview at 1s on none: unsent",
+            "asked StatusOverview at 1s on none: unsent",
+            "asked SettingDetail (SettingId \"4768\") at 1s on none: unsent"
           ]
     ),
     ( "a web round asks each query some need names once, in the order of first mention",

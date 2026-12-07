@@ -45,7 +45,7 @@ instance FromValue Parsed where
 
 schedule :: ParseTable l Schedule
 schedule = do
-  r <- reqKeyOf (T.pack "round") (fmap (\(Seconds n) -> Period n) . seconds)
+  r <- reqKeyOf (T.pack "round") seconds
   w <- fromMaybe [] <$> optKeyOf (T.pack "watch") (listOf (const watched))
   f <- reqKeyOf (T.pack "final") (parseTableFromValue finals)
   ps <- reqKeyOf (T.pack "phase") (phases r)
@@ -67,7 +67,7 @@ finals =
     <*> reqKeyOf (T.pack "target") finite
     <*> reqKeyOf (T.pack "limit") finite
 
-phases :: Period -> Value' l -> Matcher l (NE.NonEmpty Phase)
+phases :: Seconds -> Value' l -> Matcher l (NE.NonEmpty Phase)
 phases r v = do
   ps <- listOf (const (parseTableFromValue (phase r))) v
   case NE.nonEmpty ps of
@@ -78,8 +78,8 @@ phases r v = do
           failAt (valueAnn v) ("phase " <> show i <> ": until = \"stop\" ends the run, so no phase may follow it")
       pure ne
 
-phase :: Period -> ParseTable l Phase
-phase (Period r) = do
+phase :: Seconds -> ParseTable l Phase
+phase (Seconds r) = do
   constant <- opt "surplus" finite
   pv <- opt "pv" finite
   lo <- opt "min" finite

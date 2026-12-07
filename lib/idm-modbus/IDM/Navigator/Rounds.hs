@@ -58,12 +58,11 @@ module IDM.Navigator.Rounds
   )
 where
 
-import Control.Concurrent (threadDelay)
 import Data.List (find)
-import Data.Time (ZonedTime, getZonedTime)
-import GHC.Clock (getMonotonicTime)
+import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (OpenFailure, Sample (..), SessionView)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
 import IDM.Navigator.Register (Register (..))
 import IDM.Navigator.Rounds.Core (Every (..), Period (..))
@@ -128,15 +127,14 @@ data RoundRequests m v = RoundRequests
   { -- | a read through the link
     readThrough :: Register -> m (LinkReply v Sample),
     localClock :: m ZonedTime,
-    -- | seconds
-    monotonicClock :: m Double,
-    -- | wait the seconds given, until the next round is due
-    sleepSeconds :: Double -> m ()
+    monotonicClock :: m NominalDiffTime,
+    -- | wait the time given, until the next round is due
+    sleepUntilDue :: NominalDiffTime -> m ()
   }
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
-roundRequestsOn link = RoundRequests (readAt link) getZonedTime getMonotonicTime (threadDelay . round . (* 1e6))
+roundRequestsOn link = RoundRequests (readAt link) getZonedTime monotonicNow delayFor
 
 -- | One round: read every register given in order through the link, and
 -- report each read as it is made, after what the link did before it, and
@@ -207,7 +205,7 @@ rounds link = roundsWith (roundRequestsOn link)
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
 roundsWith requests report period needs =
-  Core.everyPeriod (monotonicClock requests) (sleepSeconds requests) period () $ \n () -> do
+  Core.everyPeriod (monotonicClock requests) (sleepUntilDue requests) period () $ \n () -> do
     let ns = dueAt n needs
     r <- readRound requests report (needed ns)
     Right () <$ mapM_ (handOver r) ns

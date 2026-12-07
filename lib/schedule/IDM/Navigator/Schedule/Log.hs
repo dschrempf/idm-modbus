@@ -104,7 +104,7 @@ driveEntry softwareOf writableOn e = case e of
   RoundEvent (LinkDid (SessionNotOpened why)) -> Right (Entry "unopened" [("why", E.string (openFailureText why))])
   RoundEvent (LinkDid (SessionOpeningThrew what)) -> Right (Entry "unopened" [("why", E.string what)])
   RoundEvent (LinkDid (SessionDropped why)) -> Right (Entry "lost" [("why", E.string (endingText why))])
-  RoundEvent (LinkDid (SessionRetired _ idle)) -> Right (Entry "retired" [("idle", number idle)])
+  RoundEvent (LinkDid (SessionRetired _ idle)) -> Right (Entry "retired" [("idle", number (realToFrac idle))])
   Wrote (Command t v) o ->
     Right (Entry "write" ([("address", address t), ("value", value v)] <> outcomeFields o))
   Skipped (Command t _) why ->

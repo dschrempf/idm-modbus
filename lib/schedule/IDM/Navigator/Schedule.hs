@@ -13,8 +13,9 @@
 -- @IDM.Navigator.Schedule.Drive@ makes it a drive.
 module IDM.Navigator.Schedule
   ( Schedule (..),
-    Period (..),
+    roundPeriod,
     Seconds (..),
+    duration,
     Finals (..),
     Phase (..),
     Surplus (..),
@@ -24,6 +25,7 @@ module IDM.Navigator.Schedule
 where
 
 import Data.List.NonEmpty (NonEmpty)
+import Data.Time (NominalDiffTime)
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period (..))
 
@@ -41,7 +43,7 @@ import IDM.Navigator.Rounds (Period (..))
 -- Its numbers in kW are finite too.
 data Schedule = Schedule
   { -- | the period of the rounds, shared by the watch and the driver
-    scheduleRound :: Period,
+    scheduleRound :: Seconds,
     -- | the registers recorded each round, beside those the driver reads
     -- itself, 1100 and 4122
     scheduleWatch :: [Register],
@@ -50,9 +52,17 @@ data Schedule = Schedule
   }
   deriving (Show, Eq)
 
--- | A span of whole seconds, positive.
+-- | The period of the rounds.
+roundPeriod :: Schedule -> Period
+roundPeriod = Period . duration . scheduleRound
+
+-- | A span of whole seconds, positive, as a schedule states it.
 newtype Seconds = Seconds Int
   deriving (Show, Eq, Ord)
+
+-- | The span as a duration.
+duration :: Seconds -> NominalDiffTime
+duration (Seconds n) = fromIntegral n
 
 -- | The values written on every exit, in the order of
 -- @IDM.Navigator.Schedule.Step.finalCommands@.

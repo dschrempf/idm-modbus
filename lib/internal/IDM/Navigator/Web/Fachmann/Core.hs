@@ -31,14 +31,15 @@ module IDM.Navigator.Web.Fachmann.Core
     claimAfter,
 
     -- * Timings
-    renewAfterSeconds,
-    renewalMarginSeconds,
+    renewAfter,
+    renewalMargin,
     periodFits,
-    gapSeconds,
+    entryGap,
     maxTries,
   )
 where
 
+import Data.Time (NominalDiffTime)
 import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, UserLevel (..))
 
 -- | Whether the round's session gave a
@@ -58,7 +59,7 @@ data Since t
     Unentered
   | -- | an entry took
     Entered t
-  | -- | the hold left the level, to enter it again after 'gapSeconds'
+  | -- | the hold left the level, to enter it again after 'entryGap'
     Paused t
   | -- | a try went out, or may have, and did not take
     Tried t
@@ -68,7 +69,7 @@ data Since t
   deriving (Show, Eq, Functor)
 
 -- | Where the hold stands with the level. The hold keeps instants;
--- 'decide' is given the seconds since them.
+-- 'decide' is given the time since them.
 data Holding t = Holding
   { holdingTries :: Tries,
     holdingSince :: Since t
@@ -83,7 +84,7 @@ data Decision
     Hold
   | -- | try an entry
     Try
-  | -- | leave the level, to enter it again 'gapSeconds' later. Also where
+  | -- | leave the level, to enter it again 'entryGap' later. Also where
     -- an entry of the hold that did not take at once turned Fachmann, so
     -- that it knows when the sixty minutes began.
     Renew
@@ -102,8 +103,8 @@ decide ::
   Writability ->
   -- | the level the round read, if it did
   Maybe UserLevel ->
-  -- | with the seconds since what the hold did last
-  Holding Double ->
+  -- | with the time since what the hold did last
+  Holding NominalDiffTime ->
   Decision
 decide writability level (Holding tries since)
   | tries >= maxTries = GiveUp
@@ -111,7 +112,7 @@ decide writability level (Holding tries since)
   | otherwise = case (level, since) of
       (Nothing, _) -> Hold
       (Just Fachmann, Entered t)
-        | t >= renewAfterSeconds -> Renew
+        | t >= renewAfter -> Renew
         | otherwise -> Hold
       -- an entry that took late: when the sixty minutes began is not known
       (Just Fachmann, Tried _) -> Renew
@@ -123,15 +124,15 @@ decide writability level (Holding tries since)
       (Just _, Unentered) -> Try
       (Just _, Barred) -> Try
   where
-    after t = if t >= gapSeconds then Try else Hold
+    after t = if t >= entryGap then Try else Hold
 
 -- | When the next round is due, at the latest at the instant given: sooner
--- where a renewal, or a try after 'gapSeconds', is due before it.
-nextDue :: Double -> Holding Double -> Double
+-- where a renewal, or a try after 'entryGap', is due before it.
+nextDue :: NominalDiffTime -> Holding NominalDiffTime -> NominalDiffTime
 nextDue latest (Holding _ since) = case since of
-  Entered t -> min latest (t + renewAfterSeconds)
-  Paused t -> min latest (t + gapSeconds)
-  Tried t -> min latest (t + gapSeconds)
+  Entered t -> min latest (t + renewAfter)
+  Paused t -> min latest (t + entryGap)
+  Tried t -> min latest (t + entryGap)
   _ -> latest
 
 -- | What a try came to.
@@ -196,7 +197,7 @@ data Claim
 -- | The claim after a try. An entry that answered but left the level at
 -- Kunde may still take, and one whose level was not read after it may have
 -- gone out. An entry that failed before it was sent claims nothing: the
--- round's read found the level not Fachmann, 'gapSeconds' or more after
+-- round's read found the level not Fachmann, 'entryGap' or more after
 -- the hold's last entry.
 claimAfter :: Attempt -> Claim
 claimAfter a = case a of
@@ -208,33 +209,33 @@ claimAfter a = case a of
   Untaken (Declined _) -> Unclaimed
   Preempted -> Unclaimed
 
--- | Seconds from an entry to its renewal, 'renewalMarginSeconds' short of
+-- | The time from an entry to its renewal, 'renewalMargin' short of
 -- the sixty minutes the controller grants
 -- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@).
-renewAfterSeconds :: Double
-renewAfterSeconds = 60 * 60 - renewalMarginSeconds
+renewAfter :: NominalDiffTime
+renewAfter = 60 * 60 - renewalMargin
 
--- | Seconds from a renewal's due time to the end of the level: room for a
--- round's period, the pause of 'gapSeconds' and the entry's own wait for the
+-- | The time from a renewal's due time to the end of the level: room for a
+-- round's period, the pause of 'entryGap' and the entry's own wait for the
 -- hour to turn.
-renewalMarginSeconds :: Double
-renewalMarginSeconds = 5 * 60
+renewalMargin :: NominalDiffTime
+renewalMargin = 5 * 60
 
--- | Whether a hold whose rounds start the seconds apart renews in time: the
--- round that leaves the level must fall within 'renewalMarginSeconds'. With
--- a longer period the level ends before the hold renews it, and the pages
--- of the Fachmann level are refused until a round enters it again.
--- 'IDM.Navigator.Web.Fachmann.holdPeriodSeconds' fits.
-periodFits :: Double -> Bool
-periodFits period = period < renewalMarginSeconds
+-- | Whether a hold whose rounds start the time given apart renews in
+-- time: the round that leaves the level must fall within 'renewalMargin'.
+-- With a longer period the level ends before the hold renews it, and the
+-- pages of the Fachmann level are refused until a round enters it again.
+-- 'IDM.Navigator.Web.Fachmann.holdPeriod' fits.
+periodFits :: NominalDiffTime -> Bool
+periodFits period = period < renewalMargin
 
--- | Seconds from a leave to the entry after it, and from a try that did not
+-- | The time from a leave to the entry after it, and from a try that did not
 -- take to the next. An entry sent seconds after a leave answered success and
 -- left the level at Kunde; sent again 20 s later it took
 -- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@). 30 s
 -- leave a margin.
-gapSeconds :: Double
-gapSeconds = 30
+entryGap :: NominalDiffTime
+entryGap = 30
 
 -- | Tries in a row before the hold gives up. Repeated wrong entries block
 -- the code input for a while, @N2_USERLEVELINPUTBLOCKED@, as

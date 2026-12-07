@@ -109,7 +109,7 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and paces single
-  reads at `pollIntervalMicroseconds`. `open` and `withSession` say why no
+  reads at `pollInterval`. `open` and `withSession` say why no
   session opened, an `OpenFailure`: `CouldNotConnect` with what connecting
   threw, or `VersionReadEnded` where the version read ended the
   connection, which a caller tries again as after a failed connect; a
@@ -118,7 +118,7 @@ Nothing has been released yet; this is the package as it stands.
   `sessionSoftware` saying why, an `Unread`: `UnreadRefused` with the
   exception, `UnreadShort`, `UnreadFunctionCode`, `UnreadUnit` or
   `UnreadCount`, what a read answers without ending the connection.
-  `pollIdleLimitMicroseconds` is how long it may stay idle and still be
+  `pollIdleLimit` is how long it may stay idle and still be
   asked, below the 12.25 s after which the controller closes a connection.
   `writable` gives the `Writable` a write needs only on the software the
   table describes. `readOne`, `readMany` and
@@ -165,6 +165,16 @@ Nothing has been released yet; this is the package as it stands.
   What does not depend on the channel is a module of its own, in a private
   sublibrary, which the web backend's link shares and the test suite
   reaches.
+- Every duration the package takes or gives is a `NominalDiffTime`, from
+  `time`, so that a pause of 150 ms is `0.15` and a period of 10 s `10`
+  wherever they go: `Patience`, `Poll`, the web's `Pace`, `Period`,
+  `Reopening`, a link's `Sessions`, the idle time of a `SessionRetired`,
+  `HourTurnsIn`, `settleTime` and the hold's timings. An instant on the
+  monotonic clock, a `SentAt`'s and those of the clocks a test injects, is
+  one too, since an unspecified origin, so that the difference of two is a
+  duration. A channel whose sessions do not go idle, as the web's, gives
+  `Nothing` for `idleLimit`. The executables' arguments stay whole seconds,
+  and a capture writes its numbers as before.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or
   `'EepromCycle`, with a constructor per row of
   `data/navigator-10-targets.tsv`: `PvSurplus` at 74, `PvTarget` at 88 and
@@ -177,7 +187,7 @@ Nothing has been released yet; this is the package as it stands.
   target did on the machine is in `Readme.md` and in its constructor's
   Haddock.
 - `IDM.Navigator.Rounds`: a part of a program names its `Need`, and
-  `rounds` reads the union of the needs due once per `Period`, seconds from
+  `rounds` reads the union of the needs due once per `Period`, the time from
   the start of one round to the next, through the link given, each
   register once, and hands each need a `Round` of the reads it named. A
   need of `need` is due in every round, one of `needEvery (Every n)` in
@@ -323,7 +333,7 @@ Nothing has been released yet; this is the package as it stands.
   sends nothing either, `AlreadyFachmann` and `AlreadyKunde`. A `Left` says
   that nothing was sent; once the request is tried, the result is a `LevelSent`,
   whose `sentAfter` is the level read after it or why it was not, and whose
-  `sentResponses` are what arrived or the failure that ended the session. `settleMicroseconds` is how long either
+  `sentResponses` are what arrived or the failure that ended the session. `settleTime` is how long either
   listens before it reads the level again. The controller ends the level
   sixty minutes after the entry.
 - `IDM.Navigator.Web.Fachmann`, holding the Fachmann level while a program
@@ -333,7 +343,7 @@ Nothing has been released yet; this is the package as it stands.
   through the web link: it enters it, renews it 55 minutes from each entry
   by leaving it and entering 30 s later, enters again where it fell back,
   and reads on at Kunde after three entries in a row that did not take. It
-  reads the level every `holdPeriodSeconds`, 30, and when a renewal or a
+  reads the level every `holdPeriod`, 30 s, and when a renewal or a
   try is due. A hold that throws interrupts the action. On every exit it
   ends the hold's thread first, then leaves the level where an entry of its
   own may stand, on a new session where the link's fails, and
@@ -349,7 +359,7 @@ Nothing has been released yet; this is the package as it stands.
   out on, for each line of a webwatch, and a try that did not take says
   why, an `Untaken`; what the link did with its session for the hold is a
   `LinkDid`, as in a round. Its timings are exported:
-  `renewAfterSeconds`, `renewalMarginSeconds`, `gapSeconds` and
+  `renewAfter`, `renewalMargin`, `entryGap` and
   `maxTries`. Its decisions have no IO and are in a private sublibrary,
   which the test suite reaches, and `withFachmannOn` runs it on any `HoldRequests`, for the test suite.
 - `idm-dump`: `HOST` reads the registers the reference machine answered

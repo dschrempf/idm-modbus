@@ -30,7 +30,7 @@ module IDM.Navigator.Web.Connection
 where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay)
+import Control.Concurrent (ThreadId, forkIO, killThread)
 import Control.Concurrent.STM
 import Control.Exception (IOException, SomeException, bracketOnError, catch, finally, fromException, onException, throwIO, try)
 import Control.Monad (forever, void)
@@ -38,14 +38,14 @@ import Data.Aeson (Value (..), decodeStrict, encode)
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
 import Data.Maybe (fromMaybe)
-import GHC.Clock (getMonotonicTime)
+import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
+import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
 import IDM.Navigator.Web (redact)
 import IDM.Navigator.Web.Types (Ending (..), Failure (..))
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
 import qualified Network.WebSockets.Stream as WS
-import System.Timeout (timeout)
 
 -- | The local PIN of the web interface, which travels in the URL.
 newtype Pin = Pin String
@@ -56,17 +56,17 @@ newtype Pin = Pin String
 -- what the controller is known to bear.
 data Pace = Pace
   { -- | pause after each answer, before the next request
-    paceIntervalMicroseconds :: Int,
+    paceInterval :: NominalDiffTime,
     -- | how long an answer, or the connection, may take
-    pacePatienceMicroseconds :: Int
+    pacePatience :: NominalDiffTime
   }
   deriving (Show, Eq)
 
 defaultPace :: Pace
 defaultPace =
   Pace
-    { paceIntervalMicroseconds = 500000,
-      pacePatienceMicroseconds = 5000000
+    { paceInterval = 0.5,
+      pacePatience = 5
     }
 
 -- | A thread receives every message as it arrives, so a request that runs out
@@ -94,8 +94,9 @@ webPort = Port 61220
 -- 'openFirst'.
 --
 -- The patience does not bound resolving a name: 'N.getAddrInfo' is a safe
--- foreign call, which 'timeout' cannot interrupt, so a resolver that hangs
--- holds 'open' until it returns. A numeric address needs no resolver.
+-- foreign call, which 'System.Timeout.timeout' cannot interrupt, so a
+-- resolver that hangs holds 'open' until it returns. A numeric address
+-- needs no resolver.
 open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
 open pace (Host host) (Port port) (Pin pin) =
   guarded pace $ do
@@ -132,7 +133,7 @@ close s = hangUp (sessionPace s) (sessionSocket s) (sessionConnection s) `finall
 -- leaves the send buffer full, so the frame waits at most the patience.
 hangUp :: Pace -> N.Socket -> WS.Connection -> IO ()
 hangUp pace sock conn =
-  ( void (timeout (pacePatienceMicroseconds pace) (WS.sendClose conn ("" :: B.ByteString)))
+  ( void (timeoutAfter (pacePatience pace) (WS.sendClose conn ("" :: B.ByteString)))
       `catch` (\(_ :: WS.ConnectionException) -> pure ())
       `catch` (\(_ :: IOException) -> pure ())
   )
@@ -150,8 +151,8 @@ loseWith lost reason = atomically (modifyTVar' lost (<|> Just reason))
 -- was sent comes first and is not tested. Every message is redacted.
 exchange :: Session -> Value -> (Value -> Bool) -> IO (Either Failure [Value])
 exchange s request done = do
-  started <- getMonotonicTime
-  let deadline = started + fromIntegral (pacePatienceMicroseconds (sessionPace s)) / 1e6
+  started <- monotonicNow
+  let deadline = started + pacePatience (sessionPace s)
   paced s $
     traverse decoded <$> atomically (flushTQueue (sessionInbox s)) >>= \case
       Left e -> pure (Left (Unsent e))
@@ -164,27 +165,27 @@ exchange s request done = do
 
 -- | Send a request and collect whatever arrives for a while. For a request
 -- whose answer is not known in advance.
-drain :: Session -> Value -> Int -> IO (Either Failure [Value])
-drain s request micros = do
-  started <- getMonotonicTime
+drain :: Session -> Value -> NominalDiffTime -> IO (Either Failure [Value])
+drain s request listening = do
+  started <- monotonicNow
   paced s $
     andThen (send s request) $ \() ->
-      fmap fst <$> collect s (started + fromIntegral micros / 1e6) (const False) []
+      fmap fst <$> collect s (started + listening) (const False) []
 
 -- | A send cut short leaves half a frame on the wire, after which the
 -- controller cannot read another.
 send :: Session -> Value -> IO (Either Failure ())
 send s request =
   maybe (Left (Ended SendCut)) Right
-    <$> timeout (pacePatienceMicroseconds (sessionPace s)) (WS.sendTextData (sessionConnection s) (encode request))
+    <$> timeoutAfter (pacePatience (sessionPace s)) (WS.sendTextData (sessionConnection s) (encode request))
 
-collect :: Session -> Double -> (Value -> Bool) -> [Value] -> IO (Either Failure ([Value], Bool))
+collect :: Session -> NominalDiffTime -> (Value -> Bool) -> [Value] -> IO (Either Failure ([Value], Bool))
 collect s deadline done earlier = go (reverse earlier)
   where
     go acc = do
-      now <- getMonotonicTime
-      let remaining = round ((deadline - now) * 1e6)
-      message <- if remaining <= 0 then pure Nothing else timeout remaining (atomically next)
+      now <- monotonicNow
+      let remaining = deadline - now
+      message <- if remaining <= 0 then pure Nothing else timeoutAfter remaining (atomically next)
       case message of
         Nothing -> pure (Right (reverse acc, False))
         Just (Left reason) -> pure (Left (Ended reason))
@@ -211,7 +212,7 @@ paced s action =
     Nothing -> do
       r <- caught action `onException` loseWith (sessionLost s) Abandoned
       mapM_ (loseWith (sessionLost s)) (either ending (const Nothing) r)
-      threadDelay (paceIntervalMicroseconds (sessionPace s))
+      delayFor (paceInterval (sessionPace s))
       pure r
 
 -- | Why a failure ends the session, if it does.
@@ -225,7 +226,7 @@ ending e = case e of
 
 -- | A stalled controller does not signal at all.
 guarded :: Pace -> IO (Either Failure a) -> IO (Either Failure a)
-guarded pace action = caught (fromMaybe (Left (Ended NoAnswer)) <$> timeout (pacePatienceMicroseconds pace) action)
+guarded pace action = caught (fromMaybe (Left (Ended NoAnswer)) <$> timeoutAfter (pacePatience pace) action)
 
 -- | The websocket library and the socket signal a lost connection by
 -- exception.

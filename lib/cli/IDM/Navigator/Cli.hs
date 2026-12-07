@@ -32,10 +32,10 @@ data Unparsed
     Invalid String
   deriving (Show, Eq)
 
--- | The seconds from one round to the next.
+-- | The time from one round to the next, in whole seconds.
 periodArg :: String -> Either Unparsed Period
-periodArg a = case readMaybe a of
-  Just n | n > 0 -> Right (Period n)
+periodArg a = case readMaybe a :: Maybe Int of
+  Just n | n > 0 -> Right (Period (fromIntegral n))
   _ -> Left (Invalid (a <> ": not a positive whole number of seconds"))
 
 -- | On the terminal, both versions, where a Modbus session read another

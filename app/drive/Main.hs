@@ -22,13 +22,13 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (ZonedTime, getZonedTime)
-import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value)
 import IDM.Navigator.Cli (warn)
 import IDM.Navigator.Client (SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
+import IDM.Navigator.Duration (monotonicNow)
 import IDM.Navigator.Link (LinkEventOn (..), SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -89,7 +89,7 @@ readSchedule path = do
 
 check :: Schedule -> IO ()
 check s = do
-  let Period r = scheduleRound s
+  let Seconds r = scheduleRound s
   putStrLn ("round = " <> show r)
   putStrLn ("watch = " <> unwords [show a | Address a <- map registerAddress (scheduleWatch s)])
   putStrLn ("final, in this order: " <> intercalate ", " [json (address t) <> " = " <> json (value v) | Command t v <- finalCommands (scheduleFinal s)])
@@ -113,13 +113,13 @@ run host path (text, s) = do
   -- the drive records the signal, and its finals run on its interruption
   myThreadId >>= interruptOnSignals (emit . signalEntry . signalName)
   emit (beginEntry pid path text)
-  scheduled <- scheduleDrive (isRight . viewWritable) getMonotonicTime (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
+  scheduled <- scheduleDrive (isRight . viewWritable) monotonicNow (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
   let opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
   finish <-
     drive
       opening
       (driveEvent line emit)
-      (scheduleRound s)
+      (roundPeriod s)
       [need (scheduleWatch s) (const (pure ()))]
       scheduled
   emit (endEntry finish)

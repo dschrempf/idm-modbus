@@ -32,9 +32,10 @@ where
 
 import Data.Function (on)
 import Data.List (nubBy)
+import Data.Time (NominalDiffTime)
 
--- | Seconds from the start of one round to the start of the next.
-newtype Period = Period Int
+-- | The time from the start of one round to the start of the next.
+newtype Period = Period NominalDiffTime
   deriving (Show, Eq, Ord)
 
 -- | How often a need is due: in every so many rounds, the first round
@@ -75,19 +76,19 @@ handOver restrictTo r (Need _ named handle) = handle (restrictTo named r)
 -- the next at once, without catching up.
 everyPeriod ::
   (Monad m) =>
-  -- | seconds, monotonic
-  m Double ->
-  -- | sleep the seconds given
-  (Double -> m ()) ->
+  -- | the monotonic clock
+  m NominalDiffTime ->
+  -- | sleep the time given
+  (NominalDiffTime -> m ()) ->
   Period ->
   s ->
   (Int -> s -> m (Either a s)) ->
   m a
-everyPeriod clock sleep (Period seconds) s0 oneRound = clock >>= go 0 s0
+everyPeriod clock sleep (Period period) s0 oneRound = clock >>= go 0 s0
   where
     go n s due = do
       now <- clock
       sleep (max 0 (due - now))
       oneRound n s >>= \case
         Left a -> pure a
-        Right s' -> clock >>= go (n + 1) s' . max (due + fromIntegral seconds)
+        Right s' -> clock >>= go (n + 1) s' . max (due + period)

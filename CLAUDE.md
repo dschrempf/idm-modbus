@@ -276,9 +276,9 @@ printing and the link.
   controller reads it as a signed word: it prints the `fffe` of 1714 and 1715
   as -2. At 1005 `ffff` is no sentinel but the operating mode "Aus", a code
   the manual does not print; its range, widened to -1, says so.
-- The Navigator stalls when polled hard, hence `pollIntervalMicroseconds`.
+- The Navigator stalls when polled hard, hence `pollInterval`.
 - It closes a connection left idle for 12.25 s, hence
-  `pollIdleLimitMicroseconds`.
+  `pollIdleLimit`.
 
 `doc/` holds topic documents, each the current knowledge on its topic and
 its open questions; `doc/README.md` lists them. `doc/verification/DATE-SLUG.md`
@@ -305,6 +305,10 @@ controller's software, so it says which software a measurement was made on.
   does each target's `note` in `data/navigator-10-targets.tsv`. A
   measurement that changes what a target does updates all three.
 - Haddock header on every module: name, description, copyright, license.
+- Every duration is a `NominalDiffTime`, and so is an instant on the
+  monotonic clock, since an unspecified origin. `IDM.Navigator.Duration`,
+  in `core`, is the one place that converts to the microseconds
+  `threadDelay` and `timeout` take, and reads that clock.
 - German register names and the manufacturer's identifiers (`FLOAT`, `FW030`,
   `B32`) are quoted verbatim; prose is US English.
 - Commits follow Conventional Commits, whatever the older history shows:

@@ -35,7 +35,7 @@ module IDM.Navigator.Client
     sessionPoll,
     sessionSoftware,
     Unread (..),
-    sessionIdleSeconds,
+    sessionIdleTime,
     ended,
     OpenFailure (..),
     open,
@@ -60,12 +60,13 @@ module IDM.Navigator.Client
 where
 
 import Control.Applicative (liftA3)
-import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, onException, try)
 import qualified Data.ByteString as B
 import Data.Text (Text)
+import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client.Internal
+import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), checked, modbusAgreement)
 import IDM.Navigator.Table (enumLabel, navigator10Software)
@@ -126,9 +127,9 @@ open patience poll host port unit =
 close :: Session -> IO ()
 close = disconnect . sessionConnection
 
--- | Seconds since the session's last answer, or its opening.
-sessionIdleSeconds :: Session -> IO Double
-sessionIdleSeconds = idleSeconds . sessionConnection
+-- | The time since the session's last answer, or its opening.
+sessionIdleTime :: Session -> IO NominalDiffTime
+sessionIdleTime = idleTime . sessionConnection
 
 -- | Why the session's connection ended, if it has; every later request on it
 -- fails unsent.
@@ -155,7 +156,7 @@ readSoftware conn poll = do
       r <- readRegisters conn (pollFunctionCode poll) (Address a) singleRegister
       case r of
         Left (Unsent _) -> pure ()
-        _ -> threadDelay (pollIntervalMicroseconds poll)
+        _ -> delayFor (pollInterval poll)
       -- a read answers as many bytes as it asks for, one register's
       pure (either (fmap Left . unreadOf) (Right . Right . B.foldl' (\n b -> n * 256 + fromIntegral b) 0) r)
 
@@ -274,5 +275,5 @@ probe s = go
       case sampleResult sample of
         -- nothing was sent, so there is nothing to pace
         Left (ReadFailed (Unsent _)) -> pure ()
-        _ -> threadDelay (pollIntervalMicroseconds (sessionPoll s))
+        _ -> delayFor (pollInterval (sessionPoll s))
       (sample :) <$> go rs

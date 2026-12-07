@@ -14,7 +14,7 @@
 -- leaves it before then and enters again.
 --
 -- The hold reads the level in a thread of its own, every
--- 'holdPeriodSeconds' and when a renewal or a try is due, through the
+-- 'holdPeriod' and when a renewal or a try is due, through the
 -- program's web link, which other parts share, and acts through the link's
 -- two writes of the level. What it decides has no IO and is private to the
 -- package, so that the test suite reaches it, and the hold runs on any
@@ -41,25 +41,25 @@ module IDM.Navigator.Web.Fachmann
     Untaken (..),
 
     -- * Timings
-    holdPeriodSeconds,
-    renewAfterSeconds,
-    renewalMarginSeconds,
-    gapSeconds,
+    holdPeriod,
+    renewAfter,
+    renewalMargin,
+    entryGap,
     Tries (..),
     maxTries,
   )
 where
 
-import Control.Concurrent (threadDelay)
 import qualified Control.Concurrent.Async as Async
 import Control.Exception (SomeException, mask, throwIO, try)
 import Control.Monad (unless, void)
 import Data.Either (isRight)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import GHC.Clock (getMonotonicTime)
+import Data.Time (NominalDiffTime)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web (OtherLevel, Status (..), UserLevel (..))
 import IDM.Navigator.Web.Fachmann.Core
-import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), settleMicroseconds)
+import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), settleTime)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterFachmann, leaveFachmann)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
@@ -76,9 +76,9 @@ data HoldRequests m v e = HoldRequests
     holdWritable :: v -> Bool,
     -- | let go of the session held, so that the next request opens another
     holdReopen :: m (),
-    -- | seconds, monotonic
-    holdClock :: m Double,
-    holdSleep :: Double -> m ()
+    -- | the monotonic clock
+    holdClock :: m NominalDiffTime,
+    holdSleep :: NominalDiffTime -> m ()
   }
 
 -- | The requests of a hold through the link given, the level changed only
@@ -91,8 +91,8 @@ holdRequestsOn canWrite link =
       holdLeave = leaveFachmann link,
       holdWritable = canWrite,
       holdReopen = closeLink link,
-      holdClock = getMonotonicTime,
-      holdSleep = threadDelay . ceiling . (* 1e6)
+      holdClock = monotonicNow,
+      holdSleep = delayFor
     }
 
 -- | What a hold reports as it goes, on sessions viewed as @v@ that end for
@@ -178,11 +178,11 @@ data NotHeld v
     HeldNotLeft (NotLeft v)
   deriving (Show, Eq)
 
--- | Seconds between two reads of the level, where nothing is due sooner: a
--- level that fell back is entered again within them, once 'gapSeconds'
--- have passed.
-holdPeriodSeconds :: Double
-holdPeriodSeconds = 30
+-- | The time between two reads of the level, where nothing is due sooner:
+-- a level that fell back is entered again within it, once 'entryGap' has
+-- passed.
+holdPeriod :: NominalDiffTime
+holdPeriod = 30
 
 -- | 'withFachmannOn' the web link given, the level changed only on a
 -- session on the software the table describes.
@@ -193,7 +193,7 @@ withFachmann link = withFachmannOn (holdRequestsOn (isRight . viewWritable) link
 -- exit where an entry of the hold's own may stand.
 --
 -- First the level is read. Kunde is entered in the hold's first round, and
--- Fachmann left now, to be entered 'gapSeconds' later, so that the hold
+-- Fachmann left now, to be entered 'entryGap' later, so that the hold
 -- knows when its sixty minutes began. At any other level, at Fachmann where
 -- the leave fails, or on other software than the table describes, the
 -- action does not run, and 'NotHeld' says why.
@@ -208,8 +208,8 @@ withFachmann link = withFachmannOn (holdRequestsOn (isRight . viewWritable) link
 -- first, then the level left where the hold's entry may stand: on the
 -- link's session, or, where that fails, on a new one. Only Fachmann is left:
 -- at Kunde, or at another level, nothing is sent. After an entry that did
--- not read Fachmann, Kunde is read again once 'settleMicroseconds' have
--- passed, since the controller may not have applied the entry yet. The
+-- not read Fachmann, Kunde is read again once 'settleTime' has passed,
+-- since the controller may not have applied the entry yet. The
 -- leave runs under the ordinary mask, as in 'Control.Exception.finally', so
 -- that the timeouts of its requests still work: a program that wants no
 -- second signal to cut it short ignores signals from the first on. The
@@ -238,7 +238,7 @@ dropped :: (HoldEventOn v e -> IO ()) -> Exchange v e a -> IO ()
 dropped report = mapM_ (report . LinkDid . SessionDropped) . exchangeEnded
 
 -- | The level before the first round, and where the hold stands with it.
-begin :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IO (Either (NotHeld v) (Since Double))
+begin :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IO (Either (NotHeld v) (Since NominalDiffTime))
 begin rq report = do
   reply <- holdStatus rq
   linked report reply
@@ -280,7 +280,7 @@ lastFailure reply = case reverse [why | SessionNotOpened why <- replyBefore repl
   [] -> Nothing
 
 -- | The hold's rounds, the first at once, until it gives up.
-holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> Holding Double -> IO ()
+holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> Holding NominalDiffTime -> IO ()
 holdLoop rq report claim h0 = holdClock rq >>= go h0
   where
     go h due = do
@@ -290,12 +290,12 @@ holdLoop rq report claim h0 = holdClock rq >>= go h0
         Nothing -> pure ()
         Just h' -> do
           after <- holdClock rq
-          go h' (max after (nextDue (due + holdPeriodSeconds) h'))
+          go h' (max after (nextDue (due + holdPeriod) h'))
 
 -- | Read the level and act on it, where the hold stands at instants on the
 -- monotonic clock, and keep the 'Claim' for the leave on exit. 'Nothing'
 -- once the hold has given up.
-holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> Holding Double -> IO (Maybe (Holding Double))
+holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> Holding NominalDiffTime -> IO (Maybe (Holding NominalDiffTime))
 holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since} = do
   reply <- holdStatus rq
   linked report reply
@@ -388,7 +388,7 @@ leaveAtExit rq report claim =
     Held -> void leaving
     Pending ->
       leaving >>= \case
-        FoundKunde -> holdSleep rq (fromIntegral settleMicroseconds / 1e6) >> void leaving
+        FoundKunde -> holdSleep rq settleTime >> void leaving
         _ -> pure ()
   where
     leaving =

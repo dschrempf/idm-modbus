@@ -5,7 +5,6 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
-import Control.Concurrent (threadDelay)
 import Data.Aeson.Encoding (Encoding, encodingToLazyByteString)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
@@ -16,6 +15,7 @@ import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, openFail
 import IDM.Navigator.Cli (Unparsed (..), warn)
 import IDM.Navigator.Cli.Dump (Mode (..), Scope (..), dumpArguments)
 import IDM.Navigator.Client
+import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Link (LinkEventOn (..), withLink)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period, RoundEventOn (..), need, rounds)
@@ -140,7 +140,7 @@ widths s a@(Address n) =
     (\(at, q) -> WidthRead at q <$> readAddress s at q <* pause)
     [(a, singleRegister), (a, registerPair), (Address (n + 1), singleRegister)]
   where
-    pause = threadDelay (pollIntervalMicroseconds defaultPoll)
+    pause = delayFor (pollInterval defaultPoll)
 
 -- | Read the same registers round after round, a line per read, until
 -- interrupted.

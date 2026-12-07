@@ -18,6 +18,7 @@ where
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (find)
 import Data.Maybe (mapMaybe)
+import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Client (Answer (..), Sample (..))
 import IDM.Navigator.Drive (DriveOn (..), defaultReopening)
@@ -58,8 +59,8 @@ compressorSent r = askedTime <$> find ((== Address 1100) . registerAddress . ask
 scheduleDrive ::
   -- | whether a session runs the software the table describes
   (v -> Bool) ->
-  -- | seconds on the monotonic clock, the drive's
-  IO Double ->
+  -- | the monotonic clock, the drive's
+  IO NominalDiffTime ->
   -- | handed every round the schedule stepped in, its last included
   (SteppedOn v -> IO ()) ->
   Schedule ->
@@ -81,7 +82,7 @@ scheduleDrive writable clock report s = do
 -- | What the schedule sees of a round: 1100 and 4122, and the time the read
 -- of 1100 went out, since the drive began; the time of the step where the
 -- round did not ask 1100.
-observation :: IO Double -> Double -> RoundOn v -> IO Observation
+observation :: IO NominalDiffTime -> NominalDiffTime -> RoundOn v -> IO Observation
 observation clock begun r = do
   at <- maybe clock (pure . sentMonotonic) (compressorSent r)
   pure

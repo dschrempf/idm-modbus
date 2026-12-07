@@ -32,9 +32,8 @@ import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.IO as T
-import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
+import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
-import GHC.Clock (getMonotonicTime)
 import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
@@ -48,6 +47,7 @@ import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), ReadFailu
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
+import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
 import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, newLink, readStep, sessionRequests, withLinkOn)
 import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Link.Core (holding)
@@ -140,7 +140,7 @@ webChecks :: IO [Check]
 webChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
-    let pace = Web.defaultPace {Web.paceIntervalMicroseconds = 0, Web.pacePatienceMicroseconds = 2000000}
+    let pace = Web.defaultPace {Web.paceInterval = 0, Web.pacePatience = 2}
         opening pin = bracket (Web.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin pin)) (either (const (pure ())) Web.close)
         unopened e = pure (Left ("the session did not open: " <> show e))
     bracket (forkIO (backend lsock)) killThread $ \_ -> do
@@ -182,20 +182,20 @@ webChecks = do
     -- a small receive window, so that the client's send buffer fills soon
     N.setSocketOption lsock N.RecvBuffer 4096
     port <- N.socketPort lsock
-    let patience = 500000
-        pace = Web.defaultPace {Web.paceIntervalMicroseconds = 0, Web.pacePatienceMicroseconds = patience}
+    let patience = 0.5
+        pace = Web.defaultPace {Web.paceInterval = 0, Web.pacePatience = patience}
     bracket (forkIO (deaf lsock)) killThread $ \_ ->
       Web.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin "0000") >>= \case
         Left e -> pure (Left ("the session did not open: " <> show e))
         Right s -> do
           filled <- fill s (0 :: Int)
           lost <- Web.ended s
-          started <- getMonotonicTime
-          closed <- timeout (4 * patience) (Web.close s)
-          took <- subtract started <$> getMonotonicTime
+          started <- monotonicNow
+          closed <- timeoutAfter (4 * patience) (Web.close s)
+          took <- subtract started <$> monotonicNow
           pure $ do
             that ("the requests did not fill the send buffer: " <> show filled) (isJust lost)
-            that ("the close took " <> show took <> " s") (isJust closed)
+            that ("the close took " <> show took) (isJust closed)
   pure $
     zip
       [ "an exception that interrupts a web request ends the session, and the next request fails unsent",
@@ -1308,10 +1308,10 @@ checks =
     ),
     ( "the hold renews in time only with a period shorter than the margin left of the sixty minutes, as its own",
       do
-        expect (renewAfterSeconds + renewalMarginSeconds) (60 * 60)
-        that "the hold's period does not fit" (periodFits holdPeriodSeconds)
-        that "a period a second shorter than the margin does not fit" (periodFits (renewalMarginSeconds - 1))
-        that "a period of the margin fits" (not (periodFits renewalMarginSeconds))
+        expect (renewAfter + renewalMargin) (60 * 60)
+        that "the hold's period does not fit" (periodFits holdPeriod)
+        that "a period a second shorter than the margin does not fit" (periodFits (renewalMargin - 1))
+        that "a period of the margin fits" (not (periodFits renewalMargin))
     ),
     ( "a level that fell back is entered again at the next round",
       do
@@ -1341,7 +1341,7 @@ checks =
     ),
     ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
       let failed = Untaken (AnsweredAt Kunde)
-          third = foldl (\h t -> afterTry t (holdingTries h) failed) (Holding (Tries 0) Unentered) [0, 30, 60 :: Double]
+          third = foldl (\h t -> afterTry t (holdingTries h) failed) (Holding (Tries 0) Unentered) [0, 30, 60 :: NominalDiffTime]
           sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40, Barred]
           levels = [Nothing, Just Kunde, Just Fachmann, Just (OtherLevel otherLevel)]
        in do
@@ -1397,8 +1397,8 @@ data RoundRequest
   | Closing FakeSession
   | -- | a drive's write
     WriteOn FakeSession Address Value
-  | -- | a drive's wait, in seconds
-    SleepFor Double
+  | -- | a drive's wait
+    SleepFor NominalDiffTime
   deriving (Show, Eq)
 
 -- | What a round or a drive reported, as far as the checks look.
@@ -1408,7 +1408,7 @@ data Seen
   | SawNotOpened OpenFailure
   | SawOpeningThrew String
   | SawDropped Ending
-  | SawRetired FakeSession Double
+  | SawRetired FakeSession NominalDiffTime
   | SawWrote Command (Outcome 'Free)
   | SawSkipped Command (SkipReason FakeSession)
   | SawFinals
@@ -1425,8 +1425,8 @@ data Controller = Controller
     controllerSessions :: Int,
     -- | the sessions idle past their limit
     controllerIdle :: [FakeSession],
-    -- | seconds; a quarter more at every look
-    controllerClock :: Double,
+    -- | a quarter of a second more at every look
+    controllerClock :: NominalDiffTime,
     -- | latest first
     controllerRequests :: [RoundRequest],
     -- | latest first
@@ -1458,13 +1458,13 @@ fakeRounds =
     { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> readStep fakeLink st r),
       localClock = lift fakeLocalClock,
       monotonicClock = lift fakeMonotonicClock,
-      sleepSeconds = lift . requested . SleepFor
+      sleepUntilDue = lift . requested . SleepFor
     }
 
 fakeLocalClock :: State Controller ZonedTime
 fakeLocalClock = pure (zoned "2026-11-10T12:00:00.000+01:00")
 
-fakeMonotonicClock :: State Controller Double
+fakeMonotonicClock :: State Controller NominalDiffTime
 fakeMonotonicClock = state (\c -> (controllerClock c, c {controllerClock = controllerClock c + 0.25}))
 
 -- | A link's requests of the fake controller, which writes nowhere and
@@ -1479,7 +1479,7 @@ fakeLink =
             viewOf = id,
             endedOf = \s -> gets (lookup s . controllerEnded),
             idleFor = \s -> gets (\c -> if s `elem` controllerIdle c then 11 else 0),
-            idleLimit = const 10,
+            idleLimit = const (Just 10),
             pauseBetween = const 0,
             pacingClock = fakeMonotonicClock,
             pacingSleep = requested . SleepFor,
@@ -1711,14 +1711,14 @@ driveChecks = do
     rig (Rigged (const False) [] [] []) [s1, s2] [] [aus, drawn, ein1, Left (Ended NoAnswer), ein1, drawn, aus, drawn] $ \run rq report -> do
       begun <- run (gets controllerClock)
       d <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
-      (,) begun <$> driveWith rq report (scheduleRound twoPhases) [] d
+      (,) begun <$> driveWith rq report (roundPeriod twoPhases) [] d
   stepped <- reverse <$> readIORef steps
   othersSteps <- newIORef []
   -- on other software, until the report of a second session stops the drive
   (_, c20) <-
     rig (Rigged (== SawOpened s2) [] [] []) [] [] [aus, drawn, ein1, drawn] $ \_ rq report -> do
       d <- scheduleDrive (const False) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
-      driveWith rq report (scheduleRound twoPhases) [] d
+      driveWith rq report (roundPeriod twoPhases) [] d
   steppedOnOthers <- readIORef othersSteps
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
@@ -1881,9 +1881,9 @@ driveChecks = do
 -- sleep advance, and nothing else.
 cadenceChecks :: IO [Check]
 cadenceChecks = do
-  clock <- newIORef (0 :: Double)
-  -- the seconds each read takes, in order
-  costs <- newIORef [3, 3, 13, 3, 3, 3 :: Double]
+  clock <- newIORef (0 :: NominalDiffTime)
+  -- the time each read takes, in order
+  costs <- newIORef [3, 3, 13, 3, 3, 3 :: NominalDiffTime]
   seen <- newIORef []
   started <- newIORef (0 :: Int)
   let note x = atomicModifyIORef' seen (\xs -> (x : xs, ()))
@@ -2113,11 +2113,11 @@ stepping ps = go notBegun
        in (es, r) : either (const []) (const (go p' os)) r
 
 -- | A round in which 1100 read this, and 4122 nothing.
-running :: Double -> Compressor -> Observation
+running :: NominalDiffTime -> Compressor -> Observation
 running t c = Observation (Instant t) (Just c) Nothing
 
 -- | A round in which the compressor ran and drew this.
-drawing :: Double -> Maybe Double -> Observation
+drawing :: NominalDiffTime -> Maybe Double -> Observation
 drawing t = Observation (Instant t) (Just Ein)
 
 began :: [Event] -> [Int]
@@ -2391,7 +2391,7 @@ connectionChecks = do
     port <- N.socketPort lsock
     let open p = connect (Patience p) (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)
         ask conn = readRegisters conn ReadHoldingRegisters (Address 1100) singleRegister
-    interrupted <- serving lsock $ \(request, rest) -> bracket (open 10000000) disconnect $ \conn -> do
+    interrupted <- serving lsock $ \(request, rest) -> bracket (open 10) disconnect $ \conn -> do
       done <- newEmptyMVar
       reader <- forkIO (try (ask conn) >>= putMVar done)
       sent <- takeMVar request
@@ -2405,7 +2405,7 @@ connectionChecks = do
         expect second (Left (Unsent Abandoned))
         expect after B.empty
     unanswered <- serving lsock $ \(_, rest) -> do
-      conn <- open 200000
+      conn <- open 0.2
       first <- ask conn
       second <- ask conn
       disconnect conn
@@ -2416,7 +2416,7 @@ connectionChecks = do
         expect second (Left (Unsent NoAnswer))
         expect why (Just NoAnswer)
     closed <- serving lsock $ \(request, rest) -> do
-      conn <- open 10000000
+      conn <- open 10
       disconnect conn
       why <- TCP.endedWith conn
       r <- ask conn
@@ -2430,8 +2430,8 @@ connectionChecks = do
     -- exception lands
     opening <- answeringFirst lsock $ \(answered, rest) -> do
       done <- newEmptyMVar
-      let slow = defaultPoll {pollIntervalMicroseconds = 10000000}
-      opener <- forkIO (try (Client.open (Patience 10000000) slow (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit) >>= putMVar done)
+      let slow = defaultPoll {pollInterval = 10}
+      opener <- forkIO (try (Client.open (Patience 10) slow (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit) >>= putMVar done)
       takeMVar answered
       threadDelay 100000
       throwTo opener Signalled
@@ -2443,7 +2443,7 @@ connectionChecks = do
         expect closed (Just B.empty)
     let opened p = openSession (linkSessions (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit)))
     ended <- serving lsock $ \(_, rest) -> do
-      o <- opened 200000
+      o <- opened 0.2
       after <- takeMVar rest
       mapM_ Client.close (either (const Nothing) Just o)
       pure $ do
@@ -2451,7 +2451,7 @@ connectionChecks = do
         expect after B.empty
     let unwritable answer =
           answeringEvery lsock answer $ do
-            o <- opened 10000000
+            o <- opened 10
             mapM_ Client.close (either (const Nothing) Just o)
             pure $ case Client.writable <$> o of
               Right (Left m) -> Right m
@@ -2568,7 +2568,7 @@ idleChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
     let opening limit =
-          Client.open defaultPatience defaultPoll {pollIntervalMicroseconds = 0, pollIdleLimitMicroseconds = limit} (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit
+          Client.open defaultPatience defaultPoll {pollInterval = 0, pollIdleLimit = limit} (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit
         -- a round that opens the link's session, the pause, and the round
         -- after it, with what the link did in it
         reading limit pause = do
@@ -2576,7 +2576,7 @@ idleChecks = do
           link <- newLink (sessionRequests (opening limit))
           let once = readRound (roundRequestsOn link) (\e -> atomicModifyIORef' seen (\es -> (e : es, ()))) [register 1100]
           _ <- once
-          threadDelay pause
+          delayFor pause
           writeIORef seen []
           r <- once
           closeLink link
@@ -2586,9 +2586,9 @@ idleChecks = do
           [Just (Right _)] -> Right ()
           _ -> Left ("expected one read, answered\n      got " <> show r)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
-      (rKept, eKept) <- reading 200000 0
-      (rLost, eLost) <- reading 10000000 500000
-      (rRetired, eRetired) <- reading 200000 500000
+      (rKept, eKept) <- reading 0.2 0
+      (rLost, eLost) <- reading 10 0.5
+      (rRetired, eRetired) <- reading 0.2 0.5
       pure
         ( do
             answered rKept
