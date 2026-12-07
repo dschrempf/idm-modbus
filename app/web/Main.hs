@@ -275,7 +275,7 @@ holdEvent e = case e of
   LevelUnread failure -> complain (failureText failure)
   RenewalNotLeft why -> complain ("leaving to renew: " <> notLeftText why)
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
-  HoldLink l -> linkEvent l
+  LinkDid l -> linkEvent l
 
 notLeftText :: NotLeft SessionView -> String
 notLeftText n = case n of
