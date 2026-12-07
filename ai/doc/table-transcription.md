@@ -7,8 +7,14 @@ software of the controller.
 ## Targets
 
 The targets, the registers a write may go to, are a hand-written list,
-`data/navigator-10-targets.tsv`: an address and an English constructor name
-each. Only listed registers can be written, and listing one goes with trying
+`data/navigator-10-targets.tsv`: an address, an English constructor name,
+the register's German name in the table, and a `note` of what the machine
+showed, which the script renders, escaped and wrapped, into the
+constructor's Haddock. The name pins the target to the row it was tried on:
+a revision or a width measured anew that puts another row at the address is
+refused, which forces the re-test. A datatype corrected under the same name
+is not caught. The suite checks the file against the generated constructors,
+so a row added without running the script fails it. Only listed registers can be written, and listing one goes with trying
 on the machine that a write to it takes effect. Two kinds of target ask for
 more, each in an idea that says how:
 
@@ -20,13 +26,16 @@ more, each in an idea that says how:
   cycle rests, `eeprom-guard-needs-exact-round-trip`.
 
 The script refuses an address
-the table lacks or nothing may write, a write-only register whose write costs
+the table lacks or nothing may write, a name other than the table's, an
+empty note, a write-only register whose write costs
 an EEPROM cycle, and a member of a heating circuit or zone module family,
 which would need the circuit or module as an argument and is not generated
 yet. The cost of a write, `'Free` or `'EepromCycle`, is derived from the row;
 `targetCost` takes it from the table through `$(costAt …)`, so the build fails
 where a constructor's type and the table disagree, and `$$(registerOf …)`
-repeats the script's refusals.
+repeats two of the script's refusals, the read-only register and the
+write-only one whose write costs an EEPROM cycle, not the family member's or
+the name's.
 
 ## The `observed` column and the scan
 
@@ -42,6 +51,18 @@ something else. The bytes and the number of the myiDM identifier,
 `myIdmAddress`, are redacted, as in a webapi capture. A defect in a register
 name, unit or range is therefore a defect in the transcription script, not in
 the Haskell parser.
+
+## Without the manual
+
+Without the PDF, the manual's rows and enumerations are carried over from the
+TSVs being replaced, so that a target, a measured code, a measured range or a
+join can be added in a worktree or by anyone without `manual/`. A manual row
+the widths once dropped, as 1072's and 4112's, then stays dropped, whatever a
+new widths capture says. Given the same captures, the output with and without
+the PDF was byte-identical on 2026-12-07.
+
+The script prints to stderr each row whose name changed against the table it
+replaces, so that `doc/` can be searched for the old name.
 
 ## Rows from `N2_GLTMON`
 
@@ -60,6 +81,17 @@ the settings tree no address, so only moving a setting and watching which
 register follows can join them. The script reads that file in either case
 and, given the webapi capture, refuses a join the capture contradicts.
 
+## Web settings
+
+The ids of the web settings `IDM.Navigator.Web` names, among them the code
+entry 12503 that the level's `save` goes to, are a hand-written input,
+`data/navigator-10-settings.tsv`, id and name, spliced into `Web.hs` when the
+library is compiled. Given a webapi capture, the script refuses an id its
+walk of the settings tree does not reach, or names otherwise. 12503 shows
+only as an item of the root overview at Fachmann, so the check needs a
+Fachmann walk, as the `N2_GLTMON` rows do. After an update, that walk is what
+clears the level's `save` for the new software.
+
 ## Codes the manual does not print
 
 A code of an enumeration measured on the machine is the third hand-written
@@ -77,6 +109,18 @@ The `scale` column, `magnitude` or `enumeration`, is derived from the labels:
 a labeled register is an enumeration, but for a `BOOL` and a percentage,
 whose labels mark points of its scale, as at 1104. `decode` gives an
 enumeration a `Code` rather than a `Count`.
+
+## Ranges the manual does not print
+
+A range measured on the machine, where the manual prints none or a wider
+one, is `data/navigator-10-measured-ranges.tsv`: address, minimum, maximum,
+and the document in `doc/verification/` holding the evidence. A maximum of
+`Infinity` states none, since `Range` holds both bounds. 4122 reads 0 to
+`Infinity`, so its -1.0, seen only in a restart, decodes to `NoValue` for
+every consumer. The script refuses an address the table lacks, a bound that
+is no number, a minimum above the maximum, evidence that is no file, a range
+reaching beyond the manual's, and one that leaves out a labeled code. 4124,
+the Smartfox's draw, likely asks the same and has no row yet.
 
 ## Software
 
