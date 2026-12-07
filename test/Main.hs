@@ -24,7 +24,7 @@ import Data.Aeson.Types (Parser, parseEither, (.:))
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy.Char8 as BL
-import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (find, group, intercalate, isInfixOf, nub, sort)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
@@ -45,7 +45,8 @@ import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), SessionView (.
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), Released (..), Reopening (..), SkipReason (..), Written (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
-import IDM.Navigator.Link (LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, holding, newLink, readStep, sessionRequests, withLinkOn)
+import IDM.Navigator.Link (LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, newLink, readStep, sessionRequests, withLinkOn)
+import IDM.Navigator.Link.Core (holding)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
@@ -2338,10 +2339,16 @@ idleChecks = do
     port <- N.socketPort lsock
     let opening limit =
           Client.open defaultPatience defaultPoll {pollIntervalMicroseconds = 0, pollIdleLimitMicroseconds = limit} (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit
-        reading limit held = do
+        -- a round that opens the link's session, the pause, and the round
+        -- after it, with what the link did in it
+        reading limit pause = do
           seen <- newIORef []
-          link <- newLink (sessionRequests (opening limit)) (holding held)
-          r <- readRound (roundRequestsOn link) (\e -> atomicModifyIORef' seen (\es -> (e : es, ()))) [register 1100]
+          link <- newLink (sessionRequests (opening limit))
+          let once = readRound (roundRequestsOn link) (\e -> atomicModifyIORef' seen (\es -> (e : es, ()))) [register 1100]
+          _ <- once
+          threadDelay pause
+          writeIORef seen []
+          r <- once
           closeLink link
           (,) r . reverse <$> readIORef seen
         events = map (\e -> case e of ReadDone _ -> "read"; Opened _ -> "opened"; NotOpened _ -> "unopened"; Dropped _ -> "dropped"; Retired _ _ -> "retired")
@@ -2349,14 +2356,9 @@ idleChecks = do
           [Just (Right _)] -> Right ()
           other -> Left ("expected one read, answered\n      got " <> show other)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
-      kept <- opening 200000
-      (rKept, eKept) <- reading 200000 (Just kept)
-      lost <- opening 10000000
-      threadDelay 500000
-      (rLost, eLost) <- reading 10000000 (Just lost)
-      retired <- opening 200000
-      threadDelay 500000
-      (rRetired, eRetired) <- reading 200000 (Just retired)
+      (rKept, eKept) <- reading 200000 0
+      (rLost, eLost) <- reading 10000000 500000
+      (rRetired, eRetired) <- reading 200000 500000
       pure
         ( do
             answered rKept

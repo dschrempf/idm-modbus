@@ -46,7 +46,6 @@ module IDM.Navigator.Link
 
     -- * One call at a time
     LinkState,
-    holding,
     readStep,
 
     -- * The link
@@ -114,7 +113,7 @@ sessionRequests opening =
     seconds = (/ 1e6) . fromIntegral
 
 -- | One read, as a link makes it under its lock, from the state given to the
--- state after it.
+-- state after it, for the test suite: only the package makes a state.
 readStep :: (Monad m) => LinkRequests m s v -> LinkState s Ending -> Register -> m (LinkState s Ending, Reply v Ending Sample)
 readStep rq st reg = step (linkSessions rq) st (\s -> Right (readSample rq s reg))
 
@@ -128,10 +127,9 @@ data LinkOn s v = Link
 
 type Link = LinkOn Session SessionView
 
--- | A link in the state given; 'holding' 'Nothing' for one that opens its
--- session when first asked.
-newLink :: LinkRequests IO s v -> LinkState s Ending -> IO (LinkOn s v)
-newLink rq st = (\c -> Link c (readSample rq) (writerOn rq)) <$> newLinkCore (linkSessions rq) st
+-- | A link that opens its session when first asked.
+newLink :: LinkRequests IO s v -> IO (LinkOn s v)
+newLink rq = (\c -> Link c (readSample rq) (writerOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
 
 -- | Close the session the link holds, once the call in progress, if any, has
 -- returned. The link opens a new one when next asked.
@@ -140,7 +138,7 @@ closeLink = closeLinkCore . linkCore
 
 -- | A link for the action given, closed when it returns or throws.
 withLinkOn :: LinkRequests IO s v -> (LinkOn s v -> IO a) -> IO a
-withLinkOn rq = bracket (newLink rq (holding Nothing)) closeLink
+withLinkOn rq = bracket (newLink rq) closeLink
 
 -- | 'withLinkOn' the controller, a session made by the action given.
 withLink :: IO Session -> (Link -> IO a) -> IO a

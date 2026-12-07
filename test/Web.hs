@@ -147,7 +147,7 @@ webLinkChecks = do
 oneAtATime :: IO Check
 oneAtATime = do
   f <- newFake 1
-  link <- WL.newLink (fakeRequests f (answeringAfter 0.01) (const Nothing)) (WL.holding Nothing)
+  link <- WL.newLink (fakeRequests f (answeringAfter 0.01) (const Nothing))
   waits <- replicateM 8 $ do
     done <- newEmptyMVar
     _ <- forkIO (WL.askStatus link >>= putMVar done)
@@ -170,7 +170,7 @@ reopened = do
   let answer s q
         | s == 1 = Left (Ended NoAnswer) <$ endSession f s NoAnswer
         | otherwise = answeringAfter 0 s q
-  link <- WL.newLink (fakeRequests f answer (const Nothing)) (WL.holding Nothing)
+  link <- WL.newLink (fakeRequests f answer (const Nothing))
   first <- WL.ask link StatusOverview
   second <- WL.ask link StatusOverview
   pure
@@ -187,7 +187,7 @@ reopened = do
 levelOnTableSoftware :: IO Check
 levelOnTableSoftware = do
   f <- newFake 1
-  link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing)) (WL.holding Nothing)
+  link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing))
   entry <- WL.enterFachmann link
   exit <- WL.leaveFachmann link
   pure
@@ -208,7 +208,7 @@ entryWaitsUnlocked = do
             WL.writeLeave = pure (Right AlreadyCustomer)
           }
       answer s q = said f "status" >> answeringAfter 0 s q
-  link <- WL.newLink (fakeRequests f answer (const (Just writes))) (WL.holding Nothing)
+  link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
   _ <- forkIO (WL.enterFachmann link >>= putMVar done)
   threadDelay 100000
@@ -245,7 +245,7 @@ failingLeave f s
 -- took; the events it reported.
 holdThrough :: Fake -> IO (Either (NotHeld Int) (), [HoldEventOn Int Ending])
 holdThrough f = do
-  link <- WL.newLink (fakeRequests f (answeringAfter 0) (failingLeave f)) (WL.holding Nothing)
+  link <- WL.newLink (fakeRequests f (answeringAfter 0) (failingLeave f))
   events <- newIORef []
   entered <- newEmptyMVar
   let report e = do
