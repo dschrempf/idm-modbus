@@ -14,6 +14,13 @@
 -- A write needs a 'Writable', which only a session on the software the table
 -- describes gives.
 --
+-- A session judges against the one table, "IDM.Navigator.Table", whatever
+-- controller it reaches: 'writable' and 'viewWritable' compare the software
+-- it read with the table's, and 'sampleAgreement' says how the two agree.
+-- 'sampleOf' decodes by the register given, but labels a code by the
+-- table's enumeration at its address, also for a 'Register' a consumer
+-- built rather than took from the table.
+--
 -- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware' and 'Unread' share their names with those of the web
