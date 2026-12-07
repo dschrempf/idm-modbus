@@ -26,7 +26,7 @@ data Poll = Poll
     -- | pause between requests
     pollIntervalMicroseconds :: Int,
     -- | how long a session may stay idle and still be asked, under the time
-    -- after which the controller closes it (@doc\/modbus.md@); a round
+    -- after which the controller closes it (@doc\/modbus.md@); a link
     -- opens a new one instead
     pollIdleLimitMicroseconds :: Int
   }
@@ -48,8 +48,8 @@ defaultPoll =
 --
 -- The controller closes a connection that has been idle for some seconds, so
 -- a session held between requests further apart is lost at the next one;
--- 'sessionIdleSeconds' says how long it has been idle, and
--- "IDM.Navigator.Rounds" opens a new one in its place.
+-- 'IDM.Navigator.Client.sessionIdleSeconds' says how long it has been idle,
+-- and "IDM.Navigator.Link" retires it and opens a new one in its place.
 data Session = Session
   { sessionConnection :: Connection,
     sessionPoll :: Poll,
