@@ -13,10 +13,10 @@ module IDM.Navigator.Web.Session.Internal
   )
 where
 
+import Data.Aeson (Value)
 import Data.Text (Text)
 import IDM.Navigator.Software (WebVersion)
-import IDM.Navigator.Web (Setting)
-import IDM.Navigator.Web.Connection (Failure)
+import IDM.Navigator.Web (Setting, SettingId)
 import qualified IDM.Navigator.Web.Connection as C
 
 -- | A connection, and the software the controller ran when it was made.
@@ -25,6 +25,7 @@ import qualified IDM.Navigator.Web.Connection as C
 data Session = Session
   { -- | the websocket, which sends any JSON
     sessionLink :: C.Session,
+    -- | the version, or why the controller's answer did not give it
     sessionSoftware :: Either Unread WebVersion
   }
 
@@ -32,9 +33,12 @@ data Session = Session
 -- having answered: a version read that ended the connection is no session
 -- (see 'IDM.Navigator.Web.Session.open').
 data Unread
-  = -- | a failure that left the connection open: a refusal, or an answer the
-    -- parsers of "IDM.Navigator.Web" do not read
-    Failed Failure
+  = -- | the user level does not reach the page:
+    -- 'IDM.Navigator.Web.Session.Refused'
+    UnreadRefused SettingId
+  | -- | an answer the parsers of "IDM.Navigator.Web" do not read:
+    -- 'IDM.Navigator.Web.Session.Unrecognized'
+    UnreadUnrecognized Value
   | -- | the page, without a row @Software Version@
     NoVersionRow Setting
   | -- | the row, in a spelling 'IDM.Navigator.Software.webVersion' does not

@@ -44,7 +44,7 @@ import IDM.Navigator.Cli (Unparsed (..))
 import qualified IDM.Navigator.Cli.Dump as Dump
 import qualified IDM.Navigator.Cli.Web as WebCli
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
-import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), ReadFailure (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
@@ -169,7 +169,14 @@ webChecks = do
             expect (either CaptureWeb.failureText (const "answered") r) "a message that is not JSON, 21 bytes"
       refused <- opening "bad" $ \r ->
         pure (expect (either CaptureWeb.failureText (const "opened") r) "the PIN was refused: {\"authorized\":false,\"mac\":\"<redacted>\"}")
-      pure [interrupted, garbled, refused]
+      unread <- opening "0000" $ \case
+        Left e -> unopened e
+        Right s -> pure $ do
+          expect (Web.sessionSoftware s) (Left (Web.UnreadRefused (SettingId (T.pack "4754"))))
+          expect
+            (E.encodingToLazyByteString (CaptureWeb.software (Web.sessionSoftware s)))
+            (BL.pack "{\"error\":\"setting 4754 is not accessible at this user level\"}")
+      pure [interrupted, garbled, refused, unread]
   closing <- timeout 30000000 $ bracket listener N.close $ \lsock -> do
     -- a small receive window, so that the client's send buffer fills soon
     N.setSocketOption lsock N.RecvBuffer 4096
@@ -193,6 +200,7 @@ webChecks = do
       [ "an exception that interrupts a web request ends the session, and the next request fails unsent",
         "a web message that is not JSON ends the session, and only its length is kept",
         "a refused PIN keeps the controller's greeting, redacted",
+        "a web version read the controller refuses opens a session whose version is unread, refused, as a capture records it",
         "a web session closes within its patience where the peer reads nothing"
       ]
       (fromMaybe (repeat timedOut) results <> [fromMaybe timedOut closing])
@@ -1013,7 +1021,7 @@ checks =
             that "the table states no patch" (patch /= UnknownPatch)
             expect (viewWritable (SessionView (Right described))) (Right ())
             expect (viewWritable (SessionView (Right other))) (Left (OtherSoftware other))
-            expect (viewWritable (SessionView (Left (Ended NoAnswer)))) (Left (NotRead (Ended NoAnswer)))
+            expect (viewWritable (SessionView (Left (UnreadCount 4)))) (Left (NotRead (UnreadCount 4)))
     ),
     ( "a reading says whether the table describes the software it was read on, and is kept where it does not",
       let other = case viewSoftware tableView of
@@ -1025,7 +1033,7 @@ checks =
        in do
             expect (sampleAgreement (on tableView)) (Just Agrees)
             expect (sampleAgreement (on (SessionView (Right other)))) (Just Disagrees)
-            expect (sampleAgreement (on (SessionView (Left (Ended NoAnswer))))) Nothing
+            expect (sampleAgreement (on (SessionView (Left (UnreadRefused IllegalDataAddress))))) Nothing
             expect (reading (on (SessionView (Right other)))) (reading (on tableView))
             that "the reading on other software is decoded" (isJust (reading (on (SessionView (Right other)))))
     ),
@@ -1093,7 +1101,7 @@ checks =
     ),
     ( "a drive capture records a retired session with the seconds it had been idle",
       expect
-        (Log.driveEntry (const (Left (Ended NoAnswer))) (const False) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11))))
+        (Log.driveEntry (const (Left UnreadShort)) (const False) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11))))
         (Right (entryOf "retired" [("idle", "11.0")]))
     ),
     ( "a session that does not open asks nothing, and the next round tries again",
@@ -1149,10 +1157,10 @@ checks =
     ( "a watch line states a refusal's code, a software not read, and hides the myiDM identifier",
       do
         expect
-          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (DeviceException IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))))
+          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadRefused IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))))
           "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"exception\", \"exception\": 2}, \"address\": 1110, \"status\": \"exception\", \"exception\": 2, \"raw\": null, \"value\": null}"
         expect
-          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (Ended NoAnswer))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34]))))
+          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadUnit (UnitId 2)))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34]))))
           "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"error\", \"exception\": null}, \"address\": 500, \"status\": \"ok\", \"exception\": null, \"raw\": \"<redacted>\", \"value\": \"<redacted>\"}"
     ),
     ( "every watch line is JSON, and a NaN or an infinity is a null value with its raw bytes",
@@ -1164,8 +1172,8 @@ checks =
             [ lineOf [0x3d, 0x65, 0x3e, 0x0a],
               watchLineAt "2026-11-07T21:39:39.960+01:00" ok 74 (Just (Left (Ended NoAnswer))),
               watchLineAt "2026-11-07T21:39:41.735+01:00" Nothing 88 Nothing,
-              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (DeviceException IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))),
-              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (Ended NoAnswer))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34])))
+              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadRefused IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))),
+              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadUnit (UnitId 2)))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34])))
             ]
           fieldOf k l = case A.decode (BL.pack l) of
             Just (A.Object o) -> KM.lookup (K.fromString k) o
@@ -1883,7 +1891,7 @@ seenOf = reverse . controllerSeen
 -- | The watch line of a read at the stamp given, on a session that read the
 -- software given, of the register at the address given: its bytes or its
 -- failure, or 'Nothing' where it was not asked.
-watchLineAt :: String -> Maybe (Either Failure ModbusVersion) -> Int -> Maybe (Either Failure B.ByteString) -> String
+watchLineAt :: String -> Maybe (Either Unread ModbusVersion) -> Int -> Maybe (Either Failure B.ByteString) -> String
 watchLineAt t version a result =
   rendered . watchLineOn id $
     Asked
@@ -1930,7 +1938,7 @@ fixtureChecks = do
         sameJSON (scanCapture (Right fixtureVersion) scanReads) scan
       ),
       ( "the widths fixture is the widths capture of its reads, on a software that was not read",
-        sameJSON (widthsCapture (Left (DeviceException IllegalDataAddress)) widthReads) widths
+        sameJSON (widthsCapture (Left (UnreadRefused IllegalDataAddress)) widthReads) widths
       ),
       ( "the redaction fixture's message redacts to its redacted form, as tools/webprobe.py redacts it",
         do
@@ -1990,10 +1998,12 @@ watchLineIn o = do
   result <- failureIn o >>= either (pure . Left) (const (Right <$> (o .: K.fromString "raw" >>= unhex)))
   pure (watchLineOn id (Asked (register a) (ML.SentAt (zoned t) 0) ((\v -> (v, sampleOf (SessionView v) (register a) result)) <$> version)))
   where
+    -- a software not read is a refusal where the line states one, and
+    -- otherwise any other answer; the line does not say which
     softwareIn v =
       failureIn v
         >>= either
-          (pure . Left)
+          (pure . Left . \f -> case f of DeviceException e -> UnreadRefused e; _ -> UnreadShort)
           (const (fmap Right (ModbusVersion <$> v .: K.fromString "major" <*> v .: K.fromString "minor" <*> v .: K.fromString "patch")))
     unhex = maybe (fail "raw: not hex") (pure . B.pack) . pairs
     pairs (x : y : rest) = (:) <$> byte x y <*> pairs rest
@@ -2399,14 +2409,22 @@ connectionChecks = do
       pure $ do
         either (\why -> expect why versionEnded) (const (Left "the session opened")) o
         expect after B.empty
-    refused <- refusing lsock $ do
-      o <- opened 10000000
-      mapM_ Client.close (either (const Nothing) Just o)
-      pure $ case Client.writable <$> o of
-        Right (Left m) -> expect m (NotRead (DeviceException IllegalDataAddress))
-        Right (Right _) -> Left "the session can write"
-        Left why -> Left ("the session did not open: " <> show why)
-    pure (interrupted, unanswered, opening, ended >> refused, closed)
+    let unwritable answer =
+          answeringEvery lsock answer $ do
+            o <- opened 10000000
+            mapM_ Client.close (either (const Nothing) Just o)
+            pure $ case Client.writable <$> o of
+              Right (Left m) -> Right m
+              Right (Right _) -> Left "the session can write"
+              Left why -> Left ("the session did not open: " <> show why)
+    -- 0x83, the refusal of a read of holding registers, with code 2
+    refused <- unwritable (\unit -> [0, 3, unit, 0x83, 2])
+    -- four bytes, where one register is two
+    miscounted <- unwritable (\unit -> [0, 7, unit, 3, 4, 0, 0, 0, 0])
+    let unread = do
+          refused >>= \m -> expect m (NotRead (UnreadRefused IllegalDataAddress))
+          miscounted >>= \m -> expect m (NotRead (UnreadCount 4))
+    pure (interrupted, unanswered, opening, ended >> unread, closed)
   pure
     [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
         maybe timedOut (\(i, _, _, _, _) -> i) results
@@ -2417,7 +2435,7 @@ connectionChecks = do
       ( "an exception during an opening's version read goes on, and closes the connection",
         maybe timedOut (\(_, _, o, _, _) -> o) results
       ),
-      ( "a version read that ends the connection is a failed opening, and closes it; a refused one opens a session that cannot write",
+      ( "a version read that ends the connection is a failed opening, and closes it; one refused, or answered otherwise than as a register, opens a session that cannot write, its version unread as it was answered",
         maybe timedOut (\(_, _, _, v, _) -> v) results
       ),
       ( "a closed connection sends nothing, and a later request fails unsent Closed; one a request ended keeps its reason",
@@ -2452,14 +2470,15 @@ connectionChecks = do
             putMVar answered ()
             recvUpTo sock maxBound B.empty >>= putMVar rest
       bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (answered, rest)))
-    -- Accept one connection and refuse every read request with
-    -- 'IllegalDataAddress', until the client closes.
-    refusing lsock k = do
-      let serve = bracket (fst <$> N.accept lsock) N.close refuse
-          refuse sock =
+    -- Accept one connection and answer every read request alike, until the
+    -- client closes: the transaction and protocol ids, then the bytes given
+    -- the unit id, from the length field on.
+    answeringEvery lsock answer k = do
+      let serve = bracket (fst <$> N.accept lsock) N.close each
+          each sock =
             recvUpTo sock 12 B.empty >>= \req -> when (B.length req == 12) $ do
-              NB.sendAll sock (B.take 4 req <> B.pack [0, 3, B.index req 6, 0x83, 2])
-              refuse sock
+              NB.sendAll sock (B.take 4 req <> B.pack (answer (B.index req 6)))
+              each sock
       bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const k)
     recvUpTo sock n acc
       | B.length acc >= n = pure acc

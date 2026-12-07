@@ -33,7 +33,9 @@ its `software` is like a read, `status` and `exception`, with `major`,
 capture is likewise `software` beside `entries`, and its `software` is the
 string `N2_SYSTEM_INFO` prints, or an object with the `error` that kept it
 from being read. Each line of a watch and a webwatch carries the `software`
-of the session it was read on, null where there was none. What `idm-web`
+of the session it was read on, null where there was none, a webwatch's
+spelled as a webapi capture's, its `error` in words, and before 2026-12-07
+as Haskell's `show`. What `idm-web`
 prints, and so a level log or a show, starts with a `software` line. A
 capture from before is a bare list and records none.
 

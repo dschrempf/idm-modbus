@@ -10,10 +10,12 @@ module IDM.Navigator.Client.Internal
   ( Poll (..),
     defaultPoll,
     Session (..),
+    Unread (..),
   )
 where
 
-import IDM.Modbus.TCP.Internal (Connection, Failure, FunctionCode (..))
+import Data.Word (Word8)
+import IDM.Modbus.TCP.Internal (Connection, ExceptionCode, FunctionCode (..), UnitId)
 import IDM.Navigator.Software (ModbusVersion)
 
 -- | How to pace a sweep.
@@ -53,8 +55,29 @@ defaultPoll =
 data Session = Session
   { sessionConnection :: Connection,
     sessionPoll :: Poll,
-    -- | why the controller refused the version: 20.24-1574 lists none of
-    -- its registers. A version read that ended the connection opens no
-    -- session.
-    sessionSoftware :: Either Failure ModbusVersion
+    -- | the version, or why the controller's answer did not give it
+    sessionSoftware :: Either Unread ModbusVersion
   }
+
+-- | Why the version could not be read off 522 to 526, the controller having
+-- answered: what a read answers without ending the connection, since one that
+-- ended it is no session (see 'IDM.Navigator.Client.open'). Each but the
+-- first is an answer that does not read as the register; the wire's
+-- 'IDM.Modbus.TCP.Failure' names it alike.
+data Unread
+  = -- | the controller refused a register of the version, as 20.24-1574,
+    -- which lists none of them, does with 'IDM.Modbus.TCP.IllegalDataAddress'
+    UnreadRefused ExceptionCode
+  | -- | an answer that ends after its function code, with neither a byte
+    -- count nor an exception code: 'IDM.Modbus.TCP.ShortResponse'
+    UnreadShort
+  | -- | an answer with another function code than the request's, neither its
+    -- own nor its refusal: 'IDM.Modbus.TCP.UnexpectedFunctionCode'
+    UnreadFunctionCode Word8
+  | -- | an answer from another unit than the one asked:
+    -- 'IDM.Modbus.TCP.UnexpectedUnit'
+    UnreadUnit UnitId
+  | -- | an answer with another number of bytes than one register, the
+    -- bytes it carries: 'IDM.Modbus.TCP.UnexpectedCount'
+    UnreadCount Int
+  deriving (Show, Eq)

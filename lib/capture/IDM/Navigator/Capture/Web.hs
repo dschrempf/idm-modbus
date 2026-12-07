@@ -19,6 +19,7 @@ module IDM.Navigator.Capture.Web
     changeText,
     changeError,
     failureText,
+    unreadText,
     nothingSent,
     unreadAfter,
     levelText,
@@ -36,9 +37,9 @@ import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (stamp)
 import IDM.Navigator.Software (WebVersion (..))
-import IDM.Navigator.Web (Query, SettingId (..), UserLevel (..), queryJSON)
+import IDM.Navigator.Web (Query, Setting (..), SettingId (..), UserLevel (..), queryJSON)
 import IDM.Navigator.Web.Fachmann (Change (..), Untaken (..))
-import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread)
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread (..))
 
 -- | A line of a watch: an entry of a @webapi@ capture, with the time to the
 -- millisecond, the software of the session, and what went wrong if nothing
@@ -119,6 +120,17 @@ failureText f = case f of
   where
     json = TL.unpack . encodeToLazyText
 
+-- | Why a session's version was not read, as a capture or a person reads it:
+-- the controller's answer as 'failureText' says it, or what the page lacked.
+unreadText :: Unread -> String
+unreadText u = case u of
+  UnreadRefused i -> failureText (Refused i)
+  UnreadUnrecognized v -> failureText (Unrecognized v)
+  NoVersionRow st -> "the page " <> T.unpack (settingName st) <> ", setting " <> T.unpack i <> ", has no row Software Version"
+    where
+      SettingId i = settingId st
+  Unspelled t -> "a version spelled otherwise than expected: " <> T.unpack t
+
 -- | Why a session ended, as 'IDM.Navigator.Capture.endingText' says it of a
 -- Modbus connection.
 endingText :: Ending -> String
@@ -141,6 +153,6 @@ declined :: UserLevel -> String
 declined level = "user level " <> levelText level <> ": the code is sent from " <> levelText Customer <> " only"
 
 -- | The version a session read, as a capture records it: the page's string,
--- or why it was not read.
+-- or why it was not read, an object with its 'unreadText'.
 software :: Either Unread WebVersion -> Encoding
-software = either (\u -> E.pairs ("error" .= show u)) (E.text . webVersionText)
+software = either (\u -> E.pairs ("error" .= unreadText u)) (E.text . webVersionText)
