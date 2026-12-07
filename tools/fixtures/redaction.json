@@ -1,0 +1,109 @@
+{
+  "message": {
+    "remoteSessionId": "5f3c2a",
+    "myidmInfo": {
+      "id": "m000000@0f0f0f0f",
+      "registered": true
+    },
+    "status": {
+      "text": "myIDM m000000@0f0f0f0f online",
+      "count": 3,
+      "on": true,
+      "none": null,
+      "ratio": 1.5
+    },
+    "network": [
+      {
+        "label": "MAC:",
+        "value": "02:00:5E:10:00:01"
+      },
+      {
+        "label": "MAC, as a dash spells it:",
+        "value": "02-00-5e-10-00-01",
+        "remoteSessionId": "5f3c2a"
+      }
+    ],
+    "m000000@0f0f0f0f": "a key that names the machine",
+    "setting": {
+      "items": [
+        {
+          "id": "1",
+          "name": "N2_NETWORK_LOCAL_CODE",
+          "value": "0000",
+          "displayValue": "0000"
+        },
+        {
+          "param": "SSYSLPIN",
+          "value": 0,
+          "displayValue": "0000",
+          "unit": ""
+        },
+        {
+          "param": "FW030",
+          "value": 21.5,
+          "displayValue": "21.5"
+        }
+      ]
+    },
+    "gltmon": "<table><tr><td>500</td><td>myiDM-ID </td><td>RO</td><td class=\"value\">1234567</td><td>0</td></tr><tr><td>1000</td><td>Außentemperatur (°C)</td><td>RO</td><td class=\"value\">3.5</td><td>0</td></tr></table>",
+    "info": "<tr><td>myIDMID</td><td>m000000@0f0f0f0f</td></tr><tr><td>MAC:</td><td>02:00:5E:10:00:01</td></tr>",
+    "kept": [
+      "ab:cd:ef",
+      "m@1",
+      "m12@",
+      "02:00:5e:10:00:0g",
+      "<tr><td>5000</td><td>x</td><td>RO</td><td>7</td></tr>"
+    ]
+  },
+  "redacted": {
+    "myidmInfo": "<redacted>",
+    "status": {
+      "text": "myIDM <redacted> online",
+      "count": 3,
+      "on": true,
+      "none": null,
+      "ratio": 1.5
+    },
+    "network": [
+      {
+        "label": "MAC:",
+        "value": "<redacted>"
+      },
+      {
+        "label": "MAC, as a dash spells it:",
+        "value": "<redacted>"
+      }
+    ],
+    "<redacted>": "a key that names the machine",
+    "setting": {
+      "items": [
+        {
+          "id": "1",
+          "name": "N2_NETWORK_LOCAL_CODE",
+          "value": "<redacted>",
+          "displayValue": "<redacted>"
+        },
+        {
+          "param": "SSYSLPIN",
+          "value": "<redacted>",
+          "displayValue": "<redacted>",
+          "unit": ""
+        },
+        {
+          "param": "FW030",
+          "value": 21.5,
+          "displayValue": "21.5"
+        }
+      ]
+    },
+    "gltmon": "<table><tr><td>500</td><td>myiDM-ID </td><td>RO</td><td class=\"value\"><redacted></td><td>0</td></tr><tr><td>1000</td><td>Außentemperatur (°C)</td><td>RO</td><td class=\"value\">3.5</td><td>0</td></tr></table>",
+    "info": "<tr><td>myIDMID</td><td><redacted></td></tr><tr><td>MAC:</td><td><redacted></td></tr>",
+    "kept": [
+      "ab:cd:ef",
+      "m@1",
+      "m12@",
+      "02:00:5e:10:00:0g",
+      "<tr><td>5000</td><td>x</td><td>RO</td><td>7</td></tr>"
+    ]
+  }
+}

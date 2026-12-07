@@ -28,6 +28,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     tools/runtable.py DRIVE --web WEBWATCH   # a run lined up by time; --last for a status line; a watch and --writes for a run before idm-drive
     python3 tools/test_runtable.py     # runtable.py on tools/fixtures/, and on captures/ where it has write logs
     python3 tools/test_transcribe.py   # transcribe.py's readers of a scan and a widths capture, on tools/fixtures/
+    python3 tools/test_webprobe.py     # webprobe.py's redaction, on the fixture the test suite redacts too
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 
