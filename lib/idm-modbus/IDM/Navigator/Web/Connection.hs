@@ -68,23 +68,19 @@ defaultPace =
       pacePatienceMicroseconds = 5000000
     }
 
--- | Why a request did not produce its answer.
---
--- A session that has ended answers every later request with 'Lost'. The
--- request that ended it may have failed otherwise: see 'NoAnswer' and
--- 'Garbled'.
+-- | Why a request did not produce its answer, in the shape of the Modbus
+-- channel's 'IDM.Modbus.TCP.Failure': whether the request went out, and,
+-- where the session ended, why.
 data Failure
   = -- | the controller refused the PIN; its greeting, if it sent one
     NotAuthorized (Maybe Value)
-  | -- | the answer did not come in time. It may still come and be taken for
-    -- the answer to a later request, so the session ends.
-    NoAnswer
-  | -- | the session ended, in this request or before it; every later
-    -- request fails with the same reason, unsent
-    Lost Ending
-  | -- | a message that is not JSON. The answer may still be on its way, so
-    -- the session ends.
-    Garbled B.ByteString
+  | -- | the request went out, or may have, and ended the session; every
+    -- later request fails 'Unsent' with the same reason. Also the opening's
+    -- failure where the connection did not come up.
+    Ended Ending
+  | -- | not sent: the session had ended, or ended before the request went
+    -- out, on a message that arrived before it
+    Unsent Ending
   | -- | an answer the parsers of "IDM.Navigator.Web" do not read
     Unrecognized Value
   | -- | the user level does not reach the setting; see
@@ -92,18 +88,22 @@ data Failure
     Refused SettingId
   deriving (Show, Eq)
 
--- | Why a session ended.
+-- | Why a session ended. Each leaves it out of step, or gone: an answer
+-- still on its way would be taken for the answer to the next request.
 data Ending
-  = -- | an answer did not come in time, and may still come
-    Unanswered
-  | -- | a message was not JSON, and the answer may still be on its way
-    NotJson
+  = -- | no answer in time, which may still come
+    NoAnswer
+  | -- | a message that is not JSON, as received; the answer may still be on
+    -- its way
+    NotJson B.ByteString
   | -- | a send was cut short, leaving half a frame on the wire
     SendCut
-  | -- | an exception interrupted a request, as a signal's or a timeout's
+  | -- | an exception interrupted a request, as a signal's or a timeout's;
+    -- the exception goes on to the caller, so no 'Failure' carries this, but
+    -- every later request fails 'Unsent' with it
     Abandoned
   | -- | the connection, as the websocket library or the socket says
-    Disconnected String
+    Lost String
   deriving (Show, Eq)
 
 -- | A thread receives every message as it arrives, so a request that runs out
@@ -125,7 +125,8 @@ paceOf = sessionPace
 webPort :: Port
 webPort = Port 61220
 
--- | Connect and wait for the controller to accept the PIN.
+-- | Connect and wait for the controller to accept the PIN. A connection
+-- that does not come up in time, or fails, is 'Ended'.
 open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
 open pace (Host host) (Port port) (Pin pin) =
   guarded pace $ do
@@ -155,7 +156,7 @@ open pace (Host host) (Port port) (Pin pin) =
       reader <-
         forkIO $
           forever (WS.receiveData conn >>= atomically . writeTQueue inbox)
-            `catch` (\(e :: SomeException) -> loseWith lost (Disconnected (show e)))
+            `catch` (\(e :: SomeException) -> loseWith lost (Lost (show e)))
       pure (Session sock conn pace inbox lost reader)
 
 close :: Session -> IO ()
@@ -186,12 +187,12 @@ exchange s request done = do
   let deadline = started + fromIntegral (pacePatienceMicroseconds (sessionPace s)) / 1e6
   paced s $
     traverse decoded <$> atomically (flushTQueue (sessionInbox s)) >>= \case
-      Left e -> pure (Left e)
+      Left e -> pure (Left (Unsent e))
       Right earlier ->
         andThen (send s request) $ \() ->
           collect s deadline done (map redact earlier) >>= \case
             Right (ms, True) -> pure (Right ms)
-            Right (_, False) -> pure (Left NoAnswer)
+            Right (_, False) -> pure (Left (Ended NoAnswer))
             Left e -> pure (Left e)
 
 -- | Send a request and collect whatever arrives for a while. For a request
@@ -207,7 +208,7 @@ drain s request micros = do
 -- controller cannot read another.
 send :: Session -> Value -> IO (Either Failure ())
 send s request =
-  maybe (Left (Lost SendCut)) Right
+  maybe (Left (Ended SendCut)) Right
     <$> timeout (pacePatienceMicroseconds (sessionPace s)) (WS.sendTextData (sessionConnection s) (encode request))
 
 collect :: Session -> Double -> (Value -> Bool) -> [Value] -> IO (Either Failure ([Value], Bool))
@@ -219,17 +220,17 @@ collect s deadline done earlier = go (reverse earlier)
       message <- if remaining <= 0 then pure Nothing else timeout remaining (atomically next)
       case message of
         Nothing -> pure (Right (reverse acc, False))
-        Just (Left reason) -> pure (Left (Lost reason))
+        Just (Left reason) -> pure (Left (Ended reason))
         Just (Right bytes) -> case decoded bytes of
-          Left e -> pure (Left e)
+          Left e -> pure (Left (Ended e))
           Right v
             | done v -> pure (Right (reverse (redact v : acc), True))
             | otherwise -> go (redact v : acc)
     -- what arrived before the connection was lost comes first
     next = (Right <$> readTQueue (sessionInbox s)) `orElse` (readTVar (sessionLost s) >>= maybe retry (pure . Left))
 
-decoded :: B.ByteString -> Either Failure Value
-decoded bytes = maybe (Left (Garbled bytes)) Right (decodeStrict bytes)
+decoded :: B.ByteString -> Either Ending Value
+decoded bytes = maybe (Left (NotJson bytes)) Right (decodeStrict bytes)
 
 -- | Run a request, end the session after a failure that leaves it out of
 -- step, and pause afterwards, whatever came of it. An exception that
@@ -239,7 +240,7 @@ decoded bytes = maybe (Left (Garbled bytes)) Right (decodeStrict bytes)
 paced :: Session -> IO (Either Failure a) -> IO (Either Failure a)
 paced s action =
   ended s >>= \case
-    Just reason -> pure (Left (Lost reason))
+    Just reason -> pure (Left (Unsent reason))
     Nothing -> do
       r <- caught action `onException` loseWith (sessionLost s) Abandoned
       mapM_ (loseWith (sessionLost s)) (either ending (const Nothing) r)
@@ -250,15 +251,14 @@ paced s action =
 ending :: Failure -> Maybe Ending
 ending e = case e of
   NotAuthorized _ -> Nothing
-  NoAnswer -> Just Unanswered
-  Lost reason -> Just reason
-  Garbled _ -> Just NotJson
+  Ended reason -> Just reason
+  Unsent reason -> Just reason
   Unrecognized _ -> Nothing
   Refused _ -> Nothing
 
 -- | A stalled controller does not signal at all.
 guarded :: Pace -> IO (Either Failure a) -> IO (Either Failure a)
-guarded pace action = caught (fromMaybe (Left NoAnswer) <$> timeout (pacePatienceMicroseconds pace) action)
+guarded pace action = caught (fromMaybe (Left (Ended NoAnswer)) <$> timeout (pacePatienceMicroseconds pace) action)
 
 -- | The websocket library and the socket signal a lost connection by
 -- exception.
@@ -267,8 +267,8 @@ caught action =
   try action >>= \case
     Right x -> pure x
     Left e
-      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Lost (Disconnected (show ws))))
-      | Just (io :: IOException) <- fromException e -> pure (Left (Lost (Disconnected (show io))))
+      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Ended (Lost (show ws))))
+      | Just (io :: IOException) <- fromException e -> pure (Left (Ended (Lost (show io))))
       | otherwise -> throwIO e
 
 andThen :: IO (Either e a) -> (a -> IO (Either e b)) -> IO (Either e b)
