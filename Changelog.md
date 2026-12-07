@@ -138,7 +138,9 @@ Nothing has been released yet; this is the package as it stands.
   for it; after it, it drops a session the request ended. A call returns
   its `Reply`, a `LinkReply`: what it did with the session, as `LinkEvent`s,
   for the caller to report once the lock is released, and the request's
-  `Exchange` or why it was skipped, a `SkipReason`. A `SessionNotOpened`
+  `Exchange` or why it was skipped, a `SkipReason`: `NoSession`, or
+  `NotWritableOn` with the view of a session a write may not go out on,
+  whose `viewWritable` gives the `Mismatch`. A `SessionNotOpened`
   carries the channel's failure, the `OpenFailure` of the Modbus session
   and the `Failure` of the web's, so that a refused PIN, which is
   permanent, is told from a connection that did not come up; an opening
@@ -266,7 +268,7 @@ Nothing has been released yet; this is the package as it stands.
   arrived before it off the session's one inbox, so two at once would take
   each other's answers. `ask`, `askFor` and `askStatus` send a `Query`;
   `enterFachmann` and `leaveFachmann` change the level where the session
-  runs the table's software, and skip with `SoftwareDiffers` otherwise. A
+  runs the table's software, and skip with `NotWritableOn` otherwise. A
   level write holds the lock for all its requests, but an entry near the
   hour waits for it to turn with the lock released. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a

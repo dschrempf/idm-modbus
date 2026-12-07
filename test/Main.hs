@@ -43,7 +43,7 @@ import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
-import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), Released (..), Reopening (..), SkipReason (..), Written (..), defaultReopening, driveWith, release)
+import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), LinkState, Sessions (..), Writer (..), closeLink, newLink, readStep, sessionRequests, withLinkOn)
 import qualified IDM.Navigator.Link as ML
@@ -1338,10 +1338,10 @@ data Seen
   | SawDropped Ending
   | SawRetired FakeSession Double
   | SawWrote Command (Outcome 'Free)
-  | SawSkipped Command SkipReason
+  | SawSkipped Command (SkipReason FakeSession)
   | SawFinals
   | -- | what the step was handed of the commands before
-    SawHanded [Written]
+    SawHanded [WrittenOn FakeSession]
   deriving (Show, Eq)
 
 -- | A controller that answers each opening and each read with the next of
@@ -1650,7 +1650,7 @@ driveChecks = do
           expect (lastOf 5 (requestsOf c2)) [Opening, SleepFor 10, Opening, SleepFor 10, Opening]
           expect (reason other) (Just "no more steps")
           expect (writesOf c3) []
-          expect (skipped c3) ((PvSurplus, SoftwareDiffers) : [(t, SoftwareDiffers) | Command t _ <- exampleFinals])
+          expect (skipped c3) ((PvSurplus, NotWritableOn s1) : [(t, NotWritableOn s1) | Command t _ <- exampleFinals])
           expect (lastOf 1 (requestsOf c3)) [Closing s1]
       ),
       ( "a drive whose rounds read nothing writes, on a session the link opens for the write",
@@ -1714,7 +1714,7 @@ driveChecks = do
         do
           expect [h | SawHanded h <- seenOf c13] [[], [Written (surplusOf 1) (Right (Sent Confirmed))], [Written (surplusOf 2) (Right (Failed (Ended NoAnswer)))]]
           expect [h | SawHanded h <- seenOf c2] [[], [Written (surplusOf 1) (Left NoSession)]]
-          expect [h | SawHanded h <- seenOf c3] [[], [Written (surplusOf 1) (Left SoftwareDiffers)]]
+          expect [h | SawHanded h <- seenOf c3] [[], [Written (surplusOf 1) (Left (NotWritableOn s1))]]
       ),
       ( "a drive reads a need in the rounds it is due in, and the step's registers in every round",
         expect [a | ReadOn _ (Address a) <- requestsOf c17] [4108, 1100, 1100, 4108, 1100]
@@ -2191,7 +2191,7 @@ logChecks = do
       ( "idm-drive's skip lines name the target and why",
         do
           expect (event (Skipped (surplusOf 1) NoSession)) (Right (entryOf "skip" [("address", "74"), ("why", "\"no-session\"")]))
-          expect (event (Skipped (limitOf 1) SoftwareDiffers)) (Right (entryOf "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
+          expect (event (Skipped (limitOf 1) (NotWritableOn (FakeSession 1)))) (Right (entryOf "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
       ),
       ( "idm-drive's signal, final and end lines are the fixture's, and an end names a signal or an error",
         do

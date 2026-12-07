@@ -101,9 +101,9 @@ data HoldEventOn v e
   | -- | the level could not be read; the round decides nothing
     LevelUnread Failure
   | -- | a renewal did not leave the level; the next round decides again
-    RenewalNotLeft NotLeft
+    RenewalNotLeft (NotLeft v)
   | -- | the leave on exit did not leave the level
-    ExitNotLeft NotLeft
+    ExitNotLeft (NotLeft v)
   | -- | what the link did with its session for the hold, as
     -- "IDM.Navigator.Web.Link" reports it
     HoldLink (LinkEventOn v Failure e)
@@ -132,11 +132,11 @@ data Change
     LevelLeft
   deriving (Show, Eq)
 
--- | Why a leave did not leave the level.
-data NotLeft
+-- | Why a leave did not leave the level, on sessions viewed as @v@.
+data NotLeft v
   = -- | nothing was sent: no session, or one on other software than the
     -- table describes
-    LeaveUnsent SkipReason
+    LeaveUnsent (SkipReason v)
   | -- | a level neither Kunde nor Fachmann; nothing was sent
     LeaveDeclined Int
   | -- | Fachmann without the notice that would close it; nothing was sent
@@ -153,7 +153,7 @@ data NotLeft
 
 -- | Why a leave that went out, or may have, did not leave the level, given
 -- the level read after it, or why it was not.
-unleft :: Either Failure UserLevel -> NotLeft
+unleft :: Either Failure UserLevel -> NotLeft v
 unleft = either LeaveUnreadAfter LeaveUnchanged
 
 -- | Why 'withFachmann' did not run its action. Nothing was sent but where
@@ -171,7 +171,7 @@ data NotHeld v
     HeldAt Int
   | -- | the level was Fachmann, and leaving it, so that the hold knows when
     -- the sixty minutes of its own entry begin, failed
-    HeldNotLeft NotLeft
+    HeldNotLeft (NotLeft v)
   deriving (Show, Eq)
 
 -- | Seconds between two reads of the level, where nothing is due sooner: a
@@ -398,7 +398,7 @@ leaveAtExit rq report claim =
       case replyResult reply of
         Left NoSession -> TryAnother <$ notLeft (LeaveUnsent NoSession)
         -- a session on other software is one whose controller answered
-        Left SoftwareDiffers -> Finished <$ notLeft (LeaveUnsent SoftwareDiffers)
+        Left why@(NotWritableOn _) -> Finished <$ notLeft (LeaveUnsent why)
         Right x -> do
           r <- case exchangeResult x of
             Right (ExitSent sent) -> case sentAfter sent of

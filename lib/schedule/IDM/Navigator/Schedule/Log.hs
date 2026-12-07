@@ -111,7 +111,7 @@ driveEntry softwareOf writableOn e = case e of
   where
     skipText why = case why of
       NoSession -> "no-session"
-      SoftwareDiffers -> "not-writable"
+      NotWritableOn _ -> "not-writable"
 
 -- | What the step did. The executable stamps @start@ and @stop@ with the
 -- time the read of 1100 went out, and the rest with the time they are written.

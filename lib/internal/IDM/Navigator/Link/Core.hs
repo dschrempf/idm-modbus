@@ -71,13 +71,14 @@ data LinkEventOn v o e
     SessionRetired v Double
   deriving (Show, Eq)
 
--- | Why a request was not sent.
-data SkipReason
+-- | Why a request was not sent, on sessions viewed as @v@.
+data SkipReason v
   = -- | none could be opened
     NoSession
-  | -- | a write, on a session that runs other software than the table
-    -- describes, or whose version read the controller refused
-    SoftwareDiffers
+  | -- | a write, on the session of the view given, which runs other
+    -- software than the table describes, or whose version read the
+    -- controller refused; the channel's @viewWritable@ says which
+    NotWritableOn v
   deriving (Show, Eq)
 
 -- | A request that went out.
@@ -110,7 +111,7 @@ data Reply v o e a = Reply
   { -- | what the link did with its session before the request, in order,
     -- after what the calls an exception ended had done
     replyBefore :: [LinkEventOn v o e],
-    replyResult :: Either SkipReason (Exchange v e a)
+    replyResult :: Either (SkipReason v) (Exchange v e a)
   }
   deriving (Show, Eq)
 
@@ -162,12 +163,13 @@ viewed f e = case e of
 
 -- | A call, from the state given to the state after it: what a request
 -- needs done with the session, the request, and what its connection came
--- to. 'Left' skips the request, for the reason given.
+-- to. A request that is 'Nothing' on the session is skipped, as
+-- 'NotWritableOn'.
 step ::
   (Monad m) =>
   Sessions m s v o e ->
   LinkState s o e ->
-  (s -> Either SkipReason (m a)) ->
+  (s -> Maybe (m a)) ->
   m (LinkState s o e, Reply v o e a)
 step rq = stepCommitting rq (const (pure ()))
 
@@ -178,7 +180,7 @@ stepCommitting ::
   Sessions m s v o e ->
   (LinkState s o e -> m ()) ->
   LinkState s o e ->
-  (s -> Either SkipReason (m a)) ->
+  (s -> Maybe (m a)) ->
   m (LinkState s o e, Reply v o e a)
 stepCommitting rq commit st0 request = do
   st1 <- dropEnded st0
@@ -187,8 +189,8 @@ stepCommitting rq commit st0 request = do
   case stateSession st3 of
     Nothing -> pure (replied st3 (Left NoSession))
     Just s -> case request s of
-      Left why -> pure (replied st3 (Left why))
-      Right send -> do
+      Nothing -> pure (replied st3 (Left (NotWritableOn (viewOf rq s))))
+      Just send -> do
         pace st3 s
         sentAt <- SentAt <$> wallClock rq <*> pacingClock rq
         a <- send
@@ -262,7 +264,7 @@ coreOpenings = readIORef . coreOpened
 -- call last committed it, with an opening that threw as a
 -- 'SessionOpeningThrew', and the time it was thrown as that of the last
 -- answer: the request may have gone out.
-callIO :: LinkCore s v o e -> (s -> Either SkipReason (IO a)) -> IO (Reply v o e a)
+callIO :: LinkCore s v o e -> (s -> Maybe (IO a)) -> IO (Reply v o e a)
 callIO link request = mask $ \restore -> do
   st <- takeMVar (coreState link)
   latest <- newIORef st

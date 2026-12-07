@@ -119,7 +119,7 @@ sessionRequests opening =
 -- | One read, as a link makes it under its lock, from the state given to the
 -- state after it, for the test suite: only the package makes a state.
 readStep :: (Monad m) => LinkRequests m s v -> LinkState s OpenFailure Ending -> Register -> m (LinkState s OpenFailure Ending, LinkReply v Sample)
-readStep rq st reg = step (linkSessions rq) st (\s -> Right (readSample rq s reg))
+readStep rq st reg = step (linkSessions rq) st (\s -> Just (readSample rq s reg))
 
 -- | A session, shared by whatever asks through it, on sessions of type @s@,
 -- viewed as @v@.
@@ -150,13 +150,13 @@ withLink = withLinkOn . sessionRequests
 
 -- | Read a register through the link.
 readAt :: LinkOn s v -> Register -> IO (LinkReply v Sample)
-readAt link reg = callIO (linkCore link) (\s -> Right (linkReads link s reg))
+readAt link reg = callIO (linkCore link) (\s -> Just (linkReads link s reg))
 
 -- | Write a value to a target through the link, as 'write' does, where the
 -- session runs the software the table describes.
 writeTo :: LinkOn s v -> Target c -> Value -> IO (LinkReply v (Outcome c))
 writeTo link t v =
-  callIO (linkCore link) (\s -> maybe (Left SoftwareDiffers) (\(Writer w) -> Right (w t v)) (linkWriterOn link s))
+  callIO (linkCore link) (fmap (\(Writer w) -> w t v) . linkWriterOn link)
 
 -- | How many openings the link has begun, an opening that threw among them:
 -- what a caller that bounds its openings counts.

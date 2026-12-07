@@ -194,8 +194,8 @@ levelOnTableSoftware = do
   pure
     ( "a web link changes the level only on a session on the table's software, and sends nothing on another",
       do
-        expect (either Just (const Nothing) (replyResult entry)) (Just SoftwareDiffers)
-        expect (either Just (const Nothing) (replyResult exit)) (Just SoftwareDiffers)
+        expect (either Just (const Nothing) (replyResult entry)) (Just (NotWritableOn 10))
+        expect (either Just (const Nothing) (replyResult exit)) (Just (NotWritableOn 10))
     )
 
 -- | An entry near the hour lets another request through while it waits.
@@ -273,7 +273,7 @@ exitGivesUpOnUnreadSoftware = do
           [e | e <- events, notLink e]
           [ LevelChanged (Just 10) LevelEntered (Just Fachmann),
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
-            ExitNotLeft (LeaveUnsent SoftwareDiffers)
+            ExitNotLeft (LeaveUnsent (NotWritableOn 20))
           ]
         that "the second session was not opened" (HoldLink (SessionOpened 20) `elem` events)
     )
