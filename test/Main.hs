@@ -1481,6 +1481,7 @@ driveChecks = do
   (_, c12) <- driveRigged (Rigged (== SawDropped NoAnswer) [] [] []) [s1, s2] [] [Left (Ended NoAnswer)] [register 1100] twoRounds exampleFinals
   (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   (_, c13) <- driveAgainst [s1, s2] [] ein [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
+  (readNothing, c18) <- driveAgainst [s1] [] [] [] [] [pure (Right [surplusOf 1]), pure (Left "done")] exampleFinals
   (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged (const False) [] [] []) [] (replicate 5 (Left (T.pack "refused"))) [] [register 1100] [pure (Right [])] exampleFinals
   (released, c15) <- rig (Rigged (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   counted <- newIORef (0 :: Int)
@@ -1516,6 +1517,12 @@ driveChecks = do
           expect (writesOf c3) []
           expect (skipped c3) ((PvSurplus, SoftwareDiffers) : [(t, SoftwareDiffers) | Command t _ <- exampleFinals])
           expect (lastOf 1 (requestsOf c3)) [Closing s1]
+      ),
+      ( "a drive whose rounds read nothing writes, on a session the link opens for the write",
+        do
+          expect (reason readNothing) (Just "done")
+          expect (writesOf c18) ((s1, 74, Real 1) : finalsOn s1)
+          expect (skipped c18) []
       ),
       ( "a final whose write lost the session goes again on a session the finals open",
         do
