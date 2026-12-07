@@ -178,7 +178,9 @@ data Range = Range
   }
   deriving (Show, Eq, Lift)
 
--- | Whether the reference machine answered for this address.
+-- | Whether the reference machine, the one the table was measured on,
+-- answered for this address: the table's @observed@ column. It says nothing
+-- of another installation, whose hardware answers for other addresses.
 --
 -- The parameter list describes every option the Navigator supports, including
 -- zone modules, solar and cascade. An address for absent hardware answers with
@@ -186,9 +188,12 @@ data Range = Range
 -- documented table and one machine's reality separate, rather than pretending
 -- the table is wrong.
 data Presence
-  = Present
-  | Absent
-  | Untested
+  = -- | the reference machine answered for it
+    Present
+  | -- | the reference machine answered it with a Modbus exception
+    Absent
+  | -- | not read on the reference machine
+    Untested
   deriving (Show, Eq, Ord, Lift)
 
 -- | Which document describes a register.
