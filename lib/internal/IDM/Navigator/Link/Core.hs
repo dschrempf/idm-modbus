@@ -50,17 +50,20 @@ import Control.Concurrent.MVar (MVar, newMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, catch, displayException, mask, mask_, onException, throwIO)
 import Control.Monad (when)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
-import Data.Text (Text)
-import qualified Data.Text as T
 import Data.Time (ZonedTime (..), zonedTimeToUTC)
 
 -- | What a link did with its session in a call, beside the request, on
--- sessions viewed as @v@ that end for reasons of type @e@.
-data LinkEventOn v e
+-- sessions viewed as @v@ that fail to open for reasons of type @o@ and end
+-- for reasons of type @e@.
+data LinkEventOn v o e
   = -- | a session was opened, and read the software
     SessionOpened v
   | -- | why no session could be opened
-    SessionNotOpened Text
+    SessionNotOpened o
+  | -- | an exception interrupted an opening, as a signal's does: what it
+    -- says. The call it was made for threw it on, and this comes back with
+    -- the next call's result.
+    SessionOpeningThrew String
   | -- | why the session's connection ended; it is closed
     SessionDropped e
   | -- | the session had been idle the seconds given, past its limit, and is
@@ -103,18 +106,18 @@ instance Eq SentAt where
   SentAt a m == SentAt b n = zonedTimeToUTC a == zonedTimeToUTC b && zonedTimeZone a == zonedTimeZone b && m == n
 
 -- | What a call came to.
-data Reply v e a = Reply
+data Reply v o e a = Reply
   { -- | what the link did with its session before the request, in order,
     -- after what the calls an exception ended had done
-    replyBefore :: [LinkEventOn v e],
+    replyBefore :: [LinkEventOn v o e],
     replyResult :: Either SkipReason (Exchange v e a)
   }
   deriving (Show, Eq)
 
 -- | How a channel's sessions, of type @s@, open, close, end and pace.
-data Sessions m s v e = Sessions
+data Sessions m s v o e = Sessions
   { -- | a new session, or why there is none
-    openSession :: m (Either Text s),
+    openSession :: m (Either o s),
     closeSession :: s -> m (),
     -- | what a reply and an event say of a session
     viewOf :: s -> v,
@@ -133,26 +136,27 @@ data Sessions m s v e = Sessions
     wallClock :: m ZonedTime
   }
 
--- | What a link holds between calls, on sessions of type @s@ that end for
--- reasons of type @e@.
-data LinkState s e = LinkState
+-- | What a link holds between calls, on sessions of type @s@ that fail to
+-- open for reasons of type @o@ and end for reasons of type @e@.
+data LinkState s o e = LinkState
   { stateSession :: Maybe s,
     -- | when the last request returned, by 'pacingClock'
     stateLastAnswer :: Maybe Double,
     -- | what the calls an exception ended did, oldest first
-    statePending :: [LinkEventOn s e]
+    statePending :: [LinkEventOn s o e]
   }
 
 -- | A link's state that holds the session given, if any, and has not asked
 -- anything yet.
-holding :: Maybe s -> LinkState s e
+holding :: Maybe s -> LinkState s o e
 holding s = LinkState s Nothing []
 
 -- | An event, with its session viewed.
-viewed :: (s -> v) -> LinkEventOn s e -> LinkEventOn v e
+viewed :: (s -> v) -> LinkEventOn s o e -> LinkEventOn v o e
 viewed f e = case e of
   SessionOpened s -> SessionOpened (f s)
   SessionNotOpened why -> SessionNotOpened why
+  SessionOpeningThrew what -> SessionOpeningThrew what
   SessionDropped why -> SessionDropped why
   SessionRetired s idle -> SessionRetired (f s) idle
 
@@ -161,21 +165,21 @@ viewed f e = case e of
 -- to. 'Left' skips the request, for the reason given.
 step ::
   (Monad m) =>
-  Sessions m s v e ->
-  LinkState s e ->
+  Sessions m s v o e ->
+  LinkState s o e ->
   (s -> Either SkipReason (m a)) ->
-  m (LinkState s e, Reply v e a)
+  m (LinkState s o e, Reply v o e a)
 step rq = stepCommitting rq (const (pure ()))
 
 -- | 'step', committing every change of the state before the next step, so
 -- that an exception in a step leaves the last.
 stepCommitting ::
   (Monad m) =>
-  Sessions m s v e ->
-  (LinkState s e -> m ()) ->
-  LinkState s e ->
+  Sessions m s v o e ->
+  (LinkState s o e -> m ()) ->
+  LinkState s o e ->
   (s -> Either SkipReason (m a)) ->
-  m (LinkState s e, Reply v e a)
+  m (LinkState s o e, Reply v o e a)
 stepCommitting rq commit st0 request = do
   st1 <- dropEnded st0
   st2 <- retireIdle st1
@@ -229,20 +233,20 @@ stepCommitting rq commit st0 request = do
         when (left > 0) (pacingSleep rq left)
 
 -- | A session of a channel, shared by whatever asks through it.
-data LinkCore s v e = LinkCore
-  { coreSessions :: Sessions IO s v e,
-    coreState :: MVar (LinkState s e),
+data LinkCore s v o e = LinkCore
+  { coreSessions :: Sessions IO s v o e,
+    coreState :: MVar (LinkState s o e),
     coreOpened :: IORef Int
   }
 
 -- | A link in the state given; 'holding' 'Nothing' for one that opens its
 -- session when first asked.
-newLinkCore :: Sessions IO s v e -> LinkState s e -> IO (LinkCore s v e)
+newLinkCore :: Sessions IO s v o e -> LinkState s o e -> IO (LinkCore s v o e)
 newLinkCore rq st = LinkCore rq <$> newMVar st <*> newIORef 0
 
 -- | Close the session the link holds, once the call in progress, if any, has
 -- returned. The link opens a new one when next asked.
-closeLinkCore :: LinkCore s v e -> IO ()
+closeLinkCore :: LinkCore s v o e -> IO ()
 closeLinkCore link = mask_ $ do
   st <- takeMVar (coreState link)
   let rest = putMVar (coreState link) st {stateSession = Nothing}
@@ -251,14 +255,14 @@ closeLinkCore link = mask_ $ do
 
 -- | How many openings the link has begun, an opening that threw among them:
 -- what a caller that bounds its openings counts.
-coreOpenings :: LinkCore s v e -> IO Int
+coreOpenings :: LinkCore s v o e -> IO Int
 coreOpenings = readIORef . coreOpened
 
 -- | A call under the link's lock. An exception puts the state back as the
--- call last committed it, with an opening that threw as one not opened, and
--- the time it was thrown as that of the last answer: the request may have
--- gone out.
-callIO :: LinkCore s v e -> (s -> Either SkipReason (IO a)) -> IO (Reply v e a)
+-- call last committed it, with an opening that threw as a
+-- 'SessionOpeningThrew', and the time it was thrown as that of the last
+-- answer: the request may have gone out.
+callIO :: LinkCore s v o e -> (s -> Either SkipReason (IO a)) -> IO (Reply v o e a)
 callIO link request = mask $ \restore -> do
   st <- takeMVar (coreState link)
   latest <- newIORef st
@@ -266,7 +270,7 @@ callIO link request = mask $ \restore -> do
       opening = do
         atomicModifyIORef' (coreOpened link) (\n -> (n + 1, ()))
         openSession rq `catch` \e -> do
-          modifyIORef' latest (\l -> l {statePending = statePending l <> [SessionNotOpened (T.pack (displayException (e :: SomeException)))]})
+          modifyIORef' latest (\l -> l {statePending = statePending l <> [SessionOpeningThrew (displayException (e :: SomeException))]})
           throwIO e
       interrupted = do
         t <- pacingClock rq

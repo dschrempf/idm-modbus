@@ -1,3 +1,5 @@
+{-# LANGUAGE LambdaCase #-}
+
 -- |
 -- Module      :  IDM.Navigator.Client
 -- Description :  Reading registers off a Navigator 10
@@ -27,6 +29,7 @@ module IDM.Navigator.Client
     sessionSoftware,
     sessionIdleSeconds,
     ended,
+    OpenFailure (..),
     open,
     close,
     withSession,
@@ -48,7 +51,7 @@ module IDM.Navigator.Client
 where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (bracket, onException)
+import Control.Exception (IOException, bracket, onException, try)
 import qualified Data.ByteString as B
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
@@ -89,20 +92,27 @@ viewWritable = (() <$) . checked modbusAgreement navigator10Software . viewSoftw
 viewAgreement :: SessionView -> Maybe Agreement
 viewAgreement = either (const Nothing) (Just . modbusAgreement navigator10Software) . viewSoftware
 
--- | Connect and read the version, or throw an
--- 'Control.Exception.IOException': what 'connect' throws, or, where the
--- version read ended the connection, one that says how, so that the caller
--- tries again as after a failed connect. A version the controller refuses
--- leaves the session open for reads.
-open :: Patience -> Poll -> Host -> Port -> UnitId -> IO Session
-open patience poll host port unit = do
-  conn <- connect patience host port unit
-  software <- readSoftware conn poll `onException` disconnect conn
-  case software of
-    Left why -> do
-      disconnect conn
-      ioError (userError ("the connection ended while the software was read: " <> show why))
-    Right v -> pure (Session conn poll v)
+-- | Why no session was opened. Either may pass: a caller tries again.
+data OpenFailure
+  = -- | what connecting threw: no address answered, or none in time
+    CouldNotConnect IOException
+  | -- | the version read ended the connection, which is closed
+    VersionReadEnded Ending
+  deriving (Show, Eq)
+
+-- | Connect and read the version. A version the controller refuses leaves
+-- the session open for reads; a version read that ended the connection
+-- opens none, so that a session that cannot write is one whose controller
+-- answered.
+open :: Patience -> Poll -> Host -> Port -> UnitId -> IO (Either OpenFailure Session)
+open patience poll host port unit =
+  try (connect patience host port unit) >>= \case
+    Left e -> pure (Left (CouldNotConnect e))
+    Right conn -> do
+      software <- readSoftware conn poll `onException` disconnect conn
+      case software of
+        Left why -> Left (VersionReadEnded why) <$ disconnect conn
+        Right v -> pure (Right (Session conn poll v))
 
 close :: Session -> IO ()
 close = disconnect . sessionConnection
@@ -116,8 +126,11 @@ sessionIdleSeconds = idleSeconds . sessionConnection
 ended :: Session -> IO (Maybe Ending)
 ended = endedWith . sessionConnection
 
-withSession :: Patience -> Poll -> Host -> Port -> UnitId -> (Session -> IO a) -> IO a
-withSession patience poll host port unit = bracket (open patience poll host port unit) close
+-- | Open a session, run an action, close it again.
+withSession :: Patience -> Poll -> Host -> Port -> UnitId -> (Session -> IO a) -> IO (Either OpenFailure a)
+withSession patience poll host port unit action =
+  bracket (open patience poll host port unit) (either (const (pure ())) close) $
+    either (pure . Left) (fmap Right . action)
 
 -- | Major, minor and patch, at 522, 524 and 526, each a register of its own:
 -- asked for two, each refuses. 'Left' where a read ended the connection.

@@ -67,7 +67,7 @@ import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Maybe (isNothing)
 import Data.Time (ZonedTime, getZonedTime)
 import GHC.Clock (getMonotonicTime)
-import IDM.Navigator.Client (Session, SessionView)
+import IDM.Navigator.Client (OpenFailure, Session, SessionView)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), linkOpenings, readAt, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
 import IDM.Navigator.Rounds
@@ -167,7 +167,7 @@ driveRequestsOn link =
 
 -- | 'driveWith' on the controller, on a link of its own, whose session is
 -- closed at the end.
-drive :: IO Session -> (DriveEvent -> IO ()) -> Period -> [Need] -> Drive r -> IO (Finish r)
+drive :: IO (Either OpenFailure Session) -> (DriveEvent -> IO ()) -> Period -> [Need] -> Drive r -> IO (Finish r)
 drive opening report period needs d = withLink opening (\link -> driveWith (driveRequestsOn link) report period needs d)
 
 -- | Round after round, every period, read the union of what the needs due

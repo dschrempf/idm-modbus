@@ -11,7 +11,7 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, scanCapture, watchLine, widthsCapture)
+import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, openFailureText, scanCapture, watchLine, widthsCapture)
 import IDM.Navigator.Client
 import IDM.Navigator.Link (LinkEventOn (..), withLink)
 import IDM.Navigator.Register
@@ -136,7 +136,9 @@ run host mode = case mode of
     answers <- mapM (widths s) addrs
     putCapture (widthsCapture (sessionSoftware s) (concat answers))
   where
-    connected = withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
+    connected action =
+      withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit action
+        >>= either (\why -> hPutStrLn stderr (openFailureText why) >> exitFailure) pure
     registers Fitted = Table.present
     registers Documented = Table.readable
 
@@ -202,7 +204,7 @@ widths s a@(Address n) =
 -- status @error@, so the gap is in the capture rather than only on stderr.
 -- Every line carries the software of the session it was read on, which a new
 -- connection reads anew. A line is printed as its read is made.
-watch :: IO Session -> Period -> [Register] -> IO ()
+watch :: IO (Either OpenFailure Session) -> Period -> [Register] -> IO ()
 watch opening period regs = do
   hSetBuffering stdout LineBuffering
   withLink opening $ \link -> rounds link report period [need regs (const (pure ()))]
@@ -210,7 +212,8 @@ watch opening period regs = do
     report e = case e of
       ReadDone a -> putCapture (watchLine a)
       LinkDid (SessionOpened v) -> warn v
-      LinkDid (SessionNotOpened why) -> hPutStrLn stderr (T.unpack why)
+      LinkDid (SessionNotOpened why) -> hPutStrLn stderr (openFailureText why)
+      LinkDid (SessionOpeningThrew what) -> hPutStrLn stderr what
       LinkDid (SessionDropped why) -> hPutStrLn stderr (endingText why)
       LinkDid (SessionRetired _ _) -> pure ()
 

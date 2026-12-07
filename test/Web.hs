@@ -76,7 +76,7 @@ fakeRequests f answer writes =
         Sessions
           { openSession = do
               n <- atomicModifyIORef' (fakeOpened f) (\k -> (k + 1, k + 1))
-              pure (if n <= fakeOpenable f then Right n else Left (T.pack "refused")),
+              pure (if n <= fakeOpenable f then Right n else Left (NotAuthorized Nothing)),
             closeSession = const (pure ()),
             viewOf = (* 10),
             endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
@@ -110,7 +110,7 @@ answeringAfter :: Double -> Int -> Query -> IO (Either Failure [A.Value])
 answeringAfter t _ _ = threadDelay (ceiling (t * 1e6)) >> pure (Right [statusMessage Customer])
 
 -- | The session a reply's request went out on, if it went out.
-answeredOn :: Reply v e a -> Maybe v
+answeredOn :: Reply v o e a -> Maybe v
 answeredOn r = either (const Nothing) (Just . exchangeSession) (replyResult r)
 
 data Boom = Boom
@@ -129,6 +129,7 @@ webLinkChecks = do
           entryWaitsUnlocked,
           exitGivesUpOnUnreadSoftware,
           exitGivesUpWithoutSession,
+          notOpenedAtBegin,
           renewing,
           fallingBack,
           givingUp,
@@ -294,6 +295,19 @@ exitGivesUpWithoutSession = do
           ]
     )
 
+-- | No session opens: the hold runs nothing, and says why the link could
+-- not open one.
+notOpenedAtBegin :: IO Check
+notOpenedAtBegin = do
+  f <- newFake 0
+  (r, events) <- holdThrough f
+  pure
+    ( "a hold that finds no session runs nothing, and says why the link opened none",
+      do
+        expect r (Left (HeldNotOpened (NotAuthorized Nothing)))
+        expect events [HoldLink (SessionNotOpened (NotAuthorized Nothing))]
+    )
+
 notLink :: HoldEventOn v e -> Bool
 notLink = \case
   HoldLink _ -> False
@@ -319,7 +333,7 @@ logged :: Controller -> String -> IO ()
 logged c m = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlLog c) ((t, m) :)
 
 -- | A reply on session 1, sent at once.
-onSession :: a -> Reply Int Ending a
+onSession :: a -> Reply Int Failure Ending a
 onSession a = Reply [] (Right (Exchange 1 (SentAt stamp 0) a Nothing))
 
 stamp :: ZonedTime
@@ -559,7 +573,7 @@ webRoundChecks =
     requests = WR.RoundRequests ask (pure stamp) (pure 1) (const (pure ()))
     ask q = pure $ case q of
       StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
-      SystemOverview -> Reply [SessionNotOpened (T.pack "refused")] (Left NoSession)
+      SystemOverview -> Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession)
       _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left (Ended NoAnswer)) (Just NoAnswer)))
     saw :: WR.RoundEventOn Int -> State [String] ()
     saw e = modify (describe e :)

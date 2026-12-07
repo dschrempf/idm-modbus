@@ -108,10 +108,12 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and paces single
-  reads at `pollIntervalMicroseconds`. A version read that ends the
-  connection fails the opening, with an `IOException` as a failed connect does; a version
-  the controller refuses, as 20.24-1574 does, leaves a session that reads
-  but cannot write. `pollIdleLimitMicroseconds` is how long it may
+  reads at `pollIntervalMicroseconds`. `open` and `withSession` say why no
+  session opened, an `OpenFailure`: `CouldNotConnect` with what connecting
+  threw, or `VersionReadEnded` where the version read ended the
+  connection, which a caller tries again as after a failed connect; a
+  version the controller refuses, as 20.24-1574 does, leaves a session that
+  reads but cannot write. `pollIdleLimitMicroseconds` is how long it may
   stay idle and still be asked, below the 12.25 s after which the
   controller closes a connection. `writable` gives the `Writable` a write
   needs only on the software the table describes. `readOne`, `readMany` and
@@ -134,9 +136,13 @@ Nothing has been released yet; this is the package as it stands.
   ended, retires one idle past its limit, opens one where none is held, and
   waits out what is left of the pause since the last answer, whoever asked
   for it; after it, it drops a session the request ended. A call returns
-  its `Reply`: what it did with the session, as `LinkEvent`s, for the caller
-  to report once the lock is released, and the request's `Exchange` or why
-  it was skipped, a `SkipReason`. Each carries the `SessionView` of the
+  its `Reply`, a `LinkReply`: what it did with the session, as `LinkEvent`s,
+  for the caller to report once the lock is released, and the request's
+  `Exchange` or why it was skipped, a `SkipReason`. A `SessionNotOpened`
+  carries the channel's failure, the `OpenFailure` of the Modbus session
+  and the `Failure` of the web's, so that a refused PIN, which is
+  permanent, is told from a connection that did not come up; an opening
+  an exception interrupted is a `SessionOpeningThrew`. Each carries the `SessionView` of the
   session, never the session, so that nothing asks it but through the link.
   An `Exchange` says when its request went out, a `SentAt` on the local and
   the monotonic clock, after the wait for the lock and the pause. `withLink` makes one of the controller,
@@ -178,7 +184,8 @@ Nothing has been released yet; this is the package as it stands.
   line of a capture the executables print, written with aeson.
   `IDM.Navigator.Capture` holds the lines of a watch, `watchLine`, of a
   scan and of a widths probe, the fields the drive log shares with them,
-  and `endingText`; `IDM.Navigator.Capture.Web` the lines of a webwatch,
+  `endingText` and `openFailureText`; `IDM.Navigator.Capture.Web` the
+  lines of a webwatch,
   and `failureText`, a web failure in words, which a webwatch's `error`
   records where the lines before 2026-12-07 record Haskell's `show`.
   Every line is JSON: a NaN or an infinity is `null`, and a string is
@@ -304,7 +311,8 @@ Nothing has been released yet; this is the package as it stands.
   alone, reading at it until it falls back, and so one read after an entry
   that failed before it was sent. Where it cannot begin, at
   another level, on other software, or without a session, it runs nothing,
-  and `NotHeld` says why. What it does is a `HoldEvent` handed to a
+  and `NotHeld` says why, `HeldNotOpened` with the link's failure where no
+  session opened. What it does is a `HoldEvent` handed to a
   callback, a `LevelChanged` for each line of a webwatch, and a try that
   did not take says why, an `Untaken`. Its timings are exported:
   `renewAfterSeconds`, `renewalMarginSeconds`, `gapSeconds` and
@@ -319,7 +327,8 @@ Nothing has been released yet; this is the package as it stands.
   `-- or -1.00`. The summary of `HOST` and `--all` counts a read that got
   no answer apart by why: absent, the `IllegalDataAddress` of hardware not
   fitted; refused, another exception; or failed, no answer or one that
-  does not read as the register.
+  does not read as the register. Where no session opens it says why on
+  stderr and exits with 1, as `idm-write` does.
 - `idm-write HOST ADDRESS VALUE`, which writes a target, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions.

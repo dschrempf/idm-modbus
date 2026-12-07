@@ -34,6 +34,7 @@ module IDM.Navigator.Capture
     statusFields,
     namesMachine,
     endingText,
+    openFailureText,
 
     -- * JSON
     object,
@@ -52,7 +53,7 @@ import Data.ByteString.Builder (Builder)
 import Data.List (intersperse)
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
 import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
-import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..))
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), Sample (..), SessionView (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Asked, AskedOn (..))
 import IDM.Navigator.Software (ModbusVersion (..))
@@ -173,6 +174,12 @@ endingText e = case e of
   Lost why -> why
   Abandoned -> "the request was interrupted"
   Closed -> "closed at this end"
+
+-- | Why no session was opened, as a capture or a person reads it.
+openFailureText :: OpenFailure -> String
+openFailureText f = case f of
+  CouldNotConnect e -> show e
+  VersionReadEnded e -> "the connection ended while the software was read: " <> endingText e
 
 -- | The marker that stands for what was read, where it names the machine.
 redactedJSON :: Encoding

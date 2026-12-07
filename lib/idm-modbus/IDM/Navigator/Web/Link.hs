@@ -1,5 +1,3 @@
-{-# LANGUAGE LambdaCase #-}
-
 -- |
 -- Module      :  IDM.Navigator.Web.Link
 -- Description :  One web session shared by every part of a program, one request at a time
@@ -64,21 +62,21 @@ where
 import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, try)
 import Data.Aeson (Value)
-import qualified Data.Text as T
 import Data.Time (getZonedTime)
 import GHC.Clock (getMonotonicTime)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web (Query (..), Status, status)
 import IDM.Navigator.Web.Level (Entry, EntryStep (..), Exit, enterAfterTheHour, enterOnce)
 import qualified IDM.Navigator.Web.Level as Level
-import IDM.Navigator.Web.Session (Ending, Failure, Session, SessionView, answerOf, close, ended, sessionView, writable)
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
 
--- | Why a web session ended, as the session says.
-type LinkEvent = LinkEventOn SessionView Ending
+-- | What a web link did with its session: an opening fails as the session's
+-- 'open' says, and a session ends as the session says.
+type LinkEvent = LinkEventOn SessionView Failure Ending
 
 -- | What a call through a web link came to, on sessions viewed as @v@.
-type WebReply v a = Reply v Ending a
+type WebReply v a = Reply v Failure Ending a
 
 -- | The two writes of the level on one session, which runs the software the
 -- table describes.
@@ -94,7 +92,7 @@ data LevelWrites m = LevelWrites
 -- | The requests a web link is made of, on sessions of type @s@, viewed as
 -- @v@.
 data LinkRequests m s v = LinkRequests
-  { linkSessions :: Sessions m s v Ending,
+  { linkSessions :: Sessions m s v Failure Ending,
     -- | 'Session.ask'
     askOn :: s -> Query -> m (Either Failure [Value]),
     -- | 'Nothing' on a session that runs other software than the table
@@ -103,18 +101,15 @@ data LinkRequests m s v = LinkRequests
   }
 
 -- | The requests of a link on the controller's web backend, a session made
--- by the action given. An opening that fails, or throws an 'IOException',
--- opens none, and says why.
+-- by the action given. An opening that fails opens none, and says why; one
+-- that throws an 'IOException' fails as a connection that did not come up,
+-- 'Ended' 'Lost'.
 sessionRequests :: IO (Either Failure Session) -> LinkRequests IO Session SessionView
 sessionRequests opening =
   LinkRequests
     { linkSessions =
         Sessions
-          { openSession =
-              (try opening :: IO (Either IOException (Either Failure Session))) >>= \case
-                Left e -> pure (Left (T.pack (show e)))
-                Right (Left e) -> pure (Left (T.pack (show e)))
-                Right (Right s) -> pure (Right s),
+          { openSession = either (Left . Ended . Lost . show) id <$> (try opening :: IO (Either IOException (Either Failure Session))),
             closeSession = close,
             viewOf = sessionView,
             endedOf = ended,
@@ -134,7 +129,7 @@ sessionRequests opening =
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
 data LinkOn s v = Link
-  { linkCore :: LinkCore s v Ending,
+  { linkCore :: LinkCore s v Failure Ending,
     linkAsk :: s -> Query -> IO (Either Failure [Value]),
     linkLevelWrites :: s -> Maybe (LevelWrites IO)
   }
