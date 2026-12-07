@@ -1,5 +1,9 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DeriveLift #-}
+{-# LANGUAGE GADTs #-}
+{-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE StandaloneDeriving #-}
 
 -- |
 -- Module      :  IDM.Modbus.TCP.Internal
@@ -33,6 +37,7 @@ module IDM.Modbus.TCP.Internal
     ExceptionCode (..),
     exceptionCode,
     exceptionByte,
+    Direction (..),
     Failure (..),
     Ending (..),
     TransactionId (..),
@@ -138,31 +143,45 @@ exceptionByte IllegalDataValue = 3
 exceptionByte ServerDeviceFailure = 4
 exceptionByte (OtherException n) = n
 
--- | Why a read did not produce registers, or a write was not acknowledged.
--- 'DeviceException' is the ordinary case on a Navigator: an address belonging
--- to hardware that is not fitted answers 'IllegalDataAddress'.
-data Failure
-  = DeviceException ExceptionCode
-  | -- | an answer that ends before what its request needs, with the number
-    -- of bytes it holds there: 0 for a frame that ends after its function
-    -- code, with neither a byte count nor an exception code
-    ShortResponse Int
-  | -- | the function code answered, where it is not the request's, nor the
-    -- request's with bit 7 set, a refusal
-    UnexpectedFunctionCode Word8
-  | -- | the unit that answered, where it is not the one asked
-    UnexpectedUnit UnitId
-  | -- | a read answered with another number of registers than asked: the
-    -- bytes it carries
-    UnexpectedCount Int
-  | -- | a write acknowledged with another address, value or quantity than
-    -- was sent, as received
-    UnexpectedEcho B.ByteString
-  | -- | sent; this request ended the connection
-    Ended Ending
-  | -- | not sent: the connection had ended
-    Unsent Ending
+-- | Which way a request goes, the index of its 'Failure'.
+data Direction
+  = -- | 'readRegisters'
+    Reading
+  | -- | 'writeRegisters'
+    Writing
   deriving (Show, Eq)
+
+-- | Why a read did not produce registers, indexed by 'Reading', or a write
+-- was not acknowledged, indexed by 'Writing'. A failure only one of the two
+-- can meet is of its type alone, so that a caller of the other cannot match
+-- on it. 'DeviceException' is the ordinary case on a Navigator: an address
+-- belonging to hardware that is not fitted answers 'IllegalDataAddress'.
+data Failure (d :: Direction) where
+  -- | the device refused the request
+  DeviceException :: ExceptionCode -> Failure d
+  -- | an answer that ends before what its request needs, with the number
+  -- of bytes it holds there: 0 for a frame that ends after its function
+  -- code, with neither a byte count nor an exception code
+  ShortResponse :: Int -> Failure d
+  -- | the function code answered, where it is not the request's, nor the
+  -- request's with bit 7 set, a refusal
+  UnexpectedFunctionCode :: Word8 -> Failure d
+  -- | the unit that answered, where it is not the one asked
+  UnexpectedUnit :: UnitId -> Failure d
+  -- | a read answered with another number of registers than asked: the
+  -- bytes it carries
+  UnexpectedCount :: Int -> Failure 'Reading
+  -- | a write acknowledged with another address, value or quantity than
+  -- was sent, as received
+  UnexpectedEcho :: B.ByteString -> Failure 'Writing
+  -- | sent; this request ended the connection
+  Ended :: Ending -> Failure d
+  -- | not sent: the connection had ended
+  Unsent :: Ending -> Failure d
+
+deriving instance Show (Failure d)
+
+deriving instance Eq (Failure d)
 
 -- | Why a connection ended. Each leaves the stream out of step, or gone: an
 -- answer still on its way would be taken for the answer to the next request.
@@ -277,7 +296,7 @@ readRegisters ::
   FunctionCode ->
   Address ->
   Quantity ->
-  IO (Either Failure B.ByteString)
+  IO (Either (Failure 'Reading) B.ByteString)
 readRegisters conn fc (Address addr) q@(Quantity n) =
   transact conn pdu (\tid -> parseResponse tid (connectionUnitId conn) fc q)
   where
@@ -302,7 +321,7 @@ data Write = Write
 --
 -- A write that ends the connection may have reached the device, and taken
 -- effect, before the answer was lost.
-writeRegisters :: Connection -> Write -> IO (Either Failure ())
+writeRegisters :: Connection -> Write -> IO (Either (Failure 'Writing) ())
 writeRegisters conn w = transact conn (writePdu w) (\tid -> parseWriteResponse tid (connectionUnitId conn) w)
 
 writePdu :: Write -> B.ByteString
@@ -312,7 +331,7 @@ writePdu (Write (Address addr) rs) = case rs of
 
 -- | Read a frame as the acknowledgement of this write: the device echoes the
 -- address and the value, or the address and the quantity.
-parseWriteResponse :: TransactionId -> UnitId -> Write -> B.ByteString -> Either Failure ()
+parseWriteResponse :: TransactionId -> UnitId -> Write -> B.ByteString -> Either (Failure 'Writing) ()
 parseWriteResponse expected unit w frame = do
   body <- frameBody expected unit fc frame
   if body == echo then Right () else Left (UnexpectedEcho body)
@@ -329,8 +348,8 @@ parseWriteResponse expected unit w frame = do
 transact ::
   Connection ->
   B.ByteString ->
-  (TransactionId -> B.ByteString -> Either Failure a) ->
-  IO (Either Failure a)
+  (TransactionId -> B.ByteString -> Either (Failure d) a) ->
+  IO (Either (Failure d) a)
 transact conn pdu parse =
   readIORef (connectionEnded conn) >>= \case
     Just e -> pure (Left (Unsent e))
@@ -377,7 +396,7 @@ exchange conn adu = do
 
 -- | Read a frame, header and body, as the answer to the request with this
 -- transaction id, to this unit, and with this function code.
-parseResponse :: TransactionId -> UnitId -> FunctionCode -> Quantity -> B.ByteString -> Either Failure B.ByteString
+parseResponse :: TransactionId -> UnitId -> FunctionCode -> Quantity -> B.ByteString -> Either (Failure 'Reading) B.ByteString
 parseResponse expected unit fc (Quantity n) frame =
   frameBody expected unit (functionCodeByte fc) frame >>= \body -> case B.uncons body of
     Just (count, payload)
@@ -388,7 +407,7 @@ parseResponse expected unit fc (Quantity n) frame =
 
 -- | The PDU after the function code of a frame answering the request with
 -- this transaction id, to this unit, and with this function code.
-frameBody :: TransactionId -> UnitId -> Word8 -> B.ByteString -> Either Failure B.ByteString
+frameBody :: TransactionId -> UnitId -> Word8 -> B.ByteString -> Either (Failure d) B.ByteString
 frameBody expected unit fc frame
   | B.length frame < headerLength
       || B.length frame /= headerLength - 2 + lengthField frame

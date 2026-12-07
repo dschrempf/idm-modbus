@@ -1,3 +1,5 @@
+{-# LANGUAGE DataKinds #-}
+
 -- |
 -- Module      :  Link
 -- Description :  Checks of a link, from several threads, against a fake controller
@@ -13,7 +15,7 @@ import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
 import Data.Time (NominalDiffTime, diffUTCTime, getZonedTime, zonedTimeToUTC)
-import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
+import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..))
 import IDM.Navigator.Client (SessionView (..), sampleOf)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
@@ -52,9 +54,9 @@ data Done = Done
 
 -- | How the fake answers a request on a session.
 data Answers = Answers
-  { readAnswer :: Int -> IO (Either Failure B.ByteString),
+  { readAnswer :: Int -> IO (Either (Failure 'Reading) B.ByteString),
     -- | 'Right' is a write confirmed
-    writeAnswer :: Int -> IO (Either Failure ())
+    writeAnswer :: Int -> IO (Either (Failure 'Writing) ())
   }
 
 data Interrupt = Interrupt
@@ -95,7 +97,7 @@ fakeRequests f pause answers =
     }
 
 -- | A request on a session, as the fake sees it.
-asking :: Fake -> Int -> IO (Either Failure a) -> IO (Either Failure a)
+asking :: Fake -> Int -> IO (Either (Failure d) a) -> IO (Either (Failure d) a)
 asking f s act = do
   start <- monotonicNow
   n <- atomicModifyIORef' (fakeInFlight f) (\k -> (k + 1, k + 1))

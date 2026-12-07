@@ -35,7 +35,7 @@ import qualified Data.Text.IO as T
 import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
 import GHC.Float (double2Float, float2Double)
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Capture (WidthRead (..), scanCapture, value, watchLineOn, widthsCapture)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
@@ -1012,7 +1012,7 @@ checks =
     ( "a version that could not be read refuses a write",
       expect
         (checked modbusAgreement (Software 20 24 2608 (Patch 0)) (Left (Ended NoAnswer)))
-        (Left (NotRead (Ended NoAnswer) :: Mismatch Failure ModbusVersion))
+        (Left (NotRead (Ended NoAnswer) :: Mismatch (Failure 'Reading) ModbusVersion))
     ),
     ( "a session's view is writable on the software the table describes only",
       let Software _ major minor patch = Table.navigator10Software
@@ -1421,7 +1421,7 @@ data Seen
 -- answered.
 data Controller = Controller
   { controllerOpenings :: [Either OpenFailure ()],
-    controllerAnswers :: [Either Failure B.ByteString],
+    controllerAnswers :: [Either (Failure 'Reading) B.ByteString],
     controllerSessions :: Int,
     -- | the sessions idle past their limit
     controllerIdle :: [FakeSession],
@@ -1438,11 +1438,11 @@ data Controller = Controller
 
 -- | Rounds read one after another off the fake controller, each from the
 -- session the one before it ended with.
-roundsAgainst :: [Either OpenFailure ()] -> [Either Failure B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
+roundsAgainst :: [Either OpenFailure ()] -> [Either (Failure 'Reading) B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
 roundsAgainst = roundsIdle []
 
 -- | 'roundsAgainst', with the sessions given idle past their limit.
-roundsIdle :: [FakeSession] -> [Either OpenFailure ()] -> [Either Failure B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
+roundsIdle :: [FakeSession] -> [Either OpenFailure ()] -> [Either (Failure 'Reading) B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
 roundsIdle idle openings answers held regss =
   let ((done, _), c) = runState (foldM next ([], holding held) regss) (Controller openings answers 0 idle 0 [] [] [])
    in (reverse done, c)
@@ -1501,7 +1501,7 @@ fakeLink =
       [] -> (Left (Ended NoAnswer), c)
 
 -- | Why a failure ended the connection, where it did.
-endingOf :: Failure -> Maybe Ending
+endingOf :: Failure d -> Maybe Ending
 endingOf f = case f of
   Ended why -> Just why
   Unsent why -> Just why
@@ -1533,7 +1533,7 @@ seenRound e = case e of
 driveAgainst ::
   [FakeSession] ->
   [Either OpenFailure ()] ->
-  [Either Failure B.ByteString] ->
+  [Either (Failure 'Reading) B.ByteString] ->
   [Outcome 'Free] ->
   [Register] ->
   [IO (Either String [Command])] ->
@@ -1562,7 +1562,7 @@ driveRigged ::
   Rigged ->
   [FakeSession] ->
   [Either OpenFailure ()] ->
-  [Either Failure B.ByteString] ->
+  [Either (Failure 'Reading) B.ByteString] ->
   [Register] ->
   [IO (Either String [Command])] ->
   [Command] ->
@@ -1575,7 +1575,7 @@ driveRiggedWith ::
   Rigged ->
   [FakeSession] ->
   [Either OpenFailure ()] ->
-  [Either Failure B.ByteString] ->
+  [Either (Failure 'Reading) B.ByteString] ->
   [Register] ->
   [IO (Either String [Command])] ->
   [Command] ->
@@ -1593,7 +1593,7 @@ rig ::
   Rigged ->
   [FakeSession] ->
   [Either OpenFailure ()] ->
-  [Either Failure B.ByteString] ->
+  [Either (Failure 'Reading) B.ByteString] ->
   ((forall b. State Controller b -> IO b) -> DriveRequests FakeSession FakeSession -> (DriveEventOn FakeSession -> IO ()) -> IO a) ->
   IO (Either SomeException a, Controller)
 rig rigged writables openings answers act = do
@@ -1931,7 +1931,7 @@ seenOf = reverse . controllerSeen
 -- | The watch line of a read at the stamp given, on a session that read the
 -- software given, of the register at the address given: its bytes or its
 -- failure, or 'Nothing' where it was not asked.
-watchLineAt :: String -> Maybe (Either Unread ModbusVersion) -> Int -> Maybe (Either Failure B.ByteString) -> String
+watchLineAt :: String -> Maybe (Either Unread ModbusVersion) -> Int -> Maybe (Either (Failure 'Reading) B.ByteString) -> String
 watchLineAt t version a result =
   rendered . watchLineOn id $
     Asked
@@ -2055,7 +2055,7 @@ watchLineIn o = do
 -- | The failure a status and its exception state, 'Right' for @ok@. Where
 -- the status is @error@ it is any failure but a refusal; the line does not
 -- say which.
-failureIn :: A.Object -> Parser (Either Failure ())
+failureIn :: A.Object -> Parser (Either (Failure d) ())
 failureIn o = do
   st <- o .: K.fromString "status"
   code <- o .: K.fromString "exception"
@@ -2142,14 +2142,14 @@ data Request
 -- | A controller that answers each read and each write with the next of its
 -- answers, and does not answer once they run out.
 data Fake = Fake
-  { fakeReads :: [Either Failure B.ByteString],
-    fakeWrites :: [Either Failure ()],
+  { fakeReads :: [Either (Failure 'Reading) B.ByteString],
+    fakeWrites :: [Either (Failure 'Writing) ()],
     -- | latest first
     fakeLog :: [Request]
   }
 
 -- | What a write came to against the fake, and the requests it made.
-writeAgainst :: [Either Failure B.ByteString] -> [Either Failure ()] -> SCost c -> Register -> Value -> (Outcome c, [Request])
+writeAgainst :: [Either (Failure 'Reading) B.ByteString] -> [Either (Failure 'Writing) ()] -> SCost c -> Register -> Value -> (Outcome c, [Request])
 writeAgainst reads writes cost reg v =
   reverse . fakeLog <$> runState (writeWith fake cost reg v) (Fake reads writes [])
   where
@@ -2161,7 +2161,7 @@ writeAgainst reads writes cost reg v =
           requestPause = logged Pause
         }
     logged r = modify (\f -> f {fakeLog = r : fakeLog f})
-    next :: (Fake -> [Either Failure a]) -> ([Either Failure a] -> Fake -> Fake) -> Fake -> (Either Failure a, Fake)
+    next :: (Fake -> [Either (Failure d) a]) -> ([Either (Failure d) a] -> Fake -> Fake) -> Fake -> (Either (Failure d) a, Fake)
     next answers rest f = case answers f of
       a : as -> (a, rest as f)
       [] -> (Left (Ended NoAnswer), f)

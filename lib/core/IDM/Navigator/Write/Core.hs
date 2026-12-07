@@ -34,10 +34,10 @@ data Outcome (c :: Cost) where
   -- | the value does not encode; nothing was sent
   Refused :: Refusal -> Outcome c
   -- | the read before an EEPROM write failed; nothing was sent
-  CheckFailed :: Failure -> Outcome 'EepromCycle
+  CheckFailed :: Failure 'Reading -> Outcome 'EepromCycle
   -- | the write failed. Unless the failure is 'Unsent', the request went
   -- out, and may have taken effect.
-  Failed :: Failure -> Outcome c
+  Failed :: Failure 'Writing -> Outcome c
 
 deriving instance Show (Outcome c)
 
@@ -51,13 +51,13 @@ data Confirmation
     DidNotStick B.ByteString
   | -- | a write-only register, not read back
     Unconfirmed
-  | ReadBackFailed Failure
+  | ReadBackFailed (Failure 'Reading)
   deriving (Show, Eq)
 
 -- | The requests a write is made of.
 data Requests m = Requests
-  { requestRead :: Address -> Quantity -> m (Either Failure B.ByteString),
-    requestWrite :: Write -> m (Either Failure ()),
+  { requestRead :: Address -> Quantity -> m (Either (Failure 'Reading) B.ByteString),
+    requestWrite :: Write -> m (Either (Failure 'Writing) ()),
     -- | between two requests, so as not to stall the controller
     requestPause :: m ()
   }
