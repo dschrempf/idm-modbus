@@ -83,6 +83,7 @@ data AskedOn v = Asked
     -- where no session was open, so nothing was sent
     askedSent :: Maybe (v, Sample)
   }
+  deriving (Show, Eq)
 
 type Asked = AskedOn SessionView
 
@@ -94,6 +95,7 @@ data RoundOn v = Round
     -- where the round asked nothing
     roundSession :: Maybe v
   }
+  deriving (Show, Eq)
 
 type Round = RoundOn SessionView
 

@@ -180,7 +180,7 @@ sentAfterWait = do
           let waited = sentMonotonic (askedTime a) - asked
               stamped = realToFrac (diffUTCTime (zonedTimeToUTC (sentLocal (askedTime a))) (zonedTimeToUTC askedLocal)) :: Double
           that ("the local stamp is " <> show stamped <> " s after the ask, the monotonic one " <> show waited) (abs (stamped - waited) < 0.05)
-        _ -> Left "not one read in the round, and two at the fake"
+        _ -> Left ("not one read in the round, and two at the fake\n      got " <> show r)
     )
 
 -- | Requests from two threads never overlap at the fake.

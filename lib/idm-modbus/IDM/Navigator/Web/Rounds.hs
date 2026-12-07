@@ -79,11 +79,13 @@ data AskedOn v = Asked
     -- 'Nothing' where no session was open, so nothing was sent
     askedSent :: Maybe (v, Either Failure [Value])
   }
+  deriving (Show, Eq)
 
 type Asked = AskedOn SessionView
 
 -- | Every query asked, each once, in the order given.
 newtype RoundOn v = Round {roundAsked :: [AskedOn v]}
+  deriving (Show, Eq)
 
 type Round = RoundOn SessionView
 
