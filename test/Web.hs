@@ -496,6 +496,7 @@ webRoundChecks :: [Check]
 webRoundChecks =
   [ ( "a web round stamps a query with the time it was sent, reports a loss after its query, and goes on",
       do
+        let (r, seen) = roundOf [StatusOverview, sensors, SystemOverview]
         expect (length (WR.roundAsked r)) 3
         expect
           seen
@@ -505,6 +506,18 @@ webRoundChecks =
             "link dropped",
             "link not opened",
             "asked SystemOverview at 1.0 on none: unsent"
+          ]
+    ),
+    ( "a web round asks nothing after a query that found no session, and has each query it cost in it, unasked",
+      do
+        let (r, seen) = roundOf [SystemOverview, StatusOverview, sensors]
+        expect (length (WR.roundAsked r)) 3
+        expect
+          seen
+          [ "link not opened",
+            "asked SystemOverview at 1.0 on none: unsent",
+            "asked StatusOverview at 1.0 on none: unsent",
+            "asked SettingDetail (SettingId \"4768\") at 1.0 on none: unsent"
           ]
     ),
     ( "a web round asks each query some need names once, in the order of first mention",
@@ -519,7 +532,7 @@ webRoundChecks =
   ]
   where
     sensors = SettingDetail (SettingId (T.pack "4768"))
-    (r, seen) = (\(a, s) -> (a, reverse s)) (runState (WR.readRound requests saw [StatusOverview, sensors, SystemOverview]) [])
+    roundOf qs = (\(a, s) -> (a, reverse s)) (runState (WR.readRound requests saw qs) [])
     requests :: WR.RoundRequests (State [String]) Int
     requests = WR.RoundRequests ask (pure stamp) (pure 1)
     ask q = pure $ case q of
