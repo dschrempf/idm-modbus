@@ -1,4 +1,4 @@
-address	name
-74	PvSurplus
-88	PvTarget
-4108	HeatPumpPowerLimit
+address	name	register
+74	PvSurplus	Aktueller PV-Überschuss
+88	PvTarget	PV-Zielwert (Smartfox und Solar-Log)
+4108	HeatPumpPowerLimit	Leistungsbegrenzung Wärmepumpe

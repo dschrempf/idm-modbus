@@ -60,7 +60,9 @@ Nothing has been released yet; this is the package as it stands.
   target, a measured code or a join can be added where the manual is not at
   hand.
 - The hand-written inputs: `data/navigator-10-targets.tsv`, the registers a
-  write may go to; `data/navigator-10-gltmon-parameters.tsv`, the parameter
+  write may go to, each with the name the table gives the register, which
+  `tools/transcribe.py` refuses to generate a target on where the table
+  names it otherwise, so that another row at the address is tried anew; `data/navigator-10-gltmon-parameters.tsv`, the parameter
   identifiers of 1520 to 1540, joined by moving one setting at a time;
   `data/navigator-10-measured-enums.tsv`, the codes measured that the
   manual does not print, 1005's -1 "Aus" and 3 "Urlaub"; and
