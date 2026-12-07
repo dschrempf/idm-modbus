@@ -32,13 +32,28 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 
-The test suite is a list of `(name, Outcome)` pairs in `test/Main.hs`, and a
-new invariant is a new entry in `checks`. `test/Check.hs` builds an `Outcome`:
-`expect actual expected` prints both values where they differ, and `that` names
-a condition with nothing worth printing. It needs no
-heat pump: everything is decoded from literal byte strings, but for the checks
-of a connection, which run against a listener on the loopback interface that
-never answers.
+The test suite is a list of `(name, Outcome)` pairs, grouped by layer in the
+modules of `test/`, and `test/Main.hs` runs every group. A new invariant is a
+new entry in its layer's group: `Modbus` the framing and a connection,
+`Register` the table, decoding, encoding and the targets, `Software` a version,
+`WriteCore` a write's decision, `Link` a link, `Rounds` rounds and their
+cadence, `Drive` the drive loop and a schedule's drive, `Schedule` a schedule's
+parser and step, `Capture` a line the executables print and the fixtures of
+`tools/`, `Cli` the executables' arguments, `WebProtocol` the web protocol and
+a web session, `Web` a web link, a web round and the hold in IO, `Hold` the
+hold's decisions, `Signals` the signal handlers. A check against a fake reuses
+its layer's: `FakeController`'s controller in `State`, which rounds and drives
+read through a link, `WriteCore`'s for a write, `Link`'s for a link from several
+threads, `Web`'s web link and controller for a web link and the hold. `Support`
+holds what several groups share. `test/Check.hs` builds an `Outcome`: `expect
+actual expected` prints both values where they differ, `that` names a condition
+with nothing worth printing, and `inCase` names the case a failure is of.
+
+The suite needs no heat pump. It opens listeners on the loopback interface,
+for Modbus and as fake web backends, each under a time limit, so that a defect
+fails its checks (`timedOut`) rather than hanging the suite; it raises SIGHUP
+and SIGTERM on its own process; and it reads `schedules/`,
+`data/navigator-10-targets.tsv` and `tools/fixtures/`.
 
 Reaching a real machine needs Modbus TCP switched on in the controller (service
 level, "Gebäudeleittechnik", "Modbus TCP" to "Ein"; the service code is the day
