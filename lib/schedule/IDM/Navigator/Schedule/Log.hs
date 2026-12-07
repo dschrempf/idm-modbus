@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 -- |
 -- Module      :  IDM.Navigator.Schedule.Log
@@ -39,18 +40,17 @@ module IDM.Navigator.Schedule.Log
     -- * Fields
     phaseKeys,
     address,
-
-    -- * JSON
-    object,
   )
 where
 
 import Control.Exception (SomeException (..), displayException, fromException)
-import Data.List (intercalate)
+import Data.Aeson (Key)
+import Data.Aeson.Encoding (Encoding)
+import qualified Data.Aeson.Encoding as E
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
-import IDM.Navigator.Capture (endingText, field, hex, number, quote, software, stamp, value, watchLineOn)
+import IDM.Navigator.Capture (endingText, hex, number, object, software, stamp, value, watchLineOn)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Register (Cost (..), Register (..))
 import IDM.Navigator.Rounds (RoundEventOn (..))
@@ -65,19 +65,19 @@ import System.Posix.Types (ProcessID)
 -- | An event: its name and its fields, each a JSON value.
 data Entry = Entry
   { entryName :: String,
-    entryFields :: [(String, String)]
+    entryFields :: [(Key, Encoding)]
   }
   deriving (Show, Eq)
 
 -- | The line of an event at the time given.
-eventLine :: ZonedTime -> Entry -> String
-eventLine t (Entry name fields) = object (("time", quote (stamp t)) : ("event", quote name) : fields)
+eventLine :: ZonedTime -> Entry -> Encoding
+eventLine t (Entry name fields) = object (("time", stamp t) : ("event", E.string name) : fields)
 
 -- | The first line: the process to send SIGTERM to, the schedule's path, and
 -- its file as read.
 beginEntry :: ProcessID -> FilePath -> T.Text -> Entry
 beginEntry pid path text =
-  Entry "begin" [("pid", show pid), ("schedule", quote path), ("text", quote (T.unpack text))]
+  Entry "begin" [("pid", E.int32 (fromIntegral pid)), ("schedule", E.string path), ("text", E.text text)]
 
 -- | What a drive event comes to: a read's line, as a watch writes it, or an
 -- event.
@@ -87,7 +87,7 @@ driveEntry ::
   -- | whether a session runs the software the table describes, by its view
   (v -> Bool) ->
   DriveEventOn v ->
-  Either String Entry
+  Either Encoding Entry
 driveEntry softwareOf writableOn e = case e of
   RoundEvent (ReadDone a) -> Left (watchLineOn softwareOf a)
   RoundEvent (Opened s) ->
@@ -95,16 +95,16 @@ driveEntry softwareOf writableOn e = case e of
       ( Entry
           "session"
           [ ("software", software (Just (softwareOf s))),
-            ("writable", if writableOn s then "true" else "false")
+            ("writable", E.bool (writableOn s))
           ]
       )
-  RoundEvent (NotOpened why) -> Right (Entry "unopened" [("why", quote (T.unpack why))])
-  RoundEvent (Dropped why) -> Right (Entry "lost" [("why", quote (endingText why))])
+  RoundEvent (NotOpened why) -> Right (Entry "unopened" [("why", E.text why)])
+  RoundEvent (Dropped why) -> Right (Entry "lost" [("why", E.string (endingText why))])
   RoundEvent (Retired _ idle) -> Right (Entry "retired" [("idle", number idle)])
   Wrote (Command t v) o ->
     Right (Entry "write" ([("address", address t), ("value", value v)] <> outcomeFields o))
   Skipped (Command t _) why ->
-    Right (Entry "skip" [("address", address t), ("why", quote (skipText why))])
+    Right (Entry "skip" [("address", address t), ("why", E.text (skipText why))])
   Finals -> Right (Entry "final" [])
   where
     skipText why = case why of
@@ -115,7 +115,7 @@ driveEntry softwareOf writableOn e = case e of
 -- time the read of 1100 went out, and the rest with the time they are written.
 stepEntry :: Event -> Entry
 stepEntry e = case e of
-  BeganPhase i p -> Entry "phase" [("index", show i), ("phase", object (phaseKeys p))]
+  BeganPhase i p -> Entry "phase" [("index", E.int i), ("phase", object (phaseKeys p))]
   CompressorStarted -> Entry "start" []
   CompressorStopped -> Entry "stop" []
   Exported c ->
@@ -126,20 +126,20 @@ stepEntry e = case e of
         ("export", number (computationExport c)),
         ("written", number (computationWritten c))
       ]
-  NoDraw t -> Entry "skip" [("address", address t), ("why", quote "no-draw")]
+  NoDraw t -> Entry "skip" [("address", address t), ("why", E.text "no-draw")]
 
 -- | A signal, by its name.
 signalEntry :: String -> Entry
-signalEntry name = Entry "signal" [("name", quote name)]
+signalEntry name = Entry "signal" [("name", E.string name)]
 
 -- | The last line: why the drive ended.
 endEntry :: Finish Done -> Entry
 endEntry f = Entry "end" $ case f of
-  Finished ScheduleDone -> [("why", quote "schedule"), ("detail", "null")]
-  Finished Stopped -> [("why", quote "stop"), ("detail", "null")]
+  Finished ScheduleDone -> [("why", E.text "schedule"), ("detail", E.null_)]
+  Finished Stopped -> [("why", E.text "stop"), ("detail", E.null_)]
   Interrupted e
-    | signalled e -> [("why", quote "signal"), ("detail", "null")]
-    | otherwise -> [("why", quote "error"), ("detail", quote (inner e))]
+    | signalled e -> [("why", E.text "signal"), ("detail", E.null_)]
+    | otherwise -> [("why", E.text "error"), ("detail", E.string (inner e))]
   where
     -- the exception's own text, without the context GHC 9.10 appends
     inner (SomeException x) = displayException x
@@ -149,7 +149,7 @@ endEntry f = Entry "end" $ case f of
       Nothing -> False
 
 -- | The @outcome@ and @detail@ of a write.
-outcomeFields :: Outcome 'Free -> [(String, String)]
+outcomeFields :: Outcome 'Free -> [(Key, Encoding)]
 outcomeFields o = case o of
   Sent Confirmed -> plain "confirmed"
   Sent (DidNotStick bytes) -> detailed "did-not-stick" (hex bytes)
@@ -158,17 +158,17 @@ outcomeFields o = case o of
   Refused r -> detailed "refused" (show r)
   Failed f -> detailed "failed" (show f <> sent f)
   where
-    plain name = [("outcome", quote name), ("detail", "null")]
-    detailed name d = [("outcome", quote name), ("detail", quote d)]
+    plain name = [("outcome", E.text name), ("detail", E.null_)]
+    detailed name d = [("outcome", E.text name), ("detail", E.string d)]
     sent (Unsent _) = "; nothing was sent"
     sent _ = "; the request went out and may have taken effect"
 
 -- | A phase's keys, as the file names them, and their values, each written
 -- as TOML and JSON both write it.
-phaseKeys :: Phase -> [(String, String)]
+phaseKeys :: Phase -> [(Key, Encoding)]
 phaseKeys p =
   surplus
-    <> [("every", show n) | Just (Seconds n) <- [phaseEvery p]]
+    <> [("every", E.int n) | Just (Seconds n) <- [phaseEvery p]]
     <> [("target", number x) | Just x <- [phaseTarget p]]
     <> [("limit", number x) | Just x <- [phaseLimit p]]
     <> [end]
@@ -178,14 +178,11 @@ phaseKeys p =
       Export pv (Bounds lo hi) ->
         ("pv", number pv) : [("min", number x) | Just x <- [lo]] <> [("max", number x) | Just x <- [hi]]
     end = case phaseEnd p of
-      AtStart -> ("until", quote "start")
-      AtStop -> ("until", quote "stop")
-      AfterStart (Seconds n) -> ("after-start", show n)
-      For (Seconds n) -> ("for", show n)
-
-object :: [(String, String)] -> String
-object fields = "{" <> intercalate ", " (map field fields) <> "}"
+      AtStart -> ("until", E.text "start")
+      AtStop -> ("until", E.text "stop")
+      AfterStart (Seconds n) -> ("after-start", E.int n)
+      For (Seconds n) -> ("for", E.int n)
 
 -- | A target's address, as a JSON number.
-address :: Target 'Free -> String
-address t = let Address a = registerAddress (targetRegister t) in show a
+address :: Target 'Free -> Encoding
+address t = let Address a = registerAddress (targetRegister t) in E.word16 a

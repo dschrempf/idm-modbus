@@ -17,22 +17,27 @@ import Control.Monad (foldM, forever, join, void, when)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (State, StateT (..), gets, modify, runState, state)
 import qualified Data.Aeson as A
+import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
+import Data.Aeson.Types (Parser, parseEither, (.:))
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
-import Data.List (group, isInfixOf, nub, sort)
+import Data.List (find, group, isInfixOf, nub, sort)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import qualified Data.Text.IO as T
 import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
 import Data.Word (Word16)
 import GHC.Float (double2Float, float2Double)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, defaultPatience, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
-import IDM.Navigator.Capture (quote, value, watchLineOn)
+import IDM.Navigator.Capture (value, watchLineOn)
+import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (Answer (..), Poll (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
@@ -66,6 +71,7 @@ import System.Exit (ExitCode (..), exitFailure)
 import System.FilePath (takeExtension, (</>))
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
+import Text.Read (readMaybe)
 import Web (webLinkChecks, webRoundChecks)
 
 main :: IO ()
@@ -73,6 +79,7 @@ main = do
   files <- scheduleFiles
   drives <- driveChecks
   logs <- logChecks
+  fixtures <- fixtureChecks
   connections <- connectionChecks
   addresses <- addressChecks
   idles <- idleChecks
@@ -82,7 +89,7 @@ main = do
   webLinks <- webLinkChecks
   signals <- signalChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> logs <> connections <> addresses <> idles <> writeArguments <> written <> web <> links <> webLinks <> webRoundChecks <> signals)
+  passed <- runChecks patterns (checks <> files <> drives <> logs <> fixtures <> connections <> addresses <> idles <> writeArguments <> written <> web <> links <> webLinks <> webRoundChecks <> signals)
   if passed then putStrLn "all checks passed" else exitFailure
 
 -- | The checks of 'interruptOnSignals' on the test process itself, whose
@@ -175,7 +182,7 @@ phasesWrittenBack = do
       Left e -> Left (name <> ": " <> show e)
       Right sch -> mapM_ (again name) (NE.toList (schedulePhases sch))
     again name p =
-      let keys = [k <> " = " <> v | (k, v) <- Log.phaseKeys p]
+      let keys = [K.toString k <> " = " <> rendered v | (k, v) <- Log.phaseKeys p]
        in case parseSchedule (T.pack (withPhases [keys])) of
             Left e -> Left (name <> ": " <> unwords keys <> ": " <> show e)
             Right sch -> expect (NE.toList (schedulePhases sch)) [p]
@@ -902,7 +909,7 @@ checks =
     ( "a drive capture records a retired session with the seconds it had been idle",
       expect
         (Log.driveEntry (const (Left (Ended NoAnswer))) (const False) (RoundEvent (Retired (FakeSession 1) 11)))
-        (Right (Log.Entry "retired" [("idle", "11.0")]))
+        (Right (entryOf "retired" [("idle", "11.0")]))
     ),
     ( "a session that does not open asks nothing, and the next round tries again",
       let (rs, c) = roundsAgainst [Left (T.pack "refused")] [Right (B.pack [0, 0, 0xbf, 0])] Nothing [[register 74, register 88], [register 74]]
@@ -987,7 +994,7 @@ checks =
               )
               nonFinite
             expect (map (fieldOf "raw" . lineOf) nonFinite) (map (Just . A.String . T.pack) ["00007fc0", "00007f80", "0000ff80", "0001ffc0"])
-            expect (map value [Real (0 / 0), Real (1 / 0), Real (-1 / 0), Real 0.5]) ["null", "null", "null", "0.5"]
+            expect (map (rendered . value) [Real (0 / 0), Real (1 / 0), Real (-1 / 0), Real 0.5]) ["null", "null", "null", "0.5"]
     ),
     ( "the phases advance on each kind of end, and several in one round",
       let ends =
@@ -1628,8 +1635,7 @@ seenOf = reverse . controllerSeen
 -- failure, or 'Nothing' where it was not asked.
 watchLineAt :: String -> Maybe (Either Failure ModbusVersion) -> Int -> Maybe (Either Failure B.ByteString) -> String
 watchLineAt t version a result =
-  watchLineOn
-    id
+  rendered . watchLineOn id $
     Asked
       { askedRegister = register a,
         askedAt = zoned t,
@@ -1640,6 +1646,103 @@ watchLineAt t version a result =
 
 zoned :: String -> ZonedTime
 zoned = parseTimeOrError False defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q%Ez"
+
+-- | A line as the executables print it.
+rendered :: E.Encoding -> String
+rendered = T.unpack . TE.decodeUtf8 . BL.toStrict . E.encodingToLazyByteString
+
+-- | An entry of the drive log, its fields given as the JSON they are
+-- written as.
+entryOf :: String -> [(String, String)] -> Log.Entry
+entryOf name fields = Log.Entry name [(K.fromString k, E.unsafeToEncoding (BB.stringUtf8 v)) | (k, v) <- fields]
+
+-- | The checks of the fixtures of @tools/@, which @tools/runtable.py@ is
+-- tested on, against the lines the executables print: each line, rebuilt
+-- from the values it states and printed again, is the line, as JSON.
+fixtureChecks :: IO [Check]
+fixtureChecks = do
+  watch <- fixture "watch.jsonl"
+  drive <- fixture "drive.jsonl"
+  web <- fixture "webwatch.jsonl"
+  let driveReads = [l | l <- drive, either (const True) (not . KM.member (K.fromString "event")) (A.eitherDecode l :: Either String A.Object)]
+  pure
+    [ ( "every line of the watch fixture, and every read of the drive fixture, is the watch line of what it states",
+        mapM_ (againstFixture watchLineIn) (watch <> driveReads)
+      ),
+      ( "every line of the webwatch fixture is the line of what it states",
+        mapM_ (againstFixture webLineIn) web
+      )
+    ]
+  where
+    fixture name = BL.lines <$> BL.readFile ("tools/fixtures/" <> name)
+    againstFixture rebuild l = inCase (BL.unpack l) $ do
+      o <- A.eitherDecode l
+      e <- parseEither rebuild o
+      expect (A.eitherDecode (E.encodingToLazyByteString e)) (Right (A.Object o))
+
+-- | A watch line's read, on a session whose software is what it read.
+watchLineIn :: A.Object -> Parser E.Encoding
+watchLineIn o = do
+  t <- o .: K.fromString "time"
+  a <- o .: K.fromString "address"
+  version <- o .: K.fromString "software" >>= traverse softwareIn
+  result <- failureIn o >>= either (pure . Left) (const (Right <$> (o .: K.fromString "raw" >>= unhex)))
+  pure (watchLineOn id (Asked (register a) (zoned t) 0 version (Just (sampleOf (maybe tableView SessionView version) (register a) result))))
+  where
+    softwareIn v =
+      failureIn v
+        >>= either
+          (pure . Left)
+          (const (fmap Right (ModbusVersion <$> v .: K.fromString "major" <*> v .: K.fromString "minor" <*> v .: K.fromString "patch")))
+    unhex = maybe (fail "raw: not hex") (pure . B.pack) . pairs
+    pairs (x : y : rest) = (:) <$> byte x y <*> pairs rest
+    pairs [] = Just []
+    pairs _ = Nothing
+    byte x y = (\h l -> fromIntegral (h * 16 + l)) <$> digit x <*> digit y
+    digit c = lookup c (zip "0123456789abcdef" [0 :: Int ..])
+
+-- | The failure a status and its exception state, 'Right' for @ok@. Where
+-- the status is @error@ it is any failure but a refusal; the line does not
+-- say which.
+failureIn :: A.Object -> Parser (Either Failure ())
+failureIn o = do
+  st <- o .: K.fromString "status"
+  code <- o .: K.fromString "exception"
+  case (st :: String, code) of
+    ("ok", Nothing) -> pure (Right ())
+    ("exception", Just n) -> pure (Left (DeviceException (exceptionCode n)))
+    ("error", Nothing) -> pure (Left (Ended NoAnswer))
+    _ -> fail "a status and an exception that do not go together"
+
+-- | A webwatch line: a change of level, or a request with its responses.
+webLineIn :: A.Object -> Parser E.Encoding
+webLineIn o = do
+  t <- zoned <$> o .: K.fromString "captured"
+  version <- fmap Web.SessionView <$> (o .: K.fromString "software" >>= traverse softwareIn)
+  e <- o .: K.fromString "error"
+  if KM.member (K.fromString "level") o
+    then do
+      name <- o .: K.fromString "level"
+      level <- o .: K.fromString "userLevel" >>= traverse levelIn
+      let -- a failure the line spells only as text, of those without an argument
+          failures = [LevelFailed (AnsweredAt l) | Just l <- [level]] <> [LevelFailed (Declined n) | Just (OtherLevel n) <- [level]] <> [LevelFailed (FailedWith Web.NoAnswer)]
+          changes = [LevelEntered, LevelLeaving, LevelRenewed, LevelFellBack, LevelGaveUp, LevelNotWritable, LevelLeft] <> failures
+      change <- maybe (fail (name <> ": not a change, or an error the check cannot rebuild")) pure (find (\c -> CaptureWeb.changeText c == name && CaptureWeb.changeError c == e) changes)
+      pure (CaptureWeb.levelLine t version change level)
+    else do
+      request <- o .: K.fromString "request"
+      responses <- o .: K.fromString "responses"
+      q <- maybe (fail "a request the watch does not ask") pure (find ((== request) . queryJSON) (queries request))
+      pure (CaptureWeb.watchLine t version q (maybe (Right responses) Left e))
+  where
+    softwareIn v = case v of
+      A.String s -> maybe (fail "software: not a version") (pure . Right) (webVersion s)
+      _ -> fail "software: not read, which the check cannot rebuild"
+    levelIn s = maybe (maybe (fail (s <> ": not a level")) pure (find ((== s) . CaptureWeb.levelText) [Customer, Fachmann])) (pure . OtherLevel) (readMaybe s)
+    queries request =
+      [StatusOverview, NotificationOverview, GraphOverview, GraphTraverse, SystemOverview]
+        <> concat [[SettingOverview (SettingId i), SettingDetail (SettingId i)] | Just i <- [settingIdIn request]]
+    settingIdIn = either (const Nothing) Just . parseEither (A.withObject "request" (\r -> r .: K.fromString "data" >>= (.: K.fromString "settingId")))
 
 -- | A schedule of these phases, each given by its lines, at a round of 10 s.
 withPhases :: [[String]] -> String
@@ -1828,18 +1931,18 @@ logChecks = do
   fixture <- lines <$> readFile "tools/fixtures/drive.jsonl"
   let at t name = [l | l <- fixture, ("{\"time\": \"" <> t <> "\", \"event\": \"" <> name <> "\"") `isPrefixOf'` l]
       -- the line, as the fixture has it
-      exactly t e = expect (at t (Log.entryName e)) [Log.eventLine (zoned t) e]
+      exactly t e = expect (at t (Log.entryName e)) [rendered (Log.eventLine (zoned t) e)]
       -- the line, as JSON, where a number is spelled otherwise
-      asJSON t e = expect (map parsed (at t (Log.entryName e))) [parsed (Log.eventLine (zoned t) e)]
+      asJSON t e = expect (map parsed (at t (Log.entryName e))) [parsed (rendered (Log.eventLine (zoned t) e))]
       t' = ("2026-11-10T12:" <>) . (<> "+01:00")
       version = Right (ModbusVersion 24 2608 0)
       entry = Log.driveEntry (const version) (const True)
-      event e = either (Left . ("a watch line, not an entry: " <>)) Right (entry e)
+      event e = either (Left . ("a watch line, not an entry: " <>) . rendered) Right (entry e)
       writeOf c o = event (Wrote c o)
       phase0 = Phase (Constant 2.0) Nothing (Just 0.0) Nothing AtStart
       phase1 = Phase (Export 2.0 (Bounds (Just (-0.1)) (Just 0.1))) Nothing Nothing Nothing AtStop
       readOf = Asked (register 74) (zoned (t' "00:01.000")) 0 (Just (FakeSession 1)) (Just (sampleOf tableView (register 74) (Right (B.pack [0, 0, 0xbf, 0]))))
-      line' t name fields = Log.eventLine (zoned t) (Log.Entry name fields)
+      line' t name fields = Log.eventLine (zoned t) (entryOf name fields)
       text =
         "round = 10\nwatch = [74]\n\n[final]\nsurplus = -0.5\ntarget = 0.0\nlimit = -1.0\n\n\
         \[[phase]]\nsurplus = 2.0\ntarget = 0.0\nuntil = \"start\"\n\n\
@@ -1859,7 +1962,7 @@ logChecks = do
       ),
       ( "idm-drive writes a read as the watch line, and it is the fixture's",
         either
-          (\l -> that ("not in the fixture: " <> l) (l `elem` fixture))
+          (\l -> that ("not in the fixture: " <> rendered l) (rendered l `elem` fixture))
           (\e -> Left ("expected a watch line\n      got " <> show e))
           (entry (RoundEvent (ReadDone readOf)))
       ),
@@ -1896,22 +1999,22 @@ logChecks = do
       ),
       ( "idm-drive's skip lines name the target and why",
         do
-          expect (event (Skipped (surplusOf 1) NoSession)) (Right (Log.Entry "skip" [("address", "74"), ("why", "\"no-session\"")]))
-          expect (event (Skipped (limitOf 1) SoftwareDiffers)) (Right (Log.Entry "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
+          expect (event (Skipped (surplusOf 1) NoSession)) (Right (entryOf "skip" [("address", "74"), ("why", "\"no-session\"")]))
+          expect (event (Skipped (limitOf 1) SoftwareDiffers)) (Right (entryOf "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
       ),
       ( "idm-drive's signal, final and end lines are the fixture's, and an end names a signal or an error",
         do
           exactly (t' "01:01.450") (Log.signalEntry "SIGTERM")
           event Drive.Finals >>= exactly (t' "01:01.500")
           exactly (t' "01:01.900") (Log.endEntry (Finished Stopped))
-          expect (Log.endEntry (Finished ScheduleDone)) (Log.Entry "end" [("why", "\"schedule\""), ("detail", "null")])
-          expect (Log.endEntry (Interrupted (toException (Interruption 15)))) (Log.Entry "end" [("why", "\"signal\""), ("detail", "null")])
-          expect (Log.endEntry (Interrupted (toException (userError "step")))) (Log.Entry "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
+          expect (Log.endEntry (Finished ScheduleDone)) (entryOf "end" [("why", "\"schedule\""), ("detail", "null")])
+          expect (Log.endEntry (Interrupted (toException (Interruption 15)))) (entryOf "end" [("why", "\"signal\""), ("detail", "null")])
+          expect (Log.endEntry (Interrupted (toException (userError "step")))) (entryOf "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
       ),
-      ( "a capture's and idm-drive's JSON strings are ASCII, and read back as the text they escape",
-        do
-          that ("not ASCII: " <> show (quote escaped)) (all (< '\x80') (quote escaped))
-          expect (A.decode (BL.pack (quote escaped))) (Just (A.String (T.pack escaped)))
+      ( "a capture's and idm-drive's JSON strings read back as the text they escape",
+        let line = E.encodingToLazyByteString (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 escaped (T.pack escaped)))
+            field k = parseEither (\o -> o .: K.fromString k) =<< A.eitherDecode line
+         in expect (map field ["schedule", "text"]) (replicate 2 (Right (T.pack escaped)))
       ),
       ( "the drive fixture has no line of a kind IDM.Navigator.Schedule.Log does not write",
         mapM_

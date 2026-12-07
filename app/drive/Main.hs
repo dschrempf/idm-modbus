@@ -11,7 +11,11 @@ module Main (main) where
 import Control.Concurrent (myThreadId)
 import Control.Concurrent.MVar (newMVar, withMVar)
 import Control.Exception (fromException)
+import Data.Aeson.Encoding (Encoding, encodingToLazyByteString)
+import qualified Data.Aeson.Key as K
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Lazy as BL
+import qualified Data.ByteString.Lazy.Char8 as BLC
 import Data.Either (isRight)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (find, intercalate)
@@ -86,10 +90,12 @@ check s = do
   let Period r = scheduleRound s
   putStrLn ("round = " <> show r)
   putStrLn ("watch = " <> unwords [show a | Address a <- map registerAddress (scheduleWatch s)])
-  putStrLn ("final, in this order: " <> intercalate ", " [address t <> " = " <> value v | Command t v <- finalCommands (scheduleFinal s)])
+  putStrLn ("final, in this order: " <> intercalate ", " [json (address t) <> " = " <> json (value v) | Command t v <- finalCommands (scheduleFinal s)])
   mapM_
-    (\(i, p) -> putStrLn ("phase " <> show i <> ": " <> intercalate ", " [k <> " = " <> v | (k, v) <- phaseKeys p]))
+    (\(i, p) -> putStrLn ("phase " <> show i <> ": " <> intercalate ", " [K.toString k <> " = " <> json v | (k, v) <- phaseKeys p]))
     (zip [0 :: Int ..] (NE.toList (schedulePhases s)))
+  where
+    json = T.unpack . TE.decodeUtf8 . BL.toStrict . encodingToLazyByteString
 
 -- | An event line, at the time given.
 type Emit = ZonedTime -> Entry -> IO ()
@@ -98,7 +104,7 @@ run :: String -> FilePath -> (T.Text, Schedule) -> IO ()
 run host path (text, s) = do
   hSetBuffering stdout LineBuffering
   lock <- newMVar ()
-  let line l = withMVar lock (const (putStrLn l))
+  let line l = withMVar lock (const (BLC.putStrLn (encodingToLazyByteString l)))
       emitAt t entry = line (eventLine t entry)
       emit entry = getZonedTime >>= \t -> emitAt t entry
   driver <- either (\e -> hPutStrLn stderr e >> exitFailure) pure (traverse readable [1100, 4122])
@@ -173,7 +179,7 @@ stepEvent emitAt r e = case e of
 -- | The line of what the drive did: a read as a watch writes it, and the
 -- rest as events. The finals ignore SIGINT, SIGTERM and SIGHUP from their
 -- beginning.
-driveEvent :: (String -> IO ()) -> (Entry -> IO ()) -> DriveEvent -> IO ()
+driveEvent :: (Encoding -> IO ()) -> (Entry -> IO ()) -> DriveEvent -> IO ()
 driveEvent line emit e = do
   case e of
     Drive.Finals -> ignoreSignals

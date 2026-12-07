@@ -28,6 +28,8 @@ extra-source-files:
   data/navigator-10-software.tsv
   schedules/*.toml
   tools/fixtures/drive.jsonl
+  tools/fixtures/watch.jsonl
+  tools/fixtures/webwatch.jsonl
 
 source-repository head
   location: https://github.com/dschrempf/idm-modbus
@@ -73,7 +75,6 @@ library
     IDM.Navigator.Register
 
   exposed-modules:
-    IDM.Navigator.Capture
     IDM.Navigator.Client
     IDM.Navigator.Drive
     IDM.Navigator.Link
@@ -114,6 +115,22 @@ library
     , unix              <2.9
     , websockets        <0.14
 
+-- The lines of the captures the executables print, and the fields they
+-- share: evidence of what the controller answered, and no interface.
+library capture
+  import:          lib
+  exposed-modules:
+    IDM.Navigator.Capture
+    IDM.Navigator.Capture.Web
+
+  hs-source-dirs:  lib/capture
+  build-depends:
+    , aeson       <2.3
+    , base        >=4.7 && <5
+    , bytestring  <0.13
+    , idm-modbus
+    , time        <1.15
+
 -- The schedule @idm-drive@ runs: a measurement, fixed before a run, and no
 -- interface, so a consumer does not reach it.
 library schedule
@@ -126,11 +143,13 @@ library schedule
 
   hs-source-dirs:  lib/schedule
   build-depends:
-    , base         >=4.7 && <5
+    , aeson               <2.3
+    , base                >=4.7 && <5
     , idm-modbus
-    , text         <2.2
-    , time         <1.15
-    , toml-parser  >=2.0 && <2.1
+    , idm-modbus:capture
+    , text                <2.2
+    , time                <1.15
+    , toml-parser         >=2.0 && <2.1
 
 -- What idm-write decides before it connects, where the test suite reaches
 -- it: the EEPROM consent above all.
@@ -148,19 +167,23 @@ executable idm-dump
   main-is:        Main.hs
   hs-source-dirs: app/dump
   build-depends:
-    , base        >=4.7 && <5
-    , bytestring  <0.13
+    , aeson               <2.3
+    , base                >=4.7 && <5
+    , bytestring          <0.13
     , idm-modbus
-    , text        <2.2
+    , idm-modbus:capture
+    , text                <2.2
 
 executable idm-drive
   import:         exec
   main-is:        Main.hs
   hs-source-dirs: app/drive
   build-depends:
+    , aeson                <2.3
     , base                 >=4.7 && <5
     , bytestring           <0.13
     , idm-modbus
+    , idm-modbus:capture
     , idm-modbus:schedule
     , text                 <2.2
     , time                 <1.15
@@ -171,12 +194,13 @@ executable idm-web
   main-is:        Main.hs
   hs-source-dirs: app/web
   build-depends:
-    , aeson       <2.3
-    , base        >=4.7 && <5
-    , bytestring  <0.13
+    , aeson               <2.3
+    , base                >=4.7 && <5
+    , bytestring          <0.13
     , idm-modbus
-    , text        <2.2
-    , time        <1.15
+    , idm-modbus:capture
+    , text                <2.2
+    , time                <1.15
 
 executable idm-write
   import:         exec
@@ -208,6 +232,7 @@ test-suite idm-modbus-test
     , directory
     , filepath
     , idm-modbus
+    , idm-modbus:capture
     , idm-modbus:cli
     , idm-modbus:core
     , idm-modbus:schedule

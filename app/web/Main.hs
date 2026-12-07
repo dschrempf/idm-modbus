@@ -10,13 +10,15 @@ module Main (main) where
 
 import Control.Concurrent (myThreadId)
 import Control.Exception (finally, handle, onException)
-import Data.Aeson (Value (..), encode, object, pairs, (.=))
+import Data.Aeson (encode)
 import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import Data.Time (ZonedTime, defaultTimeLocale, formatTime, getZonedTime)
+import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Host (..))
+import IDM.Navigator.Capture.Web (declined, levelText)
+import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
@@ -210,9 +212,6 @@ reportExit x = case x of
   NoNotice -> die noNotice
   ExitSent sent -> reportSent Customer sent
 
-declined :: UserLevel -> String
-declined level = "user level " <> levelText level <> ": the code is sent from " <> levelText Customer <> " only"
-
 exitDeclined :: Int -> String
 exitDeclined n = "user level " <> levelText (OtherLevel n) <> ": only " <> levelText Fachmann <> " is left"
 
@@ -262,12 +261,6 @@ reasonText r = case r of
   Unnamed b -> "bit " <> show b
   _ -> maybe (show r) T.unpack (reasonKey r)
 
-levelText :: UserLevel -> String
-levelText l = case l of
-  Customer -> "Kunde (0)"
-  Fachmann -> "Fachmann (2)"
-  OtherLevel n -> show n
-
 -- | Ask the same queries round after round, a line per request, until
 -- interrupted, through a link ("IDM.Navigator.Web.Link") that opens a
 -- session again where one has ended.
@@ -307,7 +300,7 @@ watch host pin period queries hold = do
 roundEvent :: Rounds.RoundEvent -> IO ()
 roundEvent e = case e of
   Rounds.AskDone a -> do
-    let line = BL.putStrLn . encode . watchLine (Rounds.askedAt a) (Rounds.askedSession a) (Rounds.askedQuery a)
+    let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine (Rounds.askedAt a) (Rounds.askedSession a) (Rounds.askedQuery a)
     case Rounds.askedResult a of
       Nothing -> line (Left "not connected")
       Just (Left failure) -> complain (show failure) >> line (Left (show failure))
@@ -349,68 +342,14 @@ notHeldText n = case n of
   HeldAt k -> declined (OtherLevel k)
   HeldNotLeft why -> notLeftText why
 
-changeText :: Change -> String
-changeText c = case c of
-  LevelEntered -> "entered"
-  LevelLeaving -> "leaving"
-  LevelRenewed -> "renewed"
-  LevelFellBack -> "fell-back"
-  LevelFailed _ -> "failed"
-  LevelGaveUp -> "gave-up"
-  LevelNotWritable -> "not-writable"
-  LevelLeft -> "left"
-
--- | What went wrong in a change, where something did.
-changeError :: Change -> Maybe String
-changeError c = case c of
-  LevelFailed (AnsweredAt _) -> Just "answered, but the level did not change"
-  LevelFailed (Declined n) -> Just (declined (OtherLevel n))
-  LevelFailed (FailedWith failure) -> Just (show failure)
-  _ -> Nothing
-
--- | A line of a webwatch for a change of level, beside the lines of its
--- reads. It has no @request@ and no @responses@, so that a reader of the
--- reads skips it.
-levelLine ::
-  -- | the session the change went out on
-  Maybe SessionView ->
-  Change ->
-  -- | the level the controller reported after the change
-  Maybe UserLevel ->
-  IO ()
+-- | Print 'Capture.levelLine', stamped now.
+levelLine :: Maybe SessionView -> Change -> Maybe UserLevel -> IO ()
 levelLine v change level = do
   t <- getZonedTime
-  BL.putStrLn . encodingToLazyByteString . pairs $
-    "captured" .= stamp t
-      <> "software" .= fmap (softwareJSON . viewSoftware) v
-      <> "level" .= changeText change
-      <> "userLevel" .= fmap levelText level
-      <> "error" .= changeError change
+  BL.putStrLn (encodingToLazyByteString (Capture.levelLine t v change level))
 
 complain :: String -> IO ()
 complain = hPutStrLn stderr
-
--- | A line of a watch: an entry of a @webapi@ capture, with the time to the
--- millisecond, the software of the session, and what went wrong if nothing
--- came back.
-watchLine :: ZonedTime -> Maybe SessionView -> Query -> Either String [Value] -> Value
-watchLine t v q r =
-  object
-    [ "request" .= queryJSON q,
-      "captured" .= stamp t,
-      "software" .= fmap (softwareJSON . viewSoftware) v,
-      "responses" .= either (const []) id r,
-      "error" .= either Just (const Nothing) r
-    ]
-
--- | The local time, to the millisecond.
-stamp :: ZonedTime -> String
-stamp = formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%3Q%Ez"
-
--- | The version a session read, as a capture records it: the page's string,
--- or why it was not read.
-softwareJSON :: Either Unread WebVersion -> Value
-softwareJSON = either (\u -> object ["error" .= show u]) (String . webVersionText)
 
 orDie :: Either Failure a -> IO a
 orDie = either (die . show) pure

@@ -1,0 +1,107 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+-- |
+-- Module      :  IDM.Navigator.Capture.Web
+-- Description :  The lines a webwatch capture records of what the web backend answered
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+--
+-- The format of @captures\/navigator-10-webwatch-*.jsonl@: a line per
+-- request, and a line per change of the user level beside them. The
+-- responses are what the session handed over, which
+-- "IDM.Navigator.Web.Connection" redacted as they arrived.
+module IDM.Navigator.Capture.Web
+  ( -- * Lines
+    watchLine,
+    levelLine,
+
+    -- * Fields
+    changeText,
+    changeError,
+    levelText,
+    declined,
+    software,
+  )
+where
+
+import Data.Aeson (Value, (.=))
+import Data.Aeson.Encoding (Encoding)
+import qualified Data.Aeson.Encoding as E
+import Data.Time (ZonedTime)
+import IDM.Navigator.Capture (stamp)
+import IDM.Navigator.Software (WebVersion (..))
+import IDM.Navigator.Web (Query, UserLevel (..), queryJSON)
+import IDM.Navigator.Web.Fachmann (Change (..), Untaken (..))
+import IDM.Navigator.Web.Session (SessionView (..), Unread)
+
+-- | A line of a watch: an entry of a @webapi@ capture, with the time to the
+-- millisecond, the software of the session, and what went wrong if nothing
+-- came back. Its fields stand in the order of their keys.
+watchLine ::
+  ZonedTime ->
+  -- | the session the query went out on
+  Maybe SessionView ->
+  Query ->
+  -- | the responses, or what went wrong
+  Either String [Value] ->
+  Encoding
+watchLine t v q r =
+  E.pairs $
+    E.pair "captured" (stamp t)
+      <> "error" .= either Just (const Nothing) r
+      <> "request" .= queryJSON q
+      <> "responses" .= either (const []) id r
+      <> E.pair "software" (maybe E.null_ (software . viewSoftware) v)
+
+-- | A line for a change of level, beside the lines of the reads. It has no
+-- @request@ and no @responses@, so that a reader of the reads skips it.
+levelLine ::
+  ZonedTime ->
+  -- | the session the change went out on
+  Maybe SessionView ->
+  Change ->
+  -- | the level the controller reported after the change
+  Maybe UserLevel ->
+  Encoding
+levelLine t v change level =
+  E.pairs $
+    E.pair "captured" (stamp t)
+      <> E.pair "software" (maybe E.null_ (software . viewSoftware) v)
+      <> "level" .= changeText change
+      <> "userLevel" .= fmap levelText level
+      <> "error" .= changeError change
+
+changeText :: Change -> String
+changeText c = case c of
+  LevelEntered -> "entered"
+  LevelLeaving -> "leaving"
+  LevelRenewed -> "renewed"
+  LevelFellBack -> "fell-back"
+  LevelFailed _ -> "failed"
+  LevelGaveUp -> "gave-up"
+  LevelNotWritable -> "not-writable"
+  LevelLeft -> "left"
+
+-- | What went wrong in a change, where something did.
+changeError :: Change -> Maybe String
+changeError c = case c of
+  LevelFailed (AnsweredAt _) -> Just "answered, but the level did not change"
+  LevelFailed (Declined n) -> Just (declined (OtherLevel n))
+  LevelFailed (FailedWith failure) -> Just (show failure)
+  _ -> Nothing
+
+-- | A user level, as a line records it and a person reads it.
+levelText :: UserLevel -> String
+levelText l = case l of
+  Customer -> "Kunde (0)"
+  Fachmann -> "Fachmann (2)"
+  OtherLevel n -> show n
+
+-- | Why an entry was not sent at the level given.
+declined :: UserLevel -> String
+declined level = "user level " <> levelText level <> ": the code is sent from " <> levelText Customer <> " only"
+
+-- | The version a session read, as a capture records it: the page's string,
+-- or why it was not read.
+software :: Either Unread WebVersion -> Encoding
+software = either (\u -> E.pairs ("error" .= show u)) (E.text . webVersionText)

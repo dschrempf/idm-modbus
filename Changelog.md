@@ -151,10 +151,16 @@ Nothing has been released yet; this is the package as it stands.
   is a `RoundEvent`, handed to a callback. `roundsWith` and `readRound` read
   through any link, or any `RoundRequests`, and `NeedOn`, `restrict` and
   `handOver` serve a need on any session.
-- `IDM.Navigator.Capture`: the line of a watch capture, `watchLine`, the
-  fields the other captures share with it, and `endingText`. Every line is
-  JSON: `quote` escapes a string, and `number` and `value` write a NaN or
-  an infinity as `null`.
+- The private sublibrary `capture`, which a consumer does not reach: every
+  line of a capture the executables print, written with aeson.
+  `IDM.Navigator.Capture` holds the lines of a watch, `watchLine`, of a
+  scan and of a widths probe, the fields the drive log shares with them,
+  and `endingText`; `IDM.Navigator.Capture.Web` the lines of a webwatch.
+  Every line is JSON: a NaN or an infinity is `null`, and a string is
+  escaped, a character beyond ASCII written as UTF-8 where the lines
+  before 2026-12-07 escape it as `\u`. The test suite checks every line
+  of `tools/fixtures/` against them, each rebuilt from the values it
+  states.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
   after round what its needs due and its step name, hands the step its reads
   and what the last round's commands came to, each a `Written`, and writes
