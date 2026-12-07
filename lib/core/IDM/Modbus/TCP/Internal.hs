@@ -57,9 +57,12 @@ import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import System.Timeout (timeout)
 
+-- | A host name or a numeric address, as the resolver takes it. A name is
+-- resolved outside the 'Patience'.
 newtype Host = Host String
   deriving (Show, Eq)
 
+-- | A TCP port; 'IDM.Navigator.Client.navigatorPort' for Modbus.
 newtype Port = Port Int
   deriving (Show, Eq)
 
@@ -76,6 +79,8 @@ newtype Patience = Patience {patienceMicroseconds :: Int}
 defaultPatience :: Patience
 defaultPatience = Patience 5000000
 
+-- | The address of a register, the number the parameter list prints and the
+-- request carries as it is, with no offset: 74 is sent as 74.
 newtype Address = Address Word16
   deriving (Show, Eq, Ord, Lift)
 

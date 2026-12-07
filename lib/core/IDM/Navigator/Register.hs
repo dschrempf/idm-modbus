@@ -62,9 +62,7 @@ import Text.Read (readMaybe)
 -- | Datatype as printed in the parameter list, or as far as a read measured it
 -- where the list does not name the address.
 --
--- The names are the manufacturer's. 'DWord' occurs in neither revision 10
--- nor revision 12 of the Navigator 2.0 list but is kept so that a later
--- revision can be transcribed without changing this type.
+-- The names are the manufacturer's.
 data Datatype
   = -- | IEEE 754 single precision across two registers, low word first
     Float32
@@ -75,7 +73,10 @@ data Datatype
     Word
   | -- | one register, 0 or 1
     Boolean
-  | DWord
+  | -- | two registers, low word first, unsigned. No row of 812663 revision 0
+    -- has it; it is kept so that a later revision can be transcribed without
+    -- changing this type.
+    DWord
   | -- | one register of an encoding no source states. Read unsigned, with no
     -- sentinel claimed.
     OneRegister
@@ -142,6 +143,7 @@ data SCost (c :: Cost) where
 
 deriving instance Show (SCost c)
 
+-- | The unit the parameter list prints for a register, or @N2_GLTMON@ states.
 data Unit
   = DegreeCelsius
   | Percent
@@ -172,6 +174,10 @@ data Scale
 
 -- | The bounds the parameter list prints for a register, or those measured,
 -- within any it prints (@data\/navigator-10-measured-ranges.tsv@).
+--
+-- A read-only register carries them as much as a writable one, and 'decode'
+-- reads by them: whether a @FLOAT@'s -1 is a value, a negative @UCHAR@ a
+-- code, a @WORD@ signed.
 data Range = Range
   { rangeMinimum :: Double,
     -- | Infinity where a measured range states no maximum, as 4122's
@@ -217,17 +223,28 @@ data Source
     GltMonitor
   deriving (Show, Eq, Ord, Lift)
 
+-- | A row of the register table, "IDM.Navigator.Table": what the parameter
+-- list, or @N2_GLTMON@, says of an address.
 data Register = Register
-  { registerAddress :: Address,
+  { -- | the first of the registers it occupies, as many as 'registerWidth'
+    -- of its datatype
+    registerAddress :: Address,
     registerDatatype :: Datatype,
     registerAccess :: Access,
+    -- | whether a write costs an EEPROM cycle, the manual's star
     registerPersistence :: Persistence,
+    -- | the German name as the source prints it, verbatim
     registerName :: Text,
     -- | identifier of the same parameter in the controller menu, e.g. @FW030@
     registerParameter :: Maybe ParameterId,
+    -- | where the source prints one or one was measured
     registerRange :: Maybe Range,
+    -- | the default the parameter list prints; its sign decides a read-only
+    -- @WORD@'s
     registerDefault :: Maybe Double,
     registerUnit :: Maybe Unit,
+    -- | whether its whole number is an amount or a code, which 'decode' and
+    -- 'encode' read
     registerScale :: Scale,
     registerSource :: Source,
     registerPresence :: Presence
@@ -276,13 +293,23 @@ data DriveSignal
     Driven Int
   deriving (Show, Eq, Ord)
 
+-- | What a register holds, as 'decode' reads it and 'encode' writes it. Each
+-- constructor goes with a datatype and a 'Scale'; 'encode' refuses another
+-- pairing as a 'Mismatch'.
 data Value
-  = Real Double
-  | Count Int
-  | -- | a code of an 'Enumeration'
+  = -- | a @FLOAT@
+    Real Double
+  | -- | a whole number: a 'Magnitude' @UCHAR@ or @WORD@ but for a pump's
+    -- control signal, a @DWORD@, a 'OneRegister'. 'asWritten', which reads no
+    -- scale, gives it for every datatype but @FLOAT@.
+    Count Int
+  | -- | a code of an 'Enumeration' @UCHAR@ or @WORD@, which
+    -- 'IDM.Navigator.Table.enumLabel' names
     Code Int
-  | Flag Bool
-  | DriveSignal DriveSignal
+  | -- | a @BOOL@, from 0 or 1
+    Flag Bool
+  | -- | a signed @WORD@ in percent, a pump's control signal
+    DriveSignal DriveSignal
   deriving (Show, Eq)
 
 -- | The number the machine sent, as the datatype alone describes it.

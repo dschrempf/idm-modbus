@@ -276,6 +276,7 @@ userLevel 0 = Customer
 userLevel 2 = Fachmann
 userLevel n = OtherLevel n
 
+-- | The controller's @status@ overview: its user level and its clock.
 data Status = Status
   { statusUserLevel :: UserLevel,
     -- | the controller's wall clock. It sends milliseconds since 1970 as if
@@ -468,10 +469,13 @@ operation = parseMaybe $ withObject "system" $ \o -> o .: "heatpump" >>= withObj
         let b = bit i
       ]
 
+-- | A setting of the settings tree, as its @detail@ answers it.
 data Setting = Setting
   { settingId :: SettingId,
     -- | the translation key, e.g. @N2_SENSORS@
     settingName :: Text,
+    -- | the parameter list's identifier, where the controller sends one,
+    -- which joins the setting to its register's 'registerParameter'
     settingParameter :: Maybe ParameterId,
     settingValue :: SettingValue
   }
