@@ -276,7 +276,7 @@ exitGivesUpOnUnreadSoftware = do
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveUnsent (NotWritableOn 20))
           ]
-        that "the second session was not opened" (HoldLink (SessionOpened 20) `elem` events)
+        that "the second session was not opened" (LinkDid (SessionOpened 20) `elem` events)
     )
 
 -- | The leave on exit, where no new session opens, tries once more only.
@@ -306,12 +306,12 @@ notOpenedAtBegin = do
     ( "a hold that finds no session runs nothing, and says why the link opened none",
       do
         expect r (Left (HeldNotOpened (NotAuthorized Nothing)))
-        expect events [HoldLink (SessionNotOpened (NotAuthorized Nothing))]
+        expect events [LinkDid (SessionNotOpened (NotAuthorized Nothing))]
     )
 
 notLink :: HoldEventOn v e -> Bool
 notLink = \case
-  HoldLink _ -> False
+  LinkDid _ -> False
   _ -> True
 
 -- | A fake controller for the hold, on a clock of its own that the hold's

@@ -347,7 +347,8 @@ Nothing has been released yet; this is the package as it stands.
   session opened. What it does is a `HoldEvent` handed to a
   callback, a `LevelChanged`, with the view of the session the change went
   out on, for each line of a webwatch, and a try that did not take says
-  why, an `Untaken`. Its timings are exported:
+  why, an `Untaken`; what the link did with its session for the hold is a
+  `LinkDid`, as in a round. Its timings are exported:
   `renewAfterSeconds`, `renewalMarginSeconds`, `gapSeconds` and
   `maxTries`. Its decisions have no IO and are in a private sublibrary,
   which the test suite reaches, and `withFachmannOn` runs it on any `HoldRequests`, for the test suite.

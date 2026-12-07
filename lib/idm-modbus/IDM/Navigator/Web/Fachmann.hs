@@ -20,6 +20,10 @@
 -- package, so that the test suite reaches it, and the hold runs on any
 -- 'HoldRequests'.
 --
+-- What the link did with its session for the hold is a 'LinkDid', as in a
+-- round of "IDM.Navigator.Rounds" or "IDM.Navigator.Web.Rounds": import
+-- one of them qualified where both are in scope.
+--
 -- Setting the user level is interface, not strategy: the hold changes no
 -- setting of the machine, but the display shows the level too, and anyone
 -- there, or another session, may change it.
@@ -106,7 +110,7 @@ data HoldEventOn v e
     ExitNotLeft (NotLeft v)
   | -- | what the link did with its session for the hold, as
     -- "IDM.Navigator.Web.Link" reports it
-    HoldLink (LinkEventOn v Failure e)
+    LinkDid (LinkEventOn v Failure e)
   deriving (Show, Eq)
 
 type HoldEvent = HoldEventOn SessionView Ending
@@ -227,11 +231,11 @@ withFachmannOn rq report action =
 
 -- | What the link did with its session in a call, as the hold reports it.
 linked :: (HoldEventOn v e -> IO ()) -> Reply v Failure e a -> IO ()
-linked report = mapM_ (report . HoldLink) . replyBefore
+linked report = mapM_ (report . LinkDid) . replyBefore
 
 -- | A loss the request caused, as the hold reports it.
 dropped :: (HoldEventOn v e -> IO ()) -> Exchange v e a -> IO ()
-dropped report = mapM_ (report . HoldLink . SessionDropped) . exchangeEnded
+dropped report = mapM_ (report . LinkDid . SessionDropped) . exchangeEnded
 
 -- | The level before the first round, and where the hold stands with it.
 begin :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IO (Either (NotHeld v) (Since Double))
