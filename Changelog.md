@@ -328,7 +328,8 @@ Nothing has been released yet; this is the package as it stands.
   `navigator-10-dump-*.txt`.
 - `tools/webprobe.py`, which walks the web backend's pages, settings tree
   and graphs to a webapi capture, sending only reads. It files an answer
-  under the request it answers, as `IDM.Navigator.Web` matches them, so a
+  under the request it answers, as `IDM.Navigator.Web` matches them, and a
+  heating circuit's page by its `id`, a statistic by its `type`, so a
   late one is not taken for the next request's. A walk an error stops
   is written as far as it went, its `incomplete` naming the request in
   flight and the error, and the script exits 1. A capture that holds
