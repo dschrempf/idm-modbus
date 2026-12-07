@@ -40,6 +40,9 @@ import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), F
 import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Capture (WidthRead (..), scanCapture, value, watchLineOn, widthsCapture)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
+import IDM.Navigator.Cli (Unparsed (..))
+import qualified IDM.Navigator.Cli.Dump as Dump
+import qualified IDM.Navigator.Cli.Web as WebCli
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), Poll (..), ReadFailure (..), Sample (..), SessionView (..), defaultPoll, sampleOf, viewWritable)
 import qualified IDM.Navigator.Client as Client
@@ -97,7 +100,7 @@ main = do
   webLinks <- webLinkChecks
   signals <- signalChecks
   patterns <- getArgs
-  passed <- runChecks patterns (checks <> files <> drives <> cadences <> logs <> fixtures <> connections <> addresses <> idles <> writeArguments <> written <> listedTargets <> web <> links <> webLinks <> webRoundChecks <> signals)
+  passed <- runChecks patterns (checks <> files <> drives <> cadences <> logs <> fixtures <> connections <> addresses <> idles <> writeArguments <> readArguments <> written <> listedTargets <> web <> links <> webLinks <> webRoundChecks <> signals)
   if passed then putStrLn "all checks passed" else exitFailure
 
 -- | The checks of 'interruptOnSignals' on the test process itself, whose
@@ -328,6 +331,61 @@ writeArguments =
       Left u -> that ("expected " <> what <> ", got " <> show u) (kind u)
     notATarget = ("not a target", \case NotATarget _ -> True; _ -> False)
     notAValue = ("not a value", \case NotAValue _ _ -> True; _ -> False)
+
+-- | How @idm-dump@ and @idm-web@ read their arguments.
+readArguments :: [Check]
+readArguments =
+  [ ( "idm-dump reads a host and a mode",
+      do
+        expect (Dump.dumpArguments ["h"]) (Right (Host "h", Dump.Report Dump.Fitted))
+        expect (Dump.dumpArguments ["h", "--all"]) (Right (Host "h", Dump.Report Dump.Documented))
+        expect (Dump.dumpArguments ["h", "--json"]) (Right (Host "h", Dump.Capture))
+        expect (Dump.dumpArguments ["h", "--watch", "10", "1066", "1012"]) (Right (Host "h", Dump.Watch (Period 10) [register 1066, register 1012]))
+        expect (Dump.dumpArguments ["h", "--widths", "1534", "65534"]) (Right (Host "h", Dump.Widths [Address 1534, Address 65534]))
+    ),
+    ( "idm-dump refuses what fits no form, a period that is not positive, an address it cannot read",
+      do
+        mapM_ (\args -> expect (Dump.dumpArguments args) (Left Usage)) [[], ["h", "--watch", "10"], ["h", "--widths"], ["h", "--all", "--json"], ["h", "--bogus"]]
+        expect (Dump.dumpArguments ["h", "--watch", "0", "1000"]) (Left (Invalid "0: not a positive whole number of seconds"))
+        -- the period is read first
+        expect (Dump.dumpArguments ["h", "--watch", "x", "1"]) (Left (Invalid "x: not a positive whole number of seconds"))
+        expect (Dump.dumpArguments ["h", "--watch", "10", "1650"]) (Left (Invalid "1650: write-only"))
+        expect (Dump.dumpArguments ["h", "--watch", "10", "1"]) (Left (Invalid "1: not an address in the parameter list"))
+        expect (Dump.dumpArguments ["h", "--widths", "65535"]) (Left (Invalid "65535: not an address below 65535"))
+    ),
+    ( "idm-web reads a host and a mode",
+      do
+        expect (WebCli.webArguments ["h", "--status"]) (Right (Host "h", WebCli.Report))
+        expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [setting "4768", setting "5888"]))
+        expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (setting "4768")] WebCli.AsItIs))
+        expect (WebCli.webArguments ["h", "--enter-fachmann"]) (Right (Host "h", WebCli.Enter))
+        expect (WebCli.webArguments ["h", "--leave-fachmann"]) (Right (Host "h", WebCli.Leave))
+    ),
+    ( "idm-web --watch takes --reason and --fachmann in either order, each once, before the settings, which --reason makes optional",
+      do
+        let watching args = WebCli.webArguments (["h", "--watch", "10"] <> args)
+            both = Right (Host "h", WebCli.Watch (Period 10) [SystemOverview, SettingDetail (setting "4768")] WebCli.HoldFachmann)
+        expect (watching ["--reason", "--fachmann", "4768"]) both
+        expect (watching ["--fachmann", "--reason", "4768"]) both
+        expect (watching ["--reason"]) (Right (Host "h", WebCli.Watch (Period 10) [SystemOverview] WebCli.AsItIs))
+        expect (watching ["--fachmann", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (setting "4768")] WebCli.HoldFachmann))
+        expect (watching []) (Left Usage)
+        expect (watching ["--fachmann"]) (Left Usage)
+        expect (watching ["--reason", "--reason", "4768"]) (Left (Invalid "--reason: given twice"))
+        expect (watching ["--fachmann", "--reason", "--fachmann"]) (Left (Invalid "--fachmann: given twice"))
+        expect (watching ["4768", "--reason"]) (Left (Invalid "--reason: a flag goes before the settings"))
+        expect (watching ["--reason", "4768", "--fachmann"]) (Left (Invalid "--fachmann: a flag goes before the settings"))
+    ),
+    ( "idm-web refuses what fits no form, a period that is not positive, a setting id that is not a whole number from 0",
+      do
+        mapM_ (\args -> expect (WebCli.webArguments args) (Left Usage)) [[], ["h"], ["h", "--show"], ["h", "--status", "--show", "1"], ["h", "--watch"], ["h", "--bogus"]]
+        expect (WebCli.webArguments ["h", "--watch", "-1", "4768"]) (Left (Invalid "-1: not a positive whole number of seconds"))
+        expect (WebCli.webArguments ["h", "--show", "-1"]) (Left (Invalid "-1: not a setting id"))
+        expect (WebCli.webArguments ["h", "--watch", "10", "--reason", "x"]) (Left (Invalid "x: not a setting id"))
+    )
+  ]
+  where
+    setting = SettingId . T.pack
 
 -- | The checks that read the repository's files.
 scheduleFiles :: IO [Check]

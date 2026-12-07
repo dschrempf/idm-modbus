@@ -235,7 +235,9 @@ arrives, so no session holds what names the machine.
 Writing some registers wears out an EEPROM (a register's `Persistence`), so
 the cost is in the type of every target and every outcome rather than in an
 extra argument, and `idm-write` refuses an EEPROM target without `--eeprom`:
-the private sublibrary `cli` decides that, so that the test suite reaches it.
+the private sublibrary `cli` decides that, so that the test suite reaches it,
+and reads the arguments of `idm-dump` and `idm-web`, which services and
+scripts call, so that a change to them fails a check.
 A confirmed write says the register stored the value, not that the controller
 acts on it; checking that is the consumer's concern.
 

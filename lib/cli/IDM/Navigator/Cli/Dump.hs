@@ -1,0 +1,67 @@
+-- |
+-- Module      :  IDM.Navigator.Cli.Dump
+-- Description :  The arguments of idm-dump
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+--
+-- The arguments of @idm-dump@ as the run they ask for, or why they ask for
+-- none, without IO, so that the test suite reaches them.
+module IDM.Navigator.Cli.Dump
+  ( Mode (..),
+    Scope (..),
+    dumpArguments,
+  )
+where
+
+import IDM.Modbus.TCP (Address (..), Host (..))
+import IDM.Navigator.Cli (Unparsed (..), periodArg)
+import IDM.Navigator.Register (Register)
+import IDM.Navigator.Rounds (Period)
+import qualified IDM.Navigator.Table as Table
+import Text.Read (readMaybe)
+
+-- | What a run produces.
+data Mode
+  = -- | a line per register, for a person
+    Report Scope
+  | -- | the capture format of @captures\/navigator-10-scan-*.json@
+    Capture
+  | -- | the capture format of @captures\/navigator-10-watch-*.jsonl@: the
+    -- same registers, round after round, until interrupted
+    Watch Period [Register]
+  | -- | the capture format of @captures\/navigator-10-widths-*.json@: how
+    -- wide the registers at addresses the parameter list does not name are
+    Widths [Address]
+  deriving (Show, Eq)
+
+-- | Which registers to ask.
+data Scope
+  = -- | those the reference machine answered for
+    Fitted
+  | -- | every readable address in the parameter list
+    Documented
+  deriving (Show, Eq)
+
+-- | The host and the run the arguments ask for.
+dumpArguments :: [String] -> Either Unparsed (Host, Mode)
+dumpArguments args = case args of
+  [host] -> Right (Host host, Report Fitted)
+  [host, "--all"] -> Right (Host host, Report Documented)
+  [host, "--json"] -> Right (Host host, Capture)
+  (host : "--watch" : period : addrs@(_ : _)) ->
+    (,) (Host host) <$> (Watch <$> periodArg period <*> traverse registerArg addrs)
+  (host : "--widths" : addrs@(_ : _)) ->
+    (,) (Host host) . Widths <$> traverse addressArg addrs
+  _ -> Left Usage
+
+registerArg :: String -> Either Unparsed Register
+registerArg a = case Table.readableAt <$> (readMaybe a :: Maybe Integer) of
+  Just (Right r) -> Right r
+  Just (Left Table.WriteOnlyRegister) -> Left (Invalid (a <> ": write-only"))
+  _ -> Left (Invalid (a <> ": not an address in the parameter list"))
+
+-- | Any address; the one after it is read too, so the last cannot be 65535.
+addressArg :: String -> Either Unparsed Address
+addressArg a = case readMaybe a :: Maybe Integer of
+  Just n | n >= 0, n < 65535 -> Right (Address (fromInteger n))
+  _ -> Left (Invalid (a <> ": not an address below 65535"))

@@ -180,11 +180,16 @@ library schedule
     , time                <1.15
     , toml-parser         >=2.0 && <2.1
 
--- What idm-write decides before it connects, where the test suite reaches
--- it: the EEPROM consent above all.
+-- What the executables decide before they connect, where the test suite
+-- reaches it: their arguments, and idm-write's EEPROM consent above all.
 library cli
   import:          lib
-  exposed-modules: IDM.Navigator.Cli.Write
+  exposed-modules:
+    IDM.Navigator.Cli
+    IDM.Navigator.Cli.Dump
+    IDM.Navigator.Cli.Web
+    IDM.Navigator.Cli.Write
+
   hs-source-dirs:  lib/cli
   build-depends:
     , base        >=4.7 && <5
@@ -201,6 +206,7 @@ executable idm-dump
     , bytestring          <0.13
     , idm-modbus
     , idm-modbus:capture
+    , idm-modbus:cli
     , text                <2.2
 
 executable idm-drive
@@ -213,6 +219,7 @@ executable idm-drive
     , bytestring           <0.13
     , idm-modbus
     , idm-modbus:capture
+    , idm-modbus:cli
     , idm-modbus:schedule
     , text                 <2.2
     , time                 <1.15
@@ -228,6 +235,7 @@ executable idm-web
     , bytestring          <0.13
     , idm-modbus
     , idm-modbus:capture
+    , idm-modbus:cli
     , text                <2.2
     , time                <1.15
 
