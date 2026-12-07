@@ -19,10 +19,11 @@ passed; the machine was not contacted.
 
 ## Where it stands
 
-Built on 2026-12-07, in worktrees, one commit per item, each building and
-passing: B1 to B11, M1 to M6, T1 to T14, C2 to C7, O1 and O4 to O6. What
-remains is N1, C1 with O3, and O2, in [left-open.md](left-open.md), with
-what the build found. Its
+Closed on 2026-12-07: every item is built, in worktrees, one commit per item,
+each building and passing. B1 to B11, M1 to M6, T1 to T14, C2 to C7, O1 and
+O4 to O6 first, then what [left-open.md](left-open.md) held: O2 (1cf2058),
+N1 (6a4c041), and C1 with O3 (9f86133 to f0743e6). What the build found
+moved to entries of its own, which left-open.md names. Its
 answer to whether the fixes hold on the machine is the next run of
 `pv-control-of-74-and-88`, whose
 `next-run-tries-the-review-fixes-and-the-link.md` lists what to watch for.
@@ -38,6 +39,14 @@ Where the build went past a proposal:
 - T3: `NotWritableOn`, since `NotWritable` is a `Refusal` already.
 - M6: a missing maximum is `Infinity`, so `Range` keeps both bounds.
 - T13: one `error`, which N1 removes.
+- N1: `Failure` is indexed by its `Direction`, a GADT, rather than split
+  into a read's type and a write's, decided by the owner: a read's failure
+  holds no echo and a write's no count, and a failure shows as before, so
+  no capture changes. A consumer naming it needs `DataKinds`, and matching
+  it in a local binding `GADTs`.
+- C1: the checks print grouped by layer; `test/FakeController.hs` is the one
+  home of the `State` controller rounds and drives share, and
+  `test/Support.hs` holds what several groups share.
 - T12: a monotonic instant is a `NominalDiffTime` too, since an unspecified
   origin; a link's `idleLimit` is a `Maybe`, as the web's "never" was
   `1 / 0`; a schedule's round and the executables' periods stay whole
@@ -69,15 +78,8 @@ What the review found falls into five groups:
 
 ## Order of what remains
 
-1. **N1,** before idm-manager builds on the API: it changes a type it would
-   use.
-2. **C1 with O3,** alone: it moves every check.
-3. **O2,** any time.
-4. **What the build found,** as convenient; the web close's `Ending` and
-   4124's range first.
-
-The item closes once 1 to 3 are built; what the build found moves to todos
-or ideas of its own then.
+None. N1 and O2 were built side by side, then C1 with O3 alone. What the build found is in
+[left-open.md](left-open.md), each item with the entry it moved to.
 
 ## Decided
 
@@ -120,5 +122,5 @@ All on 2026-12-07, each as recommended, but for 9 and 10.
 - [types.md](types.md): T1 to T14, the vocabulary as a consumer meets it.
 - [checks-and-docs.md](checks-and-docs.md): C1 to C7, the suite and the tools;
   O1 to O6, what drifted in documents and notes.
-- [left-open.md](left-open.md): what remains, N1, decided while building,
-  and what the build found.
+- [left-open.md](left-open.md): what remained after the first build, N1,
+  decided while building, and what the build found, with where each went.
