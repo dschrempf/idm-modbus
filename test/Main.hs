@@ -1091,7 +1091,7 @@ checks =
             expect (Table.readableAt 1) (Left Table.Unlisted)
             expect (Table.readableAt 65536) (Left Table.Unlisted)
     ),
-    ( "a web watch renews the level 55 minutes from its entry, entering 30 s after the leave",
+    ( "the hold decides to renew the level 55 minutes from its entry, and to enter 30 s after the leave",
       let at level = decide CanWrite (Just level) . Holding (Tries 0)
        in do
             expect (at Fachmann (Entered (55 * 60 - 1))) Hold
@@ -1101,13 +1101,14 @@ checks =
             -- an entry of the watch that took late
             expect (at Fachmann (Tried 40)) Renew
     ),
-    ( "a web watch sends nothing at a Fachmann level it did not enter",
+    ( "the hold decides to send nothing at a Fachmann level it did not enter",
       let at = decide CanWrite (Just Fachmann) . Holding (Tries 0)
        in mapM_ (\since -> inCase (show since) (expect (at since) Hold)) [Unentered, Barred, Paused 30]
     ),
-    ( "a web watch renews the level only with a period shorter than the margin left of the sixty minutes",
+    ( "the hold renews in time only with a period shorter than the margin left of the sixty minutes, as its own",
       do
         expect (renewAfterSeconds + renewalMarginSeconds) (60 * 60)
+        that "the hold's period does not fit" (periodFits holdPeriodSeconds)
         that "a period a second shorter than the margin does not fit" (periodFits (renewalMarginSeconds - 1))
         that "a period of the margin fits" (not (periodFits renewalMarginSeconds))
     ),
@@ -1133,7 +1134,7 @@ checks =
               (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.Sent Customer Fachmann [])))))
               (Holding (Tries 0) (Entered 60))
     ),
-    ( "a web watch tries 30 s apart, gives up after three, and tries no more",
+    ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
       let failed = Untaken (AnsweredAt Customer)
           third = foldl (\h t -> afterTry t (holdingTries h) failed) (Holding (Tries 0) Unentered) [0, 30, 60 :: Double]
           sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40, Barred]
@@ -1151,13 +1152,13 @@ checks =
                 let h = Holding (Tries n) s
               ]
     ),
-    ( "a web watch claims the level after an entry that went out or may have, and not after one it did not send",
+    ( "the hold claims the level after an entry that went out or may have, and not after one it did not send",
       let sent after = Right (EntrySent (Level.Sent Customer after []))
        in do
             expect (map (claimAfter . attempt) [sent Fachmann, sent Customer, Left Web.NoAnswer]) [Held, Pending, Pending]
             expect (map (claimAfter . attempt) [Right (EntryDeclined 4), Right AlreadyFachmann]) (replicate 2 Unclaimed)
     ),
-    ( "a web watch tries nothing without a Writable, and says so once",
+    ( "the hold decides to try nothing without a Writable, and to say so once",
       let sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40]
           levels = [Nothing, Just Customer, Just Fachmann, Just (OtherLevel 4)]
        in do
