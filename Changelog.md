@@ -305,7 +305,11 @@ Nothing has been released yet; this is the package as it stands.
   where a phase states its PV, and the finals to 88, 4108 and 74 on every
   exit, SIGINT, SIGTERM and SIGHUP included. It prints one JSONL stream,
   the reads as `idm-dump --watch` prints them and a line per event, `begin`
-  with the pid and the schedule's text first and `end` with why last.
+  with the pid and the schedule's text first and `end` with why last. On
+  other software than the table describes it writes nothing and steps no
+  phase; each session it opens on one draws a warning on stderr that names
+  both, as `idm-dump` and `idm-web` do, and it reads on until a signal
+  stops it.
   `idm-drive --check SCHEDULE` prints the schedule's phases and connects to
   nothing.
 - The four executables write UTF-8 to stdout and stderr whatever the
