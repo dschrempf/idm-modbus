@@ -12,11 +12,11 @@ import Control.Monad (replicateM, when)
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
-import Data.Time (diffUTCTime, getZonedTime, zonedTimeToUTC)
-import GHC.Clock (getMonotonicTime)
+import Data.Time (NominalDiffTime, diffUTCTime, getZonedTime, zonedTimeToUTC)
 import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
 import IDM.Navigator.Client (SessionView (..), sampleOf)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..))
 import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, roundRequestsOn)
@@ -40,14 +40,14 @@ data Fake = Fake
     -- | latest first
     fakeClosed :: IORef [Int],
     -- | the link's waits, latest first
-    fakeSlept :: IORef [Double]
+    fakeSlept :: IORef [NominalDiffTime]
   }
 
 -- | When a request the fake answered began and ended, on the monotonic
 -- clock.
 data Done = Done
-  { doneStart :: Double,
-    doneEnd :: Double
+  { doneStart :: NominalDiffTime,
+    doneEnd :: NominalDiffTime
   }
 
 -- | How the fake answers a request on a session.
@@ -72,9 +72,9 @@ tableView = SessionView (Right (ModbusVersion major minor (case patch of Patch n
 newFake :: IO Fake
 newFake = Fake <$> newIORef 0 <*> newIORef 0 <*> newIORef False <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef []
 
--- | A link's requests of the fake, pausing the seconds given between an
+-- | A link's requests of the fake, pausing the time given between an
 -- answer and the next request.
-fakeRequests :: Fake -> Double -> Answers -> LinkRequests IO Int Int
+fakeRequests :: Fake -> NominalDiffTime -> Answers -> LinkRequests IO Int Int
 fakeRequests f pause answers =
   LinkRequests
     { linkSessions =
@@ -84,10 +84,10 @@ fakeRequests f pause answers =
             viewOf = id,
             endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
             idleFor = const (pure 0),
-            idleLimit = const 10,
+            idleLimit = const (Just 10),
             pauseBetween = const pause,
-            pacingClock = getMonotonicTime,
-            pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> threadDelay (ceiling (t * 1e6)),
+            pacingClock = monotonicNow,
+            pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> delayFor t,
             wallClock = getZonedTime
           },
       readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
@@ -97,12 +97,12 @@ fakeRequests f pause answers =
 -- | A request on a session, as the fake sees it.
 asking :: Fake -> Int -> IO (Either Failure a) -> IO (Either Failure a)
 asking f s act = do
-  start <- getMonotonicTime
+  start <- monotonicNow
   n <- atomicModifyIORef' (fakeInFlight f) (\k -> (k + 1, k + 1))
   when (n > 1) (writeIORef (fakeOverlapped f) True)
   r <- act `onException` (leave >> endWith Abandoned)
   leave
-  end <- getMonotonicTime
+  end <- monotonicNow
   atomicModifyIORef' (fakeDone f) (\ds -> (Done start end : ds, ()))
   case r of
     Left (Ended why) -> endWith why
@@ -113,12 +113,12 @@ asking f s act = do
     leave = atomicModifyIORef' (fakeInFlight f) (\k -> (k - 1, ()))
     endWith why = atomicModifyIORef' (fakeEnded f) (\es -> ((s, why) : es, ()))
 
--- | Answers every read with a register of 1 after the seconds given, and
+-- | Answers every read with a register of 1 after the time given, and
 -- confirms every write after them.
-answering :: Double -> Answers
+answering :: NominalDiffTime -> Answers
 answering t = Answers (const (wait >> pure (Right (B.pack [0, 1])))) (const (wait >> pure (Right ())))
   where
-    wait = threadDelay (ceiling (t * 1e6))
+    wait = delayFor t
 
 -- | Run in a thread of its own; the action given waits for its result.
 concurrently :: IO a -> IO (IO (Either SomeException a))
@@ -167,7 +167,7 @@ sentAfterWait = do
   link <- newLink (fakeRequests f 0 answers)
   other <- concurrently (readAt link register1100)
   takeMVar entered
-  asked <- getMonotonicTime
+  asked <- monotonicNow
   askedLocal <- getZonedTime
   r <- readRound (roundRequestsOn link) (const (pure ())) [register1100]
   _ <- other
@@ -178,8 +178,8 @@ sentAfterWait = do
         ([a], [d, _]) -> do
           that "the read is stamped before the other request ended" (sentMonotonic (askedTime a) >= doneEnd d)
           let waited = sentMonotonic (askedTime a) - asked
-              stamped = realToFrac (diffUTCTime (zonedTimeToUTC (sentLocal (askedTime a))) (zonedTimeToUTC askedLocal)) :: Double
-          that ("the local stamp is " <> show stamped <> " s after the ask, the monotonic one " <> show waited) (abs (stamped - waited) < 0.05)
+              stamped = diffUTCTime (zonedTimeToUTC (sentLocal (askedTime a))) (zonedTimeToUTC askedLocal)
+          that ("the local stamp is " <> show stamped <> " after the ask, the monotonic one " <> show waited) (abs (stamped - waited) < 0.05)
         _ -> Left ("not one read in the round, and two at the fake\n      got " <> show r)
     )
 

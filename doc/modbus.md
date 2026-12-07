@@ -117,7 +117,7 @@ Codes the manual does not print but the machine answers are in
 
 The Navigator stalls when polled hard, by the community's reports
 ([sources.md](sources.md#community-work)). The library paces single
-reads at `pollIntervalMicroseconds`. Watches here read a dozen registers
+reads at `pollInterval`. Watches here read a dozen registers
 every 10 s, one request each, for hours without a failure, two connections
 at once included.
 
@@ -126,7 +126,7 @@ at once included.
 The controller closes a connection 12.25 s after its last answer, with a
 FIN, and a request after that fails; a connection in use stays open for
 hours ([2026-11-24-modbus-closes-a-connection-idle-for-12-s](verification/2026-11-24-modbus-closes-a-connection-idle-for-12-s.md)).
-`pollIdleLimitMicroseconds` is how long a session may stay idle and still
+`pollIdleLimit` is how long a session may stay idle and still
 be asked, and `defaultPoll` sets it below that. A round of
 `IDM.Navigator.Rounds`, and the finals of `IDM.Navigator.Drive`, close a
 session idle longer and open another, which reads the software anew: a

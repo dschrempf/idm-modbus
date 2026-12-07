@@ -56,10 +56,9 @@ module IDM.Navigator.Web.Rounds
   )
 where
 
-import Control.Concurrent (threadDelay)
 import Data.Aeson (Value)
-import Data.Time (ZonedTime, getZonedTime)
-import GHC.Clock (getMonotonicTime)
+import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Rounds.Core (Every (..), Period (..))
 import qualified IDM.Navigator.Rounds.Core as Core
 import IDM.Navigator.Web (Query)
@@ -111,15 +110,14 @@ data RoundRequests m v = RoundRequests
   { -- | a query through the link
     askThrough :: Query -> m (WebReply v (Either Failure [Value])),
     localClock :: m ZonedTime,
-    -- | seconds
-    monotonicClock :: m Double,
-    -- | wait the seconds given, until the next round is due
-    sleepSeconds :: Double -> m ()
+    monotonicClock :: m NominalDiffTime,
+    -- | wait the time given, until the next round is due
+    sleepUntilDue :: NominalDiffTime -> m ()
   }
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
-roundRequestsOn link = RoundRequests (ask link) getZonedTime getMonotonicTime (threadDelay . round . (* 1e6))
+roundRequestsOn link = RoundRequests (ask link) getZonedTime monotonicNow delayFor
 
 -- | One round: ask every query given in order through the link, and report
 -- each as it is answered, after what the link did before it, and before a
@@ -188,7 +186,7 @@ rounds link = roundsWith (roundRequestsOn link)
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
 roundsWith requests report period needs =
-  Core.everyPeriod (monotonicClock requests) (sleepSeconds requests) period () $ \n () -> do
+  Core.everyPeriod (monotonicClock requests) (sleepUntilDue requests) period () $ \n () -> do
     let ns = dueAt n needs
     r <- readRound requests report (needed ns)
     Right () <$ mapM_ (handOver r) ns

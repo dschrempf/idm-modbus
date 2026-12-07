@@ -59,11 +59,10 @@ module IDM.Navigator.Web.Link
   )
 where
 
-import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, try)
 import Data.Aeson (Value)
 import Data.Time (getZonedTime)
-import GHC.Clock (getMonotonicTime)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web (Query (..), Status, status)
 import IDM.Navigator.Web.Level (Entry, EntryStep (..), Exit, enterAfterTheHour, enterOnce)
@@ -114,10 +113,10 @@ sessionRequests opening =
             viewOf = sessionView,
             endedOf = ended,
             idleFor = const (pure 0),
-            idleLimit = const (1 / 0),
+            idleLimit = const Nothing,
             pauseBetween = const 0,
-            pacingClock = getMonotonicTime,
-            pacingSleep = threadDelay . ceiling . (* 1e6),
+            pacingClock = monotonicNow,
+            pacingSleep = delayFor,
             wallClock = getZonedTime
           },
       askOn = Session.ask,
@@ -187,7 +186,7 @@ enterFachmann link = do
       Left e -> pure first {replyResult = Right x {exchangeResult = Left e}}
       Right (EntryDone e) -> pure first {replyResult = Right x {exchangeResult = Right e}}
       Right (HourTurnsIn t) -> do
-        threadDelay (ceiling (t * 1e6))
+        delayFor t
         second <- levelCall link writeEntryAfterTheHour
         pure second {replyBefore = replyBefore first <> replyBefore second}
 

@@ -77,7 +77,7 @@ the one connection each opened.
 
 ## After the fix
 
-A round now retires a session idle past `pollIdleLimitMicroseconds` and
+A round now retires a session idle past `pollIdleLimit` and
 opens another ([modbus.md](../modbus.md#an-idle-connection)). The same
 watches read every round: at 13 s, 1008 five times
 (`captures/navigator-10-watch-20.24-2608-2026-11-24-2216.jsonl`); at 20 s,

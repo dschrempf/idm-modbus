@@ -27,10 +27,10 @@ module IDM.Navigator.Write
   )
 where
 
-import Control.Concurrent (threadDelay)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client (Writable, writableSession)
 import IDM.Navigator.Client.Internal (Poll (..), Session (..))
+import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Register (Value)
 import IDM.Navigator.Target
 import IDM.Navigator.Write.Core
@@ -47,5 +47,5 @@ write w target = writeWith requests (targetCost target) (targetRegister target)
       Requests
         { requestRead = readRegisters conn (pollFunctionCode poll),
           requestWrite = writeRegisters conn,
-          requestPause = threadDelay (pollIntervalMicroseconds poll)
+          requestPause = delayFor (pollInterval poll)
         }

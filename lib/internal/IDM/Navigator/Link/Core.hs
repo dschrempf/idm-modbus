@@ -16,7 +16,7 @@
 -- Modbus, gives a consumer only that channel's typed requests. A channel
 -- states how its sessions open, end, idle and pace in a 'Sessions'; one
 -- that paces inside its own requests, as the web backend's does, pauses 0
--- here, and one that does not go idle has an infinite limit.
+-- here, and one that does not go idle has no limit.
 --
 -- A reply and an event carry a session's view, of type @v@, never the
 -- session itself, so that nothing reaches the session but through the link.
@@ -50,7 +50,7 @@ import Control.Concurrent.MVar (MVar, newMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, catch, displayException, mask, mask_, onException, throwIO)
 import Control.Monad (when)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
-import Data.Time (ZonedTime (..), zonedTimeToUTC)
+import Data.Time (NominalDiffTime, ZonedTime (..), zonedTimeToUTC)
 
 -- | What a link did with its session in a call, beside the request, on
 -- sessions viewed as @v@ that fail to open for reasons of type @o@ and end
@@ -66,9 +66,9 @@ data LinkEventOn v o e
     SessionOpeningThrew String
   | -- | why the session's connection ended; it is closed
     SessionDropped e
-  | -- | the session had been idle the seconds given, past its limit, and is
+  | -- | the session had been idle the time given, past its limit, and is
     -- closed before it is asked anything
-    SessionRetired v Double
+    SessionRetired v NominalDiffTime
   deriving (Show, Eq)
 
 -- | Why a request was not sent, on sessions viewed as @v@.
@@ -98,7 +98,7 @@ data Exchange v e a = Exchange
 data SentAt = SentAt
   { sentLocal :: ZonedTime,
     -- | 'pacingClock', for durations within the process
-    sentMonotonic :: Double
+    sentMonotonic :: NominalDiffTime
   }
   deriving (Show)
 
@@ -124,15 +124,16 @@ data Sessions m s v o e = Sessions
     viewOf :: s -> v,
     -- | why the session's connection ended, if it has
     endedOf :: s -> m (Maybe e),
-    -- | seconds since the session's last answer, or its opening
-    idleFor :: s -> m Double,
-    -- | the seconds a session may stay idle and still be asked
-    idleLimit :: s -> Double,
-    -- | the seconds from an answer to the next request
-    pauseBetween :: s -> Double,
-    -- | seconds, monotonic
-    pacingClock :: m Double,
-    pacingSleep :: Double -> m (),
+    -- | the time since the session's last answer, or its opening
+    idleFor :: s -> m NominalDiffTime,
+    -- | how long a session may stay idle and still be asked; 'Nothing' for
+    -- one that does not go idle
+    idleLimit :: s -> Maybe NominalDiffTime,
+    -- | the time from an answer to the next request
+    pauseBetween :: s -> NominalDiffTime,
+    -- | the monotonic clock
+    pacingClock :: m NominalDiffTime,
+    pacingSleep :: NominalDiffTime -> m (),
     -- | the local time, which stamps a request as it is sent
     wallClock :: m ZonedTime
   }
@@ -142,7 +143,7 @@ data Sessions m s v o e = Sessions
 data LinkState s o e = LinkState
   { stateSession :: Maybe s,
     -- | when the last request returned, by 'pacingClock'
-    stateLastAnswer :: Maybe Double,
+    stateLastAnswer :: Maybe NominalDiffTime,
     -- | what the calls an exception ended did, oldest first
     statePending :: [LinkEventOn s o e]
   }
@@ -216,9 +217,11 @@ stepCommitting rq commit st0 request = do
       Just s -> endedOf rq s >>= maybe (pure st) (\why -> without st s [SessionDropped why])
     retireIdle st = case stateSession st of
       Nothing -> pure st
-      Just s -> do
-        idle <- idleFor rq s
-        if idle > idleLimit rq s then without st s [SessionRetired s idle] else pure st
+      Just s -> case idleLimit rq s of
+        Nothing -> pure st
+        Just limit -> do
+          idle <- idleFor rq s
+          if idle > limit then without st s [SessionRetired s idle] else pure st
     ensureOpen st = case stateSession st of
       Just _ -> pure st
       Nothing -> do

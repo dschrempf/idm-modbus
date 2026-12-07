@@ -33,6 +33,7 @@ where
 import Data.Bifunctor (first)
 import qualified Data.List.NonEmpty as NE
 import Data.Maybe (fromMaybe, isJust)
+import Data.Time (NominalDiffTime)
 import IDM.Navigator.Drive (Command (..))
 import IDM.Navigator.Register (Cost (..), Reading (..), Value (..))
 import IDM.Navigator.Schedule
@@ -49,8 +50,8 @@ data Observation = Observation
   }
   deriving (Show, Eq)
 
--- | Seconds on the monotonic clock.
-newtype Instant = Instant Double
+-- | An instant on the monotonic clock.
+newtype Instant = Instant NominalDiffTime
   deriving (Show, Eq, Ord)
 
 -- | 1100, @Status Verdichter 1@, by the labels of its codes.
@@ -169,7 +170,7 @@ step s p o = case (progressStart p, observedCompressor o) of
                in (Progress start (Just c'), begun <> advanced <> es, Right cs)
 
 -- | Ends phases until one runs on; Nothing where the last ended.
-advance :: Period -> Maybe Instant -> Instant -> Current -> ([Event], Maybe Current)
+advance :: Seconds -> Maybe Instant -> Instant -> Current -> ([Event], Maybe Current)
 advance r start now c
   | ended = case currentLater c of
       next : later ->
@@ -185,14 +186,14 @@ advance r start now c
       For span' -> passed r span' (currentBegan c) now
 
 -- | The current phase's commands, in the order they go out.
-commands :: Period -> Observation -> Bool -> Current -> (Current, [Event], [Command])
+commands :: Seconds -> Observation -> Bool -> Current -> (Current, [Event], [Command])
 commands r o fresh c = (c', es, target <> surplus)
   where
     ph = currentPhase c
     now = observedAt o
     target = [Command PvTarget (Real t) | fresh, Just t <- [phaseTarget ph]]
     limit = [Command HeatPumpPowerLimit (Real l) | Just l <- [phaseLimit ph]]
-    every = fromMaybe (let Period n = r in Seconds n) (phaseEvery ph)
+    every = fromMaybe r (phaseEvery ph)
     due = maybe True (\t -> passed r every t now) (currentWrote c)
     wrote = c {currentWrote = Just now}
     (c', es, surplus)
@@ -219,8 +220,8 @@ finalCommands f =
   ]
 
 -- | Whether a span from one round has passed by another; see 'step'.
-passed :: Period -> Seconds -> Instant -> Instant -> Bool
-passed (Period p) (Seconds n) (Instant from) (Instant to) =
+passed :: Seconds -> Seconds -> Instant -> Instant -> Bool
+passed (Seconds p) (Seconds n) (Instant from) (Instant to) =
   to - from >= (fromIntegral periods - 0.5) * fromIntegral p
   where
     periods = (n + p - 1) `div` p

@@ -21,7 +21,7 @@ module IDM.Modbus.TCP.Internal
     connect,
     openFirst,
     disconnect,
-    idleSeconds,
+    idleTime,
     endedWith,
     FunctionCode (..),
     Address (..),
@@ -50,12 +50,12 @@ import Control.Exception (IOException, bracket, bracketOnError, onException, try
 import Data.Bits ((.&.), (.|.))
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
+import Data.Time (NominalDiffTime)
 import Data.Word (Word16, Word8)
-import GHC.Clock (getMonotonicTime)
+import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
 import Language.Haskell.TH.Syntax (Lift)
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
-import System.Timeout (timeout)
 
 -- | A host name or a numeric address, as the resolver takes it. A name is
 -- resolved outside the 'Patience'.
@@ -73,11 +73,11 @@ newtype UnitId = UnitId Word8
 
 -- | How long connecting, or one request, may take. A stalled Navigator does not
 -- signal at all, and the socket has no timeout of its own.
-newtype Patience = Patience {patienceMicroseconds :: Int}
+newtype Patience = Patience {patienceLimit :: NominalDiffTime}
   deriving (Show, Eq)
 
 defaultPatience :: Patience
-defaultPatience = Patience 5000000
+defaultPatience = Patience 5
 
 -- | The address of a register, the number the parameter list prints and the
 -- request carries as it is, with no offset: 74 is sent as 74.
@@ -201,8 +201,8 @@ data Connection = Connection
     -- | why the connection ended, if it has
     connectionEnded :: IORef (Maybe Ending),
     -- | when the last answer arrived, or the connection opened, on the
-    -- monotonic clock, in seconds
-    connectionLastAnswer :: IORef Double
+    -- monotonic clock
+    connectionLastAnswer :: IORef NominalDiffTime
   }
 
 -- | Open a connection, run an action, close it again.
@@ -220,16 +220,17 @@ withConnection patience host port unit = bracket (connect patience host port uni
 -- once, one that does not answer at all spends what is left of it.
 --
 -- The patience does not bound resolving a name: 'N.getAddrInfo' is a safe
--- foreign call, which 'timeout' cannot interrupt, so a resolver that hangs
--- holds 'connect' until it returns. A numeric address needs no resolver.
+-- foreign call, which 'System.Timeout.timeout' cannot interrupt, so a
+-- resolver that hangs holds 'connect' until it returns. A numeric address
+-- needs no resolver.
 connect :: Patience -> Host -> Port -> UnitId -> IO Connection
 connect patience (Host host) (Port port) unit = do
   opened <-
-    timeout (patienceMicroseconds patience) $
+    timeoutAfter (patienceLimit patience) $
       N.getAddrInfo (Just hints) (Just host) (Just (show port)) >>= openFirst host
   case opened of
     Nothing -> ioError (userError ("connecting to " <> host <> " timed out"))
-    Just sock -> Connection sock unit patience <$> newIORef 1 <*> newIORef Nothing <*> (getMonotonicTime >>= newIORef)
+    Just sock -> Connection sock unit patience <$> newIORef 1 <*> newIORef Nothing <*> (monotonicNow >>= newIORef)
   where
     hints = N.defaultHints {N.addrSocketType = N.Stream}
 
@@ -255,11 +256,11 @@ disconnect conn = do
   atomicModifyIORef' (connectionEnded conn) (\e -> (e <|> Just Closed, ()))
   N.close (connectionSocket conn)
 
--- | Seconds since the last answer arrived, or, where none has, since the
+-- | The time since the last answer arrived, or, where none has, since the
 -- connection opened. A Navigator closes a connection idle for some seconds
 -- (@doc\/modbus.md@), and a request after that fails.
-idleSeconds :: Connection -> IO Double
-idleSeconds conn = (-) <$> getMonotonicTime <*> readIORef (connectionLastAnswer conn)
+idleTime :: Connection -> IO NominalDiffTime
+idleTime conn = (-) <$> monotonicNow <*> readIORef (connectionLastAnswer conn)
 
 -- | Why the connection ended, if it has: a request's failure, an exception
 -- that interrupted one, or 'disconnect'.
@@ -344,7 +345,7 @@ transact conn pdu parse =
       received <-
         exchange conn adu
           `onException` (writeIORef (connectionEnded conn) (Just Abandoned) >> disconnect conn)
-      either (const (pure ())) (const (getMonotonicTime >>= writeIORef (connectionLastAnswer conn))) received
+      either (const (pure ())) (const (monotonicNow >>= writeIORef (connectionLastAnswer conn))) received
       let result = either (Left . Ended) (parse (TransactionId tid)) received
       case result of
         Left (Ended e) -> do
@@ -358,7 +359,7 @@ transact conn pdu parse =
 -- | Send a request and receive a frame, header and body.
 exchange :: Connection -> B.ByteString -> IO (Either Ending B.ByteString)
 exchange conn adu = do
-  r <- try (timeout (patienceMicroseconds (connectionPatience conn)) (NB.sendAll (connectionSocket conn) adu >> receive))
+  r <- try (timeoutAfter (patienceLimit (connectionPatience conn)) (NB.sendAll (connectionSocket conn) adu >> receive))
   pure $ case r of
     Left e -> Left (Lost (show (e :: IOException)))
     Right Nothing -> Left NoAnswer

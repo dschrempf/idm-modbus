@@ -14,6 +14,7 @@ module IDM.Navigator.Client.Internal
   )
 where
 
+import Data.Time (NominalDiffTime)
 import Data.Word (Word8)
 import IDM.Modbus.TCP.Internal (Connection, ExceptionCode, FunctionCode (..), UnitId)
 import IDM.Navigator.Software (ModbusVersion)
@@ -26,11 +27,11 @@ import IDM.Navigator.Software (ModbusVersion)
 data Poll = Poll
   { pollFunctionCode :: FunctionCode,
     -- | pause between requests
-    pollIntervalMicroseconds :: Int,
+    pollInterval :: NominalDiffTime,
     -- | how long a session may stay idle and still be asked, under the time
     -- after which the controller closes it (@doc\/modbus.md@); a link
     -- opens a new one instead
-    pollIdleLimitMicroseconds :: Int
+    pollIdleLimit :: NominalDiffTime
   }
   deriving (Show, Eq)
 
@@ -38,8 +39,8 @@ defaultPoll :: Poll
 defaultPoll =
   Poll
     { pollFunctionCode = ReadHoldingRegisters,
-      pollIntervalMicroseconds = 150000,
-      pollIdleLimitMicroseconds = 10000000
+      pollInterval = 0.15,
+      pollIdleLimit = 10
     }
 
 -- | A connection, and the software the controller ran when it was made.
@@ -50,7 +51,7 @@ defaultPoll =
 --
 -- The controller closes a connection that has been idle for some seconds, so
 -- a session held between requests further apart is lost at the next one;
--- 'IDM.Navigator.Client.sessionIdleSeconds' says how long it has been idle,
+-- 'IDM.Navigator.Client.sessionIdleTime' says how long it has been idle,
 -- and "IDM.Navigator.Link" retires it and opens a new one in its place.
 data Session = Session
   { sessionConnection :: Connection,

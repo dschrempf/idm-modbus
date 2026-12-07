@@ -62,14 +62,13 @@ module IDM.Navigator.Drive
   )
 where
 
-import Control.Concurrent (threadDelay)
 import Control.Exception (SomeException, mask, mask_, throwIO, try)
 import Control.Monad (void)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Maybe (isNothing)
-import Data.Time (ZonedTime, getZonedTime)
-import GHC.Clock (getMonotonicTime)
+import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Navigator.Client (OpenFailure, Session, SessionView)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), linkOpenings, readAt, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
 import IDM.Navigator.Rounds
@@ -128,9 +127,9 @@ type DriveEvent = DriveEventOn SessionView
 data Reopening = Reopening
   { -- | the sessions the finals open at most
     reopenings :: Int,
-    -- | seconds before each opening of the finals, and after a session they
-    -- lost
-    reopeningPause :: Double
+    -- | the time before each opening of the finals, and after a session
+    -- they lost
+    reopeningPause :: NominalDiffTime
   }
   deriving (Show, Eq)
 
@@ -153,10 +152,8 @@ data DriveRequests s v = DriveRequests
     -- written through
     driveLink :: LinkOn s v,
     driveLocalClock :: IO ZonedTime,
-    -- | seconds
-    driveMonotonicClock :: IO Double,
-    -- | seconds
-    sleepFor :: Double -> IO ()
+    driveMonotonicClock :: IO NominalDiffTime,
+    sleepFor :: NominalDiffTime -> IO ()
   }
 
 -- | The requests of a drive through the link given.
@@ -165,8 +162,8 @@ driveRequestsOn link =
   DriveRequests
     { driveLink = link,
       driveLocalClock = getZonedTime,
-      driveMonotonicClock = getMonotonicTime,
-      sleepFor = \t -> threadDelay (round (t * 1e6))
+      driveMonotonicClock = monotonicNow,
+      sleepFor = delayFor
     }
 
 -- | 'driveWith' on the controller, on a link of its own, whose session is

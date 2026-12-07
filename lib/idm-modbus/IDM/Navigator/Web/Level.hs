@@ -36,15 +36,15 @@ module IDM.Navigator.Web.Level
     enterOnce,
     enterAfterTheHour,
     leaveFachmann,
-    settleMicroseconds,
+    settleTime,
   )
 where
 
-import Control.Concurrent (threadDelay)
 import Data.Aeson (Value, object, (.=))
 import Data.List (find)
 import Data.Text (Text)
-import Data.Time (LocalTime (..), TimeOfDay (..), toGregorian)
+import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), toGregorian)
+import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Connection (Failure (..), Pace (..), andThen, drain, paceOf)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
@@ -64,19 +64,19 @@ fachmannCode t = foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 1
 
 -- | Enter the Fachmann level with the code of the controller's clock, from
 -- Kunde only. Near the hour it waits for the hour to turn first, at most
--- 'paceIntervalMicroseconds' and twice 'pacePatienceMicroseconds'.
+-- 'paceInterval' and twice 'pacePatience'.
 enterFachmann :: Writable -> IO (Either Failure Entry)
 enterFachmann w = andThen (enterOnce w) $ \case
-  HourTurnsIn t -> threadDelay (ceiling (t * 1e6)) >> enterAfterTheHour w
+  HourTurnsIn t -> delayFor t >> enterAfterTheHour w
   EntryDone e -> pure (Right e)
 
 -- | What 'enterOnce' came to.
 data EntryStep
-  = -- | the hour turns in the seconds given, too soon for a code spelled from
+  = -- | the hour turns in the time given, too soon for a code spelled from
     -- the status just read: it could arrive after the hour, when it is the
     -- previous hour's. Nothing was sent; 'enterAfterTheHour' sends it once
     -- the hour has turned.
-    HourTurnsIn Double
+    HourTurnsIn NominalDiffTime
   | EntryDone Entry
   deriving (Show, Eq)
 
@@ -91,8 +91,8 @@ enterOnce w = andThen (askStatus s) $ \st ->
    in if left > margin then fmap EntryDone <$> enterAt s st else pure (Right (HourTurnsIn left))
   where
     s = writableSession w
-    Pace {paceIntervalMicroseconds = interval, pacePatienceMicroseconds = patience} = paceOf (sessionLink s)
-    margin = fromIntegral (interval + 2 * patience) / 1e6
+    Pace {paceInterval = interval, pacePatience = patience} = paceOf (sessionLink s)
+    margin = interval + 2 * patience
 
 -- | 'enterFachmann' once the hour has turned after 'HourTurnsIn': with the
 -- code of the status it reads, however close the hour.
@@ -121,8 +121,8 @@ enterAt s before =
   where
     SettingId codeEntry = n2CodeEntryExpert
 
--- | Seconds until the clock reaches the next full hour.
-untilTheHour :: LocalTime -> Double
+-- | The time until the clock reaches the next full hour.
+untilTheHour :: LocalTime -> NominalDiffTime
 untilTheHour t = 3600 - realToFrac (fromIntegral (todMin tod * 60) + todSec tod)
   where
     tod = localTimeOfDay t
@@ -161,7 +161,7 @@ leaveFachmann w = andThen (askStatus s) $ \before ->
 -- 'Left' only where the request did not go out.
 change :: Session -> UserLevel -> Value -> IO (Either Failure LevelSent)
 change s before request =
-  drain (sessionLink s) request settleMicroseconds >>= \case
+  drain (sessionLink s) request settleTime >>= \case
     Left f@(Unsent _) -> pure (Left f)
     responses -> do
       -- after a request that ended the session, this fails unsent at once
@@ -170,5 +170,5 @@ change s before request =
 
 -- | How long to listen after a change before asking for the level. The web
 -- interface asks for the notifications a second after acknowledging one.
-settleMicroseconds :: Int
-settleMicroseconds = 1000000
+settleTime :: NominalDiffTime
+settleTime = 1

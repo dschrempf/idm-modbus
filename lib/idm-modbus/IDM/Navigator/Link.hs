@@ -63,12 +63,11 @@ module IDM.Navigator.Link
   )
 where
 
-import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, try)
 import Data.Time (getZonedTime)
-import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP (Ending)
-import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleSeconds, sessionPoll, sessionView, writable)
+import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleTime, sessionPoll, sessionView, writable)
+import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Register (Register, Value)
 import IDM.Navigator.Target (Target)
@@ -103,18 +102,16 @@ sessionRequests opening =
             closeSession = close,
             viewOf = sessionView,
             endedOf = ended,
-            idleFor = sessionIdleSeconds,
-            idleLimit = seconds . pollIdleLimitMicroseconds . sessionPoll,
-            pauseBetween = seconds . pollIntervalMicroseconds . sessionPoll,
-            pacingClock = getMonotonicTime,
-            pacingSleep = threadDelay . ceiling . (* 1e6),
+            idleFor = sessionIdleTime,
+            idleLimit = Just . pollIdleLimit . sessionPoll,
+            pauseBetween = pollInterval . sessionPoll,
+            pacingClock = monotonicNow,
+            pacingSleep = delayFor,
             wallClock = getZonedTime
           },
       readSample = readOne,
       writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable
     }
-  where
-    seconds = (/ 1e6) . fromIntegral
 
 -- | One read, as a link makes it under its lock, from the state given to the
 -- state after it, for the test suite: only the package makes a state.
