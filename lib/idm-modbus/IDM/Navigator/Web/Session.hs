@@ -14,6 +14,10 @@
 -- What the backend answers depends on the user level the controller stands
 -- at; nothing here raises it.
 --
+-- A session judges against the one table, "IDM.Navigator.Table", whatever
+-- controller it reaches: 'writable' and 'viewWritable' compare the software
+-- it read with the table's.
+--
 -- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware', 'Unread', 'Failure' and 'Ending' share their names with
