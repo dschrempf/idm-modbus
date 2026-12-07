@@ -29,6 +29,7 @@ module IDM.Modbus.TCP
     ExceptionCode (..),
     exceptionCode,
     exceptionByte,
+    Direction (..),
     Failure (..),
     Ending (..),
     TransactionId (..),

@@ -25,7 +25,11 @@ Nothing has been released yet; this is the package as it stands.
   `ConnectionClosed`, `Lost`, `Abandoned` where an exception interrupted
   the request, or `Closed` where the connection was closed at this end
   before any request ended it. `readRegisters`
-  returns a socket error as a `Failure` rather than throwing it.
+  returns a socket error as a `Failure` rather than throwing it. `Failure`
+  is indexed by the `Direction` of its request, `Reading` or `Writing`:
+  `UnexpectedCount` is a read's only and `UnexpectedEcho` a write's only,
+  so a caller matching on a read's failure, a `Sample`'s or the check
+  before an EEPROM write, has no echo to handle, and on a write's no count.
   `exceptionCode` and `exceptionByte` turn an `ExceptionCode` into its
   number and back, so a record of a refusal round-trips.
   Connecting, the framing and the requests are in
@@ -125,8 +129,8 @@ Nothing has been released yet; this is the package as it stands.
   `probe` read; `readAddress` reads any address at any width, as a width
   probe asks; `sampleOf` makes a `Sample` from what a read returned on a
   session of the `SessionView` given. A `Sample` holds an `Answer` or a
-  `ReadFailure`: `ReadFailed`, the wire's `Failure`, or `WidthDiffers`,
-  bytes not as wide as the register, which a replay of a capture made
+  `ReadFailure`: `ReadFailed`, the wire's `Failure` of a read, or
+  `WidthDiffers`, bytes not as wide as the register, which a replay of a capture made
   before the table changed a width meets, and which it keeps. `Answer`,
   `ReadFailure` and `Sample` have `Show` and `Eq`. A `Sample` is decoded by the table
   whatever the software, and its `sampleAgreement`, the `viewAgreement` of

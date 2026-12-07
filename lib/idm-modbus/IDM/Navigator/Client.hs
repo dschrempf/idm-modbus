@@ -1,3 +1,5 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
 
 -- |
@@ -162,7 +164,7 @@ readSoftware conn poll = do
 
 -- | Why a read of the version failed: the connection ended, or the
 -- controller answered something other than the register.
-unreadOf :: Failure -> Either Ending Unread
+unreadOf :: Failure 'Reading -> Either Ending Unread
 unreadOf f = case f of
   Ended why -> Left why
   Unsent why -> Left why
@@ -171,8 +173,6 @@ unreadOf f = case f of
   UnexpectedFunctionCode c -> Right (UnreadFunctionCode c)
   UnexpectedUnit u -> Right (UnreadUnit u)
   UnexpectedCount n -> Right (UnreadCount n)
-  -- only a write's acknowledgement is read as an echo
-  UnexpectedEcho _ -> error "IDM.Navigator.Client.unreadOf: a read answered as a write"
 
 -- | A session on the software the table describes; see 'writable'.
 newtype Writable = Writable {writableSession :: Session}
@@ -196,7 +196,7 @@ data Answer = Answer
 -- | Why a sample holds no answer.
 data ReadFailure
   = -- | the read failed, as the wire says
-    ReadFailed Failure
+    ReadFailed (Failure 'Reading)
   | -- | the read returned these bytes, in wire order, but not as many as the
     -- register's datatype occupies. A live read cannot return them, since a
     -- read asks for that width; a replay of a capture made before the table
@@ -230,13 +230,13 @@ readOne s reg = sampleOf (sessionView s) reg <$> readAddress s (registerAddress 
 -- | Read the registers at an address, the table's or not, by the session's
 -- function code: the bytes in wire order, or the failure. What tells the
 -- width of a register the parameter list does not name.
-readAddress :: Session -> Address -> Quantity -> IO (Either Failure B.ByteString)
+readAddress :: Session -> Address -> Quantity -> IO (Either (Failure 'Reading) B.ByteString)
 readAddress s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
 
 -- | What a register said, from what its read returned on a session of the
 -- view given: the bytes in wire order, or the failure. A replay builds the
 -- view from the software its capture recorded.
-sampleOf :: SessionView -> Register -> Either Failure B.ByteString -> Sample
+sampleOf :: SessionView -> Register -> Either (Failure 'Reading) B.ByteString -> Sample
 sampleOf view reg raw =
   Sample
     { sampleRegister = reg,

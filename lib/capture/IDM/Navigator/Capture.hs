@@ -1,3 +1,4 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- |
@@ -53,7 +54,7 @@ import qualified Data.ByteString as B
 import Data.ByteString.Builder (Builder)
 import Data.List (intersperse)
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
-import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
+import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..))
 import IDM.Navigator.Link (SentAt (..))
 import IDM.Navigator.Register
@@ -88,7 +89,7 @@ data WidthRead = WidthRead
   { widthAddress :: Address,
     -- | how many registers were asked for from the address
     widthQuantity :: Quantity,
-    widthResult :: Either Failure B.ByteString
+    widthResult :: Either (Failure 'Reading) B.ByteString
   }
 
 -- | A widths capture: the software the session read, and its reads, bytes
@@ -156,11 +157,11 @@ readFields reg result =
 -- @exception@, or the read itself went wrong, the status @error@, which says
 -- nothing about the address. An unfitted option answers 2,
 -- @IllegalDataAddress@, and the capture is where that is shown.
-statusFields :: Maybe (Either Failure a) -> [(Key, Encoding)]
+statusFields :: Maybe (Either (Failure d) a) -> [(Key, Encoding)]
 statusFields result = statusOf (first refusalOf <$> result)
 
 -- | The exception the machine refused with, where a failure is a refusal.
-refusalOf :: Failure -> Maybe ExceptionCode
+refusalOf :: Failure d -> Maybe ExceptionCode
 refusalOf f = case f of
   DeviceException e -> Just e
   _ -> Nothing
