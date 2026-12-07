@@ -55,7 +55,8 @@ Nothing has been released yet; this is the package as it stands.
   unless the width measured contradicts its datatype. It refuses a scan or
   webapi capture read on other software than the table describes, and
   generates `IDM.Navigator.Target`. Where it refuses an input, a target
-  among them, it writes none of the three files. Without the PDF it carries
+  among them, it writes none of the three files. It prints each register
+  whose name differs from the table it replaces. Without the PDF it carries
   the manual's rows and enumerations over from the two TSVs, so that a
   target, a measured code or a join can be added where the manual is not at
   hand.
