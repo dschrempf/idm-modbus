@@ -20,6 +20,9 @@ import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
+import IDM.Navigator.Cli (Unparsed (..))
+import qualified IDM.Navigator.Cli as Cli
+import IDM.Navigator.Cli.Web (Hold (..), Mode (..), webArguments)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
@@ -34,25 +37,6 @@ import System.Environment (getArgs, getProgName, lookupEnv)
 import System.Exit (exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
-import Text.Read (readMaybe)
-
-data Mode
-  = -- | the user level, the controller's clock, the notices standing
-    Report
-  | -- | settings, read for a person
-    Show [SettingId]
-  | -- | the capture format of @captures\/navigator-10-webwatch-*.jsonl@:
-    -- a line per query of a round
-    Watch Period [Query] Hold
-  | Enter
-  | Leave
-
--- | What a watch does about the user level.
-data Hold
-  = -- | nothing: it reads at whatever level the controller is at
-    AsItIs
-  | -- | it enters the Fachmann level, renews it, and leaves it on every exit
-    HoldFachmann
 
 -- | Where the PIN comes from, so that it stays out of the shell history and
 -- the process list.
@@ -64,49 +48,12 @@ main = do
   -- names and units are German, which a locale such as C cannot encode
   mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
-  (host, mode) <- case args of
-    (h : rest) -> (,) (Host h) <$> modeArg rest
-    [] -> usage
+  (host, mode) <- case webArguments args of
+    Right parsed -> pure parsed
+    Left Usage -> usage
+    Left (Invalid e) -> die e
   pin <- lookupEnv pinVariable >>= maybe (die (pinVariable <> " is not set")) (pure . Pin)
   run host pin mode
-
-modeArg :: [String] -> IO Mode
-modeArg args = case args of
-  ["--status"] -> pure Report
-  ("--show" : ids@(_ : _)) -> Show <$> traverse settingArg ids
-  ("--watch" : period : rest) -> do
-    p <- periodArg period
-    (queries, hold) <- watchArgs rest
-    pure (Watch p queries hold)
-  ["--enter-fachmann"] -> pure Enter
-  ["--leave-fachmann"] -> pure Leave
-  _ -> usage
-
-periodArg :: String -> IO Period
-periodArg a = case readMaybe a of
-  Just n | n > 0 -> pure (Period n)
-  _ -> die (a <> ": not a positive whole number of seconds")
-
--- | The reason is asked first in a round, and makes the settings optional.
-watchArgs :: [String] -> IO ([Query], Hold)
-watchArgs = flags [] AsItIs
-  where
-    -- the flags come in either order, each at most once
-    flags reason hold args = case args of
-      ("--reason" : rest) | null reason -> flags [SystemOverview] hold rest
-      ("--fachmann" : rest) | AsItIs <- hold -> flags reason HoldFachmann rest
-      (f : _) | f `elem` watchFlags -> die (f <> ": given twice")
-      ids
-        | null ids && null reason -> usage
-        | f : _ <- filter (`elem` watchFlags) ids -> die (f <> ": a flag goes before the settings")
-        | otherwise -> (\qs -> (reason <> qs, hold)) <$> traverse (fmap SettingDetail . settingArg) ids
-    watchFlags = ["--reason", "--fachmann"]
-
-settingArg :: String -> IO SettingId
-settingArg a = case readMaybe a :: Maybe Int of
-  -- the controller names a setting in its answer as it spells the id
-  Just n | n >= 0 -> pure (SettingId (T.pack (show n)))
-  _ -> die (a <> ": not a setting id")
 
 usage :: IO a
 usage = do
@@ -155,7 +102,7 @@ run host pin mode = case mode of
       printf "software    %s\n" (softwareLine (sessionSoftware s))
       case m of
         Report -> do
-          warn (sessionView s)
+          Cli.warnWeb (sessionView s)
           st <- askStatus s >>= orDie
           printf "user level  %s\nclock       %s\nprotocol    %d\n" (levelText (statusUserLevel st)) (show (statusClock st)) (statusProtocol st)
           standing <- askNotifications s >>= orDie
@@ -166,7 +113,7 @@ run host pin mode = case mode of
             [] -> putStrLn "reason      none"
             rs -> mapM_ (printf "reason      %s\n" . reasonText) rs
         Show ids -> do
-          warn (sessionView s)
+          Cli.warnWeb (sessionView s)
           refused <- concat <$> traverse (showSetting s) ids
           if null refused then pure () else exitFailure
         Enter -> writableOrDie s >>= enterFachmann >>= either (die . nothingSent) pure >>= reportEntry
@@ -191,11 +138,6 @@ softwareLine = either (\u -> "not read: " <> show u) (T.unpack . webVersionText)
 
 mismatch :: Mismatch Unread WebVersion -> String
 mismatch = T.unpack . mismatchText (T.pack . show) webVersionText navigator10Software
-
--- | On the terminal, both versions, where the session read another software
--- than the table describes.
-warn :: SessionView -> IO ()
-warn = either (hPutStrLn stderr . ("warning: " <>) . mismatch) pure . viewWritable
 
 writableOrDie :: Session -> IO Writable
 writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . writable
@@ -320,7 +262,7 @@ roundEvent e = case e of
 -- other software than the table describes.
 linkEvent :: LinkEvent -> IO ()
 linkEvent l = case l of
-  SessionOpened v -> warn v
+  SessionOpened v -> Cli.warnWeb v
   SessionNotOpened why -> complain (failureText why)
   SessionOpeningThrew what -> complain what
   SessionDropped _ -> pure ()

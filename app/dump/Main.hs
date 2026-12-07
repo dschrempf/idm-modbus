@@ -13,74 +13,28 @@ import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, openFailureText, scanCapture, watchLine, widthsCapture)
+import IDM.Navigator.Cli (Unparsed (..), warn)
+import IDM.Navigator.Cli.Dump (Mode (..), Scope (..), dumpArguments)
 import IDM.Navigator.Client
 import IDM.Navigator.Link (LinkEventOn (..), withLink)
 import IDM.Navigator.Register
-import IDM.Navigator.Rounds (Period (..), RoundEventOn (..), need, rounds)
-import IDM.Navigator.Software (mismatchText, modbusVersionText)
+import IDM.Navigator.Rounds (Period, RoundEventOn (..), need, rounds)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web (redacted)
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
-import Text.Read (readMaybe)
-
--- | What a run produces.
-data Mode
-  = -- | a line per register, for a person
-    Report Scope
-  | -- | the capture format of @captures\/navigator-10-scan-*.json@
-    Capture
-  | -- | the capture format of @captures\/navigator-10-watch-*.jsonl@: the
-    -- same registers, round after round, until interrupted
-    Watch Period [Register]
-  | -- | the capture format of @captures\/navigator-10-widths-*.json@: how
-    -- wide the registers at addresses the parameter list does not name are
-    Widths [Address]
-
--- | Which registers to ask.
-data Scope
-  = -- | those the reference machine answered for
-    Fitted
-  | -- | every readable address in the parameter list
-    Documented
 
 main :: IO ()
 main = do
   -- names and units are German, which a locale such as C cannot encode
   mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
-  case args of
-    [host] -> run host (Report Fitted)
-    [host, "--all"] -> run host (Report Documented)
-    [host, "--json"] -> run host Capture
-    (host : "--watch" : period : addrs@(_ : _)) ->
-      case Watch <$> periodArg period <*> traverse registerArg addrs of
-        Right mode -> run host mode
-        Left e -> hPutStrLn stderr e >> exitFailure
-    (host : "--widths" : addrs@(_ : _)) ->
-      case traverse addressArg addrs of
-        Right as -> run host (Widths as)
-        Left e -> hPutStrLn stderr e >> exitFailure
-    _ -> usage
-
-periodArg :: String -> Either String Period
-periodArg a = case readMaybe a of
-  Just n | n > 0 -> Right (Period n)
-  _ -> Left (a <> ": not a positive whole number of seconds")
-
-registerArg :: String -> Either String Register
-registerArg a = case Table.readableAt <$> (readMaybe a :: Maybe Integer) of
-  Just (Right r) -> Right r
-  Just (Left Table.WriteOnlyRegister) -> Left (a <> ": write-only")
-  _ -> Left (a <> ": not an address in the parameter list")
-
--- | Any address; the one after it is read too, so the last cannot be 65535.
-addressArg :: String -> Either String Address
-addressArg a = case readMaybe a :: Maybe Integer of
-  Just n | n >= 0, n < 65535 -> Right (Address (fromInteger n))
-  _ -> Left (a <> ": not an address below 65535")
+  case dumpArguments args of
+    Right (Host host, mode) -> run host mode
+    Left Usage -> usage
+    Left (Invalid e) -> hPutStrLn stderr e >> exitFailure
 
 usage :: IO ()
 usage = do
@@ -172,15 +126,6 @@ render s =
       (Flag b, _) -> if b then "on" else "off"
       (DriveSignal NotDriven, _) -> "not driven"
       (DriveSignal (Driven n), _) -> show n
-
--- | On the terminal, both versions, where the session read another software
--- than the table describes.
-warn :: SessionView -> IO ()
-warn v =
-  either
-    (hPutStrLn stderr . ("warning: " <>) . T.unpack . mismatchText (T.pack . show) modbusVersionText Table.navigator10Software)
-    (const (pure ()))
-    (viewWritable v)
 
 putCapture :: Encoding -> IO ()
 putCapture = BL.putStrLn . encodingToLazyByteString

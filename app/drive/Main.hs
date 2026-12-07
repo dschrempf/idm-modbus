@@ -27,6 +27,7 @@ import Data.Word (Word16)
 import GHC.Clock (getMonotonicTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value)
+import IDM.Navigator.Cli (warn)
 import IDM.Navigator.Client (Answer (..), Sample (..), SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, drive)
 import qualified IDM.Navigator.Drive as Drive
@@ -38,7 +39,6 @@ import IDM.Navigator.Schedule.Log
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode)
-import IDM.Navigator.Software (mismatchText, modbusVersionText)
 import qualified IDM.Navigator.Table as Table
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
@@ -190,15 +190,6 @@ driveEvent line emit e = do
     RoundEvent (LinkDid (SessionOpened v)) -> warn v
     _ -> pure ()
   either line emit (driveEntry viewSoftware (isRight . viewWritable) e)
-
--- | On the terminal, both versions, where the session read another software
--- than the table describes.
-warn :: SessionView -> IO ()
-warn v =
-  either
-    (hPutStrLn stderr . ("warning: " <>) . T.unpack . mismatchText (T.pack . show) modbusVersionText Table.navigator10Software)
-    (const (pure ()))
-    (viewWritable v)
 
 -- | The name a @signal@ line gives a signal.
 signalName :: Signal -> String
