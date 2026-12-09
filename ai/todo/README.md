@@ -26,8 +26,9 @@ is done; its first run on the machine rides along with the PV runs
 
 ## 3. Library work, at a desk
 
-`web-close-sets-no-ending-unlike-a-modbus-disconnect`, small, with a check.
-The review of 2026-12-07 is closed; its fixes, B4 and the targets pipeline
+`web-close-sets-no-ending-unlike-a-modbus-disconnect`, small, with a check;
+then `idm-dump-reads-named-addresses-once-as-a-table`, small, which the
+house archive wants for quick reads. The review of 2026-12-07 is closed; its fixes, B4 and the targets pipeline
 are built, so track 1's next run tries them, and track 5's target 1710 can
 be added without the manual.
 
