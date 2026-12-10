@@ -13,6 +13,7 @@ module IDM.Navigator.Cli.Dump
   )
 where
 
+import Data.List (isPrefixOf)
 import IDM.Modbus.TCP (Address (..), Host (..))
 import IDM.Navigator.Cli (Unparsed (..), periodArg)
 import IDM.Navigator.Register (Register)
@@ -40,6 +41,8 @@ data Scope
     Fitted
   | -- | every readable address in the parameter list
     Documented
+  | -- | these, in this order
+    Named [Register]
   deriving (Show, Eq)
 
 -- | The host and the run the arguments ask for.
@@ -52,6 +55,8 @@ dumpArguments args = case args of
     (,) (Host host) <$> (Watch <$> periodArg period <*> traverse registerArg addrs)
   (host : "--widths" : addrs@(_ : _)) ->
     (,) (Host host) . Widths <$> traverse addressArg addrs
+  (host : addrs@(first : _))
+    | not ("-" `isPrefixOf` first) -> (,) (Host host) . Report . Named <$> traverse registerArg addrs
   _ -> Left Usage
 
 registerArg :: String -> Either Unparsed Register

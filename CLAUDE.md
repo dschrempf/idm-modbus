@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal test --test-options='unit eeprom'   # only the checks whose name contains one of the words
     cabal run idm-dump -- HOST         # read the registers a reference machine answered for
     cabal run idm-dump -- HOST --all   # sweep the whole parameter list
+    cabal run idm-dump -- HOST 1090 1100   # read the named addresses once, as the same table
     cabal run idm-dump -- HOST --json > captures/navigator-10-scan-SOFTWARE-YYYY-MM-DD-HHMM.json
     cabal run idm-dump -- HOST --watch 10 1066 1012 > captures/navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
     cabal run idm-dump -- HOST --widths 1534 1074 > captures/navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json

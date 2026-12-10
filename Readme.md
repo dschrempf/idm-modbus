@@ -63,6 +63,7 @@ each. Options:
 
 - `--all` scans the whole parameter list instead. Use it to find out what
   your machine has installed.
+- `ADDRESS...` reads only the given addresses, once, in the same format.
 - `--json` scans every address, including write-only ones, and prints the
   capture format of `captures/navigator-10-scan-*.json`: address, status,
   exception code, raw bytes, and the number those bytes encode, without

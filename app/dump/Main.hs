@@ -39,13 +39,14 @@ main = do
 usage :: IO ()
 usage = do
   name <- getProgName
-  hPutStrLn stderr $ "usage: " <> name <> " HOST [--all | --json]"
+  hPutStrLn stderr $ "usage: " <> name <> " HOST [--all | --json | ADDRESS...]"
   hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS ADDRESS..."
   hPutStrLn stderr $ "       " <> name <> " HOST --widths ADDRESS..."
   hPutStrLn stderr ""
   hPutStrLn stderr "  Reads every register the reference machine answered for."
   hPutStrLn stderr "  --all sweeps the whole parameter list instead, including"
   hPutStrLn stderr "  addresses for hardware that is probably not fitted."
+  hPutStrLn stderr "  ADDRESS... reads the given addresses once, in the same format."
   hPutStrLn stderr "  --json sweeps every address, write-only ones included, and"
   hPutStrLn stderr "  prints what the machine answered as a capture: address,"
   hPutStrLn stderr "  status, the exception code behind a refusal, the bytes, and"
@@ -96,6 +97,7 @@ run host mode = case mode of
         >>= either (\why -> hPutStrLn stderr (openFailureText why) >> exitFailure) pure
     registers Fitted = Table.presentOnReference
     registers Documented = Table.readable
+    registers (Named regs) = regs
 
 render :: Sample -> String
 render s =

@@ -74,18 +74,21 @@ readArguments =
       do
         expect (Dump.dumpArguments ["h"]) (Right (Host "h", Dump.Report Dump.Fitted))
         expect (Dump.dumpArguments ["h", "--all"]) (Right (Host "h", Dump.Report Dump.Documented))
+        expect (Dump.dumpArguments ["h", "1090", "1012"]) (Right (Host "h", Dump.Report (Dump.Named [register 1090, register 1012])))
         expect (Dump.dumpArguments ["h", "--json"]) (Right (Host "h", Dump.Capture))
         expect (Dump.dumpArguments ["h", "--watch", "10", "1066", "1012"]) (Right (Host "h", Dump.Watch (Period 10) [register 1066, register 1012]))
         expect (Dump.dumpArguments ["h", "--widths", "1534", "65534"]) (Right (Host "h", Dump.Widths [Address 1534, Address 65534]))
     ),
     ( "idm-dump refuses what fits no form, a period that is not positive, an address it cannot read",
       do
-        mapM_ (\args -> expect (Dump.dumpArguments args) (Left Usage)) [[], ["h", "--watch", "10"], ["h", "--widths"], ["h", "--all", "--json"], ["h", "--bogus"]]
+        mapM_ (\args -> expect (Dump.dumpArguments args) (Left Usage)) [[], ["h", "--watch", "10"], ["h", "--widths"], ["h", "--all", "--json"], ["h", "--bogus"], ["h", "--all", "1000"], ["h", "-1"]]
         expect (Dump.dumpArguments ["h", "--watch", "0", "1000"]) (Left (Invalid "0: not a positive whole number of seconds"))
         -- the period is read first
         expect (Dump.dumpArguments ["h", "--watch", "x", "1"]) (Left (Invalid "x: not a positive whole number of seconds"))
         expect (Dump.dumpArguments ["h", "--watch", "10", "1650"]) (Left (Invalid "1650: write-only"))
         expect (Dump.dumpArguments ["h", "--watch", "10", "1"]) (Left (Invalid "1: not an address in the parameter list"))
+        expect (Dump.dumpArguments ["h", "1090", "1650"]) (Left (Invalid "1650: write-only"))
+        expect (Dump.dumpArguments ["h", "1090", "1"]) (Left (Invalid "1: not an address in the parameter list"))
         expect (Dump.dumpArguments ["h", "--widths", "65535"]) (Left (Invalid "65535: not an address below 65535"))
     ),
     ( "idm-web reads a host and a mode",
