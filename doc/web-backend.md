@@ -28,8 +28,14 @@ with nothing sent between rounds, read every round on one connection
 Timestamps are seconds since 2000-01-01 in the controller's local time; the
 status page's `timestamp` is milliseconds since 1970, also local. The
 controller's clock runs its own course: 82 s ahead of NTP on 2026-10-01, 28 s
-on 2026-11-07 ([2026-10-01-charge](verification/2026-10-01-charge.md),
-[2026-11-07-restart](verification/2026-11-07-restart.md)).
+on 2026-11-07, 45 s on 2026-12-10
+([2026-10-01-charge](verification/2026-10-01-charge.md),
+[2026-11-07-restart](verification/2026-11-07-restart.md)). A `setting`/`save`
+of 4537 `N2_SETDATETIME` sets it, at Kunde, from the local time with a
+literal `Z`, as the web interface sends it, to within half a second. It
+leaves no notice, no line in the log and no mark in a graph
+([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
+Nothing in the package sends that `save`.
 
 ## What it shows that Modbus does not
 
@@ -74,7 +80,10 @@ restart returns it to Kunde.
 The controller ends the level sixty minutes after the last entry, however
 often it was read meanwhile
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
-[2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
+[2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)),
+60 to 61 minutes on a count of its own: set three minutes ahead, the clock
+did not move the end
+([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
 An entry sent while the level is Fachmann restarts the sixty minutes: it
 answers as one from Kunde does, the level stays Fachmann, and the notice
 `N2_USERLEVELACTIVE` keeps the time of the entry from Kunde
@@ -181,7 +190,10 @@ replace a watch, and flattens a peak
 [2026-11-09-graphs-record-every-channel](verification/2026-11-09-graphs-record-every-channel.md)).
 On 20.24-1574 before the restart of 2026-09-23 the state channels were
 stamped an hour early; since then their edges match the registers', offset
-by the controller's clock alone.
+by the controller's clock alone. A point takes the clock's time, and the
+five-minute record runs on the clock: after a write set it back three
+minutes, the next point came eight minutes after the last
+([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
 
 **A restart lays the history before it out anew**
 ([2026-11-07-restart](verification/2026-11-07-restart.md)). A graph read
