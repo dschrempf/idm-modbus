@@ -1,10 +1,10 @@
 # Order of the open todos
 
 The order the open todos are worked in, and why; what each needs stays in
-its own note. Four tracks run beside each other, since each waits on
+its own note. Three tracks run beside each other, since each waits on
 something different: the PV runs on the machine and the weather, the
-clock on a measurement of the machine, the library work on a desk, the
-reading questions on the season or an evening.
+clock on a measurement of the machine, the reading questions on the
+season or an evening.
 Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
@@ -26,14 +26,7 @@ entry at Fachmann included; its first run on the machine rides along with
 the PV runs (`next-run-tries-the-review-fixes-and-the-link.md` of
 `pv-control-of-74-and-88`).
 
-## 3. Library work, at a desk
-
-`idm-dump-reads-named-addresses-once-as-a-table`, small, which the house
-archive wants for quick reads. The review of 2026-12-07 is closed; its fixes, B4 and the targets pipeline
-are built, so track 1's next run tries them, and track 5's target 1710 can
-be added without the manual.
-
-## 4. Questions about the controller, reading only
+## 3. Questions about the controller, reading only
 
 1. `what-1756-waermemenge-abtauung-counts`: it needs defrosts, which the
    cold weeks bring now.
@@ -44,8 +37,9 @@ be added without the manual.
 4. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
    only, any time.
 
-## 5. Writes beyond PV
+## 4. Writes beyond PV
 
 `what-glt-requests-1710-1712-1713-do-unsettled`: write runs, all volatile,
 which idm-manager wants after 74; after the overnight test of 74, which
-asks the same of a consumer that dies.
+asks the same of a consumer that dies. The targets pipeline is built,
+so target 1710 can be added without the manual.
