@@ -140,6 +140,7 @@ endingText e = case e of
   SendCut -> "a send was cut short"
   Abandoned -> "the request was interrupted"
   Lost why -> why
+  Closed -> "closed at this end"
 
 -- | A user level, as a line records it and a person reads it.
 levelText :: UserLevel -> String

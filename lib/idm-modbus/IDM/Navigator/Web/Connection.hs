@@ -125,9 +125,13 @@ open pace (Host host) (Port port) (Pin pin) =
       pure (Session sock conn pace inbox lost reader)
 
 -- | Close the session, within the patience. The socket is closed and the
--- reader stopped whatever interrupts it.
+-- reader stopped whatever interrupts it. Every later request fails
+-- 'Unsent', with the reason the session ended, or 'Closed' where it had
+-- not; 'close' may still be called.
 close :: Session -> IO ()
-close s = hangUp (sessionPace s) (sessionSocket s) (sessionConnection s) `finally` killThread (sessionReader s)
+close s = do
+  loseWith (sessionLost s) Closed
+  hangUp (sessionPace s) (sessionSocket s) (sessionConnection s) `finally` killThread (sessionReader s)
 
 -- | Send the close frame and close the socket. A peer that does not read
 -- leaves the send buffer full, so the frame waits at most the patience.

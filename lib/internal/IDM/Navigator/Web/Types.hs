@@ -88,6 +88,9 @@ data Ending
     Abandoned
   | -- | the connection, as the websocket library or the socket says
     Lost String
+  | -- | 'IDM.Navigator.Web.Session.close' closed it, where no request had
+    -- ended it; nothing was sent after
+    Closed
   deriving (Show, Eq)
 
 -- | What 'IDM.Navigator.Web.Level.enterFachmann' came to.

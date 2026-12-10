@@ -22,8 +22,8 @@
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware', 'Unread', 'Failure' and 'Ending' share their names with
 -- those of the Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP",
--- and so do 'UnreadRefused', 'Ended', 'Unsent', 'NoAnswer', 'Lost' and
--- 'Abandoned', which mean there what they mean here: import this module
+-- and so do 'UnreadRefused', 'Ended', 'Unsent', 'NoAnswer', 'Lost',
+-- 'Abandoned' and 'Closed', which mean there what they mean here: import this module
 -- qualified where both channels are in scope.
 module IDM.Navigator.Web.Session
   ( Pin (..),
