@@ -1,0 +1,87 @@
+# The controller
+
+What the Navigator 10 is made of, as far as a consumer of its two channels
+needs to know: a central unit that runs the heat pump and a display that
+serves Modbus and the web, joined by a patch cable, and what a consumer
+reads while the two have lost each other.
+
+## Its parts
+
+| Part                                          | In E1088-03                        | Where                             |
+| --------------------------------------------- | ---------------------------------- | --------------------------------- |
+| Central unit, "Zentraleinheit", ZE            | `A1 Zentraleinheit 31.3-S_I/O58.3` | the indoor unit's control cabinet |
+| Display, "Bedieneinheit", BE, a touch display | `A2 Bedieneinheit BCE47.0-S`       | the indoor unit's front           |
+| uPC                                           | none                               | unknown                           |
+
+- **The central unit runs the heat pump.** Every sensor, relay, pump and
+  mixer has its terminal there, and so do the RS485 bus to the outdoor unit
+  (130 to 132), CAN, KNX and an SD card; "Sämtliche Anschlüsse auf der
+  Zentraleinheit sind steckbar ausgeführt" (812199 §6.15). It holds the
+  clock, whose battery the sensor page lists as
+  `Batteriespannung Zentraleinheit` and the service text of 20012
+  replaces "auf der Zentraleinheit". Its software, the `ZE Version` of
+  `N2_SERVICE_INFO`, is named `n2.0_…`, a Navigator 2.0's.
+- **The display serves both channels.** It runs Linux, the
+  `Kernel Version` of `N2_SERVICE_INFO`, and its own software, the
+  `BE Version`; Modbus TCP, the web interface and its websocket, myiDM,
+  the notices and their log, and the graphs are all its. The catalog sells
+  it for a living space too, reaching the heat pump over the building's
+  network.
+- **The uPC** is listed by `N2_SERVICE_INFO` with software, an OS and a
+  board size of its own. No document here says what it is or where it
+  sits.
+
+Each part's software is in [software-versions.md](software-versions.md).
+
+## The link
+
+E1088-03, pages 10 and 13.b: the display's `LAN2`, "LAN intern", goes by
+the patch cable `XS2`, Cat.5e, 2 m, to the central unit's `X33`, "LAN BE";
+its `LAN1`, "LAN extern", by `XS3`, 3 m, to the coupler `XBB1` in the
+cladding, where the building's network plugs in (812663 §2.2: "an der
+LAN-Buchse im Verkleidungsteil"). The central unit is not on the
+building's network: every request of either channel ends at the display,
+which answers from what it has of the central unit.
+
+## 20101: the display loses the central unit
+
+iDM's service tool, whose error codes Xerolux/idm-heatpump-api decoded
+([sources.md](sources.md#community-work)), gives the 20000 block to the
+display. 20101, which the web names `N2_ZENOTCONN`, is "Zentraleinheit
+nicht verbunden.", with the service text "Verbindung zu Zentraleinheit
+prüfen (Kabel, Buchse, IP-Adressenkonflikt)"; 20100 is
+"Kommunikationsprobleme zu Zentraleinheit".
+
+While one stands
+([2026-12-10-in-a-20101-the-display-serves-its-last-values-for-270-s](verification/2026-12-10-in-a-20101-the-display-serves-its-last-values-for-270-s.md)):
+
+- **Modbus and the web answer every request as before it**, raw for raw
+  and byte for byte, with status `ok` and no error. 1004 reads 0. A read
+  is the reading of the moment the outage began.
+- **The graphs record nothing.** Their points resume once it ends.
+- **It lasts 270 to 280 s** on display software `1.0-4103`, about half a
+  minute on `1.0-4002`. The log's end of the notice is not the outage's.
+- **The central unit does not restart**: the log records no restart, and
+  values, not sentinels, follow it.
+- **A PV run ended inside one**, with 74 written and unchanged; whether the
+  outage ended it is open.
+
+It came 0.38 times a day on `1.0-4002` and about 4 times a day since
+`1.0-4103`, at a static address as at one by DHCP.
+
+A consumer cannot take `ok` for a reading. Every float of a Modbus round
+repeating the round before raw for raw is the mark of a 20101 in the
+watches read; a single temperature repeats now and then outside one, and
+the web's rounded strings repeat for minutes at rest.
+
+## Open
+
+- **What drops the link**: the display's software, the cable `XS2`, a
+  port, or a central unit that hangs without restarting
+  (`find-what-drops-the-link-between-display-and-central-unit`).
+- **Whether a channel says so**: the alarm codes 1950 to 1958 and the web's
+  current notices, read during one
+  (`detect-a-20101-outage-in-the-library`).
+- **Whether an outage ends a PV run**, and whether a write during one
+  reaches the central unit.
+- **What the uPC is**, and where it sits.

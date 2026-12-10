@@ -24,7 +24,9 @@ The software numbers itself `20.x`, as 812170 does for the Navigator 2.0
 (`20.21-101`, `20.23-515`), and the registers answer as 812170 says: the
 Navigator 10 continues the Navigator 2.0's software line and serves its
 register map. Neither fact tells the generations apart; the name, the
-catalog and the websocket do.
+catalog and the websocket do. Its central unit names its software
+`n2.0_…`: a Navigator 10 display on a Navigator 2.0 board
+([controller.md](controller.md)).
 
 ## The authoritative source
 
@@ -133,8 +135,15 @@ digital inputs (terminals 112/113 and 118/119) and hourly tariffs over myiDM.
 the GLT path, and the Smartfox's own settings for an iDM pump.
 
 **812199 rev. 1.1**, the AERO ALM installation manual: the limits of heating on
-p. 11, and the safety heat exchanger's loss of up to 5 K on p. 37
-([heat-pump.md](heat-pump.md#hot-water)).
+p. 11, the safety heat exchanger's loss of up to 5 K on p. 37
+([heat-pump.md](heat-pump.md#hot-water)), and the central unit's terminals
+in §6.15 ([controller.md](controller.md)). Some of its paragraphs are set in
+a font whose text `pdftotext` returns shifted by 29 code points.
+
+**E1088-03**, the indoor unit's wiring diagram for the AERO ALM 2-8, 4-12
+and 6-15, of 16 October 2025, 42 pages, the one for this machine
+(`manual/E1088-03.pdf`): the display and the central unit and the patch
+cable between them ([controller.md](controller.md#the-link)).
 
 The PDFs live in `manual/`, which git ignores; they are the manufacturer's,
 not ours to redistribute.
@@ -302,6 +311,8 @@ some by a capture: `home/save` with `systemMode`, numbered as 1005,
 `setting/execute`, and `notification/save`, each answering a
 `<controller>Save` frame with a `note`. It decoded the error-code database of
 iDM's Windows service tool: codes 20 to 999 are the controller's messages,
+the 20000 block the display's, 20101 "Zentraleinheit nicht verbunden."
+among them ([controller.md](controller.md#20101-the-display-loses-the-central-unit)),
 and the library packages them. And it says the technician level of the
 websocket does not take a code spelled from the clock, which
 `IDM.Navigator.Web.Level` does on this Navigator 10: it tried another

@@ -282,6 +282,9 @@ written, by an evcc user's report.
   far the surplus falls (`pv-hot-water-charge-on-74-untested`).
 - **What holds a PV start off for 30 minutes**, and whether the request
   reason shows a start that waits.
+- **Whether the display's loss of the central unit ends a run**: one ended
+  inside a 20101, with 74 unchanged
+  ([controller.md](controller.md#20101-the-display-loses-the-central-unit)).
 - **What the Smartfox writes to 74**, which no source documents.
 - **The form of `IV017` and `IV018`**, and whether the target of +0.25 is
   `N2_PV_POWERTARGET`; a Fachmann walk during a run, searched for `CA20PV`
