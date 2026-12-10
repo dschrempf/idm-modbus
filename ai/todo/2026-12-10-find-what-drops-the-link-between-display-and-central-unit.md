@@ -16,7 +16,11 @@ log, the `history` of `notification` `overview` in a webapi walk: it keeps
 1. **Ask iDM** whether 20101 is known on `1.0-4103` and whether a newer
    display software exists, with the rates and durations above, the
    `BE Version`, `ZE Version` and `uPC` lines of `N2_SERVICE_INFO`, and
-   the frozen answers. Most likely to settle it.
+   the frozen answers. Most likely to settle it. Asked on 2026-12-10, by
+   email to info@idm-energie.com, with the rates and durations, the
+   `BE Version` and `ZE Version`, the 20103 at the update's restart and
+   the static address, but neither the frozen answers nor the uPC; also
+   asked what to check next if no newer software exists. No answer yet.
 2. **At the next 20101**, the LEDs at the display's `LAN2`, "LAN intern":
    the yellow one lit is a link, the green one blinks with traffic. Dark
    yellow points at the cable `XS2`, a socket or the central unit's port;
