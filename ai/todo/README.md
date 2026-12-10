@@ -3,7 +3,7 @@
 The order the open todos are worked in, and why; what each needs stays in
 its own note. Three tracks run beside each other, since each waits on
 something different: the PV runs on the machine and the weather, the
-clock on a measurement of the machine, the reading questions on the
+clock on a session to build it, the reading questions on the
 season or an evening.
 Where two compete, the PV control comes first.
 
@@ -15,12 +15,14 @@ waits for it; the clamp around the target on a sunny day. Whichever run
 comes first also tries the review's fixes and the link, which no run has
 yet.
 
-## 2. The controller's clock, on the machine
+## 2. The controller's clock
 
-`set-the-controllers-clock-it-gains-half-a-second-a-day`: its measurement
-writes the clock, at Kunde with no one at the display, and asks whether
-that moves the end of a standing Fachmann level. Its library work waits for
-that measurement and for the user's decision on a web write of the clock.
+`set-the-controllers-clock-it-gains-half-a-second-a-day`: measured on
+2026-12-10, ahead of the PV runs since the two did not compete; a web write
+at Kunde sets it within half a second and leaves a Fachmann level alone.
+Its library work is decided, the write and `idm-web --set-clock`, and
+waits for a session to build it; idm-manager calls it once it is worked on,
+with no timer on the host meanwhile.
 The library work idm-manager waits for is done, the hold's renewal by an
 entry at Fachmann included; its first run on the machine rides along with
 the PV runs (`next-run-tries-the-review-fixes-and-the-link.md` of
