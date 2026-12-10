@@ -17,13 +17,16 @@ idm-manager waits for is done.
 
 ## 2. Questions about the controller, reading only
 
-1. `what-1756-waermemenge-abtauung-counts`: it needs defrosts, which the
+1. `detect-a-20101-outage-in-the-library`, its reading step: four outages a
+   day freeze every read, and idm-manager must tell one before it trusts
+   a round; 1950 to 1958 ride along with any watch of a few hours.
+2. `what-1756-waermemenge-abtauung-counts`: it needs defrosts, which the
    cold weeks bring now.
-2. `whether-the-controller-sees-a-fault-of-the-intermediate-circuits-pump`:
+3. `whether-the-controller-sees-a-fault-of-the-intermediate-circuits-pump`:
    any season; a watch of 1682 can ride along with the one for 1756.
-3. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
+4. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
    any evening.
-4. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
+5. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
    only, any time.
 
 ## 3. Writes beyond PV
@@ -32,3 +35,10 @@ idm-manager waits for is done.
 which idm-manager wants after 74; after the overnight test of 74, which
 asks the same of a consumer that dies. The targets pipeline is built,
 so target 1710 can be added without the manual.
+
+## 4. At the machine, by hand
+
+`find-what-drops-the-link-between-display-and-central-unit`: the question
+to iDM first, which needs nobody at the machine; the cable and the
+building's network after, each a week of the display's log. It runs
+beside the rest, and a PV run that meets an outage is void either way.
