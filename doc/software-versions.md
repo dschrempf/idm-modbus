@@ -73,6 +73,11 @@ registers, added 18 rows to the register page, two settings to the PV menu,
 ([2026-11-05-software-update](verification/2026-11-05-software-update.md)).
 The table was rebuilt on 20.24-2608 the same day.
 
+Since the update the display loses the central unit, the notice 20101,
+about four times a day for 270 s each, against 0.38 times a day for about
+half a minute before
+([controller.md](controller.md#20101-the-display-loses-the-central-unit)).
+
 What the documents measured of a run on 20.24-1574 holds as far as a
 heating run on 2026-11-09 re-checked it: 1074 follows M73, 1104 reads
 `ffff` while the pump is driven, 4122 follows the inverter's motor power,

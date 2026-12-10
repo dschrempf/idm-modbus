@@ -133,6 +133,13 @@ session idle longer and open another, which reads the software anew: a
 watch or a drive slower than the limit connects anew every round, rather
 than lose every other round to a closed connection.
 
+### A lost central unit
+
+Modbus is served by the display, not by the board that runs the heat pump.
+While the display has lost that board, the notice 20101, every register
+answers what it answered before, with no exception, for 270 to 280 s
+([controller.md](controller.md#20101-the-display-loses-the-central-unit)).
+
 ## Writing
 
 ### The access right `RW/RO`

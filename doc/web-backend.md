@@ -5,7 +5,10 @@ it prints arrives over a websocket. That websocket is the package's second
 channel. It carries what Modbus lacks — the refrigerant circuit, the
 inverter, the request reason, the history — and the manufacturer's parameter
 identifier beside every setting, which is what joins a setting to its
-register ([registers.md](registers.md)).
+register ([registers.md](registers.md)). Like Modbus, it is served by the
+display, which answers from what it last had of the central unit while
+the two have lost each other
+([controller.md](controller.md#20101-the-display-loses-the-central-unit)).
 
 ## The protocol
 
