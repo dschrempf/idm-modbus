@@ -37,7 +37,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]
+# the repository, wherever under ai/ the note lies
+REPO = next(p for p in Path(__file__).resolve().parents if (p / "tools" / "webprobe.py").exists())
 sys.path.insert(0, str(REPO / "tools"))
 
 import webprobe  # noqa: E402
@@ -104,7 +105,7 @@ class Probe:
         while (text := self.ws.recv_text(until)) is not None:
             message = webprobe.redact(json.loads(text))
             messages.append(message)
-            if request is not None and webprobe.answers(request, message):
+            if request is not None and webprobe.answers(request, message, True):
                 break
         return messages
 
@@ -115,7 +116,7 @@ class Probe:
         self.ws.send_text(json.dumps(request))
         messages = earlier + self.collect(time.monotonic() + PATIENCE_SECONDS, request)
         time.sleep(PAUSE_SECONDS)
-        answer = next((m for m in reversed(messages) if webprobe.answers(request, m)), None)
+        answer = next((m for m in reversed(messages) if webprobe.answers(request, m, True)), None)
         return messages, answer
 
     def save(self, request):

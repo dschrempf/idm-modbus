@@ -1,5 +1,18 @@
 # Whether an entry at Fachmann restarts the sixty minutes
 
+## Outcome
+
+Done on 2026-12-10. The probe ran: **an entry at Fachmann restarts the
+sixty minutes**, and `N2_USERLEVELACTIVE` keeps the time of the entry from
+Kunde
+(`doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md`).
+`IDM.Navigator.Web.Level` gained `renewFachmann`, which sends the code from
+Fachmann only, and the hold renews with it: no leave, no pause. It still
+leaves a Fachmann level standing as it begins, since whether an entry at
+Fachmann restarts a level someone else entered is open
+(`doc/web-backend.md`, "Open"). No run on the machine has held the level
+through such a renewal yet; the next PV run does.
+
 ## The question
 
 The controller ends the Fachmann level sixty minutes after the entry
@@ -51,12 +64,14 @@ spelled from the clock that the capture holds anyway.
 
 ## How to run it
 
+`PATH` is this note's directory.
+
 At rest, with nobody at the display and no other session changing the
 level: the 73 minutes of 2026-11-06 came with changes at the display, and
 the cause of them is still open (`doc/web-backend.md`, "Open"). Leave the
 level first if it is Fachmann (`idm-web HOST --leave-fachmann`).
 
-    IDM_PIN=... python3 ai/todo/2026-12-06-whether-an-entry-at-fachmann-restarts-the-sixty-minutes/probe.py HOST \
+    IDM_PIN=... python3 PATH/probe.py HOST \
       > captures/navigator-10-levelprobe-20.24-2608-YYYY-MM-DD-HHMM.jsonl
 
 `levelprobe` is a new kind of capture: give it a row in

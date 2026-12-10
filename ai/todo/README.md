@@ -3,7 +3,7 @@
 The order the open todos are worked in, and why; what each needs stays in
 its own note. Four tracks run beside each other, since each waits on
 something different: the PV runs on the machine and the weather, the
-Fachmann probe on an hour of the machine, the library work on a desk, the
+clock on a measurement of the machine, the library work on a desk, the
 reading questions on the season or an evening.
 Where two compete, the PV control comes first.
 
@@ -15,13 +15,15 @@ waits for it; the clamp around the target on a sunny day. Whichever run
 comes first also tries the review's fixes and the link, which no run has
 yet.
 
-## 2. The Fachmann level, on the machine
+## 2. The controller's clock, on the machine
 
-`whether-an-entry-at-fachmann-restarts-the-sixty-minutes`, its probe ready,
-needs an hour of the machine at Kunde with no one at the display; until it
-runs, a renewal leaves the level for 30 s. The library work for idm-manager
-is done; its first run on the machine rides along with the PV runs
-(`next-run-tries-the-review-fixes-and-the-link.md` of
+`set-the-controllers-clock-it-gains-half-a-second-a-day`: its measurement
+writes the clock, at Kunde with no one at the display, and asks whether
+that moves the end of a standing Fachmann level. Its library work waits for
+that measurement and for the user's decision on a web write of the clock.
+The library work idm-manager waits for is done, the hold's renewal by an
+entry at Fachmann included; its first run on the machine rides along with
+the PV runs (`next-run-tries-the-review-fixes-and-the-link.md` of
 `pv-control-of-74-and-88`).
 
 ## 3. Library work, at a desk
