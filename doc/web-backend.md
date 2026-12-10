@@ -16,8 +16,8 @@ controller's JavaScript names five commands: three read, `overview`,
 ([2026-09-20-webapi](verification/2026-09-20-webapi.md)). `overview` on a
 menu yields its children, `detail` on a leaf its value, unit, limits and
 `param`. `IDM.Navigator.Web` has a constructor for each read the library
-needs and none for a write; the writes of `IDM.Navigator.Web.Level` are
-the exception. Nor does it, or `tools/webprobe.py`, send two reads:
+needs and none for a write; the writes of `IDM.Navigator.Web.Level` and
+`IDM.Navigator.Web.Clock` are the exception. Nor does it, or `tools/webprobe.py`, send two reads:
 `relaytest`/`overview`, which opens the relay test, and
 `authentication`/`overview`, which asks with `userlevel` 4.
 
@@ -35,7 +35,14 @@ of 4537 `N2_SETDATETIME` sets it, at Kunde, from the local time with a
 literal `Z`, as the web interface sends it, to within half a second. It
 leaves no notice, no line in the log and no mark in a graph
 ([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
-Nothing in the package sends that `save`.
+`IDM.Navigator.Web.Clock` sends that `save`, at the whole second it
+names, at Kunde or Fachmann, where a status read bounds the offset past
+`clockThreshold` and within `clockBound`, unless forced. Since the code
+of the Fachmann level is spelled from the controller's clock, it does not
+write where either clock is as close to the hour as an entry would not
+send its code, or where the two stand in different hours, so that a write
+cannot move the controller's hour while another program's code is on its
+way; it waits for the hour instead.
 
 ## What it shows that Modbus does not
 

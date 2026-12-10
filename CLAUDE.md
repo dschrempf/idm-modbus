@@ -23,6 +23,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --fachmann 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # holds the Fachmann level
     IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann   # and --leave-fachmann
+    IDM_PIN=... cabal run idm-web -- HOST --set-clock        # --force whatever the offset
     cabal run idm-write -- HOST 74 3.0               # a target; --eeprom where it costs a cycle
     cabal run idm-drive -- HOST schedules/dry-run.toml > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # SIGTERM the pid of its begin line
     cabal run idm-drive -- --check schedules/dry-run.toml   # a schedule's phases, connecting to nothing
@@ -114,7 +115,7 @@ its path there.
 The web backend is a second channel. `tools/webprobe.py` and
 `IDM.Navigator.Web` send only its reads, `overview`, `detail` and `traverse`:
 `save` and `execute` stay out of them, but for the writes of
-`IDM.Navigator.Web.Level`. Note `web-backend-and-captures`: what its captures
+`IDM.Navigator.Web.Level` and `IDM.Navigator.Web.Clock`. Note `web-backend-and-captures`: what its captures
 are evidence for, which `detail` requests the probe may send at Fachmann
 level, and how the user level behaves; read it before changing either or
 reading a web capture as evidence.
@@ -217,19 +218,27 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   package does not expose it.
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the
   software when it opens, and gives the `Writable` the writes of the
-  level need.
+  level and of the clock need.
 - `IDM.Navigator.Web.Level` — the writes: entering the Fachmann level,
   with a code spelled from the controller's clock, from Kunde only,
   renewing it with the same code from Fachmann only, and leaving it. The
   level is the controller's, not the connection's, and the controller ends
   it too, sixty minutes from the last entry; anyone else, at the display or
   remotely, may change it sooner (`doc/web-backend.md`).
+- `IDM.Navigator.Web.Clock` — the other write: setting the controller's
+  clock to the host's local time, at Kunde or Fachmann, only where a status
+  read bounds the offset past a threshold and within a bound, unless
+  forced, and never where it could move the controller's hour while a
+  code spelled from it may be on its way. When to set it is the
+  consumer's choice. What the level's writes and this one share of
+  waiting for the hour is the hidden `IDM.Navigator.Web.Hour`.
 - `IDM.Navigator.Web.Link` — one web session per program, shared from any
   thread, on the core of `IDM.Navigator.Link`: a request takes what arrived
   before it off the session's one inbox, so the session needs the lock as
   much as a Modbus one. It sends a `Query`, and the writes of the level
-  where the session runs the table's software; an entry or a renewal waits
-  for the hour to turn with the lock released.
+  and of the clock where the session runs the table's software; an entry,
+  a renewal or a write of the clock waits for the hour to turn with the
+  lock released.
 - `IDM.Navigator.Web.Rounds` — asking what each part of a program needs,
   round after round, through a web link, as `IDM.Navigator.Rounds` reads
   registers, on the same core and with the same names; nothing prints,

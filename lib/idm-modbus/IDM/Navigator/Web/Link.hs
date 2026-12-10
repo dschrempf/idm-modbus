@@ -6,8 +6,8 @@
 --
 -- What "IDM.Navigator.Link" is for Modbus, for the web backend: a link
 -- holds one web session and is the only way to it, from any thread. It
--- sends a 'Query', or one of the writes of the user level, and nothing
--- else.
+-- sends a 'Query', one of the writes of the user level, or the write of
+-- the clock, and nothing else.
 --
 -- A web session needs the lock as much as a Modbus one: a request takes
 -- whatever arrived before it was sent off the session's one inbox, so that
@@ -15,9 +15,10 @@
 -- itself, inside each request; nothing says that the backend closes a
 -- session left idle, so the link retires none.
 --
--- A level write holds the lock for all its requests, so that nothing comes
--- between the read of the level and the change it decides. The wait of an
--- entry or a renewal for the hour to turn is outside it ('enterFachmann').
+-- A write holds the lock for all its requests, so that nothing comes
+-- between the read of the level or the clock and the change it decides.
+-- The wait of an entry, a renewal or a write of the clock for the hour to
+-- turn is outside it ('enterFachmann').
 --
 -- 'LinkOn', 'Link', 'newLink', 'closeLink', 'withLinkOn', 'withLink',
 -- 'sessionRequests' and 'linkOpenings' share their names with those of
@@ -36,7 +37,7 @@ module IDM.Navigator.Web.Link
     -- * Requests
     Sessions (..),
     LinkRequests (..),
-    LevelWrites (..),
+    Writes (..),
     sessionRequests,
 
     -- * The link
@@ -57,6 +58,9 @@ module IDM.Navigator.Web.Link
     enterFachmann,
     renewFachmann,
     leaveFachmann,
+
+    -- * The clock
+    setClock,
   )
 where
 
@@ -66,7 +70,8 @@ import Data.Time (getZonedTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web (Query (..), Status, status)
-import IDM.Navigator.Web.Level (Entry, EntryStep (..), Exit, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
+import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
+import IDM.Navigator.Web.Level (Entry, Exit, HourStep (..), Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
@@ -78,19 +83,23 @@ type LinkEvent = LinkEventOn SessionView Failure Ending
 -- | What a call through a web link came to, on sessions viewed as @v@.
 type WebReply v a = Reply v Failure Ending a
 
--- | The writes of the level on one session, which runs the software the
--- table describes.
-data LevelWrites m = LevelWrites
+-- | The writes on one session, which runs the software the table
+-- describes: the level's and the clock's.
+data Writes m = Writes
   { -- | 'Level.enterOnce'
-    writeEntryOnce :: m (Either Failure (EntryStep Entry)),
+    writeEntryOnce :: m (Either Failure (HourStep Entry)),
     -- | 'Level.enterAfterTheHour'
     writeEntryAfterTheHour :: m (Either Failure Entry),
     -- | 'Level.renewOnce'
-    writeRenewalOnce :: m (Either Failure (EntryStep Renewal)),
+    writeRenewalOnce :: m (Either Failure (HourStep Renewal)),
     -- | 'Level.renewAfterTheHour'
     writeRenewalAfterTheHour :: m (Either Failure Renewal),
     -- | 'Level.leaveFachmann'
-    writeLeave :: m (Either Failure Exit)
+    writeLeave :: m (Either Failure Exit),
+    -- | 'setClockOnce'
+    writeClockOnce :: Force -> m (Either Failure (HourStep ClockSetting)),
+    -- | 'setClockAfterTheHour'
+    writeClockAfterTheHour :: Force -> m (Either Failure ClockSetting)
   }
 
 -- | The requests a web link is made of, on sessions of type @s@, viewed as
@@ -101,7 +110,7 @@ data LinkRequests m s v = LinkRequests
     askOn :: s -> Query -> m (Either Failure [Value]),
     -- | 'Nothing' on a session that runs other software than the table
     -- describes
-    levelWritesOn :: s -> Maybe (LevelWrites m)
+    writesOn :: s -> Maybe (Writes m)
   }
 
 -- | The requests of a link on the controller's web backend, a session made
@@ -125,24 +134,33 @@ sessionRequests opening =
             wallClock = getZonedTime
           },
       askOn = Session.ask,
-      levelWritesOn = either (const Nothing) (Just . writes) . writable
+      writesOn = either (const Nothing) (Just . writes) . writable
     }
   where
-    writes w = LevelWrites (enterOnce w) (enterAfterTheHour w) (renewOnce w) (renewAfterTheHour w) (Level.leaveFachmann w)
+    writes w =
+      Writes
+        { writeEntryOnce = enterOnce w,
+          writeEntryAfterTheHour = enterAfterTheHour w,
+          writeRenewalOnce = renewOnce w,
+          writeRenewalAfterTheHour = renewAfterTheHour w,
+          writeLeave = Level.leaveFachmann w,
+          writeClockOnce = (`setClockOnce` w),
+          writeClockAfterTheHour = (`setClockAfterTheHour` w)
+        }
 
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
 data LinkOn s v = Link
   { linkCore :: LinkCore s v Failure Ending,
     linkAsk :: s -> Query -> IO (Either Failure [Value]),
-    linkLevelWrites :: s -> Maybe (LevelWrites IO)
+    linkWrites :: s -> Maybe (Writes IO)
   }
 
 type Link = LinkOn Session SessionView
 
 -- | A link that opens its session when first asked.
 newLink :: LinkRequests IO s v -> IO (LinkOn s v)
-newLink rq = (\c -> Link c (askOn rq) (levelWritesOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
+newLink rq = (\c -> Link c (askOn rq) (writesOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
 
 -- | Close the session the link holds, once the call in progress, if any, has
 -- returned. The link opens a new one when next asked.
@@ -183,34 +201,40 @@ askStatus link = askFor status link StatusOverview
 -- with the lock released, and enters in a second call; what the link did
 -- with its session in either comes back, in order.
 enterFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Entry))
-enterFachmann link = codeCall link writeEntryOnce writeEntryAfterTheHour
+enterFachmann link = hourCall link writeEntryOnce writeEntryAfterTheHour
 
 -- | 'Level.renewFachmann' through the link, as 'enterFachmann'.
 renewFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Renewal))
-renewFachmann link = codeCall link writeRenewalOnce writeRenewalAfterTheHour
+renewFachmann link = hourCall link writeRenewalOnce writeRenewalAfterTheHour
 
-codeCall ::
+-- | 'IDM.Navigator.Web.Clock.setClock' through the link, where the session
+-- runs the software the table describes. Where the hour turns too soon it
+-- waits as 'enterFachmann' does.
+setClock :: Force -> LinkOn s v -> IO (WebReply v (Either Failure ClockSetting))
+setClock force link = hourCall link (`writeClockOnce` force) (`writeClockAfterTheHour` force)
+
+hourCall ::
   LinkOn s v ->
-  (LevelWrites IO -> IO (Either Failure (EntryStep a))) ->
-  (LevelWrites IO -> IO (Either Failure a)) ->
+  (Writes IO -> IO (Either Failure (HourStep a))) ->
+  (Writes IO -> IO (Either Failure a)) ->
   IO (WebReply v (Either Failure a))
-codeCall link once afterTheHour = do
-  first <- levelCall link once
+hourCall link once afterTheHour = do
+  first <- writeCall link once
   case replyResult first of
     Left why -> pure first {replyResult = Left why}
     Right x -> case exchangeResult x of
       Left e -> pure first {replyResult = Right x {exchangeResult = Left e}}
-      Right (EntryDone e) -> pure first {replyResult = Right x {exchangeResult = Right e}}
+      Right (StepDone e) -> pure first {replyResult = Right x {exchangeResult = Right e}}
       Right (HourTurnsIn t) -> do
         delayFor t
-        second <- levelCall link afterTheHour
+        second <- writeCall link afterTheHour
         pure second {replyBefore = replyBefore first <> replyBefore second}
 
 -- | 'Level.leaveFachmann' through the link, where the session runs the
 -- software the table describes.
 leaveFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Exit))
-leaveFachmann link = levelCall link writeLeave
+leaveFachmann link = writeCall link writeLeave
 
-levelCall :: LinkOn s v -> (LevelWrites IO -> IO a) -> IO (WebReply v a)
-levelCall link which =
-  callIO (linkCore link) (fmap which . linkLevelWrites link)
+writeCall :: LinkOn s v -> (Writes IO -> IO a) -> IO (WebReply v a)
+writeCall link which =
+  callIO (linkCore link) (fmap which . linkWrites link)

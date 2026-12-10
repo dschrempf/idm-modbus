@@ -19,6 +19,7 @@ import IDM.Navigator.Rounds
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Web
+import IDM.Navigator.Web.Clock (Force (..))
 import Support (register)
 
 -- | The checks of the executables' arguments.
@@ -98,6 +99,8 @@ readArguments =
         expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.AsItIs))
         expect (WebCli.webArguments ["h", "--enter-fachmann"]) (Right (Host "h", WebCli.Enter))
         expect (WebCli.webArguments ["h", "--leave-fachmann"]) (Right (Host "h", WebCli.Leave))
+        expect (WebCli.webArguments ["h", "--set-clock"]) (Right (Host "h", WebCli.SetClock Judged))
+        expect (WebCli.webArguments ["h", "--set-clock", "--force"]) (Right (Host "h", WebCli.SetClock Forced))
     ),
     ( "idm-web --watch takes --reason and --fachmann in either order, each once, before the settings, which --reason makes optional",
       do
@@ -116,7 +119,7 @@ readArguments =
     ),
     ( "idm-web refuses what fits no form, a period that is not positive, a setting id that is not a whole number from 0",
       do
-        mapM_ (\args -> expect (WebCli.webArguments args) (Left Usage)) [[], ["h"], ["h", "--show"], ["h", "--status", "--show", "1"], ["h", "--watch"], ["h", "--bogus"]]
+        mapM_ (\args -> expect (WebCli.webArguments args) (Left Usage)) [[], ["h"], ["h", "--show"], ["h", "--status", "--show", "1"], ["h", "--watch"], ["h", "--bogus"], ["h", "--force"], ["h", "--force", "--set-clock"], ["h", "--set-clock", "--force", "--force"]]
         expect (WebCli.webArguments ["h", "--watch", "-1", "4768"]) (Left (Invalid "-1: not a positive whole number of seconds"))
         expect (WebCli.webArguments ["h", "--show", "-1"]) (Left (Invalid "-1: not a setting id"))
         expect (WebCli.webArguments ["h", "--watch", "10", "--reason", "x"]) (Left (Invalid "x: not a setting id"))

@@ -21,11 +21,13 @@ import Data.List (group, intercalate, nub, sort)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
+import Data.Time (LocalTime, defaultTimeLocale, parseTimeOrError)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..))
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Web
+import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Level (fachmannCode)
 import qualified IDM.Navigator.Web.Session as Web
 import qualified Network.Socket as N
@@ -40,7 +42,41 @@ webProtocolChecks = (protocolChecks <>) <$> webChecks
 -- | The checks of the protocol's vocabulary, which need no session.
 protocolChecks :: [Check]
 protocolChecks =
-  [ ( "a setting is asked for by its id as a string",
+  [ ( "the clock is saved as the web interface's date picker sends it, the local time with a literal Z",
+      expect
+        (clockRequest (localAt "2026-12-10 12:54:41"))
+        (json "{\"controller\":\"setting\",\"command\":\"save\",\"data\":{\"settingId\":\"4537\",\"value\":\"2026-12-10T12:54:41.000Z\"}}")
+    ),
+    ( "a status read bounds the offset between its second less the answer's time and the next second less the request's",
+      expect
+        (offsetOf (clockRead "2026-12-10 12:00:45" "2026-12-10 12:00:00.2" "2026-12-10 12:00:00.4"))
+        (Offset 44.6 45.8)
+    ),
+    ( "the clock is written where the offset is surely past the threshold and within the bound, or forced",
+      do
+        expect (judged Judged (Offset 44.6 45.8)) Nothing
+        expect (judged Judged (Offset (-6.2) (-5.2))) Nothing
+        expect (judged Judged (Offset 4.5 5.5)) (Just (ClockWithin (Offset 4.5 5.5)))
+        expect (judged Judged (Offset (-5.5) (-4.5))) (Just (ClockWithin (Offset (-5.5) (-4.5))))
+        expect (judged Judged (Offset 2099.5 2100.5)) (Just (ClockBeyond (Offset 2099.5 2100.5)))
+        expect (judged Judged (Offset (-3601) (-3600))) (Just (ClockBeyond (Offset (-3601) (-3600))))
+        expect (judged Forced (Offset 3600 3601)) Nothing
+        expect (judged Forced (Offset 0 1)) Nothing
+    ),
+    ( "a write of the clock waits where the two clocks stand in different hours, or either nears the next, until the one behind turns it",
+      let wait ctrl host = hourWait 10.5 (clockRead ctrl host host)
+       in do
+            expect (wait "2026-12-10 10:30:45" "2026-12-10 10:30:00") Nothing
+            expect (wait "2026-12-10 10:59:30" "2026-12-10 10:59:45") Nothing
+            inCase "the controller ahead, near the hour" $ expect (wait "2026-12-10 10:59:55" "2026-12-10 10:59:10") (Just 50)
+            inCase "the controller past the hour" $ expect (wait "2026-12-10 11:00:20" "2026-12-10 10:59:40") (Just 20)
+            inCase "the host near the hour" $ expect (wait "2026-12-10 10:59:30" "2026-12-10 10:59:52") (Just 30)
+            inCase "the host past the hour, at midnight" $ expect (wait "2026-12-10 23:59:30" "2026-12-11 00:00:10") (Just 30)
+            inCase "past the bound, only near the hour" $ do
+              expect (wait "2026-12-10 11:30:00" "2026-12-10 10:30:00") Nothing
+              expect (wait "2026-12-10 11:59:55" "2026-12-10 10:59:30") (Just 5)
+    ),
+    ( "a setting is asked for by its id as a string",
       do
         expect
           (queryJSON (SettingDetail (SettingId (T.pack "4768"))))
@@ -364,6 +400,15 @@ webChecks = do
             m <- WS.receiveData conn
             when (T.pack "\"notification\"" `T.isInfixOf` m) (WS.sendTextData conn (BL.pack garbage))
       forever (WS.receiveDataMessage conn)
+
+-- | A local time, to the picosecond.
+localAt :: String -> LocalTime
+localAt = parseTimeOrError True defaultTimeLocale "%Y-%m-%d %H:%M:%S%Q"
+
+-- | A status read at Kunde at the controller's clock given, sent and
+-- answered at the host's times given.
+clockRead :: String -> String -> String -> ClockRead
+clockRead ctrl sent answered = ClockRead (Status Kunde (localAt ctrl) 11) (localAt sent) (localAt answered)
 
 -- | A status at the given controller clock.
 clockedAt :: Integer -> A.Value

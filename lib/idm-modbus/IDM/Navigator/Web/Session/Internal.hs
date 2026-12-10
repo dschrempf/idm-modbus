@@ -6,7 +6,8 @@
 --
 -- The websocket of a session sends any JSON, so the package does not expose
 -- it: "IDM.Navigator.Web.Session" keeps 'Session' abstract, and
--- "IDM.Navigator.Web.Level" reaches the websocket here for its two writes.
+-- "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" reach the
+-- websocket here for their writes.
 module IDM.Navigator.Web.Session.Internal
   ( Session (..),
     Unread (..),
