@@ -10,7 +10,9 @@
 --
 -- Sends any JSON it is given, which is why the package does not expose it:
 -- "IDM.Navigator.Web.Session" sends only a 'IDM.Navigator.Web.Query', and
--- "IDM.Navigator.Web.Level" the two requests that open and close a code level.
+-- "IDM.Navigator.Web.Level" the requests that open, renew and close a code
+-- level, and "IDM.Navigator.Web.Clock" the one that sets the controller's
+-- clock.
 module IDM.Navigator.Web.Connection
   ( Pin (..),
     Pace (..),
@@ -24,6 +26,8 @@ module IDM.Navigator.Web.Connection
     close,
     ended,
     exchange,
+    Timed (..),
+    exchangeTimed,
     drain,
     andThen,
   )
@@ -154,16 +158,31 @@ loseWith lost reason = atomically (modifyTVar' lost (<|> Just reason))
 -- the predicate, which is last in the list. What arrived before the request
 -- was sent comes first and is not tested. Every message is redacted.
 exchange :: Session -> Value -> (Value -> Bool) -> IO (Either Failure [Value])
-exchange s request done = do
+exchange s request done = fmap timedMessages <$> exchangeTimed (pure ()) s request done
+
+-- | What 'exchangeTimed' returned, stamped on a clock of type @t@.
+data Timed t = Timed
+  { -- | just before the request was sent
+    timedSent :: t,
+    -- | as 'exchange' returns them
+    timedMessages :: [Value],
+    -- | just after the answer arrived, before the pause after it
+    timedAnswered :: t
+  }
+
+-- | 'exchange', stamped by the clock given.
+exchangeTimed :: IO t -> Session -> Value -> (Value -> Bool) -> IO (Either Failure (Timed t))
+exchangeTimed clock s request done = do
   started <- monotonicNow
   let deadline = started + pacePatience (sessionPace s)
   paced s $
     traverse decoded <$> atomically (flushTQueue (sessionInbox s)) >>= \case
       Left e -> pure (Left (Unsent e))
-      Right earlier ->
+      Right earlier -> do
+        sent <- clock
         andThen (send s request) $ \() ->
           collect s deadline done (map redact earlier) >>= \case
-            Right (ms, True) -> pure (Right ms)
+            Right (ms, True) -> Right . Timed sent ms <$> clock
             Right (_, False) -> pure (Left (Ended NoAnswer))
             Left e -> pure (Left e)
 

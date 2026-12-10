@@ -273,7 +273,8 @@ Nothing has been released yet; this is the package as it stands.
   transcribe the web interface's tables. The settings the package knows by
   name are exported by it, after the manufacturer's identifier:
   `n2SystemInfo`, `n2Sensors`, `n2EvrOverview`, `n2ModulationOverview`,
-  `n2PvPower`, `n2Gltmon`, `n2ServiceInfo` and `n2CodeEntryExpert`, their
+  `n2PvPower`, `n2Gltmon`, `n2ServiceInfo`, `n2CodeEntryExpert` and
+  `n2SetDateTime`, their
   ids taken from `data/navigator-10-settings.tsv` when the library is
   compiled, which `tools/transcribe.py --webapi` checks against the
   capture's walk of the settings tree. `redact` strips the myiDM
@@ -282,7 +283,7 @@ Nothing has been released yet; this is the package as it stands.
   does: the test suite and `tools/test_webprobe.py` redact the same
   fixture, `tools/fixtures/redaction.json`. A session reads the
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`
-  the two writes of the level need. A version read that ends the
+  the writes of the level and of the clock need. A version read that ends the
   connection, as one with no answer in time, fails the opening, so a
   session without a `Writable` is one whose controller answered, its
   `Unread` saying why the version was not read: `UnreadRefused` with the
@@ -308,9 +309,11 @@ Nothing has been released yet; this is the package as it stands.
   the same `Reply`, `Exchange` and `LinkEventOn`: a web request takes what
   arrived before it off the session's one inbox, so two at once would take
   each other's answers. `ask`, `askFor` and `askStatus` send a `Query`;
-  `enterFachmann` and `leaveFachmann` change the level where the session
-  runs the table's software, and skip with `NotWritableOn` otherwise. A
-  level write holds the lock for all its requests, but an entry near the
+  `enterFachmann`, `renewFachmann` and `leaveFachmann` change the level,
+  and `setClock` sets the controller's clock, where the session runs the
+  table's software, and skip with `NotWritableOn` otherwise; a
+  `LinkRequests` gives them as `Writes`. A write holds the lock for all
+  its requests, but an entry, a renewal or a write of the clock near the
   hour waits for it to turn with the lock released. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a
   `LinkRequests`; as on Modbus, a link opens its session itself.
@@ -333,7 +336,7 @@ Nothing has been released yet; this is the package as it stands.
   Fachmann only, which restarts the controller's sixty minutes; and
   `leaveFachmann`, which acknowledges the notice `N2_USERLEVELACTIVE`, from
   Fachmann only. `enterOnce` and `renewOnce` are the entry and the renewal
-  without their wait for the hour, `HourTurnsIn` of an `EntryStep` where
+  without their wait for the hour, `HourTurnsIn` of an `HourStep` where
   it would be due, and `enterAfterTheHour` and `renewAfterTheHour` the two
   once the hour has turned. At a level neither Kunde nor Fachmann each
   sends nothing, `EntryDeclined`, `RenewalDeclined` and `ExitDeclined` with
@@ -344,6 +347,24 @@ Nothing has been released yet; this is the package as it stands.
   `sentResponses` are what arrived or the failure that ended the session. `settleTime` is how long each
   listens before it reads the level again. The controller ends the level
   sixty minutes after the last entry.
+- `IDM.Navigator.Web.Clock`, setting the controller's clock to the host's
+  local time, with the `setting`/`save` of `N2_SETDATETIME` the web
+  interface sends, the local time with a literal `Z`, sent at the whole
+  second it names. `setClock` takes a `Force`: `Judged` writes only where
+  a status read bounds the offset, the controller's clock less the host's,
+  surely past `clockThreshold`, 5 s, and within `clockBound`, 35 min, and
+  otherwise sends nothing, `ClockWithin` or `ClockBeyond` with the
+  `Offset`; `Forced` writes whatever the offset. At a level neither Kunde
+  nor Fachmann it sends nothing, `ClockDeclined`. It does not write where
+  either clock is within the margin of the hour an entry keeps, or where
+  the two stand in different hours, since the code of the Fachmann level
+  is spelled from the controller's clock: it waits for the hour instead,
+  `hourWait`, and `setClockOnce` and `setClockAfterTheHour` are its two
+  steps, as for an entry. A `Left` says that nothing was sent; once the
+  write is tried, the result is a `ClockSent`, with the offset before, the
+  time sent, the answer, and the offset read after or why it was not.
+  `readOffset` reads the offset alone, on any session, as a `ClockRead`,
+  which `offsetOf` bounds.
 - `IDM.Navigator.Web.Fachmann`, holding the Fachmann level while a program
   reads. `withFachmann LINK REPORT ACTION` reads the level, leaves a
   Fachmann level standing so that it knows when its own sixty minutes
@@ -391,7 +412,9 @@ Nothing has been released yet; this is the package as it stands.
   notices, and the heat pump's mode and request reasons;
   `--show SETTING...` reads settings for a person, naming the user level
   beside one it does not reach; `--enter-fachmann` and `--leave-fachmann`
-  change the level, on the table's software only;
+  change the level, on the table's software only; `--set-clock [--force]`
+  sets the controller's clock with `setClock`, prints the offset before and
+  after, and fails where the clock is still off after the write;
   `--watch SECONDS [--reason] [--fachmann] SETTING...` follows settings
   round after round, the two flags in either order, each once and before
   the settings. `--reason` asks the

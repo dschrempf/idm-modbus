@@ -17,9 +17,9 @@
 -- @overview@, @detail@ and @traverse@, and 'Query' can express nothing else:
 -- 'queryJSON' spells a command only from a type private to this module, with
 -- a constructor for each of the three, so that a new 'Query' cannot render
--- @save@ or @execute@. The two writes of "IDM.Navigator.Web.Level" spell
--- their JSON there, and only the hidden "IDM.Navigator.Web.Connection" sends
--- it.
+-- @save@ or @execute@. The writes of "IDM.Navigator.Web.Level" and
+-- "IDM.Navigator.Web.Clock" spell their JSON there, and only the hidden
+-- "IDM.Navigator.Web.Connection" sends it.
 -- A response is an object with a single key, the controller's last dotted
 -- segment followed by the command, capitalized, unless the command is
 -- @overview@: @settingDetail@, @graphTraverse@, @status@.
@@ -41,6 +41,7 @@ module IDM.Navigator.Web
     n2Gltmon,
     n2ServiceInfo,
     n2CodeEntryExpert,
+    n2SetDateTime,
 
     -- * Queries
     GraphId (..),
@@ -159,6 +160,11 @@ n2ServiceInfo = SettingId $$(settingIdOf "N2_SERVICE_INFO")
 -- type @actioncode@ the code of the Fachmann level is saved into.
 n2CodeEntryExpert :: SettingId
 n2CodeEntryExpert = SettingId $$(settingIdOf "N2_CODE_ENTRY_EXPERT")
+
+-- | @N2_SETDATETIME@, of type @setdt@, at Kunde level: the controller's
+-- clock, which "IDM.Navigator.Web.Clock" sets.
+n2SetDateTime :: SettingId
+n2SetDateTime = SettingId $$(settingIdOf "N2_SETDATETIME")
 
 -- | A graph, as @graph@\/@overview@ numbers it.
 newtype GraphId = GraphId Int

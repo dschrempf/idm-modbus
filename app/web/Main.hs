@@ -3,7 +3,7 @@
 
 -- |
 -- Module      :  Main
--- Description :  Read a Navigator 10's web backend, and open or close the Fachmann level
+-- Description :  Read a Navigator 10's web backend, open or close the Fachmann level, and set its clock
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 module Main (main) where
@@ -16,17 +16,19 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import Data.Time (getZonedTime)
+import Data.Time (NominalDiffTime, getZonedTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter, unreadText)
 import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Cli (Unparsed (..))
 import qualified IDM.Navigator.Cli as Cli
 import IDM.Navigator.Cli.Web (Hold (..), Mode (..), webArguments)
+import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
+import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Fachmann
 import IDM.Navigator.Web.Level
 import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
@@ -62,6 +64,7 @@ usage = do
   hPutStrLn stderr $ "       " <> name <> " HOST --show SETTING..."
   hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS [--reason] [--fachmann] SETTING..."
   hPutStrLn stderr $ "       " <> name <> " HOST --enter-fachmann | --leave-fachmann"
+  hPutStrLn stderr $ "       " <> name <> " HOST --set-clock [--force]"
   hPutStrLn stderr ""
   hPutStrLn stderr $ "  " <> pinVariable <> " holds the PIN of the web interface."
   hPutStrLn stderr "  --status prints the user level, the controller's clock, the"
@@ -85,6 +88,13 @@ usage = do
   hPutStrLn stderr "  raises, from Fachmann only. The level holds, for the display as"
   hPutStrLn stderr "  well, until it is left or the controller ends it, sixty minutes"
   hPutStrLn stderr "  from the last entry."
+  hPutStrLn stderr "  --set-clock sets the controller's clock to the host's local time, at"
+  hPutStrLn stderr $ "  Kunde or Fachmann, where it is surely more than " <> seconds clockThreshold <> " off and less"
+  hPutStrLn stderr $ "  than " <> minutes clockBound <> "; --force writes it whatever the offset. Where the hour"
+  hPutStrLn stderr "  turns too soon on either clock, it waits for the hour first, since"
+  hPutStrLn stderr "  the code of the Fachmann level is spelled from the controller's"
+  hPutStrLn stderr "  clock. It prints the offset, the controller's clock less the host's,"
+  hPutStrLn stderr "  before and after, and fails where the clock is still off after it."
   hPutStrLn stderr "  Each session first reads the controller's software, which every"
   hPutStrLn stderr "  mode prints and every line of a watch records. Where it is not the"
   hPutStrLn stderr "  software the table describes, a read warns on stderr and the level"
@@ -118,6 +128,7 @@ run host pin mode = case mode of
           if null refused then pure () else exitFailure
         Enter -> writableOrDie s >>= enterFachmann >>= either (die . nothingSent) pure >>= reportEntry
         Leave -> writableOrDie s >>= leaveFachmann >>= either (die . nothingSent) pure >>= reportExit
+        SetClock force -> writableOrDie s >>= settingClock force >>= reportClock
         Watch {} -> pure ()
     codeText (NotificationCode c) = c
 
@@ -177,6 +188,47 @@ reportSent wanted sent = do
       printf "user level  %s -> %s\n" (levelText (sentBefore sent)) (levelText after)
       if after == wanted then pure () else die "the level did not change"
     Left failure -> die (unreadAfter failure)
+
+-- | 'setClock', saying so where it waits for the hour.
+settingClock :: Force -> Writable -> IO ClockSetting
+settingClock force w =
+  setClockOnce force w >>= either (die . nothingSent) pure >>= \case
+    StepDone c -> pure c
+    HourTurnsIn t -> do
+      complain ("waiting " <> seconds t <> " for the hour to turn")
+      delayFor t
+      setClockAfterTheHour force w >>= either (die . nothingSent) pure
+
+reportClock :: ClockSetting -> IO ()
+reportClock c = case c of
+  ClockWithin o -> printf "offset      %s, within %s: nothing sent\n" (offsetText o) (seconds clockThreshold)
+  ClockBeyond o -> die ("offset " <> offsetText o <> ", possibly past " <> minutes clockBound <> ": nothing sent; check the host's clock, or pass --force")
+  ClockDeclined o -> die ("user level " <> levelText (OtherLevel o) <> ": the clock is set at " <> levelText Kunde <> " or " <> levelText Fachmann <> " only")
+  ClockWritten sent -> do
+    printf "offset      %s\n" (offsetText (clockBefore sent))
+    printf "sent        %s\n" (T.unpack (clockText (clockTarget sent)))
+    case clockResponses sent of
+      Left failure -> putStrLn ("answer      " <> failureText failure)
+      Right [] -> putStrLn "answer      none"
+      Right responses -> mapM_ (BL.putStrLn . encode) responses
+    case clockAfter sent of
+      Left failure -> die ("sent, but the offset was not read after it: " <> failureText failure)
+      Right after -> do
+        printf "offset      %s\n" (offsetText after)
+        case judged Judged after of
+          Just (ClockWithin _) -> pure ()
+          _ -> die "the clock is still off"
+
+offsetText :: Offset -> String
+offsetText o = printf "%+.2f to %+.2f s" (double (offsetLow o)) (double (offsetHigh o))
+  where
+    double = realToFrac :: NominalDiffTime -> Double
+
+seconds :: NominalDiffTime -> String
+seconds t = show (round t :: Int) <> " s"
+
+minutes :: NominalDiffTime -> String
+minutes t = show (round (t / 60) :: Int) <> " min"
 
 renderSetting :: Setting -> String
 renderSetting st = header <> body (settingValue st)

@@ -7,9 +7,10 @@
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- Read support only: a session sends a 'Query' and nothing else. Opening and
--- closing a code level is the one exception, and it lives in
--- "IDM.Navigator.Web.Level"; it needs a 'Writable'.
+-- Read support only: a session sends a 'Query' and nothing else. Changing
+-- the user level and setting the controller's clock are the exceptions, and
+-- they live in "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock"; they
+-- need a 'Writable'.
 --
 -- What the backend answers depends on the user level the controller stands
 -- at; nothing here raises it.

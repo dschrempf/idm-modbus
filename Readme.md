@@ -98,6 +98,13 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
 - `--enter-fachmann` switches to the Fachmann (installer) level, using the
   code derived from the controller's clock. `--leave-fachmann` switches back,
   from Fachmann only.
+- `--set-clock` sets the controller's clock, which gains about half a
+  second a day, to the host's local time. It writes only where the clock is
+  more than 5 s off and less than 35 min, so that a host whose own clock is
+  wrong does not set it wrong; `--force` writes whatever the offset. Near
+  the turn of the hour it waits for the hour first, since the Fachmann code
+  is derived from the controller's clock. It prints the offset before and
+  after.
 
 `idm-write HOST ADDRESS VALUE` writes a value to one of the targets in
 `data/navigator-10-targets.tsv` and reads it back. It refuses a target stored

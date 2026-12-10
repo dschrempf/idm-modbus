@@ -7,9 +7,10 @@
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- The only writes this library sends: the two the web interface itself
--- sends to change the user level, and the entry sent again at Fachmann to
--- renew it. They change no setting of the machine, but they do change what
+-- The writes of the user level, which with the one of
+-- "IDM.Navigator.Web.Clock" are the only writes this library sends: the two
+-- the web interface itself sends to change the user level, and the entry
+-- sent again at Fachmann to renew it. They change no setting of the machine, but they do change what
 -- the controller shows, on its display as well as here, and the level is
 -- the controller's, not the connection's: it holds until it is closed again
 -- or the controller ends it, sixty minutes from the last entry, however
@@ -39,7 +40,7 @@ module IDM.Navigator.Web.Level
     LevelSent (..),
     enterFachmann,
     renewFachmann,
-    EntryStep (..),
+    HourStep (..),
     enterOnce,
     enterAfterTheHour,
     renewOnce,
@@ -53,9 +54,9 @@ import Data.Aeson (Value, object, (.=))
 import Data.List (find)
 import Data.Text (Text)
 import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), toGregorian)
-import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Failure (..), Pace (..), andThen, drain, paceOf)
+import IDM.Navigator.Web.Connection (Failure (..), andThen, drain, paceOf)
+import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
 import IDM.Navigator.Web.Types (Entry (..), Exit (..), LevelSent (..), Renewal (..))
@@ -72,8 +73,9 @@ fachmannCode t = foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 1
     h = todHour (localTimeOfDay t)
 
 -- | Enter the Fachmann level with the code of the controller's clock, from
--- Kunde only. Near the hour it waits for the hour to turn first, at most
--- 'paceInterval' and twice 'pacePatience'.
+-- Kunde only. Near the hour it waits for the hour to turn first: within
+-- 'IDM.Navigator.Web.Session.paceInterval' and twice
+-- 'IDM.Navigator.Web.Session.pacePatience' of it.
 enterFachmann :: Writable -> IO (Either Failure Entry)
 enterFachmann w = waitingForTheHour (enterOnce w) (enterAfterTheHour w)
 
@@ -83,41 +85,24 @@ enterFachmann w = waitingForTheHour (enterOnce w) (enterAfterTheHour w)
 renewFachmann :: Writable -> IO (Either Failure Renewal)
 renewFachmann w = waitingForTheHour (renewOnce w) (renewAfterTheHour w)
 
-waitingForTheHour :: IO (Either Failure (EntryStep a)) -> IO (Either Failure a) -> IO (Either Failure a)
-waitingForTheHour once afterTheHour = andThen once $ \case
-  HourTurnsIn t -> delayFor t >> afterTheHour
-  EntryDone e -> pure (Right e)
-
--- | What 'enterOnce' or 'renewOnce' came to.
-data EntryStep a
-  = -- | the hour turns in the time given, too soon for a code spelled from
-    -- the status just read: it could arrive after the hour, when it is the
-    -- previous hour's. Nothing was sent; 'enterAfterTheHour' or
-    -- 'renewAfterTheHour' sends it once the hour has turned.
-    HourTurnsIn NominalDiffTime
-  | EntryDone a
-  deriving (Show, Eq)
-
 -- | 'enterFachmann' without its wait for the hour, so that a caller that
 -- shares the session waits without holding it.
 --
 -- The code arrives later than the clock was read, by at most the answer's
 -- way back, the pause and the send.
-enterOnce :: Writable -> IO (Either Failure (EntryStep Entry))
+enterOnce :: Writable -> IO (Either Failure (HourStep Entry))
 enterOnce = codeOnce enterAt
 
 -- | 'renewFachmann' without its wait for the hour, as 'enterOnce'.
-renewOnce :: Writable -> IO (Either Failure (EntryStep Renewal))
+renewOnce :: Writable -> IO (Either Failure (HourStep Renewal))
 renewOnce = codeOnce renewAt
 
-codeOnce :: (Session -> Status -> IO (Either Failure a)) -> Writable -> IO (Either Failure (EntryStep a))
+codeOnce :: (Session -> Status -> IO (Either Failure a)) -> Writable -> IO (Either Failure (HourStep a))
 codeOnce at w = andThen (askStatus s) $ \st ->
   let left = untilTheHour (statusClock st)
-   in if left > margin then fmap EntryDone <$> at s st else pure (Right (HourTurnsIn left))
+   in if left > hourMargin (paceOf (sessionLink s)) then fmap StepDone <$> at s st else pure (Right (HourTurnsIn left))
   where
     s = writableSession w
-    Pace {paceInterval = interval, pacePatience = patience} = paceOf (sessionLink s)
-    margin = interval + 2 * patience
 
 -- | 'enterFachmann' once the hour has turned after 'HourTurnsIn': with the
 -- code of the status it reads, however close the hour.
@@ -163,12 +148,6 @@ sendCode s before =
     )
   where
     SettingId codeEntry = n2CodeEntryExpert
-
--- | The time until the clock reaches the next full hour.
-untilTheHour :: LocalTime -> NominalDiffTime
-untilTheHour t = 3600 - realToFrac (fromIntegral (todMin tod * 60) + todSec tod)
-  where
-    tod = localTimeOfDay t
 
 -- | Leave the Fachmann level by acknowledging its notice, as the notices page
 -- does, from Fachmann only. Only that notice: acknowledging all of them would

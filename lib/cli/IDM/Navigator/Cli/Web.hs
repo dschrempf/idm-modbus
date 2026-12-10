@@ -19,6 +19,7 @@ import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Cli (Unparsed (..), periodArg)
 import IDM.Navigator.Rounds (Period)
 import IDM.Navigator.Web (Query (..), SettingId (..))
+import IDM.Navigator.Web.Clock (Force (..))
 import Text.Read (readMaybe)
 
 -- | What a run does.
@@ -32,6 +33,8 @@ data Mode
     Watch Period [Query] Hold
   | Enter
   | Leave
+  | -- | the controller's clock to the host's
+    SetClock Force
   deriving (Show, Eq)
 
 -- | What a watch does about the user level.
@@ -58,6 +61,8 @@ modeArg args = case args of
     pure (Watch p queries hold)
   ["--enter-fachmann"] -> Right Enter
   ["--leave-fachmann"] -> Right Leave
+  ["--set-clock"] -> Right (SetClock Judged)
+  ["--set-clock", "--force"] -> Right (SetClock Forced)
   _ -> Left Usage
 
 -- | The reason is asked first in a round, and makes the settings optional.

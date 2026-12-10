@@ -22,8 +22,9 @@ import qualified Data.Text as T
 import Data.Time (LocalTime (..), NominalDiffTime, ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
+import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
 import IDM.Navigator.Web.Fachmann
-import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), LevelSent (..), Renewal (..))
+import IDM.Navigator.Web.Level (Entry (..), Exit (..), HourStep (..), LevelSent (..), Renewal (..))
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import qualified IDM.Navigator.Web.Rounds as WR
@@ -71,7 +72,7 @@ endSession f s why = atomicModifyIORef' (fakeEnded f) (\es -> ((s, why) : es, ()
 
 -- | A web link's requests of the fake: the answers to a query and the
 -- level's writes on each session.
-fakeRequests :: Fake -> (Int -> Query -> IO (Either Failure [A.Value])) -> (Int -> Maybe (WL.LevelWrites IO)) -> WL.LinkRequests IO Int Int
+fakeRequests :: Fake -> (Int -> Query -> IO (Either Failure [A.Value])) -> (Int -> Maybe (WL.Writes IO)) -> WL.LinkRequests IO Int Int
 fakeRequests f answer writes =
   WL.LinkRequests
     { WL.linkSessions =
@@ -90,7 +91,7 @@ fakeRequests f answer writes =
             wallClock = getZonedTime
           },
       WL.askOn = \s q -> asking f (answer s q),
-      WL.levelWritesOn = writes
+      WL.writesOn = writes
     }
 
 -- | A status answer at the level given.
@@ -125,6 +126,7 @@ webLinkChecks = do
           reopened,
           levelOnTableSoftware,
           entryWaitsUnlocked,
+          clockWaitsUnlocked,
           exitGivesUpOnUnreadSoftware,
           exitGivesUpWithoutSession,
           notOpenedAtBegin,
@@ -191,12 +193,14 @@ levelOnTableSoftware = do
   entry <- WL.enterFachmann link
   renewal <- WL.renewFachmann link
   exit <- WL.leaveFachmann link
+  clock <- WL.setClock Forced link
   pure
-    ( "a web link changes the level only on a session on the table's software, and sends nothing on another",
+    ( "a web link changes the level or the clock only on a session on the table's software, and sends nothing on another",
       do
         expect (either Just (const Nothing) (replyResult entry)) (Just (NotWritableOn 10))
         expect (either Just (const Nothing) (replyResult renewal)) (Just (NotWritableOn 10))
         expect (either Just (const Nothing) (replyResult exit)) (Just (NotWritableOn 10))
+        expect (either Just (const Nothing) (replyResult clock)) (Just (NotWritableOn 10))
     )
 
 -- | An entry near the hour lets another request through while it waits.
@@ -204,12 +208,14 @@ entryWaitsUnlocked :: IO Check
 entryWaitsUnlocked = do
   f <- newFake 1
   let writes =
-        WL.LevelWrites
+        WL.Writes
           { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
             WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
-            WL.writeRenewalOnce = pure (Right (EntryDone RenewalAtKunde)),
+            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtKunde)),
             WL.writeRenewalAfterTheHour = pure (Right RenewalAtKunde),
-            WL.writeLeave = pure (Right AlreadyKunde)
+            WL.writeLeave = pure (Right AlreadyKunde),
+            WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
+            WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
           }
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
@@ -228,21 +234,56 @@ entryWaitsUnlocked = do
         expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))))
     )
 
+-- | A write of the clock near the hour lets another request through while
+-- it waits, and both its steps take the force given.
+clockWaitsUnlocked :: IO Check
+clockWaitsUnlocked = do
+  f <- newFake 1
+  let written = ClockWithin (Offset 0 1)
+      writes =
+        WL.Writes
+          { WL.writeEntryOnce = pure (Right (StepDone AlreadyFachmann)),
+            WL.writeEntryAfterTheHour = pure (Right AlreadyFachmann),
+            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtKunde)),
+            WL.writeRenewalAfterTheHour = pure (Right RenewalAtKunde),
+            WL.writeLeave = pure (Right AlreadyKunde),
+            WL.writeClockOnce = \force -> said f ("once " <> show force) >> pure (Right (HourTurnsIn 0.3)),
+            WL.writeClockAfterTheHour = \force -> said f ("after the hour " <> show force) >> pure (Right written)
+          }
+      answer s q = said f "status" >> answeringAfter 0 s q
+  link <- WL.newLink (fakeRequests f answer (const (Just writes)))
+  done <- newEmptyMVar
+  _ <- forkIO (WL.setClock Forced link >>= putMVar done)
+  threadDelay 100000
+  asked <- timeout 150000 (WL.askStatus link)
+  clock <- takeMVar done
+  order <- sayings f
+  pure
+    ( "a write of the clock near the hour waits for it to turn with the web link's lock released",
+      do
+        that "a request waited for the clock's wait" (maybe False (const True) asked)
+        expect order ["once Forced", "status", "after the hour Forced"]
+        expect (replyBefore clock) [SessionOpened 10]
+        expect (fmap exchangeResult (replyResult clock)) (Right (Right written))
+    )
+
 -- | The writes of a session on which an entry takes and a leave fails,
 -- ending the session.
-failingLeave :: Fake -> Int -> Maybe (WL.LevelWrites IO)
+failingLeave :: Fake -> Int -> Maybe (WL.Writes IO)
 failingLeave f s
   | s == 1 =
       Just
-        WL.LevelWrites
-          { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (LevelSent Kunde (Right Fachmann) (Right []))))),
+        WL.Writes
+          { WL.writeEntryOnce = pure (Right (StepDone (EntrySent (LevelSent Kunde (Right Fachmann) (Right []))))),
             WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
-            WL.writeRenewalOnce = pure (Right (EntryDone (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right []))))),
+            WL.writeRenewalOnce = pure (Right (StepDone (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right []))))),
             WL.writeRenewalAfterTheHour = pure (Right (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right [])))),
             WL.writeLeave = do
               said f "leave"
               endSession f s NoAnswer
-              pure (Left (Ended NoAnswer))
+              pure (Left (Ended NoAnswer)),
+            WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
+            WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
           }
   -- the sessions after the first could not read the software
   | otherwise = Nothing

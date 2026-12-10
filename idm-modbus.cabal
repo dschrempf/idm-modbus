@@ -114,6 +114,7 @@ library
     IDM.Navigator.Table
     IDM.Navigator.Target
     IDM.Navigator.Web
+    IDM.Navigator.Web.Clock
     IDM.Navigator.Web.Fachmann
     IDM.Navigator.Web.Level
     IDM.Navigator.Web.Link
@@ -127,6 +128,7 @@ library
     IDM.Navigator.Table.Parse
     IDM.Navigator.Target.Splice
     IDM.Navigator.Web.Connection
+    IDM.Navigator.Web.Hour
     IDM.Navigator.Web.Session.Internal
 
   hs-source-dirs:     lib/idm-modbus
@@ -242,6 +244,7 @@ executable idm-web
     , idm-modbus
     , idm-modbus:capture
     , idm-modbus:cli
+    , idm-modbus:core
     , text                <2.2
     , time                <1.15
 
