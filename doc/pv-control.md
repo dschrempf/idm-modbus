@@ -18,8 +18,8 @@ matter here:
 
 | Setting                            | What it is                                                   | Here                              |
 | ---------------------------------- | ------------------------------------------------------------ | --------------------------------- |
-| `PV006`                            | the heating store's maximum for a PV charge                  | 35 to 40 °C                       |
-| 13300 `N2_PV_HEATING_HYSTERESIS`   | a charge is allowed once the store is this far below `PV006` |                                   |
+| `PV006`                            | the heating store's maximum for a PV charge                  | 32 to 40 °C                       |
+| `PV031` 13300                      | a charge is allowed once the store is this far below `PV006` | 2 to 6 K                          |
 | `PV011` 10389                      | the interval 74 is averaged over                             | 2.0 min; 0.1 min since 2026-11-10 |
 | `PV015` 10396                      | a shift of the forecast draw                                 | 0                                 |
 | `IV017` to `IV019`, 10403 to 10417 | the gains, P, I and D                                        | 5.0, 10.0, 0.0                    |
@@ -67,11 +67,17 @@ about 1.0 against 0.7 kW did, and one of about 1.2 against 0.7 kW did within
 The compressor and its start program follow the request as in any other
 run ([heat-pump.md](heat-pump.md#a-start-and-a-stop)).
 
-**A PV start waits 30 minutes after a PV stop.** A request came 29 min 59 s
-after a PV stop, with 2.0 standing at 74 for the 20 minutes past the
-standstill of 5419; on 2026-11-06 none came from 9 to 19 minutes after one
-([2026-11-07-pv-target](verification/2026-11-07-pv-target.md)). No source
-names the setting.
+**A PV start waits 30 or 60 minutes after a PV stop.** After a stop at the
+minimum runtime, with 74 at 0, a request came 29 min 59 s after it, with
+2.0 standing at 74 for the 20 minutes past the standstill of 5419; on
+2026-11-06 none came from 9 to 19 minutes after one
+([2026-11-07-pv-target](verification/2026-11-07-pv-target.md)). After a
+stop at `PV006` it came 60 minutes after, twice, with the store below the
+hysteresis for 56 of them
+([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
+No source names the setting. B38 falls about 2.5 K in the four minutes
+after a stop, so the wait, not the hysteresis, decides when the next
+charge may start.
 
 A power limit at 4108 of 1.0 to 1.5 kW written before the start does not
 hold it off ([below](#the-power-limit-at-4108)).
@@ -105,6 +111,9 @@ which is `IV002` at its 100 %
 - **A constant well above +0.25 drives the speed to the top**, from the
   start program to 120 rps
   ([2026-11-06-pv-surplus-own-draw](verification/2026-11-06-pv-surplus-own-draw.md)).
+  The top is `IV002`'s: at 80 % a constant 1.2 held 96.0 rps, 2.4 to 2.7
+  kW, to `PV006`, three times
+  ([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
 - **The start program's speed holds for 4 to 9 minutes.** At +0.1 the
   speed held 50.4 rps for 8 min 20 s after the start and then fell to the
   floor within 40 s
@@ -136,20 +145,21 @@ store takes; 4108 holds one at 1.0 kW and above.
 812184: available PV power below the requested, after the minimum runtime.
 The stops measured:
 
-| Run                                                                       | After       | Speed, rps  | 74                                     | Ended by                                  |
-| ------------------------------------------------------------------------- | ----------- | ----------- | -------------------------------------- | ----------------------------------------- |
-| [2026-11-05](verification/2026-11-05-pv-surplus.md)                       |             | top         | 3.0                                    | the store at `PV006`                      |
-| [2026-11-06, morning](verification/2026-11-06-pv-surplus-own-draw.md)     | past 10 min | 81, falling | -0.5, mean negative 72 s               | the mean                                  |
-| [2026-11-06, evening](verification/2026-11-06-pv-surplus-loop.md)         | 8 min 10 s  | floor       | meter-style, mean back to 0 from below | ?                                         |
-| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                  | 8 min 0 s   | 60, falling | meter-style, mean -1.23                | ?                                         |
-| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                  | 10 min 21 s | floor       | 0, 88 at +1.0                          | the minimum runtime                       |
-| [2026-11-07, evening](verification/2026-11-07-pv-target-ignored.md)       | 10 min 10 s | 50.4        | 0                                      | the minimum runtime                       |
-| [2026-11-07, late](verification/2026-11-07-power-limit.md)                | 5 min 10 s  | 112.5       | 2.0                                    | 4108 at 0.8                               |
-| [2026-11-08](verification/2026-11-08-power-limit-cap.md)                  | 46 min 30 s | 52–59       | 2.0                                    | the store at `PV006`, 4108 at 1.5         |
-| [2026-11-09, noon](verification/2026-11-09-power-limit-floor.md)          | 17 min 30 s | 38          | 2.0                                    | 4108 at 0.9                               |
-| [2026-11-09, evening](verification/2026-11-09-power-limit-held-at-1-0.md) | 30 min 50 s | 37          | 2.0                                    | ?, 4108 at 1.0, store 2.1 K below `PV006` |
-| [2026-11-10](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)        | 8 min 0 s   | 82, rising  | meter-style, 6 s mean -0.18            | ?                                         |
-| [2026-11-11](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)  | 77 min 3 s  | 34, rising  | +0.255, at +0.1 to +0.3 before         | the store at `PV006`                      |
+| Run                                                                                                 | After         | Speed, rps  | 74                                     | Ended by                                  |
+| --------------------------------------------------------------------------------------------------- | ------------- | ----------- | -------------------------------------- | ----------------------------------------- |
+| [2026-11-05](verification/2026-11-05-pv-surplus.md)                                                 |               | top         | 3.0                                    | the store at `PV006`                      |
+| [2026-11-06, morning](verification/2026-11-06-pv-surplus-own-draw.md)                               | past 10 min   | 81, falling | -0.5, mean negative 72 s               | the mean                                  |
+| [2026-11-06, evening](verification/2026-11-06-pv-surplus-loop.md)                                   | 8 min 10 s    | floor       | meter-style, mean back to 0 from below | ?                                         |
+| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                                            | 8 min 0 s     | 60, falling | meter-style, mean -1.23                | ?                                         |
+| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                                            | 10 min 21 s   | floor       | 0, 88 at +1.0                          | the minimum runtime                       |
+| [2026-11-07, evening](verification/2026-11-07-pv-target-ignored.md)                                 | 10 min 10 s   | 50.4        | 0                                      | the minimum runtime                       |
+| [2026-11-07, late](verification/2026-11-07-power-limit.md)                                          | 5 min 10 s    | 112.5       | 2.0                                    | 4108 at 0.8                               |
+| [2026-11-08](verification/2026-11-08-power-limit-cap.md)                                            | 46 min 30 s   | 52–59       | 2.0                                    | the store at `PV006`, 4108 at 1.5         |
+| [2026-11-09, noon](verification/2026-11-09-power-limit-floor.md)                                    | 17 min 30 s   | 38          | 2.0                                    | 4108 at 0.9                               |
+| [2026-11-09, evening](verification/2026-11-09-power-limit-held-at-1-0.md)                           | 30 min 50 s   | 37          | 2.0                                    | ?, 4108 at 1.0, store 2.1 K below `PV006` |
+| [2026-11-10](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)                                  | 8 min 0 s     | 82, rising  | meter-style, 6 s mean -0.18            | ?                                         |
+| [2026-11-11](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)                            | 77 min 3 s    | 34, rising  | +0.255, at +0.1 to +0.3 before         | the store at `PV006`                      |
+| [2026-12-10](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md) | 19 and 20 min | 96, `IV002` | 1.2, written once                      | the store at `PV006`, twice               |
 
 What they show:
 
@@ -221,8 +231,15 @@ delivered any new values for more than 5 hours"; here `SSYSPV031` reads No.
 `SSYSPV030`, set from 1.0 to 0 kW under a run with 74 renewed every 10 s,
 moved nothing
 ([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)).
-On a Navigator 2.0 the controller kept acting overnight on the last value
-written, by an evcc user's report.
+**The control acts on it.** 1.2 written once, and nothing after it, ran a
+charge to `PV006` and started the next 60 minutes after each stop, three
+charges in three hours, until -0.5 was written
+([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
+A consumer that stops writing has to write a value that ends a charge
+first; one that dies leaves the pump charging the store once an hour. On
+a Navigator 2.0 the controller kept acting overnight on the last value
+written, by an evcc user's report. What `SSYSPV030`'s five hours do to it is
+not measured.
 
 ## Sources
 
@@ -275,15 +292,15 @@ written, by an evcc user's report.
   (`pv-control-of-74-and-88`).
 - **4108 beyond what was measured**: whether a limit below 1.0 holds off a
   start, and what 4108 does outside a PV run.
-- **Whether a lower `IV002` caps a PV run.**
-- **A stale 74 overnight**: what the control does once nobody renews it
-  (`does-the-control-act-on-a-74-no-one-renews`).
+- **What `SSYSPV030`'s five hours do** to a 74 no one renews: the run
+  that tried one ended after three.
 - **A PV hot water charge on 74**, which 812184 says runs to its end however
   far the surplus falls (`pv-hot-water-charge-on-74-untested`).
-- **What holds a PV start off for 30 minutes**, and whether the request
-  reason shows a start that waits.
+- **What holds a PV start off for 30 or 60 minutes**, and whether the
+  request reason shows a start that waits.
 - **Whether the display's loss of the central unit ends a run**: one ended
-  inside a 20101, with 74 unchanged
+  inside a 20101, with 74 unchanged; the next start, 60 minutes after the
+  moment the store reached `PV006`, fits a stop at `PV006`
   ([controller.md](controller.md#20101-the-display-loses-the-central-unit)).
 - **What the Smartfox writes to 74**, which no source documents.
 - **The form of `IV017` and `IV018`**, and whether the target of +0.25 is
