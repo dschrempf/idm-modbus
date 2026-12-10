@@ -16,6 +16,7 @@ The kind of capture is in the name:
     navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   graph/detail of given spans, through tools/webprobe.py's Session
     navigator-10-webui-SOFTWARE-YYYY-MM-DD-HHMM/          curl, below
     navigator-10-level-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-web HOST --leave-fachmann, --enter-fachmann
+    navigator-10-levelprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo whether-an-entry-at-fachmann-restarts-the-sixty-minutes
     navigator-10-show-SOFTWARE-YYYY-MM-DD-HHMM.txt        idm-web HOST --show SETTING...
     navigator-10-write-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-write HOST ADDRESS VALUE, or tools/drivepv.py
     navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-drive HOST SCHEDULE
@@ -86,6 +87,14 @@ stands, `info`.
 A `level` log is what `idm-web` printed when it changed the user level
 during a watch, each change after the laptop's time. It says which stretch of
 a `webwatch` capture was asked at which level.
+
+A `levelprobe` capture is a line per request of the probe that enters the
+Fachmann level from Kunde, sends the code of the hour again at Fachmann, and
+reads the level until it falls back. Each line has `captured`, the local time
+to the millisecond, `event`, and from the first entry on `elapsed`, seconds
+since that entry was sent; a request's line has the `request` and its
+`responses`, redacted as a webapi capture's, and a read of the status adds
+`userLevel` and the controller's `clock`. An entry keeps the code it sent.
 
 A `dump` capture is what `tools/capture-dump` printed: each part after a
 line `# COMMAND, TIME` naming it, `HOST` for the address. A part that failed
