@@ -294,10 +294,11 @@ Nothing has been released yet; this is the package as it stands.
   ended the session, `Unsent` where it did not go out, `NotAuthorized`,
   `Unrecognized` and `Refused`; `ended`, `Ended` and `Unsent` say why, an
   `Ending`: `NoAnswer`, `NotJson` with the length of the message, which is
-  not kept since only JSON is redacted, `SendCut`, `Abandoned`, or `Lost`
-  with what the websocket or the socket said. A refused PIN's greeting is
-  redacted too. `close` waits at most the patience for its close frame to
-  go out, and closes the socket whatever interrupts it.
+  not kept since only JSON is redacted, `SendCut`, `Abandoned`, `Lost`
+  with what the websocket or the socket said, or `Closed` where the session
+  was closed at this end before any request ended it. A refused PIN's
+  greeting is redacted too. `close` waits at most the patience for its
+  close frame to go out, and closes the socket whatever interrupts it.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
   whether the level may be changed on it. `answerOf` reads the answer to a

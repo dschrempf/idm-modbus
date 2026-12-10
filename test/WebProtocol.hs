@@ -278,7 +278,17 @@ webChecks = do
           expect
             (E.encodingToLazyByteString (CaptureWeb.software (Web.sessionSoftware s)))
             (BL.pack "{\"error\":\"setting 4754 is not accessible at this user level\"}")
-      pure [interrupted, garbled, refused, unread]
+      closed <- opening "0000" $ \case
+        Left e -> unopened e
+        Right s -> do
+          Web.close s
+          why <- Web.ended s
+          r <- timeout 1000000 (Web.askStatus s)
+          pure $ do
+            expect why (Just Web.Closed)
+            expect r (Just (Left (Web.Unsent Web.Closed)))
+            expect (fmap (either CaptureWeb.failureText (const "answered")) r) (Just "not sent, the session had ended: closed at this end")
+      pure [interrupted, garbled, refused, unread, closed]
   closing <- timeout 30000000 $ bracket listener N.close $ \lsock -> do
     -- a small receive window, so that the client's send buffer fills soon
     N.setSocketOption lsock N.RecvBuffer 4096
@@ -303,6 +313,7 @@ webChecks = do
         "a web message that is not JSON ends the session, and only its length is kept",
         "a refused PIN keeps the controller's greeting, redacted",
         "a web version read the controller refuses opens a session whose version is unread, refused, as a capture records it",
+        "a closed web session ended Closed, and a later request fails unsent with it",
         "a web session closes within its patience where the peer reads nothing"
       ]
       (fromMaybe (repeat timedOut) results <> [fromMaybe timedOut closing])
