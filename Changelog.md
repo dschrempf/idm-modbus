@@ -373,12 +373,13 @@ Nothing has been released yet; this is the package as it stands.
   `maxTries`. Its decisions have no IO and are in a private sublibrary,
   which the test suite reaches, and `withFachmannOn` runs it on any `HoldRequests`, for the test suite.
 - `idm-dump`: `HOST` reads the registers the reference machine answered
-  for, `--all` the whole parameter list, `--json` writes a scan capture,
+  for, `--all` the whole parameter list, `HOST ADDRESS...` the given
+  addresses once, in the same table, `--json` writes a scan capture,
   `--widths ADDRESS...` measures how many registers wide a value is, and
   `--watch SECONDS ADDRESS...` reads a few registers round after round, a
   line per read. A read that takes in the myiDM identifier, 500 or 501,
   shows `<redacted>` for its bytes and its number. `NoValueOr` prints as
-  `-- or -1.00`. The summary of `HOST` and `--all` counts a read that got
+  `-- or -1.00`. The summary of the table counts a read that got
   no answer apart by why: absent, the `IllegalDataAddress` of hardware not
   fitted; refused, another exception; or failed, no answer or one that
   does not read as the register. Where no session opens it says why on
