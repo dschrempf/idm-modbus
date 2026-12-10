@@ -12,10 +12,10 @@ left is a loop fed as a meter would feed it.
 
 ## Next
 
-Steps 1 and 2 are a pair, on a sunny day or with a simulated PV; step 3 is
-independent of them and runs any night with the store below `PV006`. Step 3
-comes first where a night allows it: idm-manager's first version writes 74
-only once it is known what a value no one renews does.
+Steps 1 and 2 are a pair, on a sunny day or with a simulated PV. The
+overnight test of a 74 no one renews is done: the controller acts on it,
+a charge an hour after each stop at `PV006`, which is what idm-manager's
+first version waited for (`doc/verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md`).
 
 1. The clamp around the target: 74 as the export of a simulated PV,
    clamped to +0.15 to +0.35, every 10 s, `PV011` at 0.1 min. The clamp of
@@ -25,16 +25,19 @@ only once it is known what a value no one renews does.
    `schedules/pv-clamp-0-1.toml` with the bounds moved.
 2. Lower gains, `IV017` to `IV019`, if it still swings: an EEPROM cycle at
    the display each way.
-3. The overnight test of 74, `does-the-control-act-on-a-74-no-one-renews.md`.
-4. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
+3. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
 
 Unranked: `what-ended-the-run-capped-at-1-0-before-pv006.md`.
 
 ## Before each run
 
 - The pump idle, B38 at 31 °C or below: a start needs B38 below `PV006`
-  less 13300, 36 °C, and the run ends at `PV006`, 40 °C.
-- At least 30 minutes since the last PV stop.
+  less `PV031` 13300, 34 °C since 2026-12-10 with `PV031` at 6 K, and the
+  run ends at `PV006`, 40 °C.
+- At least 60 minutes since the last PV stop: a stop at `PV006` holds the
+  next start off for 60, one at the minimum runtime for 30.
+- `IV002` caps the speed, 96 rps at its 80 %; a run that needs the top
+  needs it at 100 %, an EEPROM cycle at the display each way.
 - 88 reads 0.0.
 
 The next run also tries the review's fixes and the link,
@@ -57,8 +60,7 @@ can change.
 
 - `next-run-tries-the-review-fixes-and-the-link.md`: what the next run
   watches for besides its own question.
-- `does-the-control-act-on-a-74-no-one-renews.md`: step 3.
-- `pv-hot-water-charge-on-74-untested.md`: step 4.
+- `pv-hot-water-charge-on-74-untested.md`: step 3.
 - `what-ended-the-run-capped-at-1-0-before-pv006.md`: the run at 1.0 of
   2026-11-09 ended 2.1 K below `PV006`; the time of 30 minutes is left,
   and the run that tells it.
@@ -73,7 +75,7 @@ can change.
   steered by hand, as on 2026-11-11, without a drive per step; no step here
   needs it.
 - `controller-behavior-when-glt-values-stop-unknown`, an idea: the question
-  of step 3 for every register a building management system writes.
+  of the overnight test for every register a building management system writes.
 - `what-a-power-cycle-does-to-74-and-the-controller`, an idea: open for a
   power cycle and an update; no run here needs it.
 - `power-limit-4108-outside-pv-and-locks-4110-to-4114`, an idea: 4108 for a

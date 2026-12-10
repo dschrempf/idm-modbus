@@ -3,35 +3,38 @@
 The fixes of `review-for-idm-manager-design-and-defects`, the link, D1, the
 library that `what-idm-manager-needs-from-the-library` built on it, and the
 fixes and refactors of `review-of-modularity-and-types-with-four-defects`
-are checked against fakes only; none ran on the machine. Whichever run of
-this folder comes next tries them.
+are checked against fakes only. The run of 2026-12-10, 74 written once by
+`idm-write` with an `idm-dump --watch` and an
+`idm-web --watch --reason --fachmann` beside it for three hours
+(`doc/verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md`),
+tried what needs no `idm-drive`:
 
-## What any run shows
+- `idm-web --watch --reason --fachmann` on the web link and
+  `withFachmann`: entered at 17:36:37, renewed at 18:31:37, 19:26:37 and
+  20:21:37, each 55 minutes from the last, and left on SIGTERM at 20:40:20.
+- `idm-dump --watch` on the link, 14 339 reads, none failed, its rounds
+  10 s apart, two connections at once with `idm-write`.
+- The watch, webwatch and level lines; `tools/runtable.py` reads the run.
+- `idm-dump`'s summary line, one-shot reads before and after.
+
+Whichever run comes next with `idm-drive` tries the rest.
+
+## What a run with `idm-drive` shows
 
 - `idm-drive`, on the link, its finals as `release` writes them and its
   signals on `IDM.Navigator.Signals`: its lines keep their order and shape,
   the finals included; SIGTERM still writes the finals and ends it with
   status 143.
-- `idm-web --watch --reason --fachmann`, on the web link, its rounds and
-  `withFachmann`, which holds the level in a thread of its own: it enters
-  the level, renews it 55 minutes from each entry by an entry at Fachmann,
-  whatever the watch's period, and on exit, SIGTERM included,
-  leaves the level it entered. A run of an hour or more shows the renewal.
-- The capture lines, now written by the private sublibrary `capture` with
-  aeson: a watch, drive and webwatch line, and a level line, as before
-  byte for byte; `tools/runtable.py` reads the run.
-- `idm-dump --watch`, also on the link: its lines are unchanged.
-- `idm-dump`'s summary line counts absent, refused and failed apart, and a
-  scan or widths capture is unchanged.
+- The drive line, now written by the private sublibrary `capture` with
+  aeson, as before byte for byte; `tools/runtable.py` reads it.
 - The rounds, now on the shared `IDM.Navigator.Rounds.Core` (M1), and
   `idm-drive`'s stepping, now `scheduleDrive` in the `schedule` sublibrary
   (M3): a run's lines keep their cadence and order, and a phase's 88 still
   waits for a round that can write.
 - 4122 decodes a restart's -1.0 to no value (M6): a drive's 74 in a
   restart, if one comes, is computed without it.
-
-The two of `idm-dump` are no part of a PV run; a dump before it and a short watch
-after it try them.
+- A scan or widths capture of `idm-dump` is unchanged; a dump before the
+  run tries it.
 
 ## What shows only if it happens
 
@@ -63,5 +66,5 @@ Checked against fakes; note it if a run meets it, and do not wait for it:
 ## After the run
 
 A defect found opens a todo of its own, naming the closed note it
-concerns. Delete this file once the first section has been seen on the
-machine.
+concerns. Delete this file once the section on `idm-drive` has been seen on
+the machine.

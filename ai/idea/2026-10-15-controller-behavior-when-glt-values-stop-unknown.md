@@ -36,9 +36,10 @@ Per register, activated as a target together with this test:
    longer than the cycle the manual asks for.
 4. Record each in a dated `doc/verification/`, and restore the gates.
 
-74 went first, as a consumer writes it first: steps 1 and 2 are done, and
-what is known of a 74 no one renews, the register holding its value and the
-fallback `SSYSPV030`, is in `doc/pv-control.md`, "A value no one renews".
-Step 3 is `does-the-control-act-on-a-74-no-one-renews` in
-`pv-control-of-74-and-88`. The others follow, each when it is listed as a
+74 went first, as a consumer writes it first, and all three steps are
+done: the register holds its value and the controller acts on it, starting
+a charge an hour after each stop for three hours at least
+(`doc/verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md`;
+`doc/pv-control.md`, "A value no one renews"). What `SSYSPV030`'s five
+hours do is left open. The others follow, each when it is listed as a
 target.
