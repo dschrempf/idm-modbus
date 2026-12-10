@@ -8,12 +8,12 @@ Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
 
-`pv-control-of-74-and-88`, in its README's order: the overnight test of a
-74 no one renews where a night allows, since idm-manager's first version
-waits for it; the clamp around the target on a sunny day. Whichever run
-comes first also tries the review's fixes, the link and the hold's
-renewal by an entry at Fachmann, which no run has yet: the library work
-idm-manager waits for is done.
+`pv-control-of-74-and-88`, in its README's order: the clamp around the
+target, on a sunny day or with a simulated PV. The overnight test of a 74
+no one renews is done, which idm-manager's first version waited for: the
+controller acts on it. The next run with `idm-drive` also tries what of
+the review's fixes and the link needs it; the hold's renewal ran on the
+machine on 2026-12-10.
 
 ## 2. Questions about the controller, reading only
 
@@ -32,8 +32,8 @@ idm-manager waits for is done.
 ## 3. Writes beyond PV
 
 `what-glt-requests-1710-1712-1713-do-unsettled`: write runs, all volatile,
-which idm-manager wants after 74; after the overnight test of 74, which
-asks the same of a consumer that dies. The targets pipeline is built,
+which idm-manager wants after 74; the overnight test of 74, which asked
+the same of a consumer that dies, is done. The targets pipeline is built,
 so target 1710 can be added without the manual.
 
 ## 4. At the machine, by hand
