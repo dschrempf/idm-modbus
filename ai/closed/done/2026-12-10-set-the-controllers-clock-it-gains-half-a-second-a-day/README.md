@@ -135,9 +135,11 @@ Built on 2026-12-10 (`feat(web): set the controller's clock, and idm-web
   and fails where the clock is still off after the write.
 
 On the machine at 14:26, `idm-web hotbear --set-clock` read −1.18 to
-−0.17 s and sent nothing. A forced write, which would try the write path
-end to end, was not run in the session: the permission classifier held it
-back for the user.
+−0.17 s and sent nothing. At 14:31, with the user's leave, `--force`
+wrote `2026-12-10T14:31:02.000Z` at that second; the controller answered
+`settingSave` "value has been saved successfully!", and the offset read
+after was −0.52 to +0.49 s. A judged run then read −0.55 to +0.46 s and
+sent nothing; the level stayed Kunde, with no notice.
 
 idm-manager calls `WL.setClock Judged` when its web session opens and once
 a day at a quiet hour; that is its work, not a todo here.
