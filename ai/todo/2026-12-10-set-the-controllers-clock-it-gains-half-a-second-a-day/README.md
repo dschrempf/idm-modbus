@@ -50,30 +50,32 @@ eingestellt werden". Two community projects write it:
   an offset over 35 min alone, and sends the host's time plus 2 s, which
   "empirical tests showed" most accurate.
 
-## What to measure
+## Measured
 
-On the machine, after the probe, at Kunde, with nothing else changing the
-level:
+On 2026-12-10, 12:54 to 13:56, by `probe.py` here
+(`doc/verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md`):
 
-1. What 4537's `save` takes: the local time with `Z`, as the status
-   `timestamp` is local time as if UTC, or UTC. Read back 4537 and the
-   status `timestamp` after it.
-2. Whether it keeps the seconds, and what latency to add so that it lands
-   within a second.
-3. Whether it needs Fachmann, and what the answer to the `save` is.
-4. Whether `N2_LOG_HISTORY` or the notices record it, and whether a graph's
-   history shows the step.
-5. Whether it moves the end of a Fachmann level that stands, which is
-   counted on the controller's clock or on its own: a hold renews 55
-   minutes from its entry on the host's clock.
+1. The `save` takes the local time with a literal `Z`, as the web
+   interface's date picker sends it; the `Z` does not mean UTC.
+2. It keeps the seconds, and lands 0.23 to 0.37 s behind the host whatever
+   the lead (0 to 0.6 s): no latency to add, and no better than a quarter
+   of a second.
+3. Kunde suffices; it answers `settingSave` "value has been saved
+   successfully!".
+4. No notice, no line in `N2_LOG_HISTORY`, no mark in a graph; a graph's
+   five-minute record runs on the clock.
+5. It does not move the end of a standing Fachmann level: that is counted
+   on the controller's own count, 60 to 61 minutes from the entry.
 
-The result goes into `doc/verification/`, and `doc/web-backend.md` replaces
-its sentence on the clock.
+Left open, in the measurement: why the status `timestamp` disagreed by up to
+1.6 s across reads before the first write and not after any.
 
-## What to decide
+## Decided
 
-Writing the clock is interface, so the library can do it; when to write it
-is a consumer's choice. Proposed, to settle with the user before building:
+Settled with the user on 2026-12-10, after the measurement, which changed
+none of the proposal; to be built in a session of its own. Writing the
+clock is interface, so the library does it; when to write it is a
+consumer's choice:
 
 - A web write beside those of `IDM.Navigator.Web.Level`, sent only
   where the session runs the table's software, as theirs are: `Query` keeps
@@ -85,8 +87,13 @@ is a consumer's choice. Proposed, to settle with the user before building:
 - Not within 10.5 s of the turn of the hour, as `statusForCode` keeps the
   Fachmann code: the code is spelled from the controller's clock.
 - The consumer sets it: idm-manager when its web session opens and once a
-  day at a quiet hour; until it runs, a daily timer on the host that will
-  run it.
+  day at a quiet hour, built in when idm-manager is worked on. No timer on
+  the host in the meantime: the clock stays as set on 2026-12-10 until
+  then.
+- Each change a user or consumer sees goes into `Changelog.md` and the
+  README, as `CLAUDE.md` asks; `CLAUDE.md`'s sentence on `save` names the
+  new write, and `doc/web-backend.md`'s "Nothing in the package sends that
+  `save`" changes with it.
 
 ## Why it matters
 
@@ -96,3 +103,9 @@ log with a watch corrects by an offset read from the walk of that day
 (`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`),
 and a clock that the host keeps within a second would make that correction
 unnecessary for captures after it.
+
+## Files
+
+- `probe.py`: the one-off probe of 2026-12-10, which writes 4537 and reads
+  the Fachmann level until it falls back; it imports the level probe of
+  `whether-an-entry-at-fachmann-restarts-the-sixty-minutes` by path.
