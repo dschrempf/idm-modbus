@@ -88,13 +88,14 @@ protection wizard's code page is not a way in: it answers "wizard is not
 available!" unless a wizard runs.
 
 `withFachmann` in `IDM.Navigator.Web.Fachmann` holds the level for a program
-through those two writes, and `idm-web --watch --fachmann` runs on it. In a
+through the writes of the level, and `idm-web --watch --fachmann` runs on it. In a
 thread of its own, through the program's web link, it reads the level with a
 `status` `overview` every `holdPeriodSeconds`, and `decide`, in
 `IDM.Navigator.Web.Fachmann.Core` of the private sublibrary `internal`, says
 what to do: enter it from Kunde; renew it, `renewAfterSeconds`
-from the entry, by leaving it and entering `gapSeconds` later, the reads
-going on at Kunde meanwhile; leave a Fachmann level it did not enter and
+from the entry, by sending the code again at Fachmann, which restarts the
+sixty minutes (`doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md`);
+leave a Fachmann level it did not enter and
 enter it the same way, so that it knows when the sixty minutes began; enter
 again where the level fell back. An entry that answered but left the level
 at Kunde, one declined and one that failed are each a try that did not

@@ -14,8 +14,8 @@ this folder comes next tries them.
   status 143.
 - `idm-web --watch --reason --fachmann`, on the web link, its rounds and
   `withFachmann`, which holds the level in a thread of its own: it enters
-  the level, renews it 55 minutes from the entry, by a leave and an entry
-  30 s later, whatever the watch's period, and on exit, SIGTERM included,
+  the level, renews it 55 minutes from each entry by an entry at Fachmann,
+  whatever the watch's period, and on exit, SIGTERM included,
   leaves the level it entered. A run of an hour or more shows the renewal.
 - The capture lines, now written by the private sublibrary `capture` with
   aeson: a watch, drive and webwatch line, and a level line, as before
