@@ -109,3 +109,35 @@ unnecessary for captures after it.
 - `probe.py`: the one-off probe of 2026-12-10, which writes 4537 and reads
   the Fachmann level until it falls back; it imports the level probe of
   `whether-an-entry-at-fachmann-restarts-the-sixty-minutes` by path.
+
+## Outcome
+
+Built on 2026-12-10 (`feat(web): set the controller's clock, and idm-web
+--set-clock`), as decided, with three choices settled with the user first:
+
+- `IDM.Navigator.Web.Clock`: `setClock Judged` writes only where one
+  status read bounds the offset surely past `clockThreshold`, 5 s, and
+  within `clockBound`, 35 min; `Forced` writes whatever the offset. It
+  declines at a level neither Kunde nor Fachmann. The value is the host's
+  next whole second, sent at that second, with no lead.
+- The hour: it waits, as an entry does (`setClockOnce`, `HourTurnsIn`,
+  `setClockAfterTheHour`), where either clock is within the entry's
+  margin, 10.5 s, of the hour, and also where the two clocks stand in
+  different hours, since a write then moves the controller's hour under a
+  code another program may have spelled; it waits until the clock behind
+  turns the hour. Past the bound, where only a forced write goes, it keeps
+  the margin alone.
+- The web link sends it, `WL.setClock`, with the wait outside the lock;
+  `LevelWrites` became `Writes`, `EntryStep` `HourStep` (`EntryDone`
+  `StepDone`), and the hour's logic moved to the hidden
+  `IDM.Navigator.Web.Hour`.
+- `idm-web HOST --set-clock [--force]` prints the offset before and after
+  and fails where the clock is still off after the write.
+
+On the machine at 14:26, `idm-web hotbear --set-clock` read −1.18 to
+−0.17 s and sent nothing. A forced write, which would try the write path
+end to end, was not run in the session: the permission classifier held it
+back for the user.
+
+idm-manager calls `WL.setClock Judged` when its web session opens and once
+a day at a quiet hour; that is its work, not a todo here.
