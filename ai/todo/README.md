@@ -39,6 +39,7 @@ so target 1710 can be added without the manual.
 ## 4. At the machine, by hand
 
 `find-what-drops-the-link-between-display-and-central-unit`: the question
-to iDM first, which needs nobody at the machine; the cable and the
-building's network after, each a week of the display's log. It runs
-beside the rest, and a PV run that meets an outage is void either way.
+to iDM first, asked on 2026-12-10 and waiting for an answer; the cable
+and the building's network after, each a week of the display's log. It
+runs beside the rest, and a PV run that meets an outage is void either
+way.
