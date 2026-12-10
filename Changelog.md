@@ -325,27 +325,30 @@ Nothing has been released yet; this is the package as it stands.
   on after a query that lost its session, since the link opens one for the
   next, and after one refused or not recognized. `readRound` and
   `roundsWith` run on any `RoundRequests`, for the test suite.
-- `IDM.Navigator.Web.Level`, the two writes of the web backend, sent as the
+- `IDM.Navigator.Web.Level`, the writes of the web backend, sent as the
   web interface sends them: `enterFachmann`, with the code spelled from the
   controller's clock, from Kunde only and never so close to the hour that
-  it could arrive in the next one, and `leaveFachmann`, which acknowledges
-  the notice `N2_USERLEVELACTIVE`, from Fachmann only. `enterOnce` is the
-  entry without its wait for the hour, `HourTurnsIn` where it would be due,
-  and `enterAfterTheHour` the entry once the hour has turned. At a level
-  neither Kunde nor Fachmann each sends nothing, `EntryDeclined` and
-  `ExitDeclined` with the `OtherLevel`; at the level it would go to, each
-  sends nothing either, `AlreadyFachmann` and `AlreadyKunde`. A `Left` says
+  it could arrive in the next one; `renewFachmann`, the same code from
+  Fachmann only, which restarts the controller's sixty minutes; and
+  `leaveFachmann`, which acknowledges the notice `N2_USERLEVELACTIVE`, from
+  Fachmann only. `enterOnce` and `renewOnce` are the entry and the renewal
+  without their wait for the hour, `HourTurnsIn` of an `EntryStep` where
+  it would be due, and `enterAfterTheHour` and `renewAfterTheHour` the two
+  once the hour has turned. At a level neither Kunde nor Fachmann each
+  sends nothing, `EntryDeclined`, `RenewalDeclined` and `ExitDeclined` with
+  the `OtherLevel`; where the level is not the one it goes from, each sends
+  nothing either, `AlreadyFachmann`, `RenewalAtKunde` and `AlreadyKunde`. A `Left` says
   that nothing was sent; once the request is tried, the result is a `LevelSent`,
   whose `sentAfter` is the level read after it or why it was not, and whose
-  `sentResponses` are what arrived or the failure that ended the session. `settleTime` is how long either
+  `sentResponses` are what arrived or the failure that ended the session. `settleTime` is how long each
   listens before it reads the level again. The controller ends the level
-  sixty minutes after the entry.
+  sixty minutes after the last entry.
 - `IDM.Navigator.Web.Fachmann`, holding the Fachmann level while a program
   reads. `withFachmann LINK REPORT ACTION` reads the level, leaves a
   Fachmann level standing so that it knows when its own sixty minutes
   begin, and runs the action while a thread of its own holds the level
   through the web link: it enters it, renews it 55 minutes from each entry
-  by leaving it and entering 30 s later, enters again where it fell back,
+  by an entry at Fachmann, `renewFachmann`, enters again where it fell back,
   and reads on at Kunde after three entries in a row that did not take. It
   reads the level every `holdPeriod`, 30 s, and when a renewal or a
   try is due. A hold that throws interrupts the action. On every exit it
@@ -362,7 +365,9 @@ Nothing has been released yet; this is the package as it stands.
   callback, a `LevelChanged`, with the view of the session the change went
   out on, for each line of a webwatch, and a try that did not take says
   why, an `Untaken`; what the link did with its session for the hold is a
-  `LinkDid`, as in a round. Its timings are exported:
+  `LinkDid`, as in a round; a renewal that sent nothing is a
+  `RenewalNotSent`, which says why, and the next round decides again. Its
+  timings are exported:
   `renewAfter`, `renewalMargin`, `entryGap` and
   `maxTries`. Its decisions have no IO and are in a private sublibrary,
   which the test suite reaches, and `withFachmannOn` runs it on any `HoldRequests`, for the test suite.
@@ -390,8 +395,8 @@ Nothing has been released yet; this is the package as it stands.
   the settings. `--reason` asks the
   `system` overview first in every round. `--fachmann` holds the level for
   the watch with `withFachmann`, on the watch's web link: it reads the level
-  every 30 s, whatever the period, enters it, renews it 55 minutes from each entry by leaving
-  it and entering 30 s later, enters again where it fell back, reads on at
+  every 30 s, whatever the period, enters it, renews it 55 minutes from each entry by an
+  entry at Fachmann, enters again where it fell back, reads on at
   Kunde after three entries in a row that did not take, and leaves it on
   every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
   own may stand. A Fachmann level it did not enter it leaves alone,

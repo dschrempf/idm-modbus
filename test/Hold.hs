@@ -12,7 +12,7 @@ import Data.Time (NominalDiffTime)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Fachmann hiding (HoldEventOn (..))
 import IDM.Navigator.Web.Fachmann.Core
-import IDM.Navigator.Web.Level (Entry (..))
+import IDM.Navigator.Web.Level (Entry (..), Renewal (..))
 import qualified IDM.Navigator.Web.Level as Level
 import qualified IDM.Navigator.Web.Session as Web
 import Support (json)
@@ -21,7 +21,7 @@ import Web (otherLevel)
 -- | The checks of the hold's decisions.
 holdChecks :: [Check]
 holdChecks =
-  [ ( "the hold decides to renew the level 55 minutes from its entry, and to enter 30 s after the leave",
+  [ ( "the hold decides to renew the level 55 minutes from its entry, and to enter 30 s after the leave as it began",
       let at level = decide CanWrite (Just level) . Holding (Tries 0)
        in do
             expect (at Fachmann (Entered (55 * 60 - 1))) Hold
@@ -67,6 +67,17 @@ holdChecks =
             expect
               (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.LevelSent Kunde (Right Fachmann) (Right []))))))
               (Holding (Tries 0) (Entered 60))
+    ),
+    ( "a renewal that took restarts the hold's time, one that found Kunde is a fall-back, and one that sent nothing leaves the hold as it stood",
+      let sent after = Right (RenewalSent (Level.LevelSent Fachmann after (Right [])))
+       in do
+            expect (renewalAttempt (sent (Right Fachmann))) (RenewalTried Took)
+            expect (renewalAttempt (sent (Right Kunde))) (RenewalTried (Untaken (AnsweredAt Kunde)))
+            expect (renewalAttempt (sent (Left (Web.Unsent Web.NoAnswer)))) (RenewalTried (Untaken (UnreadAfter (Web.Unsent Web.NoAnswer))))
+            expect (renewalAttempt (Right (RenewalDeclined otherLevel))) (RenewalTried (Untaken (Declined otherLevel)))
+            expect (renewalAttempt (Right RenewalAtKunde)) RenewalFoundKunde
+            expect (renewalAttempt (Left (Web.Ended Web.NoAnswer))) (RenewalUnsent (Web.Ended Web.NoAnswer))
+            expect (afterTry (4000 :: Int) (Tries 0) Took) (Holding (Tries 0) (Entered 4000))
     ),
     ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
       let failed = Untaken (AnsweredAt Kunde)

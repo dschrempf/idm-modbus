@@ -84,7 +84,7 @@ usage = do
   hPutStrLn stderr "  Kunde only; --leave-fachmann acknowledges the notice that level"
   hPutStrLn stderr "  raises, from Fachmann only. The level holds, for the display as"
   hPutStrLn stderr "  well, until it is left or the controller ends it, sixty minutes"
-  hPutStrLn stderr "  from the entry."
+  hPutStrLn stderr "  from the last entry."
   hPutStrLn stderr "  Each session first reads the controller's software, which every"
   hPutStrLn stderr "  mode prints and every line of a watch records. Where it is not the"
   hPutStrLn stderr "  software the table describes, a read warns on stderr and the level"
@@ -273,19 +273,28 @@ holdEvent :: HoldEvent -> IO ()
 holdEvent e = case e of
   LevelChanged v change level -> levelLine (Just v) change level
   LevelUnread failure -> complain (failureText failure)
-  RenewalNotLeft why -> complain ("leaving to renew: " <> notLeftText why)
+  RenewalNotSent why -> complain ("the renewal sent nothing: " <> notRenewedText why)
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
   LinkDid l -> linkEvent l
 
+notRenewedText :: NotRenewed SessionView -> String
+notRenewedText n = case n of
+  RenewalSkipped why -> skipText why
+  RenewalUnread failure -> failureText failure
+
 notLeftText :: NotLeft SessionView -> String
 notLeftText n = case n of
-  LeaveUnsent NoSession -> "no session"
-  LeaveUnsent (NotWritableOn v) -> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
+  LeaveUnsent why -> skipText why
   LeaveDeclined o -> exitDeclined o
   LeaveWithoutNotice -> noNotice
   LeaveFailed failure -> nothingSent failure
   LeaveUnreadAfter failure -> unreadAfter failure
   LeaveUnchanged level -> "user level " <> levelText level <> ", the level did not change"
+
+skipText :: SkipReason SessionView -> String
+skipText why = case why of
+  NoSession -> "no session"
+  NotWritableOn v -> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
 
 notHeldText :: NotHeld SessionView -> String
 notHeldText n = case n of

@@ -16,7 +16,7 @@ controller's JavaScript names five commands: three read, `overview`,
 ([2026-09-20-webapi](verification/2026-09-20-webapi.md)). `overview` on a
 menu yields its children, `detail` on a leaf its value, unit, limits and
 `param`. `IDM.Navigator.Web` has a constructor for each read the library
-needs and none for a write; the two writes of `IDM.Navigator.Web.Level` are
+needs and none for a write; the writes of `IDM.Navigator.Web.Level` are
 the exception. Nor does it, or `tools/webprobe.py`, send two reads:
 `relaytest`/`overview`, which opens the relay test, and
 `authentication`/`overview`, which asks with `userlevel` 4.
@@ -71,10 +71,14 @@ only. The display
 switches with it: the level is the controller's, not the connection's. A
 restart returns it to Kunde.
 
-The controller ends the level sixty minutes after the entry, however often
-it was read meanwhile
+The controller ends the level sixty minutes after the last entry, however
+often it was read meanwhile
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
 [2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)).
+An entry sent while the level is Fachmann restarts the sixty minutes: it
+answers as one from Kunde does, the level stays Fachmann, and the notice
+`N2_USERLEVELACTIVE` keeps the time of the entry from Kunde
+([2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes](verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md)).
 Anyone else can change the level in the meantime: a person at the display
 or a remote session. The fallbacks after 8 and 10 minutes on 2026-11-05
 ([2026-11-05-software-update](verification/2026-11-05-software-update.md))
@@ -86,14 +90,18 @@ at Kunde; sent again 20 s to 1.5 min later it takes
 `withFachmann` of `IDM.Navigator.Web.Fachmann`, and `idm-web --watch
 --fachmann` on it, hold the level beside a program's reads: in a thread of
 its own, through the program's web link, the hold reads the level every
-30 s, enters it, renews it 55 minutes from the entry by leaving it and
-entering again 30 s later, enters it again where it fell back, and leaves
-it on exit where an entry of its own may stand. A level someone else
-entered it neither renews nor leaves, and enters its own once that one
-falls back. A 70-minute watch on 2026-11-11, which read the level first in
-each of its rounds, held it so,
-the renewal took, and in the pause 5888 and 6245 answered "not accessible"
-at once ([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
+30 s, enters it, renews it 55 minutes from each entry by sending the code
+again at Fachmann, enters it again where it fell back, and leaves it on
+exit where an entry of its own may stand. A level someone else entered it
+neither renews nor leaves, and enters its own once that one falls back. A
+Fachmann level standing as it begins it leaves, and enters its own 30 s
+later, so that it knows when the sixty minutes began: whether an entry at
+Fachmann restarts a level someone else entered is open. Before 2026-12-10
+the hold renewed by leaving the level and entering again 30 s later; a
+70-minute watch on 2026-11-11 held it so, the renewal took, and in the
+pause 5888 and 6245 answered "not accessible" at once
+([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
+No run has yet held the level through a renewal by an entry at Fachmann.
 
 ## The request reason
 
@@ -199,6 +207,8 @@ heat does not, and it books a day without runtime
   to 12:17:36, with `PV006` changed at the display meanwhile, and what
   returned it to Kunde after 8 and 10 minutes on 2026-11-05
   ([2026-11-05-software-update](verification/2026-11-05-software-update.md)).
+  An entry at Fachmann restarts the sixty minutes; whether one at the
+  display does is open.
 - **Why a second circuit's request never shows**: either a circuit does not
   request while the heat pump runs, or `info` holds only the request that
   started it.

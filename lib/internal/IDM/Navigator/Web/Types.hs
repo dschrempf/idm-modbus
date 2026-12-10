@@ -8,7 +8,7 @@
 -- the hold of the Fachmann level, "IDM.Navigator.Web.Fachmann.Core", need
 -- no connection. Each is exported where it belongs: 'SettingId', 'UserLevel'
 -- and 'OtherLevel', its constructor hidden, by "IDM.Navigator.Web", 'Failure' and 'Ending' by
--- "IDM.Navigator.Web.Session", and 'Entry', 'Exit' and 'LevelSent' by
+-- "IDM.Navigator.Web.Session", and 'Entry', 'Renewal', 'Exit' and 'LevelSent' by
 -- "IDM.Navigator.Web.Level".
 module IDM.Navigator.Web.Types
   ( SettingId (..),
@@ -18,6 +18,7 @@ module IDM.Navigator.Web.Types
     Failure (..),
     Ending (..),
     Entry (..),
+    Renewal (..),
     Exit (..),
     LevelSent (..),
   )
@@ -97,6 +98,16 @@ data Entry
     -- does there is unknown.
     EntryDeclined OtherLevel
   | EntrySent LevelSent
+  deriving (Show, Eq)
+
+-- | What 'IDM.Navigator.Web.Level.renewFachmann' came to.
+data Renewal
+  = -- | nothing was sent: the level fell back before the renewal
+    RenewalAtKunde
+  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the code
+    -- does there is unknown.
+    RenewalDeclined OtherLevel
+  | RenewalSent LevelSent
   deriving (Show, Eq)
 
 -- | What 'IDM.Navigator.Web.Level.leaveFachmann' came to.
