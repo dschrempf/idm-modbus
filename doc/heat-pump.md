@@ -21,19 +21,22 @@ defrost's `IV007` at 65 % ran at 78.0 rps, and the heating floor, `IV003` at
 ([2026-11-05-floor](verification/2026-11-05-floor.md)). The draw is 4122,
 the inverter's figure ([registers.md](registers.md#4122)).
 
-| State                                              | Speed, rps | 4122, kW  | Measured                                                                                                                                   |
-| -------------------------------------------------- | ---------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Heating floor, at 8.3 °C outdoors and 27.8 °C flow | 24.0       | 0.61–0.72 | [2026-11-05-floor](verification/2026-11-05-floor.md)                                                                                       |
-| Start program, every mode                          | 50.4       | 0.9–1.4   | [2026-10-16-draw](verification/2026-10-16-draw.md), [2026-11-08-power-limit-cap](verification/2026-11-08-power-limit-cap.md)               |
-| Hot water, held at the floor of the charge         | 39.9       | 1.5–1.7   | [2026-10-01-charge](verification/2026-10-01-charge.md)                                                                                     |
-| Heating, unrestricted                              | 101–120    | 2.5–3.5   | [2026-10-16-draw](verification/2026-10-16-draw.md), [2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md) |
-| Top, in a PV run                                   | 120        | about 4   | [2026-11-06-pv-surplus-own-draw](verification/2026-11-06-pv-surplus-own-draw.md)                                                           |
+| State                                              | Speed, rps | 4122, kW  | Measured                                                                                                                                                       |
+| -------------------------------------------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Heating floor, at 8.3 °C outdoors and 27.8 °C flow | 24.0       | 0.61–0.72 | [2026-11-05-floor](verification/2026-11-05-floor.md)                                                                                                           |
+| Start program, every mode                          | 50.4       | 0.9–1.4   | [2026-10-16-draw](verification/2026-10-16-draw.md), [2026-11-08-power-limit-cap](verification/2026-11-08-power-limit-cap.md)                                   |
+| Hot water, held at the floor of the charge         | 39.9       | 1.5–1.7   | [2026-10-01-charge](verification/2026-10-01-charge.md)                                                                                                         |
+| Heating, unrestricted                              | 101–120    | 2.5–3.5   | [2026-10-16-draw](verification/2026-10-16-draw.md), [2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)                     |
+| Top, in a PV run                                   | 120        | about 4   | [2026-11-06-pv-surplus-own-draw](verification/2026-11-06-pv-surplus-own-draw.md)                                                                               |
+| Top, in a PV run, `IV002` at 80 %                  | 96.0       | 2.1–2.7   | [2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md) |
 
 At the heating floor the compressor gave 2.8 kW of heat, a coefficient of
 performance of about 4.1. Colder air or a warmer flow draws more at the same
 speed; the floor was measured at one point. The heating cap, `IV002`, set
 to 50 %, 60 rps, did not bind in the one run that lowered it, which never
-asked for more than the start program's speed.
+asked for more than the start program's speed. At 80 % it capped a PV run:
+a constant surplus held the speed at 96.0 rps exactly, to the store's
+maximum ([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
 
 ## A start and a stop
 
@@ -180,8 +183,8 @@ after it began to fall and nine after the first read
 
 ## Open
 
-- **The heating cap**, `IV002`: how it acts once it binds, and whether a
-  lower one caps a PV run.
+- **The heating cap**, `IV002`: how it acts once it binds in a heating
+  run.
 - **The floor elsewhere**: what it draws in colder air or at a warmer flow.
 - **Why the end of a hot water charge stops the compressor** where heating
   follows, and a change from heating into a charge does not.

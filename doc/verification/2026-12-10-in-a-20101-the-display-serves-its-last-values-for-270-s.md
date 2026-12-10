@@ -101,8 +101,11 @@ read heating from 17:38:43, 1100 the compressor from 17:39:33, 4122 2.5 to
 ended inside the outage, after 17 to 22 minutes, past the minimum runtime.
 The graph's point at 18:01:52 has `T25xPV_AVAILPOWER` at 0.52 kW and
 `T25xHP_REQPOWER` at 0.84 kW, each a mean over the interval it closes
-([web-backend.md](../web-backend.md#graphs)); with 74 at 1.2 throughout, the
-available power stood below 1.2 for part of it.
+([web-backend.md](../web-backend.md#graphs)). That interval began at the
+point before, 17:05:58, while 74 still read 0: 1.2 for the 24.5 of its 56
+minutes after the write is about 0.52, so the point says nothing of the outage.
+The run's next start, 60 minutes after B38 would have reached `PV006`,
+fits a stop at `PV006` ([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
 
 ## Earlier ones
 

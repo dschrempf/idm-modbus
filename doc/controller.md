@@ -64,7 +64,9 @@ While one stands
 - **The central unit does not restart**: the log records no restart, and
   values, not sentinels, follow it.
 - **A PV run ended inside one**, with 74 written and unchanged; whether the
-  outage ended it is open.
+  outage ended it is open. The next start, 60 minutes after the store would
+  have reached `PV006`, fits a stop at `PV006`
+  ([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
 
 It came 0.38 times a day on `1.0-4002` and about 4 times a day since
 `1.0-4103`, at a static address as at one by DHCP.
