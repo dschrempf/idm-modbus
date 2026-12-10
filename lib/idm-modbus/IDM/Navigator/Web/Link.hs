@@ -6,7 +6,7 @@
 --
 -- What "IDM.Navigator.Link" is for Modbus, for the web backend: a link
 -- holds one web session and is the only way to it, from any thread. It
--- sends a 'Query', or one of the two writes of the user level, and nothing
+-- sends a 'Query', or one of the writes of the user level, and nothing
 -- else.
 --
 -- A web session needs the lock as much as a Modbus one: a request takes
@@ -17,7 +17,7 @@
 --
 -- A level write holds the lock for all its requests, so that nothing comes
 -- between the read of the level and the change it decides. The wait of an
--- entry for the hour to turn is outside it ('enterFachmann').
+-- entry or a renewal for the hour to turn is outside it ('enterFachmann').
 --
 -- 'LinkOn', 'Link', 'newLink', 'closeLink', 'withLinkOn', 'withLink',
 -- 'sessionRequests' and 'linkOpenings' share their names with those of
@@ -55,6 +55,7 @@ module IDM.Navigator.Web.Link
 
     -- * The level
     enterFachmann,
+    renewFachmann,
     leaveFachmann,
   )
 where
@@ -65,7 +66,7 @@ import Data.Time (getZonedTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web (Query (..), Status, status)
-import IDM.Navigator.Web.Level (Entry, EntryStep (..), Exit, enterAfterTheHour, enterOnce)
+import IDM.Navigator.Web.Level (Entry, EntryStep (..), Exit, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
@@ -77,13 +78,17 @@ type LinkEvent = LinkEventOn SessionView Failure Ending
 -- | What a call through a web link came to, on sessions viewed as @v@.
 type WebReply v a = Reply v Failure Ending a
 
--- | The two writes of the level on one session, which runs the software the
+-- | The writes of the level on one session, which runs the software the
 -- table describes.
 data LevelWrites m = LevelWrites
   { -- | 'Level.enterOnce'
-    writeEntryOnce :: m (Either Failure EntryStep),
+    writeEntryOnce :: m (Either Failure (EntryStep Entry)),
     -- | 'Level.enterAfterTheHour'
     writeEntryAfterTheHour :: m (Either Failure Entry),
+    -- | 'Level.renewOnce'
+    writeRenewalOnce :: m (Either Failure (EntryStep Renewal)),
+    -- | 'Level.renewAfterTheHour'
+    writeRenewalAfterTheHour :: m (Either Failure Renewal),
     -- | 'Level.leaveFachmann'
     writeLeave :: m (Either Failure Exit)
   }
@@ -123,7 +128,7 @@ sessionRequests opening =
       levelWritesOn = either (const Nothing) (Just . writes) . writable
     }
   where
-    writes w = LevelWrites (enterOnce w) (enterAfterTheHour w) (Level.leaveFachmann w)
+    writes w = LevelWrites (enterOnce w) (enterAfterTheHour w) (renewOnce w) (renewAfterTheHour w) (Level.leaveFachmann w)
 
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
@@ -178,8 +183,19 @@ askStatus link = askFor status link StatusOverview
 -- with the lock released, and enters in a second call; what the link did
 -- with its session in either comes back, in order.
 enterFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Entry))
-enterFachmann link = do
-  first <- levelCall link writeEntryOnce
+enterFachmann link = codeCall link writeEntryOnce writeEntryAfterTheHour
+
+-- | 'Level.renewFachmann' through the link, as 'enterFachmann'.
+renewFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Renewal))
+renewFachmann link = codeCall link writeRenewalOnce writeRenewalAfterTheHour
+
+codeCall ::
+  LinkOn s v ->
+  (LevelWrites IO -> IO (Either Failure (EntryStep a))) ->
+  (LevelWrites IO -> IO (Either Failure a)) ->
+  IO (WebReply v (Either Failure a))
+codeCall link once afterTheHour = do
+  first <- levelCall link once
   case replyResult first of
     Left why -> pure first {replyResult = Left why}
     Right x -> case exchangeResult x of
@@ -187,7 +203,7 @@ enterFachmann link = do
       Right (EntryDone e) -> pure first {replyResult = Right x {exchangeResult = Right e}}
       Right (HourTurnsIn t) -> do
         delayFor t
-        second <- levelCall link writeEntryAfterTheHour
+        second <- levelCall link afterTheHour
         pure second {replyBefore = replyBefore first <> replyBefore second}
 
 -- | 'Level.leaveFachmann' through the link, where the session runs the

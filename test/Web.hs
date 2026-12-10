@@ -23,7 +23,7 @@ import Data.Time (LocalTime (..), NominalDiffTime, ZonedTime, defaultTimeLocale,
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Fachmann
-import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), LevelSent (..))
+import IDM.Navigator.Web.Level (Entry (..), EntryStep (..), Exit (..), LevelSent (..), Renewal (..))
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import qualified IDM.Navigator.Web.Rounds as WR
@@ -129,6 +129,7 @@ webLinkChecks = do
           exitGivesUpWithoutSession,
           notOpenedAtBegin,
           renewing,
+          renewalUntaken,
           fallingBack,
           givingUp,
           beginningAtFachmann,
@@ -188,11 +189,13 @@ levelOnTableSoftware = do
   f <- newFake 1
   link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing))
   entry <- WL.enterFachmann link
+  renewal <- WL.renewFachmann link
   exit <- WL.leaveFachmann link
   pure
     ( "a web link changes the level only on a session on the table's software, and sends nothing on another",
       do
         expect (either Just (const Nothing) (replyResult entry)) (Just (NotWritableOn 10))
+        expect (either Just (const Nothing) (replyResult renewal)) (Just (NotWritableOn 10))
         expect (either Just (const Nothing) (replyResult exit)) (Just (NotWritableOn 10))
     )
 
@@ -204,6 +207,8 @@ entryWaitsUnlocked = do
         WL.LevelWrites
           { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
             WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
+            WL.writeRenewalOnce = pure (Right (EntryDone RenewalAtKunde)),
+            WL.writeRenewalAfterTheHour = pure (Right RenewalAtKunde),
             WL.writeLeave = pure (Right AlreadyKunde)
           }
       answer s q = said f "status" >> answeringAfter 0 s q
@@ -232,6 +237,8 @@ failingLeave f s
         WL.LevelWrites
           { WL.writeEntryOnce = pure (Right (EntryDone (EntrySent (LevelSent Kunde (Right Fachmann) (Right []))))),
             WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
+            WL.writeRenewalOnce = pure (Right (EntryDone (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right []))))),
+            WL.writeRenewalAfterTheHour = pure (Right (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right [])))),
             WL.writeLeave = do
               said f "leave"
               endSession f s NoAnswer
@@ -317,6 +324,8 @@ data Controller = Controller
   { ctlLevel :: IORef UserLevel,
     -- | whether an entry takes
     ctlTakes :: Bool,
+    -- | whether a renewal takes; one that does not ends the level
+    ctlRenewalTakes :: Bool,
     ctlClock :: IORef NominalDiffTime,
     -- | what was asked, and when, latest first
     ctlLog :: IORef [(NominalDiffTime, String)],
@@ -325,7 +334,7 @@ data Controller = Controller
   }
 
 newController :: UserLevel -> Bool -> IO Controller
-newController l takes = Controller <$> newIORef l <*> pure takes <*> newIORef 0 <*> newIORef [] <*> newIORef []
+newController l takes = Controller <$> newIORef l <*> pure takes <*> pure True <*> newIORef 0 <*> newIORef [] <*> newIORef []
 
 logged :: Controller -> String -> IO ()
 logged c m = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlLog c) ((t, m) :)
@@ -353,6 +362,15 @@ controllerRequests c =
             | otherwise -> pure (onSession (Right (EntrySent (LevelSent Kunde (Right Kunde) (Right [])))))
           Fachmann -> pure (onSession (Right AlreadyFachmann))
           OtherLevel o -> pure (onSession (Right (EntryDeclined o))),
+      holdRenew = do
+        logged c "renew"
+        before <- readIORef (ctlLevel c)
+        case before of
+          Fachmann
+            | ctlRenewalTakes c -> pure (onSession (Right (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right [])))))
+            | otherwise -> onSession (Right (RenewalSent (LevelSent Fachmann (Right Kunde) (Right [])))) <$ writeIORef (ctlLevel c) Kunde
+          Kunde -> pure (onSession (Right RenewalAtKunde))
+          OtherLevel o -> pure (onSession (Right (RenewalDeclined o))),
       holdLeave = do
         logged c "leave"
         before <- readIORef (ctlLevel c)
@@ -392,11 +410,23 @@ renewing = do
   r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 7000)
   cs <- changes c
   pure
-    ( "the hold enters at once, renews 55 minutes from each entry by leaving and entering 30 s later, and leaves on exit",
+    ( "the hold enters at once, renews 55 minutes from each entry or renewal by an entry at Fachmann, and leaves on exit",
       do
         expect r (Right ())
-        expect (take 5 cs) [(0, LevelEntered), (3300, LevelLeaving), (3330, LevelRenewed), (6630, LevelLeaving), (6660, LevelRenewed)]
-        expect (map snd (drop 5 cs)) [LevelLeft]
+        expect (take 3 cs) [(0, LevelEntered), (3300, LevelRenewed), (6600, LevelRenewed)]
+        expect (map snd (drop 3 cs)) [LevelLeft]
+    )
+
+renewalUntaken :: IO Check
+renewalUntaken = do
+  c <- (\c -> c {ctlRenewalTakes = False}) <$> newController Kunde True
+  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 3400)
+  cs <- changes c
+  pure
+    ( "a renewal that left the level at Kunde is a failed try, and the hold enters from Kunde 30 s later",
+      do
+        expect r (Right ())
+        expect (take 3 cs) [(0, LevelEntered), (3300, LevelFailed (AnsweredAt Kunde)), (3330, LevelEntered)]
     )
 
 fallingBack :: IO Check

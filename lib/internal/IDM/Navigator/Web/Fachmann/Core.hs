@@ -27,6 +27,8 @@ module IDM.Navigator.Web.Fachmann.Core
     Untaken (..),
     attempt,
     afterTry,
+    RenewalAttempt (..),
+    renewalAttempt,
     Claim (..),
     claimAfter,
 
@@ -40,7 +42,7 @@ module IDM.Navigator.Web.Fachmann.Core
 where
 
 import Data.Time (NominalDiffTime)
-import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, UserLevel (..))
+import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, Renewal (..), UserLevel (..))
 
 -- | Whether the round's session gave a
 -- 'IDM.Navigator.Web.Session.Writable': whether it is on the software the
@@ -59,7 +61,8 @@ data Since t
     Unentered
   | -- | an entry took
     Entered t
-  | -- | the hold left the level, to enter it again after 'entryGap'
+  | -- | the hold left a Fachmann level it found as it began, to enter it
+    -- again after 'entryGap'
     Paused t
   | -- | a try went out, or may have, and did not take
     Tried t
@@ -84,9 +87,9 @@ data Decision
     Hold
   | -- | try an entry
     Try
-  | -- | leave the level, to enter it again 'entryGap' later. Also where
-    -- an entry of the hold that did not take at once turned Fachmann, so
-    -- that it knows when the sixty minutes began.
+  | -- | send the code again at Fachmann, which restarts the sixty
+    -- minutes. Also where an entry of the hold that did not take at once
+    -- turned Fachmann, so that it knows when the sixty minutes began.
     Renew
   | -- | the level is not Fachmann where an entry took; the next round tries
     FellBack
@@ -161,13 +164,36 @@ data Untaken
 -- | What an entry, or its failure, came to as a try of the hold.
 attempt :: Either Failure Entry -> Attempt
 attempt r = case r of
-  Right (EntrySent sent) -> case sentAfter sent of
-    Right Fachmann -> Took
-    Right l -> Untaken (AnsweredAt l)
-    Left e -> Untaken (UnreadAfter e)
+  Right (EntrySent sent) -> sentAttempt sent
   Right (EntryDeclined o) -> Untaken (Declined o)
   Right AlreadyFachmann -> Preempted
   Left e -> Untaken (FailedWith e)
+
+-- | What a code that went out, or may have, came to.
+sentAttempt :: LevelSent -> Attempt
+sentAttempt sent = case sentAfter sent of
+  Right Fachmann -> Took
+  Right l -> Untaken (AnsweredAt l)
+  Left e -> Untaken (UnreadAfter e)
+
+-- | What a renewal came to.
+data RenewalAttempt
+  = -- | a try, as an entry is one: it took, or did not
+    RenewalTried Attempt
+  | -- | the level fell back before the renewal; nothing was sent
+    RenewalFoundKunde
+  | -- | nothing was sent: the level could not be read before the renewal.
+    -- The hold stands as before, and the next round decides again.
+    RenewalUnsent Failure
+  deriving (Show, Eq)
+
+-- | What a renewal, or its failure, came to.
+renewalAttempt :: Either Failure Renewal -> RenewalAttempt
+renewalAttempt r = case r of
+  Right (RenewalSent sent) -> RenewalTried (sentAttempt sent)
+  Right (RenewalDeclined o) -> RenewalTried (Untaken (Declined o))
+  Right RenewalAtKunde -> RenewalFoundKunde
+  Left e -> RenewalUnsent e
 
 -- | Where the hold stands after a try begun at the instant. A try that sent
 -- nothing counts, but leaves no entry that may take late.
@@ -209,15 +235,16 @@ claimAfter a = case a of
   Untaken (Declined _) -> Unclaimed
   Preempted -> Unclaimed
 
--- | The time from an entry to its renewal, 'renewalMargin' short of
--- the sixty minutes the controller grants
--- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@).
+-- | The time from an entry, or a renewal, to the next renewal,
+-- 'renewalMargin' short of the sixty minutes the controller grants from
+-- either (@doc/verification/2026-11-09-heating-run-as-on-1574.md@,
+-- @doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@).
 renewAfter :: NominalDiffTime
 renewAfter = 60 * 60 - renewalMargin
 
 -- | The time from a renewal's due time to the end of the level: room for a
--- round's period, the pause of 'entryGap' and the entry's own wait for the
--- hour to turn.
+-- round's period, the renewal's own wait for the hour to turn, and a try
+-- that did not take, 'entryGap' before the next.
 renewalMargin :: NominalDiffTime
 renewalMargin = 5 * 60
 

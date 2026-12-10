@@ -112,7 +112,7 @@ its path there.
 
 The web backend is a second channel. `tools/webprobe.py` and
 `IDM.Navigator.Web` send only its reads, `overview`, `detail` and `traverse`:
-`save` and `execute` stay out of them, but for the two writes of
+`save` and `execute` stay out of them, but for the writes of
 `IDM.Navigator.Web.Level`. Note `web-backend-and-captures`: what its captures
 are evidence for, which `detail` requests the probe may send at Fachmann
 level, and how the user level behaves; read it before changing either or
@@ -215,19 +215,20 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
 - `IDM.Navigator.Web.Connection` — the websocket; sends any JSON, so the
   package does not expose it.
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the
-  software when it opens, and gives the `Writable` the two writes of the
+  software when it opens, and gives the `Writable` the writes of the
   level need.
-- `IDM.Navigator.Web.Level` — the two writes: entering the Fachmann level,
-  with a code spelled from the controller's clock, from Kunde only, and
-  leaving it. The level is the controller's, not the connection's, and the
-  controller ends it too, sixty minutes from the entry; anyone else, at the
-  display or remotely, may change it sooner (`doc/web-backend.md`).
+- `IDM.Navigator.Web.Level` — the writes: entering the Fachmann level,
+  with a code spelled from the controller's clock, from Kunde only,
+  renewing it with the same code from Fachmann only, and leaving it. The
+  level is the controller's, not the connection's, and the controller ends
+  it too, sixty minutes from the last entry; anyone else, at the display or
+  remotely, may change it sooner (`doc/web-backend.md`).
 - `IDM.Navigator.Web.Link` — one web session per program, shared from any
   thread, on the core of `IDM.Navigator.Link`: a request takes what arrived
   before it off the session's one inbox, so the session needs the lock as
-  much as a Modbus one. It sends a `Query`, and the two writes of the level
-  where the session runs the table's software; an entry waits for the hour
-  to turn with the lock released.
+  much as a Modbus one. It sends a `Query`, and the writes of the level
+  where the session runs the table's software; an entry or a renewal waits
+  for the hour to turn with the lock released.
 - `IDM.Navigator.Web.Rounds` — asking what each part of a program needs,
   round after round, through a web link, as `IDM.Navigator.Rounds` reads
   registers, on the same core and with the same names; nothing prints,
@@ -235,11 +236,12 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   round stops at a query that found no session, as a Modbus round does, but
   goes on after a loss.
 - `IDM.Navigator.Web.Fachmann` — holding the Fachmann level while a program
-  reads: `withFachmann` enters it, renews it 55 minutes from each entry,
-  enters again where it fell back, and reads on at Kunde after three entries
-  that did not take, in a thread of its own through the web link, and
-  leaves it on every exit where an entry of its own may stand. Its
-  decisions have no IO and are `IDM.Navigator.Web.Fachmann.Core`, in the
+  reads: `withFachmann` enters it, renews it 55 minutes from each entry by
+  an entry at Fachmann, enters again where it fell back, and reads on at
+  Kunde after three entries that did not take, in a thread of its own
+  through the web link, and leaves it on every exit where an entry of its
+  own may stand. Its decisions have no IO and are
+  `IDM.Navigator.Web.Fachmann.Core`, in the
   private sublibrary `internal` too, with the web backend's types they
   need, `IDM.Navigator.Web.Types`, which the library re-exports from the
   modules where they belong. The hold runs on any `HoldRequests`, so that

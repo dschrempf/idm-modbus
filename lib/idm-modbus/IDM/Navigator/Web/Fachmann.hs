@@ -9,14 +9,15 @@
 -- 'withFachmann' holds the Fachmann level while an action runs, so that the
 -- pages of that level answer, and leaves it on every exit where an entry of
 -- its own may stand. The controller ends the level sixty minutes from the
--- entry, however often it was read meanwhile
--- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@), so the hold
--- leaves it before then and enters again.
+-- last entry, however often it was read meanwhile, and an entry sent at
+-- Fachmann restarts them
+-- (@doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@),
+-- so the hold sends one before then.
 --
 -- The hold reads the level in a thread of its own, every
 -- 'holdPeriod' and when a renewal or a try is due, through the
 -- program's web link, which other parts share, and acts through the link's
--- two writes of the level. What it decides has no IO and is private to the
+-- writes of the level. What it decides has no IO and is private to the
 -- package, so that the test suite reaches it, and the hold runs on any
 -- 'HoldRequests'.
 --
@@ -36,6 +37,7 @@ module IDM.Navigator.Web.Fachmann
     HoldEventOn (..),
     HoldEvent,
     Change (..),
+    NotRenewed (..),
     NotLeft (..),
     NotHeld (..),
     Untaken (..),
@@ -59,8 +61,8 @@ import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web (OtherLevel, Status (..), UserLevel (..))
 import IDM.Navigator.Web.Fachmann.Core
-import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), settleTime)
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterFachmann, leaveFachmann)
+import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), Renewal, settleTime)
+import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterFachmann, leaveFachmann, renewFachmann)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
 
@@ -70,6 +72,8 @@ data HoldRequests m v e = HoldRequests
   { holdStatus :: m (Reply v Failure e (Either Failure Status)),
     -- | 'Link.enterFachmann'
     holdEnter :: m (Reply v Failure e (Either Failure Entry)),
+    -- | 'Link.renewFachmann'
+    holdRenew :: m (Reply v Failure e (Either Failure Renewal)),
     -- | 'Link.leaveFachmann'
     holdLeave :: m (Reply v Failure e (Either Failure Exit)),
     -- | whether the level may be changed on a session of the view
@@ -88,6 +92,7 @@ holdRequestsOn canWrite link =
   HoldRequests
     { holdStatus = Link.askStatus link,
       holdEnter = enterFachmann link,
+      holdRenew = renewFachmann link,
       holdLeave = leaveFachmann link,
       holdWritable = canWrite,
       holdReopen = closeLink link,
@@ -104,8 +109,8 @@ data HoldEventOn v e
     LevelChanged v Change (Maybe UserLevel)
   | -- | the level could not be read; the round decides nothing
     LevelUnread Failure
-  | -- | a renewal did not leave the level; the next round decides again
-    RenewalNotLeft (NotLeft v)
+  | -- | a renewal sent nothing; the next round decides again
+    RenewalNotSent (NotRenewed v)
   | -- | the leave on exit did not leave the level
     ExitNotLeft (NotLeft v)
   | -- | what the link did with its session for the hold, as
@@ -119,9 +124,11 @@ type HoldEvent = HoldEventOn SessionView Ending
 -- names it.
 data Change
   = LevelEntered
-  | -- | a renewal begins
+  | -- | the hold leaves a Fachmann level it found as it began, to enter
+    -- its own 'entryGap' later
     LevelLeaving
-  | LevelRenewed
+  | -- | a renewal took, or the entry after 'LevelLeaving' did
+    LevelRenewed
   | -- | Kunde, or another level, where Fachmann was entered
     LevelFellBack
   | -- | a try that did not take
@@ -134,6 +141,14 @@ data Change
     LevelNotWritable
   | -- | the leave on exit
     LevelLeft
+  deriving (Show, Eq)
+
+-- | Why a renewal sent nothing, on sessions viewed as @v@.
+data NotRenewed v
+  = -- | no session, or one on other software than the table describes
+    RenewalSkipped (SkipReason v)
+  | -- | the level could not be read before the renewal
+    RenewalUnread Failure
   deriving (Show, Eq)
 
 -- | Why a leave did not leave the level, on sessions viewed as @v@.
@@ -343,27 +358,26 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
       FailedWith _ -> Nothing
       UnreadAfter _ -> Nothing
     renewal = do
-      reply <- holdLeave rq
+      started <- holdClock rq
+      reply <- holdRenew rq
       linked report reply
       case replyResult reply of
-        Left why -> h <$ report (RenewalNotLeft (LeaveUnsent why))
+        Left why -> h <$ report (RenewalNotSent (RenewalSkipped why))
         Right x -> do
           let v = exchangeSession x
-          h' <- case exchangeResult x of
-            Right (ExitSent sent) -> case sentAfter sent of
-              Right Kunde -> do
-                writeIORef claim Unclaimed
-                report (LevelChanged v LevelLeaving (Just Kunde))
-                Holding tries . Paused <$> holdClock rq
-              after -> h <$ report (RenewalNotLeft (unleft after))
-            -- fell back between the two reads
-            Right AlreadyKunde -> do
+          h' <- case renewalAttempt (exchangeResult x) of
+            RenewalTried a -> do
+              writeIORef claim (claimAfter a)
+              case a of
+                Took -> report (LevelChanged v LevelRenewed (Just Fachmann))
+                Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
+                Preempted -> pure ()
+              pure (afterTry started tries a)
+            RenewalFoundKunde -> do
               writeIORef claim Unclaimed
               report (LevelChanged v LevelFellBack (Just Kunde))
               pure (Holding tries Unentered)
-            Right (ExitDeclined o) -> h <$ report (RenewalNotLeft (LeaveDeclined o))
-            Right NoNotice -> h <$ report (RenewalNotLeft LeaveWithoutNotice)
-            Left e -> h <$ report (RenewalNotLeft (LeaveFailed e))
+            RenewalUnsent e -> h <$ report (RenewalNotSent (RenewalUnread e))
           h' <$ dropped report x
     -- the entry that ends a renewal's pause
     took (Paused _) = LevelRenewed
