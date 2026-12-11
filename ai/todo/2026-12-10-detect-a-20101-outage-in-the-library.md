@@ -63,15 +63,21 @@ was refused and no 20101 came while either ran.
 
 Stopped at 22:17, after 13.75 hours, `kill -TERM` on each, with no
 20101 met. All three ran without a gap or a failed request, the PIN
-refused only at 08:33:08. That none came rests on the Modbus watch: an
+refused only at 08:33:08. The display's log confirms it: a walk at
+Fachmann level,
+`captures/navigator-10-webapi-20.24-2608-2026-12-11-2245.json`, dates the
+last 20101 at 06:38:44, before the captures began, and the three before
+it at 18:38:41 and 22:40:20 on 2026-12-10 and 03:23:41, none since until
+the walk at 22:45. The Modbus watch agrees: an
 outage freezes every float for 270 to 280 s, and no stretch held every
 float unchanged longer than 90 s (21:33:00 to 21:34:30), so the replay's
 120 s keeps a margin, if a narrower one at night. The status log names
-none in 792 runs, but whether it would is what step 1 asks. By each
+none in 792 runs; whether it would name one is what step 1 asks. By each
 hour's rate the span expects 2.9 outages, so none has a chance of about
 0.05: unlikely, but a session does not change the rate
 (`doc/verification/2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md`),
-and the outages may have become rarer of their own accord.
+and they have not become rarer: the night before brought three, at the
+hours they come least.
 
 What the captures did show: 1950, "Alarm Code 1", read 20005
 `N2_USERLEVELACTIVE` for exactly the two Fachmann holds, 17:28:40 to
@@ -81,11 +87,11 @@ will show. 1952 to 1958 and 1004 read 0 throughout. It goes into step
 1's measurement; alone it would be a measurement of 1950, not of an
 outage.
 
-The display's log did not come: a walk at Kunde level,
+The display's log comes only in a walk at Fachmann level: the walk at
+Kunde before it,
 `captures/navigator-10-webapi-20.24-2608-2026-12-11-2217.json`, holds
-`notification` `overview` with its `current` alone, and every walk that
-holds the `history` ran at Fachmann (note `web-backend-and-captures`).
-The walk at Fachmann after it was not taken.
+`notification` `overview` with its `current` alone (note
+`web-backend-and-captures`).
 
 ## To finish step 1
 
