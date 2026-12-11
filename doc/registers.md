@@ -72,6 +72,18 @@ Nor is the digital output page, 4789, a witness: its M73
 and running
 ([2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request](verification/2026-11-26-below-ae025-the-charge-pump-ran-only-for-a-circuits-request.md)).
 
+### 1682 and the intermediate circuit's pump M125
+
+1682, `Störung Ladepumpe 1 Zwischenkreis (M125)`, answers `ffff`, no value,
+whatever the pump does: in 2984 reads through heating, hot water, two
+defrosts and rest. Its `ffff` is not "no fault". No page of the web
+interface reports a fault of M125 either, at Kunde or Fachmann level, and
+no notice of one stands in the display's log. M125's control signal, on the
+analog output page 4782, is the pump's witness: -1.0 while it stands, else
+the percentage it is driven at, 60 to 100 %; no register of the parameter
+list names it
+([2026-12-11-1682-gives-no-value-while-m125-runs-or-rests](verification/2026-12-11-1682-gives-no-value-while-m125-runs-or-rests.md)).
+
 ### 1449 and the flow temperature limits, 1520 to 1540
 
 1449 to 1455, `Sollvorlauftemperatur HK x (Konstant-HK)`, are `HKA03` and its
@@ -136,7 +148,11 @@ read ([2026-10-01-charge](verification/2026-10-01-charge.md)).
 The heat counters add up among themselves: 1748 Heizen, 1754 Warmwasser and
 1756 Abtauung sum to 1750 Gesamt, which 4128 repeats. Over a charge, 1754 is
 the running integral of 4126, to 0.6 %
-([2026-10-01-charge](verification/2026-10-01-charge.md)).
+([2026-10-01-charge](verification/2026-10-01-charge.md)). 1756 rises only
+in a defrost, by the integral of 4126 where it reads negative, to 1 %: the
+heat a defrost takes from the heat sink, without the compressor's draw
+([2026-12-11-1756-counts-the-heat-a-defrost-draws-from-the-heat-sink](verification/2026-12-11-1756-counts-the-heat-a-defrost-draws-from-the-heat-sink.md)).
+So 1750 adds heat the heat sink gave up to heat it delivered.
 
 They disagree with the controller's statistics page by a factor near 1.19,
 not by the fixed offset a reset would leave, and the factor holds within a
