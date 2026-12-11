@@ -15,7 +15,7 @@ The kind of capture is in the name:
     navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  idm-web HOST --watch SECONDS [--reason] SETTING...
     navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   graph/detail of given spans, through tools/webprobe.py's Session
     navigator-10-webui-SOFTWARE-YYYY-MM-DD-HHMM/          curl, below
-    navigator-10-level-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-web HOST --leave-fachmann, --enter-fachmann
+    navigator-10-level-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-web HOST --leave-installer, --enter-installer
     navigator-10-levelprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo whether-an-entry-at-fachmann-restarts-the-sixty-minutes
     navigator-10-clockprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo set-the-controllers-clock-it-gains-half-a-second-a-day
     navigator-10-show-SOFTWARE-YYYY-MM-DD-HHMM.txt        idm-web HOST --show SETTING...
@@ -63,7 +63,7 @@ controller's last restart. The history from before it is laid out anew, and
 a graph does not mark where: its state points come 16 to 43 s late, gain
 points that did not happen, and lose the half hour before a switch-off.
 Before reading a graph's time to the minute, date the last restart, by the
-log `N2_LOG_HISTORY` of a walk at Fachmann level or by a watch that lost the
+log `N2_LOG_HISTORY` of a walk at installer level or by a watch that lost the
 controller (`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`).
 
 A `watch` capture is a line per read, each a `scan` entry with a `time` field:
@@ -91,17 +91,18 @@ during a watch, each change after the laptop's time. It says which stretch of
 a `webwatch` capture was asked at which level.
 
 A `levelprobe` capture is a line per request of the probe that enters the
-Fachmann level from Kunde, sends the code of the hour again at Fachmann, and
-reads the level until it falls back. Each line has `captured`, the local time
-to the millisecond, `event`, and from the first entry on `elapsed`, seconds
-since that entry was sent; a request's line has the `request` and its
-`responses`, redacted as a webapi capture's, and a read of the status adds
-`userLevel` and the controller's `clock`. An entry keeps the code it sent.
+installer level from customer level, sends the code of the hour again at
+installer level, and reads the level until it falls back. Each line has
+`captured`, the local time to the millisecond, `event`, and from the first
+entry on `elapsed`, seconds since that entry was sent; a request's line has the
+`request` and its `responses`, redacted as a webapi capture's, and a read of
+the status adds `userLevel` and the controller's `clock`. An entry keeps the
+code it sent.
 
 A `clockprobe` capture is a line per request of the probe that writes the
-controller's clock, 4537, at Kunde, enters the Fachmann level, sets the clock
-ahead, reads the level until it falls back, and sets the clock back. Its
-lines are a `levelprobe` capture's; a write's line adds `sent`, the host's
+controller's clock, 4537, at customer level, enters the installer level, sets
+the clock ahead, reads the level until it falls back, and sets the clock back.
+Its lines are a `levelprobe` capture's; a write's line adds `sent`, the host's
 local time it went out as seconds since 1970 as if local time were UTC,
 `lead` and `shift`, and each read of an offset adds `sent`, `received` and
 the status `timestamp`, and a line ending `-offset` the window they bound.
