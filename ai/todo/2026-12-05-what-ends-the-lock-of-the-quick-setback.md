@@ -62,3 +62,15 @@ Eco target; the house's three changes above, A leaving it at about 1.0 K
 above and C staying at 1.0 K, do not fit that alone. The captures of
 2026-12-11 run on and may hold A's end; reading them, M31 against 1364
 and 18.5 °C, answers it for one night, at no cost.
+
+## Next: from the history, no new run
+
+Dominik's proposal: answer it from what is recorded already, the rooms and
+the pumps' running of past evenings. The webapi walks hold the
+controller's 30-hour graphs, among them "HK A und B" with the rooms; the
+house's note reads their room temperatures as means over about 1.6 hours,
+so they place the end only roughly, and a graph is exact only back to the
+last restart (`captures/README.md`). For each evening a walk covers: the
+change to Eco, room against `HKx05` (which the walks and dumps date), and
+when the pump ran again. The dumps of those evenings add single exact
+reads, and the watch of 2026-12-11 the room every 10 s.
