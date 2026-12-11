@@ -20,8 +20,9 @@ machine on 2026-12-10.
 1. `detect-a-20101-outage-in-the-library`, its reading step: four outages a
    day freeze every read, and idm-manager must tell one before it trusts
    a round. The captures of 2026-12-11 run across the next one.
-2. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
-   any evening; the Modbus half rides along with the same watch.
+2. `what-ends-the-lock-of-the-quick-setback`: circuit A entered the lock
+   at 17:00 on 2026-12-11, and the captures of that day run until it
+   ends.
 3. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
    could not settle it; it waits for a restart in a watch.
 

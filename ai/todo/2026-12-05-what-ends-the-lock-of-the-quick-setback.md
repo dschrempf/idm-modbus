@@ -40,9 +40,19 @@ path.
 
 ## Where it stands
 
-The Modbus half runs since 2026-12-11 at 08:31, in the watch of the todo
-`detect-a-20101-outage-in-the-library`
-(`captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`), so the
-evening's change to Eco falls in it if it runs on. The web half does not:
-`--fachmann` enters the level, a write, which that run was to make none
-of.
+Neither half needs the Fachmann level: Kunde reads the pumps, M31 and M33
+on the digital output page 4789, and the Eco targets with `idm-web --show
+6840 7736`, HKA05 18.5 and HKC05 18.0 on 2026-12-11. The change to Eco of
+that evening is in two captures, which run on until the lock ends:
+
+- `captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`, the
+  Modbus registers above every 10 s since 08:31;
+- `captures/navigator-10-webwatch-20.24-2608-2026-12-11-1658.jsonl`,
+  4768, 4782 and 4789 every 30 s since 16:58.
+
+C changed at 16:00 with its room at 17.9 °C, 0.1 K below its Eco target:
+its set flow fell from 32.6 to 24.5 °C, not to 0, and M33 still ran at
+16:58. No lock, as the help text's condition says. A changed at 17:00 with
+its room at 19.9 °C, 1.4 K above: its set flow fell to 0.0 at 17:00:02,
+M31 read 0 at 17:00:27, and 1498 stayed 1 "Heizen". What ends A's lock is
+what the captures are to show.
