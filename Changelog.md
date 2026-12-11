@@ -367,7 +367,7 @@ Nothing has been released yet; this is the package as it stands.
   `readOffset` reads the offset alone, on any session, as a `ClockRead`,
   which `offsetOf` bounds.
 - `IDM.Navigator.Web.Installer`, holding the installer level while a program
-  reads. `withInstaller LINK REPORT ACTION` reads the level, leaves a
+  reads. `withInstaller LINK REPORT ACTION` reads the level, leaves an
   installer level standing so that it knows when its own sixty minutes
   begin, and runs the action while a thread of its own holds the level
   through the web link: it enters it, renews it 55 minutes from each entry

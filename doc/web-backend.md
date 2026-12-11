@@ -113,7 +113,7 @@ its own, through the program's web link, the hold reads the level every
 30 s, enters it, renews it 55 minutes from each entry by sending the code
 again at installer level, enters it again where it fell back, and leaves it on
 exit where an entry of its own may stand. A level someone else entered it
-neither renews nor leaves, and enters its own once that one falls back. A
+neither renews nor leaves, and enters its own once that one falls back. An
 installer level standing as it begins it leaves, and enters its own 30 s
 later, so that it knows when the sixty minutes began: whether an entry at
 installer level restarts a level someone else entered is open. Before 2026-12-10
