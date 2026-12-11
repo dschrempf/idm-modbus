@@ -88,8 +88,8 @@ entry 12503 that the level's `save` goes to, are a hand-written input,
 `data/navigator-10-settings.tsv`, id and name, spliced into `Web.hs` when the
 library is compiled. Given a webapi capture, the script refuses an id its
 walk of the settings tree does not reach, or names otherwise. 12503 shows
-only as an item of the root overview at installer level, so the check needs a
-installer-level walk, as the `N2_GLTMON` rows do. After an update, that walk
+only as an item of the root overview at installer level, so the check needs
+an installer-level walk, as the `N2_GLTMON` rows do. After an update, that walk
 is what clears the level's `save` for the new software.
 
 ## Codes the manual does not print

@@ -12,7 +12,7 @@ smaller part of that. Not known:
   interface take to answer again. A consumer that finds Modbus off after a
   restart is blind, and so is its recording.
 - What the settings hold after: the PV menu, `PV008`, the Gebäudeleittechnik
-  menu, the clock. The user level should be Kunde.
+  menu, the clock. The user level should be customer.
 - Which notices the restart raises, and what the pump does in its first
   minutes.
 - Whether the energy counters 1746 to 1762, the runtimes and the graph's
@@ -28,8 +28,8 @@ stays out of the tools (`CLAUDE.md`).
 
 Once, by hand at the machine's mains switch, with the compressor off.
 
-1. Before: a webapi capture with `tools/webprobe.py`, at Fachmann level so
-   the PV menu is in it, then back to Kunde.
+1. Before: a webapi capture with `tools/webprobe.py`, at installer level
+   so the PV menu is in it, then back to customer level.
 2. With both watches running, write 1.0 to 74, distinct from the 0 a reset
    would give, and switch the machine off for a few minutes, then on.
 3. Keep both watches running, restarted where they fail, until the
@@ -56,7 +56,7 @@ still starts a charge after is open.
 ## 2026-11-07: `System Neustart`, measured
 
 The controller was restarted from its display at 21:39, with both
-watches running and a Fachmann walk on each side
+watches running and an installer-level walk on each side
 (`doc/verification/2026-11-07-restart.md`). Answered for that restart:
 
 - 74, 88 and 4108 came back 0.0, 0.0 and -1.0, their `GLT Value`s empty;
@@ -66,7 +66,7 @@ watches running and a Fachmann walk on each side
   the web 11 s, with sentinels for another 20 to 30 s; both watches made
   their connection anew by themselves, and each read the software again,
   unchanged.
-- The settings stood, the PV menu included; the level fell to Kunde; the
+- The settings stood, the PV menu included; the level fell to customer; the
   notices were the same; the log records `T20ERR_USER_SHUTDOWN` and
   `T20ERR_NEUSTART_1`, as on 2026-11-06.
 - Unexplained: the heat quantities of 2026-11-06 grew by 1.96, 0.38 and
