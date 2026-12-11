@@ -106,6 +106,9 @@ On 20.24-2608 a defrost lasts six minutes, and the machine goes back to
 the mode it interrupted, a hot water charge included
 ([2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour](verification/2026-11-26-on-a-day-of-snow-the-heat-pump-defrosted-every-hour.md)).
 The request reason is absent during it ([web-backend.md](web-backend.md#the-request-reason)).
+Two defrosts took 0.41 and 0.35 kWh of heat from the heat sink, which
+1756 `Wärmemenge Abtauung` counts
+([2026-12-11-1756-counts-the-heat-a-defrost-draws-from-the-heat-sink](verification/2026-12-11-1756-counts-the-heat-a-defrost-draws-from-the-heat-sink.md)).
 
 How often one comes is not the outdoor temperature's. On a day of snow at
 0.5 to 1.8 °C the heat pump defrosted ten times in 11.8 hours of
