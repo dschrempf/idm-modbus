@@ -74,3 +74,18 @@ last restart (`captures/README.md`). For each evening a walk covers: the
 change to Eco, room against `HKx05` (which the walks and dumps date), and
 when the pump ran again. The dumps of those evenings add single exact
 reads, and the watch of 2026-12-11 the room every 10 s.
+
+## Outcome, 2026-12-11
+
+Answered from the history, with no new run: the lock ends when the room
+falls to the Eco target. A, locked at 17:00 on 2026-12-10 with its room
+about 0.6 K above 18.5 °C, got Eco's set flow and its pump back at 00:24,
+the room then at about 18.51 °C by the graph's means; locks whose room
+stayed above the target held until Normal, up to 13 hours. The house's
+cases that did not fit were A switching to "Aus" with `HKx09` at 4.0, not
+ends of the lock. The graph read for it is
+`captures/navigator-10-webgraph-20.24-2608-2026-12-11-1713.json`; the
+finding is
+`doc/verification/2026-12-11-the-quick-setbacks-lock-ends-when-the-room-falls-to-its-eco-target.md`,
+and `doc/heat-pump.md` "A circuit's Eco" carries it. What switches a
+locked circuit to "Aus" is a new open question there.
