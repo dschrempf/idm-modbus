@@ -17,24 +17,31 @@ tried what needs no `idm-drive`:
 - The watch, webwatch and level lines; `tools/runtable.py` reads the run.
 - `idm-dump`'s summary line, one-shot reads before and after.
 
-Whichever run comes next with `idm-drive` tries the rest.
+The clamp run of 2026-12-11, `idm-drive` on `schedules/pv-clamp-0-25.toml`
+for 55 minutes with `idm-web --watch --reason --fachmann` beside it
+(`doc/verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md`),
+tried most of `idm-drive`:
 
-## What a run with `idm-drive` shows
+- On the link: 4290 reads, none failed, 334 writes, each confirmed, with
+  the Modbus watch of `detect-a-20101-outage-in-the-library` as a second
+  connection throughout.
+- Its lines kept their order and shape: `begin` with the pid, `session`,
+  `phase`, `write`, `export`, and on SIGTERM `signal`, `final`, the finals
+  88, 4108 and 74 in that order, each confirmed, and `end` with
+  `"why": "signal"`. `tools/runtable.py` reads the drive line and the
+  webwatch.
+- The rounds kept their 10 s, the phases changed on time, and phase 0's
+  88 went out with the first round.
+- The web hold renewed at 55 minutes and left on SIGTERM.
 
-- `idm-drive`, on the link, its finals as `release` writes them and its
-  signals on `IDM.Navigator.Signals`: its lines keep their order and shape,
-  the finals included; SIGTERM still writes the finals and ends it with
-  status 143.
-- The drive line, now written by the private sublibrary `capture` with
-  aeson, as before byte for byte; `tools/runtable.py` reads it.
-- The rounds, now on the shared `IDM.Navigator.Rounds.Core` (M1), and
-  `idm-drive`'s stepping, now `scheduleDrive` in the `schedule` sublibrary
-  (M3): a run's lines keep their cadence and order, and a phase's 88 still
-  waits for a round that can write.
-- 4122 decodes a restart's -1.0 to no value (M6): a drive's 74 in a
-  restart, if one comes, is computed without it.
+## What a run with `idm-drive` still shows
+
+- The exit status on SIGTERM, 143: the drive of 2026-12-11 ran detached,
+  so no shell read it. Run it from a shell that waits for it.
 - A scan or widths capture of `idm-dump` is unchanged; a dump before the
   run tries it.
+- 4122 decodes a restart's -1.0 to no value (M6): a drive's 74 in a
+  restart, if one comes, is computed without it.
 
 ## What shows only if it happens
 
@@ -66,5 +73,6 @@ Checked against fakes; note it if a run meets it, and do not wait for it:
 ## After the run
 
 A defect found opens a todo of its own, naming the closed note it
-concerns. Delete this file once the section on `idm-drive` has been seen on
-the machine.
+concerns. Delete this file once the first two items of the section on
+`idm-drive` have been seen on the machine; the third, as the section on what
+shows only if it happens, is noted if a run meets it.
