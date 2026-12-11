@@ -153,6 +153,14 @@ night. The curve puts 10 °C at about 13.3 °C, above the minimum flow
 minimum of the range acts as "off" is the likely reading, not tested
 ([2026-11-28-at-its-minimum-of-10-c-a-circuits-eco-gives-no-set-flow](verification/2026-11-28-at-its-minimum-of-10-c-a-circuits-eco-gives-no-set-flow.md)).
 
+The quick setback, `HSx42`, adds a lock at the change from Normal to Eco:
+a circuit whose room is above its Eco target reads a set flow of 0 and its
+pump stops, while its active mode still reads "Heizen"; one whose room is
+below heats at Eco's set flow. A at 1.4 K above locked, C at 0.1 K below
+did not
+([2026-12-11-the-quick-setback-locks-only-a-circuit-whose-room-is-above-its-eco-target](verification/2026-12-11-the-quick-setback-locks-only-a-circuit-whose-room-is-above-its-eco-target.md)).
+What ends the lock is open.
+
 ## A circuit's pump
 
 A circuit's pump stops while the circuit's flow is above its maximum flow,
@@ -201,6 +209,8 @@ after it began to fall and nine after the first read
   intermediate heat exchanger.
 - **Where Eco's cutoff lies**, between 10 and 10.5 °C of `HKx05`, and
   whether it is the range's minimum or the set flow below `HSx05`.
+- **What ends the quick setback's lock**: the room falling below the Eco
+  target, a time, or the next change of mode.
 - **What switches a circuit off inside its Normal window**, and whether
   it does so with its flow at its set flow.
 - **At what flow a stopped circuit pump starts again**, and whether the
