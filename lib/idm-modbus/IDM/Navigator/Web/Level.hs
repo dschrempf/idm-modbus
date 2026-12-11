@@ -3,23 +3,23 @@
 
 -- |
 -- Module      :  IDM.Navigator.Web.Level
--- Description :  Opening, renewing and closing the Fachmann level
+-- Description :  Opening, renewing and closing the installer level
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
 -- The writes of the user level, which with the one of
 -- "IDM.Navigator.Web.Clock" are the only writes this library sends: the two
 -- the web interface itself sends to change the user level, and the entry
--- sent again at Fachmann to renew it. They change no setting of the machine, but they do change what
--- the controller shows, on its display as well as here, and the level is
--- the controller's, not the connection's: it holds until it is closed again
--- or the controller ends it, sixty minutes from the last entry, however
--- often it was read meanwhile
--- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@). An entry sent
--- at Fachmann restarts the sixty minutes
+-- sent again at installer level to renew it. They change no setting of the
+-- machine, but they do change what the controller shows, on its display as
+-- well as here, and the level is the controller's, not the connection's: it
+-- holds until it is closed again or the controller ends it, sixty minutes
+-- from the last entry, however often it was read meanwhile
+-- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@). An entry sent at
+-- installer level restarts the sixty minutes
 -- (@doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@):
--- 'enterFachmann' sends the code from Kunde only, 'renewFachmann' from
--- Fachmann only.
+-- 'enterInstaller' sends the code from customer level only, 'renewInstaller'
+-- from installer level only.
 --
 -- Entering and renewing save the code of the hour into the settings item
 -- @N2_CODE_ENTRY_EXPERT@, of type @actioncode@, as the settings page does.
@@ -33,19 +33,19 @@
 -- Once the request is tried, the result is a 'LevelSent', which says what came
 -- of it, a failure included.
 module IDM.Navigator.Web.Level
-  ( fachmannCode,
+  ( installerCode,
     Entry (..),
     Renewal (..),
     Exit (..),
     LevelSent (..),
-    enterFachmann,
-    renewFachmann,
+    enterInstaller,
+    renewInstaller,
     HourStep (..),
     enterOnce,
     enterAfterTheHour,
     renewOnce,
     renewAfterTheHour,
-    leaveFachmann,
+    leaveInstaller,
     settleTime,
   )
 where
@@ -61,31 +61,31 @@ import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writabl
 import IDM.Navigator.Web.Session.Internal (Session (..))
 import IDM.Navigator.Web.Types (Entry (..), Exit (..), LevelSent (..), Renewal (..))
 
--- | The code of the Fachmann level, from the controller's clock: the last
+-- | The code of the installer level, from the controller's clock: the last
 -- digit of the hour, the first digit of the hour, and the last digits of the
 -- year, the month and the day. 2026-09-29 15:52 gives 51699. The web interface
 -- sends it as a number, so a leading zero is lost: 10:16 on 2022-09-14 gives
 -- 1294. The code changes on the hour.
-fachmannCode :: LocalTime -> Int
-fachmannCode t = foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 10, fromInteger (y `mod` 10), m `mod` 10, d `mod` 10]
+installerCode :: LocalTime -> Int
+installerCode t = foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 10, fromInteger (y `mod` 10), m `mod` 10, d `mod` 10]
   where
     (y, m, d) = toGregorian (localDay t)
     h = todHour (localTimeOfDay t)
 
--- | Enter the Fachmann level with the code of the controller's clock, from
--- Kunde only. Near the hour it waits for the hour to turn first: within
--- 'IDM.Navigator.Web.Session.paceInterval' and twice
+-- | Enter the installer level with the code of the controller's clock, from
+-- customer level only. Near the hour it waits for the hour to turn first:
+-- within 'IDM.Navigator.Web.Session.paceInterval' and twice
 -- 'IDM.Navigator.Web.Session.pacePatience' of it.
-enterFachmann :: Writable -> IO (Either Failure Entry)
-enterFachmann w = waitingForTheHour (enterOnce w) (enterAfterTheHour w)
+enterInstaller :: Writable -> IO (Either Failure Entry)
+enterInstaller w = waitingForTheHour (enterOnce w) (enterAfterTheHour w)
 
--- | Send the code of the controller's clock again at Fachmann, from
--- Fachmann only, which restarts the sixty minutes as an entry from Kunde
--- does. Near the hour it waits as 'enterFachmann' does.
-renewFachmann :: Writable -> IO (Either Failure Renewal)
-renewFachmann w = waitingForTheHour (renewOnce w) (renewAfterTheHour w)
+-- | Send the code of the controller's clock again at installer level, from
+-- installer level only, which restarts the sixty minutes as an entry from
+-- customer level does. Near the hour it waits as 'enterInstaller' does.
+renewInstaller :: Writable -> IO (Either Failure Renewal)
+renewInstaller w = waitingForTheHour (renewOnce w) (renewAfterTheHour w)
 
--- | 'enterFachmann' without its wait for the hour, so that a caller that
+-- | 'enterInstaller' without its wait for the hour, so that a caller that
 -- shares the session waits without holding it.
 --
 -- The code arrives later than the clock was read, by at most the answer's
@@ -93,7 +93,7 @@ renewFachmann w = waitingForTheHour (renewOnce w) (renewAfterTheHour w)
 enterOnce :: Writable -> IO (Either Failure (HourStep Entry))
 enterOnce = codeOnce enterAt
 
--- | 'renewFachmann' without its wait for the hour, as 'enterOnce'.
+-- | 'renewInstaller' without its wait for the hour, as 'enterOnce'.
 renewOnce :: Writable -> IO (Either Failure (HourStep Renewal))
 renewOnce = codeOnce renewAt
 
@@ -104,12 +104,12 @@ codeOnce at w = andThen (askStatus s) $ \st ->
   where
     s = writableSession w
 
--- | 'enterFachmann' once the hour has turned after 'HourTurnsIn': with the
+-- | 'enterInstaller' once the hour has turned after 'HourTurnsIn': with the
 -- code of the status it reads, however close the hour.
 enterAfterTheHour :: Writable -> IO (Either Failure Entry)
 enterAfterTheHour = codeAfterTheHour enterAt
 
--- | 'renewFachmann' once the hour has turned, as 'enterAfterTheHour'.
+-- | 'renewInstaller' once the hour has turned, as 'enterAfterTheHour'.
 renewAfterTheHour :: Writable -> IO (Either Failure Renewal)
 renewAfterTheHour = codeAfterTheHour renewAt
 
@@ -122,17 +122,17 @@ codeAfterTheHour at w = andThen (askStatus s) (at s)
 enterAt :: Session -> Status -> IO (Either Failure Entry)
 enterAt s before =
   case statusUserLevel before of
-    Fachmann -> pure (Right AlreadyFachmann)
+    Installer -> pure (Right AlreadyInstaller)
     OtherLevel o -> pure (Right (EntryDeclined o))
-    Kunde -> fmap EntrySent <$> sendCode s before
+    Customer -> fmap EntrySent <$> sendCode s before
 
 -- | Renew with the code of the status given, just read.
 renewAt :: Session -> Status -> IO (Either Failure Renewal)
 renewAt s before =
   case statusUserLevel before of
-    Kunde -> pure (Right RenewalAtKunde)
+    Customer -> pure (Right RenewalAtCustomer)
     OtherLevel o -> pure (Right (RenewalDeclined o))
-    Fachmann -> fmap RenewalSent <$> sendCode s before
+    Installer -> fmap RenewalSent <$> sendCode s before
 
 -- | Send the code of the status given, at the level it read.
 sendCode :: Session -> Status -> IO (Either Failure LevelSent)
@@ -143,28 +143,28 @@ sendCode s before =
     ( object
         [ "controller" .= ("setting" :: Text),
           "command" .= ("save" :: Text),
-          "data" .= object ["settingId" .= codeEntry, "value" .= fachmannCode (statusClock before)]
+          "data" .= object ["settingId" .= codeEntry, "value" .= installerCode (statusClock before)]
         ]
     )
   where
     SettingId codeEntry = n2CodeEntryExpert
 
--- | Leave the Fachmann level by acknowledging its notice, as the notices page
--- does, from Fachmann only. Only that notice: acknowledging all of them would
--- also acknowledge a fault.
-leaveFachmann :: Writable -> IO (Either Failure Exit)
-leaveFachmann w = andThen (askStatus s) $ \before ->
+-- | Leave the installer level by acknowledging its notice, as the notices page
+-- does, from installer level only. Only that notice: acknowledging all of
+-- them would also acknowledge a fault.
+leaveInstaller :: Writable -> IO (Either Failure Exit)
+leaveInstaller w = andThen (askStatus s) $ \before ->
   case statusUserLevel before of
-    Kunde -> pure (Right AlreadyKunde)
+    Customer -> pure (Right AlreadyCustomer)
     OtherLevel o -> pure (Right (ExitDeclined o))
-    Fachmann -> andThen (askNotifications s) $ \standing ->
+    Installer -> andThen (askNotifications s) $ \standing ->
       case find ((== userLevelNotice) . notificationText) standing of
         Nothing -> pure (Right NoNotice)
         Just notice ->
           fmap ExitSent
             <$> change
               s
-              Fachmann
+              Installer
               ( object
                   [ "controller" .= ("notification" :: Text),
                     "command" .= ("save" :: Text),

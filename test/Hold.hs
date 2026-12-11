@@ -10,8 +10,8 @@ module Hold (holdChecks) where
 import Check (Check, expect, inCase, that)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Fachmann hiding (HoldEventOn (..))
-import IDM.Navigator.Web.Fachmann.Core
+import IDM.Navigator.Web.Installer hiding (HoldEventOn (..))
+import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Renewal (..))
 import qualified IDM.Navigator.Web.Level as Level
 import qualified IDM.Navigator.Web.Session as Web
@@ -24,15 +24,15 @@ holdChecks =
   [ ( "the hold decides to renew the level 55 minutes from its entry, and to enter 30 s after the leave as it began",
       let at level = decide CanWrite (Just level) . Holding (Tries 0)
        in do
-            expect (at Fachmann (Entered (55 * 60 - 1))) Hold
-            expect (at Fachmann (Entered (55 * 60))) Renew
-            expect (at Kunde (Paused 29)) Hold
-            expect (at Kunde (Paused 30)) Try
+            expect (at Installer (Entered (55 * 60 - 1))) Hold
+            expect (at Installer (Entered (55 * 60))) Renew
+            expect (at Customer (Paused 29)) Hold
+            expect (at Customer (Paused 30)) Try
             -- an entry of the watch that took late
-            expect (at Fachmann (Tried 40)) Renew
+            expect (at Installer (Tried 40)) Renew
     ),
-    ( "the hold decides to send nothing at a Fachmann level it did not enter",
-      let at = decide CanWrite (Just Fachmann) . Holding (Tries 0)
+    ( "the hold decides to send nothing at an installer level it did not enter",
+      let at = decide CanWrite (Just Installer) . Holding (Tries 0)
        in mapM_ (\since -> inCase (show since) (expect (at since) Hold)) [Unentered, Barred, Paused 30]
     ),
     ( "the hold renews in time only with a period shorter than the margin left of the sixty minutes, as its own",
@@ -44,49 +44,49 @@ holdChecks =
     ),
     ( "a level that fell back is entered again at the next round",
       do
-        expect (decide CanWrite (Just Kunde) (Holding (Tries 0) (Entered 600))) FellBack
-        expect (decide CanWrite (Just Kunde) (Holding (Tries 0) Unentered)) Try
+        expect (decide CanWrite (Just Customer) (Holding (Tries 0) (Entered 600))) FellBack
+        expect (decide CanWrite (Just Customer) (Holding (Tries 0) Unentered)) Try
     ),
-    ( "an entry that answered but left the level at Kunde is a failed try, as one unread after it, declined or failed; only one that went out may take late",
+    ( "an entry that answered but left the level at customer level is a failed try, as one unread after it, declined or failed; only one that went out may take late",
       -- the answer of 2026-11-10 20:56, seconds after a leave
       let ignored =
             EntrySent
               ( Level.LevelSent
-                  Kunde
-                  (Right Kunde)
+                  Customer
+                  (Right Customer)
                   (Right [json "{\"settingSave\":{\"note\":{\"text\":\"action has been executed successfully!\",\"type\":\"success\"}}}"])
               )
-          unread = EntrySent (Level.LevelSent Kunde (Left (Web.Unsent Web.NoAnswer)) (Left (Web.Ended Web.NoAnswer)))
+          unread = EntrySent (Level.LevelSent Customer (Left (Web.Unsent Web.NoAnswer)) (Left (Web.Ended Web.NoAnswer)))
           untaken = [Right ignored, Right unread]
           unsent = [Right (EntryDeclined otherLevel), Left (Web.Ended Web.NoAnswer)]
        in do
             mapM_ (\r -> inCase (show r) (expect (afterTry (60 :: Int) (Tries 1) (attempt r)) (Holding (Tries 2) (Tried 60)))) untaken
             mapM_ (\r -> inCase (show r) (expect (afterTry (60 :: Int) (Tries 1) (attempt r)) (Holding (Tries 2) Unentered))) unsent
-            expect (attempt (Right ignored)) (Untaken (AnsweredAt Kunde))
+            expect (attempt (Right ignored)) (Untaken (AnsweredAt Customer))
             expect (attempt (Right unread)) (Untaken (UnreadAfter (Web.Unsent Web.NoAnswer)))
             expect
-              (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.LevelSent Kunde (Right Fachmann) (Right []))))))
+              (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.LevelSent Customer (Right Installer) (Right []))))))
               (Holding (Tries 0) (Entered 60))
     ),
-    ( "a renewal that took restarts the hold's time, one that found Kunde is a fall-back, and one that sent nothing leaves the hold as it stood",
-      let sent after = Right (RenewalSent (Level.LevelSent Fachmann after (Right [])))
+    ( "a renewal that took restarts the hold's time, one that found Customer is a fall-back, and one that sent nothing leaves the hold as it stood",
+      let sent after = Right (RenewalSent (Level.LevelSent Installer after (Right [])))
        in do
-            expect (renewalAttempt (sent (Right Fachmann))) (RenewalTried Took)
-            expect (renewalAttempt (sent (Right Kunde))) (RenewalTried (Untaken (AnsweredAt Kunde)))
+            expect (renewalAttempt (sent (Right Installer))) (RenewalTried Took)
+            expect (renewalAttempt (sent (Right Customer))) (RenewalTried (Untaken (AnsweredAt Customer)))
             expect (renewalAttempt (sent (Left (Web.Unsent Web.NoAnswer)))) (RenewalTried (Untaken (UnreadAfter (Web.Unsent Web.NoAnswer))))
             expect (renewalAttempt (Right (RenewalDeclined otherLevel))) (RenewalTried (Untaken (Declined otherLevel)))
-            expect (renewalAttempt (Right RenewalAtKunde)) RenewalFoundKunde
+            expect (renewalAttempt (Right RenewalAtCustomer)) RenewalFoundCustomer
             expect (renewalAttempt (Left (Web.Ended Web.NoAnswer))) (RenewalUnsent (Web.Ended Web.NoAnswer))
             expect (afterTry (4000 :: Int) (Tries 0) Took) (Holding (Tries 0) (Entered 4000))
     ),
     ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
-      let failed = Untaken (AnsweredAt Kunde)
+      let failed = Untaken (AnsweredAt Customer)
           third = foldl (\h t -> afterTry t (holdingTries h) failed) (Holding (Tries 0) Unentered) [0, 30, 60 :: NominalDiffTime]
           sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40, Barred]
-          levels = [Nothing, Just Kunde, Just Fachmann, Just (OtherLevel otherLevel)]
+          levels = [Nothing, Just Customer, Just Installer, Just (OtherLevel otherLevel)]
        in do
-            expect (decide CanWrite (Just Kunde) (Holding (Tries 2) (Tried 29))) Hold
-            expect (decide CanWrite (Just Kunde) (Holding (Tries 2) (Tried 30))) Try
+            expect (decide CanWrite (Just Customer) (Holding (Tries 2) (Tried 29))) Hold
+            expect (decide CanWrite (Just Customer) (Holding (Tries 2) (Tried 30))) Try
             expect (holdingTries third) maxTries
             sequence_
               [ inCase (unwords [show w, show l, show h]) (expect (decide w l h) GiveUp)
@@ -98,15 +98,15 @@ holdChecks =
               ]
     ),
     ( "the hold claims the level after an entry that went out or may have, and not after one it did not send",
-      let sent after = Right (EntrySent (Level.LevelSent Kunde after (Right [])))
+      let sent after = Right (EntrySent (Level.LevelSent Customer after (Right [])))
        in do
-            expect (map (claimAfter . attempt) [sent (Right Fachmann), sent (Right Kunde), sent (Left (Web.Ended Web.NoAnswer))]) [Held, Pending, Pending]
+            expect (map (claimAfter . attempt) [sent (Right Installer), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [Held, Pending, Pending]
             -- a failure before the save, as a status read that got no answer
-            expect (map (claimAfter . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel), Right AlreadyFachmann]) (replicate 3 Unclaimed)
+            expect (map (claimAfter . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel), Right AlreadyInstaller]) (replicate 3 Unclaimed)
     ),
     ( "the hold decides to try nothing without a Writable, and to say so once",
       let sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40]
-          levels = [Nothing, Just Kunde, Just Fachmann, Just (OtherLevel otherLevel)]
+          levels = [Nothing, Just Customer, Just Installer, Just (OtherLevel otherLevel)]
        in do
             sequence_
               [ inCase (unwords [show l, show h]) (expect (decide CannotWrite l h) Unwritable)

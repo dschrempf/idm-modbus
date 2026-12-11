@@ -6,7 +6,7 @@
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- The code of the Fachmann level is spelled from the controller's clock and
+-- The code of the installer level is spelled from the controller's clock and
 -- changes on the hour, so a write that sends it, or one that moves that
 -- clock, waits where the hour turns too soon. What the writes of
 -- "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" share of that;

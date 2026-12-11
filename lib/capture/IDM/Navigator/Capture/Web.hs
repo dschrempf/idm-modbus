@@ -38,7 +38,7 @@ import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (stamp)
 import IDM.Navigator.Software (WebVersion (..))
 import IDM.Navigator.Web (OtherLevel, Query, Setting (..), SettingId (..), UserLevel (..), queryJSON, userLevelNumber)
-import IDM.Navigator.Web.Fachmann (Change (..), Untaken (..))
+import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread (..))
 
 -- | A line of a watch: an entry of a @webapi@ capture, with the time to the
@@ -145,8 +145,8 @@ endingText e = case e of
 -- | A user level, as a line records it and a person reads it.
 levelText :: UserLevel -> String
 levelText l = case l of
-  Kunde -> named "Kunde"
-  Fachmann -> named "Fachmann"
+  Customer -> named "Customer"
+  Installer -> named "Installer"
   OtherLevel _ -> number
   where
     number = show (userLevelNumber l)
@@ -154,7 +154,7 @@ levelText l = case l of
 
 -- | Why an entry was not sent at the level given.
 declined :: OtherLevel -> String
-declined level = "user level " <> levelText (OtherLevel level) <> ": the code is sent from " <> levelText Kunde <> " only"
+declined level = "user level " <> levelText (OtherLevel level) <> ": the code is sent from " <> levelText Customer <> " only"
 
 -- | The version a session read, as a capture records it: the page's string,
 -- or why it was not read, an object with its 'unreadText'.

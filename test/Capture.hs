@@ -37,7 +37,7 @@ import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software
 import IDM.Navigator.Target
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Fachmann hiding (HoldEventOn (..))
+import IDM.Navigator.Web.Installer hiding (HoldEventOn (..))
 import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Write.Core
 import Link (tableView)
@@ -274,7 +274,7 @@ webLineIn o = do
     softwareIn v = case v of
       A.String s -> maybe (fail "software: not a version") (pure . Right) (webVersion s)
       _ -> fail "software: not read, which the check cannot rebuild"
-    levelIn s = maybe (maybe (fail (s <> ": not a level")) pure (find ((== s) . CaptureWeb.levelText) [Kunde, Fachmann])) (pure . userLevel) (readMaybe s)
+    levelIn s = maybe (maybe (fail (s <> ": not a level")) pure (find ((== s) . CaptureWeb.levelText) [Customer, Installer])) (pure . userLevel) (readMaybe s)
     queries request =
       [StatusOverview, NotificationOverview, GraphOverview, GraphTraverse, SystemOverview]
         <> concat [[SettingOverview (SettingId i), SettingDetail (SettingId i)] | Just i <- [settingIdIn request]]

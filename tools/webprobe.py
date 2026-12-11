@@ -21,8 +21,8 @@ them: by the key it arrives under, which the request's controller and command
 name, and, for a setting or a graph, by the setting or graph and span it names;
 a heating circuit's page by the circuit's `id`, a statistic by its `type`. A
 graph's answer names its graph by the id its own list gives the name, and
-where the list leaves the name out, as for graph 2 at Kunde, it is taken by
-its span for the request in flight. An answer that comes after the next
+where the list leaves the name out, as for graph 2 at customer level, it is
+taken by its span for the request in flight. An answer that comes after the next
 request went out is filed under its own all the same, and a walk goes on only
 from the answer it waited for. A message that answers no request still waiting
 is filed under the request in flight, or on its own after the last one.
@@ -48,7 +48,7 @@ and a page says what has accumulated; the graph is what says when the machine
 ran, which is what a rise in a counter has to be attributed to. It reaches back
 about a week, and is exact only back to the controller's last restart, which
 lays out anew the history before it, a state's points some 20 s late
-(doc/web-backend.md, "Graphs"); at Fachmann level the walk reads the log,
+(doc/web-backend.md, "Graphs"); at installer level the walk reads the log,
 N2_LOG_HISTORY, that dates a restart, and a capture with graphs but not the
 log draws a warning. `traverse` lists every channel that could be plotted, which is
 more than any graph holds -- but reading a channel no graph holds would mean
@@ -88,9 +88,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 # the software the register table describes
 SOFTWARE = HERE / "data" / "navigator-10-software.tsv"
-# N2_SYSTEM_INFO, which Kunde level shows
+# N2_SYSTEM_INFO, which customer level shows
 SYSTEM_INFO = "4754"
-# the controller's log, which dates a restart and only Fachmann level shows
+# the controller's log, which dates a restart and only installer level shows
 LOG_HISTORY = "N2_LOG_HISTORY"
 
 PORT = 61220
@@ -144,7 +144,7 @@ FORBIDDEN_CONTROLLERS = ("relaytest", "authentication")
 
 # The settings items that hold a value. Every other type is a control -- a
 # button, the relay test, a recovery -- or unknown, and is left unasked until
-# someone has seen what its `detail` does: at Fachmann level the tree carries
+# someone has seen what its `detail` does: at installer level the tree carries
 # `action`, `execute`, `relaytest`, `treeview`, `vparam` and `frwaparam` items.
 VALUE_ITEMS = ("iparam", "hparam", "info")
 # menus whose purpose is to act on the machine, not to show it
@@ -351,7 +351,7 @@ def answers(request, message, in_flight):
             return False
         # the answer names its graph only by the name `graphs` gives the id,
         # and its span by the instants it reaches from and to. `graphs` may
-        # give the name no id, as for graph 2 at Kunde, or several.
+        # give the name no id, as for graph 2 at customer level, or several.
         navigation = payload.get("navigation") or {}
         ids = [g.get("id") for g in payload.get("graphs") or [] if g.get("name") == payload.get("name")]
         return (
@@ -511,7 +511,7 @@ def walk_settings(session, node_id):
 def dates_no_restart(capture):
     """Whether the capture holds a graph's history but not the log,
     N2_LOG_HISTORY, that dates the restart before which that history is laid
-    out anew; only the Fachmann level shows the log."""
+    out anew; only the installer level shows the log."""
     responses = [r for entry in capture for r in entry["responses"]]
     graphs = any((r.get("graphDetail") or {}).get("channels") for r in responses)
     log = any((r.get("settingDetail") or {}).get("name") == LOG_HISTORY for r in responses)
@@ -593,7 +593,7 @@ def main(host, pin):
     if dates_no_restart(session.capture):
         print(
             f"warning: the capture holds graphs but not {LOG_HISTORY}, which only the "
-            "Fachmann level shows, so it cannot date the controller's last restart; "
+            "installer level shows, so it cannot date the controller's last restart; "
             "a graph is exact only back to it (doc/web-backend.md, \"Graphs\")",
             file=sys.stderr,
         )

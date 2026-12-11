@@ -28,7 +28,7 @@ import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
-import IDM.Navigator.Web.Level (fachmannCode)
+import IDM.Navigator.Web.Level (installerCode)
 import qualified IDM.Navigator.Web.Session as Web
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -119,8 +119,8 @@ protocolChecks =
             expect (replyTo asked (detail "System" 843480027 844171227)) Nothing
     ),
     ( "a graph's answer is taken on its span where its list does not name it, and by id where it names it twice",
-      -- the shape of graph 2 at Kunde, which answers as Kältewerte, a name
-      -- its own list leaves out
+      -- the shape of graph 2 at customer level, which answers as Kältewerte,
+      -- a name its own list leaves out
       let detail name graphs to =
             json $
               "{\"graphDetail\":{\"channels\":[],\"graphs\":["
@@ -130,7 +130,7 @@ protocolChecks =
                 <> "\",\"navigation\":{\"from\":847658257,\"step\":0,\"to\":"
                 <> show (to :: Int)
                 <> "},\"userLevel\":2}}"
-          listed = [(1, "System"), (100, "Warmwasser"), (106, "Temperatures (Fachmann)"), (107, "Pressures and actuators (Fachmann)")]
+          listed = [(1, "System"), (100, "Warmwasser"), (106, "Temperatures (Installer)"), (107, "Pressures and actuators (Installer)")]
           kaeltewerte = "K\\u00e4ltewerte"
           hour g = GraphDetail (GraphId g) (Span 3600 0)
        in do
@@ -149,7 +149,7 @@ protocolChecks =
       -- the controller sends its wall clock as if it were UTC
       expect
         (fmap (\st -> (statusUserLevel st, show (statusClock st), statusProtocol st)) (status statusPayload))
-        (Just (Fachmann, "2026-09-29 13:34:38", 11))
+        (Just (Installer, "2026-09-29 13:34:38", 11))
     ),
     ( "a status without a level is not read as one",
       expect (status (json "{\"jsonVersion\":11,\"timestamp\":1790688878000}")) Nothing
@@ -157,9 +157,9 @@ protocolChecks =
     ( "the code is spelled from the controller's clock",
       do
         -- the two examples of the house document, and the code of 2026-09-29 15:52
-        expect (map (fmap (fachmannCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000]) [Just 31314, Just 51699]
+        expect (map (fmap (installerCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000]) [Just 31314, Just 51699]
         -- a number, as the web interface sends it: 01294
-        expect (fachmannCode . statusClock <$> status (clockedAt 1663150560000)) (Just 1294)
+        expect (installerCode . statusClock <$> status (clockedAt 1663150560000)) (Just 1294)
     ),
     ( "the notice of an open level is found by its text",
       expect
@@ -405,10 +405,10 @@ webChecks = do
 localAt :: String -> LocalTime
 localAt = parseTimeOrError True defaultTimeLocale "%Y-%m-%d %H:%M:%S%Q"
 
--- | A status read at Kunde at the controller's clock given, sent and
+-- | A status read at customer level at the controller's clock given, sent and
 -- answered at the host's times given.
 clockRead :: String -> String -> String -> ClockRead
-clockRead ctrl sent answered = ClockRead (Status Kunde (localAt ctrl) 11) (localAt sent) (localAt answered)
+clockRead ctrl sent answered = ClockRead (Status Customer (localAt ctrl) 11) (localAt sent) (localAt answered)
 
 -- | A status at the given controller clock.
 clockedAt :: Integer -> A.Value

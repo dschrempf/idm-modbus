@@ -150,7 +150,7 @@ not ours to redistribute.
 
 ## The controller's own list
 
-At Fachmann level the web backend serves an info page, 12763 `N2_GLTMON`,
+At installer level the web backend serves an info page, 12763 `N2_GLTMON`,
 that lists the addresses the controller serves over Modbus, each with a name
 and unit, `RO` or `RW`, its current value and a `GLT Value`, the last value a
 building management system wrote (812170 §4.4). On 20.24-1574 it listed 115

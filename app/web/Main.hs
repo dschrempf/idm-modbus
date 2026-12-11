@@ -3,7 +3,7 @@
 
 -- |
 -- Module      :  Main
--- Description :  Read a Navigator 10's web backend, open or close the Fachmann level, and set its clock
+-- Description :  Read a Navigator 10's web backend, open or close the installer level, and set its clock
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 module Main (main) where
@@ -29,7 +29,7 @@ import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
-import IDM.Navigator.Web.Fachmann
+import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
 import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
 import IDM.Navigator.Web.Rounds (Period (..))
@@ -62,8 +62,8 @@ usage = do
   name <- getProgName
   hPutStrLn stderr $ "usage: " <> name <> " HOST --status"
   hPutStrLn stderr $ "       " <> name <> " HOST --show SETTING..."
-  hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS [--reason] [--fachmann] SETTING..."
-  hPutStrLn stderr $ "       " <> name <> " HOST --enter-fachmann | --leave-fachmann"
+  hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS [--reason] [--installer] SETTING..."
+  hPutStrLn stderr $ "       " <> name <> " HOST --enter-installer | --leave-installer"
   hPutStrLn stderr $ "       " <> name <> " HOST --set-clock [--force]"
   hPutStrLn stderr ""
   hPutStrLn stderr $ "  " <> pinVariable <> " holds the PIN of the web interface."
@@ -77,22 +77,22 @@ usage = do
   hPutStrLn stderr "  asked, and the responses, verbatim but for what names the machine."
   hPutStrLn stderr "  --reason asks the system overview as well, first in every round;"
   hPutStrLn stderr "  its heatpump holds the mode and the request's reason."
-  hPutStrLn stderr $ "  --fachmann holds the Fachmann level beside the rounds: it reads the"
-  hPutStrLn stderr $ "  user level every " <> show (round holdPeriod :: Int) <> " s, whatever SECONDS, enters the level, renews"
+  hPutStrLn stderr $ "  --installer holds the installer level beside the rounds: it reads"
+  hPutStrLn stderr $ "  the user level every " <> show (round holdPeriod :: Int) <> " s, whatever SECONDS, enters the level, renews"
   hPutStrLn stderr $ "  it " <> show (round (renewAfter / 60) :: Int) <> " minutes from each entry, and leaves it on every exit"
   hPutStrLn stderr "  where its own entry may stand; a line records each change of level."
   hPutStrLn stderr $ "  It gives up after " <> show tries <> " entries in a row that did not take, and"
   hPutStrLn stderr "  reads on."
-  hPutStrLn stderr "  --enter-fachmann sends the code of the controller's clock, from"
-  hPutStrLn stderr "  Kunde only; --leave-fachmann acknowledges the notice that level"
-  hPutStrLn stderr "  raises, from Fachmann only. The level holds, for the display as"
-  hPutStrLn stderr "  well, until it is left or the controller ends it, sixty minutes"
-  hPutStrLn stderr "  from the last entry."
+  hPutStrLn stderr "  --enter-installer sends the code of the controller's clock, from"
+  hPutStrLn stderr "  customer level only; --leave-installer acknowledges the notice that"
+  hPutStrLn stderr "  level raises, from installer level only. The level holds, for the"
+  hPutStrLn stderr "  display as well, until it is left or the controller ends it, sixty"
+  hPutStrLn stderr "  minutes from the last entry."
   hPutStrLn stderr "  --set-clock sets the controller's clock to the host's local time, at"
-  hPutStrLn stderr $ "  Kunde or Fachmann, where it is surely more than " <> seconds clockThreshold <> " off and less"
+  hPutStrLn stderr $ "  customer or installer level, where it is surely more than " <> seconds clockThreshold <> " off and less"
   hPutStrLn stderr $ "  than " <> minutes clockBound <> "; --force writes it whatever the offset. Where the hour"
   hPutStrLn stderr "  turns too soon on either clock, it waits for the hour first, since"
-  hPutStrLn stderr "  the code of the Fachmann level is spelled from the controller's"
+  hPutStrLn stderr "  the code of the installer level is spelled from the controller's"
   hPutStrLn stderr "  clock. It prints the offset, the controller's clock less the host's,"
   hPutStrLn stderr "  before and after, and fails where the clock is still off after it."
   hPutStrLn stderr "  Each session first reads the controller's software, which every"
@@ -126,8 +126,8 @@ run host pin mode = case mode of
           Cli.warnWeb (sessionView s)
           refused <- concat <$> traverse (showSetting s) ids
           if null refused then pure () else exitFailure
-        Enter -> writableOrDie s >>= enterFachmann >>= either (die . nothingSent) pure >>= reportEntry
-        Leave -> writableOrDie s >>= leaveFachmann >>= either (die . nothingSent) pure >>= reportExit
+        Enter -> writableOrDie s >>= enterInstaller >>= either (die . nothingSent) pure >>= reportEntry
+        Leave -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportExit
         SetClock force -> writableOrDie s >>= settingClock force >>= reportClock
         Watch {} -> pure ()
     codeText (NotificationCode c) = c
@@ -155,22 +155,22 @@ writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . 
 
 reportEntry :: Entry -> IO ()
 reportEntry e = case e of
-  AlreadyFachmann -> reportLevel Fachmann
+  AlreadyInstaller -> reportLevel Installer
   EntryDeclined o -> die (declined o)
-  EntrySent sent -> reportSent Fachmann sent
+  EntrySent sent -> reportSent Installer sent
 
 reportExit :: Exit -> IO ()
 reportExit x = case x of
-  AlreadyKunde -> reportLevel Kunde
+  AlreadyCustomer -> reportLevel Customer
   ExitDeclined o -> die (exitDeclined o)
   NoNotice -> die noNotice
-  ExitSent sent -> reportSent Kunde sent
+  ExitSent sent -> reportSent Customer sent
 
 exitDeclined :: OtherLevel -> String
-exitDeclined o = "user level " <> levelText (OtherLevel o) <> ": only " <> levelText Fachmann <> " is left"
+exitDeclined o = "user level " <> levelText (OtherLevel o) <> ": only " <> levelText Installer <> " is left"
 
 noNotice :: String
-noNotice = "user level " <> levelText Fachmann <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
+noNotice = "user level " <> levelText Installer <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
 
 -- | Nothing was sent.
 reportLevel :: UserLevel -> IO ()
@@ -203,7 +203,7 @@ reportClock :: ClockSetting -> IO ()
 reportClock c = case c of
   ClockWithin o -> printf "offset      %s, within %s: nothing sent\n" (offsetText o) (seconds clockThreshold)
   ClockBeyond o -> die ("offset " <> offsetText o <> ", possibly past " <> minutes clockBound <> ": nothing sent; check the host's clock, or pass --force")
-  ClockDeclined o -> die ("user level " <> levelText (OtherLevel o) <> ": the clock is set at " <> levelText Kunde <> " or " <> levelText Fachmann <> " only")
+  ClockDeclined o -> die ("user level " <> levelText (OtherLevel o) <> ": the clock is set at " <> levelText Customer <> " or " <> levelText Installer <> " only")
   ClockWritten sent -> do
     printf "offset      %s\n" (offsetText (clockBefore sent))
     printf "sent        %s\n" (T.unpack (clockText (clockTarget sent)))
@@ -269,7 +269,7 @@ reasonText r = case r of
 -- gap is in the capture. Every line carries the software of the session it
 -- was asked on, which a new session reads anew.
 --
--- At 'HoldFachmann', 'withFachmann' holds the level beside the rounds, on
+-- At 'HoldInstaller', 'withInstaller' holds the level beside the rounds, on
 -- the same link; a change of level is a line of its own, 'levelLine'. The
 -- level is left on every exit where the watch's own entry may stand, with
 -- SIGINT, SIGTERM and SIGHUP ignored from the first of them on.
@@ -283,7 +283,7 @@ watch host pin period queries hold = do
     (Left e@(NotAuthorized _), _) -> die (failureText e)
     (Left e, AsItIs) -> complain (failureText e)
     -- the level must be read before anything is sent
-    (Left e, HoldFachmann) -> die (failureText e)
+    (Left e, HoldInstaller) -> die (failureText e)
     (Right _, _) -> pure ()
   -- the link's first opening takes the session opened here, and warns where
   -- it runs other software
@@ -294,9 +294,9 @@ watch host pin period queries hold = do
       reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
   flip finally (closeLink link) $ case hold of
     AsItIs -> reading
-    HoldFachmann -> handle (exitWith . interruptionExitCode) $ do
+    HoldInstaller -> handle (exitWith . interruptionExitCode) $ do
       myThreadId >>= interruptOnSignals (const (pure ()))
-      withFachmann link holdEvent (reading `onException` ignoreSignals)
+      withInstaller link holdEvent (reading `onException` ignoreSignals)
         >>= either (die . notHeldText) pure
 
 -- | A query of a round, or what the link did for it.

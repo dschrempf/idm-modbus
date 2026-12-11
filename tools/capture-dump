@@ -9,11 +9,12 @@
 # goes to the terminal, never into the capture. Run from the repository root,
 # inside `nix develop` or not.
 #
-# A setting outside the Kunde level, such as HSx40 or AE025, needs
-# `idm-web HOST --enter-fachmann` first; at Kunde it is refused. A part that
-# fails, a refused setting among them, leaves a line `# ... exited N` in the
-# capture and does not stop the others: the capture is kept and named all the
-# same, the failures are named on stderr, and the script exits 1.
+# A setting outside the customer level, such as HSx40 or AE025, needs
+# `idm-web HOST --enter-installer` first; at customer level it is refused. A
+# part that fails, a refused setting among them, leaves a line
+# `# ... exited N` in the capture and does not stop the others: the capture is
+# kept and named all the same, the failures are named on stderr, and the
+# script exits 1.
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
@@ -64,7 +65,7 @@ for f in "${failed[@]}"; do
   echo "$0: $f" >&2
 done
 if grep ' not accessible at user level ' "$tmp" >&2; then
-  echo "$0: a refused setting needs a higher user level; \`idm-web HOST --enter-fachmann\` reaches Fachmann" >&2
+  echo "$0: a refused setting needs a higher user level; \`idm-web HOST --enter-installer\` reaches the installer level" >&2
 fi
 
 # The software as doc/software-versions.md spells it, from the status's line

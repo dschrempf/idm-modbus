@@ -5,7 +5,7 @@
 -- License     :  BSD-3-Clause
 --
 -- Defined below the modules that connect and send, so that the decisions of
--- the hold of the Fachmann level, "IDM.Navigator.Web.Fachmann.Core", need
+-- the hold of the installer level, "IDM.Navigator.Web.Installer.Core", need
 -- no connection. Each is exported where it belongs: 'SettingId', 'UserLevel'
 -- and 'OtherLevel', its constructor hidden, by "IDM.Navigator.Web", 'Failure' and 'Ending' by
 -- "IDM.Navigator.Web.Session", and 'Entry', 'Renewal', 'Exit' and 'LevelSent' by
@@ -35,14 +35,15 @@ newtype SettingId = SettingId Text
 -- | Who the controller takes the web interface to be. The house document on
 -- the codes names three levels; the captures have seen 0 and 2 only.
 data UserLevel
-  = -- | Kundenebene, no code
-    Kunde
-  | -- | the code of the hour, 'IDM.Navigator.Web.Level.fachmannCode'
-    Fachmann
+  = -- | the customer level, "Kundenebene"; no code
+    Customer
+  | -- | the installer level, "Fachmannebene"; the code of the hour,
+    -- 'IDM.Navigator.Web.Level.installerCode'
+    Installer
   | OtherLevel OtherLevel
   deriving (Show, Eq)
 
--- | A level neither Kunde nor Fachmann, which only
+-- | A level neither 'Customer' nor 'Installer', which only
 -- 'IDM.Navigator.Web.userLevel' builds.
 newtype OtherLevel = MkOtherLevel Int
   deriving (Show, Eq)
@@ -93,34 +94,34 @@ data Ending
     Closed
   deriving (Show, Eq)
 
--- | What 'IDM.Navigator.Web.Level.enterFachmann' came to.
+-- | What 'IDM.Navigator.Web.Level.enterInstaller' came to.
 data Entry
   = -- | nothing was sent
-    AlreadyFachmann
-  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the code
+    AlreadyInstaller
+  | -- | a level neither customer nor installer. Nothing was sent: what the code
     -- does there is unknown.
     EntryDeclined OtherLevel
   | EntrySent LevelSent
   deriving (Show, Eq)
 
--- | What 'IDM.Navigator.Web.Level.renewFachmann' came to.
+-- | What 'IDM.Navigator.Web.Level.renewInstaller' came to.
 data Renewal
   = -- | nothing was sent: the level fell back before the renewal
-    RenewalAtKunde
-  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the code
+    RenewalAtCustomer
+  | -- | a level neither customer nor installer. Nothing was sent: what the code
     -- does there is unknown.
     RenewalDeclined OtherLevel
   | RenewalSent LevelSent
   deriving (Show, Eq)
 
--- | What 'IDM.Navigator.Web.Level.leaveFachmann' came to.
+-- | What 'IDM.Navigator.Web.Level.leaveInstaller' came to.
 data Exit
   = -- | nothing was sent
-    AlreadyKunde
-  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what
+    AlreadyCustomer
+  | -- | a level neither customer nor installer. Nothing was sent: what
     -- acknowledging the notice does there is unknown.
     ExitDeclined OtherLevel
-  | -- | Fachmann without the notice that would close it. Nothing was sent.
+  | -- | Installer without the notice that would close it. Nothing was sent.
     NoNotice
   | ExitSent LevelSent
   deriving (Show, Eq)

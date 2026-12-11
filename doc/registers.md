@@ -77,11 +77,11 @@ and running
 1682, `Störung Ladepumpe 1 Zwischenkreis (M125)`, answers `ffff`, no value,
 whatever the pump does: in 2984 reads through heating, hot water, two
 defrosts and rest. Its `ffff` is not "no fault". No page of the web
-interface reports a fault of M125 either, at Kunde or Fachmann level, and
-no notice of one stands in the display's log. M125's control signal, on the
-analog output page 4782, is the pump's witness: -1.0 while it stands, else
-the percentage it is driven at, 60 to 100 %; no register of the parameter
-list names it
+interface reports a fault of M125 either, at customer or installer level
+level, and no notice of one stands in the display's log. M125's control
+signal, on the analog output page 4782, is the pump's witness: -1.0 while it
+stands, else the percentage it is driven at, 60 to 100 %; no register of the
+parameter list names it
 ([2026-12-11-1682-gives-no-value-while-m125-runs-or-rests](verification/2026-12-11-1682-gives-no-value-while-m125-runs-or-rests.md)).
 
 ### 1449 and the flow temperature limits, 1520 to 1540

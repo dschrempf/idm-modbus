@@ -87,26 +87,26 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
 - `--show SETTING...` reads settings by their ID in the settings tree. For
   example, 4768 holds the sensor values the web interface lists, including
   the refrigerant side, which Modbus does not expose.
-- `--watch SECONDS [--reason] [--fachmann] SETTING...` polls the given
+- `--watch SECONDS [--reason] [--installer] SETTING...` polls the given
   settings repeatedly and prints one line per request. The answers are
   printed as received, except that anything identifying the machine is
   redacted. `--reason` also asks for the system overview each round, which
   holds the heat pump's mode and request reason; with it, the settings are
-  optional. `--fachmann` holds the Fachmann level for the watch: it enters
+  optional. `--installer` holds the installer level for the watch: it enters
   the level, renews it before the controller's sixty minutes are up, and
   leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP. A
-  Fachmann level it did not enter it leaves alone, reading at it until it
+  installer level it did not enter it leaves alone, reading at it until it
   falls back. Each change of level is a line of its own. It reads the level
   every 30 s whatever the period of the watch, so the period may be as long
   as you like. The two flags may come in either order.
-- `--enter-fachmann` switches to the Fachmann (installer) level, using the
-  code derived from the controller's clock. `--leave-fachmann` switches back,
-  from Fachmann only.
+- `--enter-installer` switches to the installer level, using the
+  code derived from the controller's clock. `--leave-installer` switches back,
+  from installer level only.
 - `--set-clock` sets the controller's clock, which gains about half a
   second a day, to the host's local time. It writes only where the clock is
   more than 5 s off and less than 35 min, so that a host whose own clock is
   wrong does not set it wrong; `--force` writes whatever the offset. Near
-  the turn of the hour it waits for the hour first, since the Fachmann code
+  the turn of the hour it waits for the hour first, since the installer code
   is derived from the controller's clock. It prints the offset before and
   after.
 
@@ -174,7 +174,7 @@ port 502 with unit id 1, `navigatorPort` and `navigatorUnit`.
 | `lib/idm-modbus/IDM/Navigator/Target.hs`      | the write targets; generated                                                                                                                       |
 | `lib/idm-modbus/IDM/Navigator/Write.hs`       | writing, with the cost in the type                                                                                                                 |
 | `lib/core/IDM/Navigator/Write/Core.hs`        | what a write sends and what it results in, for any register; private to the package                                                                |
-| `lib/internal/`                               | the core of a link, which both channels share, and what the hold of the Fachmann level decides; private to the package                             |
+| `lib/internal/`                               | the core of a link, which both channels share, and what the hold of the installer level decides; private to the package                            |
 | `lib/idm-modbus/IDM/Navigator/Web.hs`, `Web/` | the web backend: its protocol, a read-only session, and the user level                                                                             |
 | `doc/`                                        | what is known about the controller, by topic, and from where; `doc/README.md` lists the documents                                                  |
 | `doc/verification/`                           | one measurement each, dated; the title states the result                                                                                           |
