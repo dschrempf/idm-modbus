@@ -159,7 +159,16 @@ pump stops, while its active mode still reads "Heizen"; one whose room is
 below heats at Eco's set flow. A at 1.4 K above locked, C at 0.1 K below
 did not
 ([2026-12-11-the-quick-setback-locks-only-a-circuit-whose-room-is-above-its-eco-target](verification/2026-12-11-the-quick-setback-locks-only-a-circuit-whose-room-is-above-its-eco-target.md)).
-What ends the lock is open.
+The lock ends when the room falls to the Eco target, and the circuit
+heats at Eco's set flow from then on: A's ended seven hours in, at about
+18.5 °C, with no change of mode, while locks whose room stayed above the
+target held until Normal, up to 13 hours. The room was known as a mean
+over 51 minutes, so the end lies within about 0.05 K of the target. With
+`HKx09` at 4.0, A switched from its lock to "Aus" on four evenings,
+within an hour of the change to Eco and with its room above the target,
+and below `AE025` its pump ran in frost protection; what switched it was
+not measured
+([2026-12-11-the-quick-setbacks-lock-ends-when-the-room-falls-to-its-eco-target](verification/2026-12-11-the-quick-setbacks-lock-ends-when-the-room-falls-to-its-eco-target.md)).
 
 ## A circuit's pump
 
@@ -209,8 +218,8 @@ after it began to fall and nine after the first read
   intermediate heat exchanger.
 - **Where Eco's cutoff lies**, between 10 and 10.5 °C of `HKx05`, and
   whether it is the range's minimum or the set flow below `HSx05`.
-- **What ends the quick setback's lock**: the room falling below the Eco
-  target, a time, or the next change of mode.
+- **What switches a locked circuit to "Aus"** with its room above its
+  Eco target, which A did with `HKx09` at 4.0 and not at 2.0.
 - **What switches a circuit off inside its Normal window**, and whether
   it does so with its flow at its set flow.
 - **At what flow a stopped circuit pump starts again**, and whether the
