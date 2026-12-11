@@ -54,5 +54,11 @@ C changed at 16:00 with its room at 17.9 °C, 0.1 K below its Eco target:
 its set flow fell from 32.6 to 24.5 °C, not to 0, and M33 still ran at
 16:58. No lock, as the help text's condition says. A changed at 17:00 with
 its room at 19.9 °C, 1.4 K above: its set flow fell to 0.0 at 17:00:02,
-M31 read 0 at 17:00:27, and 1498 stayed 1 "Heizen". What ends A's lock is
-what the captures are to show.
+M31 read 0 at 17:00:27, and 1498 stayed 1 "Heizen"
+(`doc/verification/2026-12-11-the-quick-setback-locks-only-a-circuit-whose-room-is-above-its-eco-target.md`).
+
+What ends the lock stays open. Dominik expects the room falling below the
+Eco target; the house's three changes above, A leaving it at about 1.0 K
+above and C staying at 1.0 K, do not fit that alone. The captures of
+2026-12-11 run on and may hold A's end; reading them, M31 against 1364
+and 18.5 °C, answers it for one night, at no cost.
