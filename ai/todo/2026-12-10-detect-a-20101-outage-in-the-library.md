@@ -34,7 +34,8 @@ other, to run across at least one 20101:
   10 s: 1950 to 1958, 1004, and the registers of the todos on 1756, 1682,
   4124 and the quick setback;
 - `captures/navigator-10-webwatch-20.24-2608-2026-12-11-0835.jsonl`,
-  `--watch 30 --reason 4768 4782`;
+  `--watch 30 --reason 4768 4782`, and from 16:58 on
+  `…-2026-12-11-1658.jsonl`, with 4789 besides;
 - `captures/navigator-10-status-20.24-2608-2026-12-11-0830.log`,
   `idm-web --status` once a minute, stopping after two refused PINs in a
   row.
