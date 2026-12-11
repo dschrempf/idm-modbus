@@ -64,9 +64,10 @@ longer than 80 s (10:17:50 to 10:19:10), so the replay's 120 s keeps a
 margin. 1950, "Alarm Code 1", read 20005 `N2_USERLEVELACTIVE` for exactly
 the Fachmann hold, 17:28:40 to 18:24:00, and 0 otherwise: it carries an
 active notice; whether it carries 20101 or freezes with the rest, an
-outage will show. Ten hours without one, against four a day, bears on
-whether a session keeps the link up (todo
-`find-what-drops-the-link-between-display-and-central-unit`). Left
+outage will show. Ten hours without one were chance, 0.11 by the hour
+of the day; a session does not change the rate
+(`doc/verification/2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md`).
+Fewest come after midnight, so a capture by day finds one sooner. Left
 running overnight.
 
 The freeze itself needs no new capture: the measurement of 2026-12-10
