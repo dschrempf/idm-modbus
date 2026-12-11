@@ -125,10 +125,10 @@ settingsRoot = SettingId "-1"
 -- compiled; @tools\/transcribe.py@ refuses one that a walk of the tree on
 -- that software names otherwise. Nothing says that they hold on another
 -- software. Some answer at
--- Fachmann level only, and at Kunde a @detail@ of them stalls or is refused
--- (@doc\/web-backend.md@).
+-- installer level only, and at customer level a @detail@ of them stalls or is
+-- refused (@doc\/web-backend.md@).
 
--- | @N2_SYSTEM_INFO@, the page that prints the software, at Kunde level.
+-- | @N2_SYSTEM_INFO@, the page that prints the software, at customer level.
 n2SystemInfo :: SettingId
 n2SystemInfo = SettingId $$(settingIdOf "N2_SYSTEM_INFO")
 
@@ -136,11 +136,11 @@ n2SystemInfo = SettingId $$(settingIdOf "N2_SYSTEM_INFO")
 n2Sensors :: SettingId
 n2Sensors = SettingId $$(settingIdOf "N2_SENSORS")
 
--- | @N2_EVR_OVERVIEW@, the expansion valve; at Fachmann level only.
+-- | @N2_EVR_OVERVIEW@, the expansion valve; at installer level only.
 n2EvrOverview :: SettingId
 n2EvrOverview = SettingId $$(settingIdOf "N2_EVR_OVERVIEW")
 
--- | @N2_MODULATION_OVERVIEW@, the inverter; at Fachmann level only.
+-- | @N2_MODULATION_OVERVIEW@, the inverter; at installer level only.
 n2ModulationOverview :: SettingId
 n2ModulationOverview = SettingId $$(settingIdOf "N2_MODULATION_OVERVIEW")
 
@@ -148,20 +148,20 @@ n2ModulationOverview = SettingId $$(settingIdOf "N2_MODULATION_OVERVIEW")
 n2PvPower :: SettingId
 n2PvPower = SettingId $$(settingIdOf "N2_PV_POWER")
 
--- | @N2_GLTMON@, the register page; at Fachmann level only.
+-- | @N2_GLTMON@, the register page; at installer level only.
 n2Gltmon :: SettingId
 n2Gltmon = SettingId $$(settingIdOf "N2_GLTMON")
 
--- | @N2_SERVICE_INFO@; at Fachmann level only.
+-- | @N2_SERVICE_INFO@; at installer level only.
 n2ServiceInfo :: SettingId
 n2ServiceInfo = SettingId $$(settingIdOf "N2_SERVICE_INFO")
 
 -- | @N2_CODE_ENTRY_EXPERT@, at the root of the settings tree, the item of
--- type @actioncode@ the code of the Fachmann level is saved into.
+-- type @actioncode@ the code of the installer level is saved into.
 n2CodeEntryExpert :: SettingId
 n2CodeEntryExpert = SettingId $$(settingIdOf "N2_CODE_ENTRY_EXPERT")
 
--- | @N2_SETDATETIME@, of type @setdt@, at Kunde level: the controller's
+-- | @N2_SETDATETIME@, of type @setdt@, at customer level: the controller's
 -- clock, which "IDM.Navigator.Web.Clock" sets.
 n2SetDateTime :: SettingId
 n2SetDateTime = SettingId $$(settingIdOf "N2_SETDATETIME")
@@ -289,9 +289,9 @@ naming q = case q of
     namesSetting (SettingId i) = holds $ withObject "setting" $ \o -> (== i) <$> o .: "id"
     -- the answer names its graph only by the name @graphs@ gives the id, and
     -- its span by the instants it reaches from and to. @graphs@ may give the
-    -- name no id, as for graph 2 at Kunde, or several: an answer whose name
-    -- it lacks is taken on its span alone, as a session has one query in
-    -- flight.
+    -- name no id, as for graph 2 at customer level, or several: an answer
+    -- whose name it lacks is taken on its span alone, as a session has one
+    -- query in flight.
     namesGraph (GraphId g) (Span from step) = holds $ withObject "graphDetail" $ \o -> do
       name <- o .: "name"
       graphs <- o .: "graphs" >>= mapM (withObject "graph" $ \x -> (,) <$> x .: "name" <*> x .: "id")
@@ -304,14 +304,14 @@ naming q = case q of
 
 -- | The level the controller sends as the number given.
 userLevel :: Int -> UserLevel
-userLevel n = fromMaybe (OtherLevel (MkOtherLevel n)) (find ((== n) . userLevelNumber) [Kunde, Fachmann])
+userLevel n = fromMaybe (OtherLevel (MkOtherLevel n)) (find ((== n) . userLevelNumber) [Customer, Installer])
 
 -- | The number the controller sends for the level, the inverse of
 -- 'userLevel'.
 userLevelNumber :: UserLevel -> Int
 userLevelNumber l = case l of
-  Kunde -> 0
-  Fachmann -> 2
+  Customer -> 0
+  Installer -> 2
   OtherLevel o -> otherLevelNumber o
 
 -- | The controller's @status@ overview: its user level and its clock.

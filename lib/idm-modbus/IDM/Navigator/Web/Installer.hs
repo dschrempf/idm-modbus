@@ -1,16 +1,16 @@
 {-# LANGUAGE LambdaCase #-}
 
 -- |
--- Module      :  IDM.Navigator.Web.Fachmann
--- Description :  Holding the Fachmann level while a program reads
+-- Module      :  IDM.Navigator.Web.Installer
+-- Description :  Holding the installer level while a program reads
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- 'withFachmann' holds the Fachmann level while an action runs, so that the
+-- 'withInstaller' holds the installer level while an action runs, so that the
 -- pages of that level answer, and leaves it on every exit where an entry of
 -- its own may stand. The controller ends the level sixty minutes from the
 -- last entry, however often it was read meanwhile, and an entry sent at
--- Fachmann restarts them
+-- installer level restarts them
 -- (@doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@),
 -- so the hold sends one before then.
 --
@@ -28,10 +28,10 @@
 -- Setting the user level is interface, not strategy: the hold changes no
 -- setting of the machine, but the display shows the level too, and anyone
 -- there, or another session, may change it.
-module IDM.Navigator.Web.Fachmann
+module IDM.Navigator.Web.Installer
   ( -- * Holding the level
-    withFachmann,
-    withFachmannOn,
+    withInstaller,
+    withInstallerOn,
     HoldRequests (..),
     holdRequestsOn,
     HoldEventOn (..),
@@ -60,9 +60,9 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web (OtherLevel, Status (..), UserLevel (..))
-import IDM.Navigator.Web.Fachmann.Core
+import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), Renewal, settleTime)
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterFachmann, leaveFachmann, renewFachmann)
+import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterInstaller, leaveInstaller, renewInstaller)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
 
@@ -70,11 +70,11 @@ import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
 -- reasons of type @e@.
 data HoldRequests m v e = HoldRequests
   { holdStatus :: m (Reply v Failure e (Either Failure Status)),
-    -- | 'Link.enterFachmann'
+    -- | 'Link.enterInstaller'
     holdEnter :: m (Reply v Failure e (Either Failure Entry)),
-    -- | 'Link.renewFachmann'
+    -- | 'Link.renewInstaller'
     holdRenew :: m (Reply v Failure e (Either Failure Renewal)),
-    -- | 'Link.leaveFachmann'
+    -- | 'Link.leaveInstaller'
     holdLeave :: m (Reply v Failure e (Either Failure Exit)),
     -- | whether the level may be changed on a session of the view
     holdWritable :: v -> Bool,
@@ -91,9 +91,9 @@ holdRequestsOn :: (v -> Bool) -> LinkOn s v -> HoldRequests IO v Ending
 holdRequestsOn canWrite link =
   HoldRequests
     { holdStatus = Link.askStatus link,
-      holdEnter = enterFachmann link,
-      holdRenew = renewFachmann link,
-      holdLeave = leaveFachmann link,
+      holdEnter = enterInstaller link,
+      holdRenew = renewInstaller link,
+      holdLeave = leaveInstaller link,
       holdWritable = canWrite,
       holdReopen = closeLink link,
       holdClock = monotonicNow,
@@ -124,12 +124,12 @@ type HoldEvent = HoldEventOn SessionView Ending
 -- names it.
 data Change
   = LevelEntered
-  | -- | the hold leaves a Fachmann level it found as it began, to enter
+  | -- | the hold leaves an installer level it found as it began, to enter
     -- its own 'entryGap' later
     LevelLeaving
   | -- | a renewal took, or the entry after 'LevelLeaving' did
     LevelRenewed
-  | -- | Kunde, or another level, where Fachmann was entered
+  | -- | Customer, or another level, where Installer was entered
     LevelFellBack
   | -- | a try that did not take
     LevelFailed Untaken
@@ -156,9 +156,9 @@ data NotLeft v
   = -- | nothing was sent: no session, or one on other software than the
     -- table describes
     LeaveUnsent (SkipReason v)
-  | -- | a level neither Kunde nor Fachmann; nothing was sent
+  | -- | a level neither customer nor installer; nothing was sent
     LeaveDeclined OtherLevel
-  | -- | Fachmann without the notice that would close it; nothing was sent
+  | -- | Installer without the notice that would close it; nothing was sent
     LeaveWithoutNotice
   | -- | nothing was sent: the level, or the notices, could not be read
     -- before the leave
@@ -175,7 +175,7 @@ data NotLeft v
 unleft :: Either Failure UserLevel -> NotLeft v
 unleft = either LeaveUnreadAfter LeaveUnchanged
 
--- | Why 'withFachmann' did not run its action. Nothing was sent but where
+-- | Why 'withInstaller' did not run its action. Nothing was sent but where
 -- 'HeldNotLeft' says so.
 data NotHeld v
   = -- | no session could be opened, and the link said why
@@ -186,9 +186,9 @@ data NotHeld v
     HeldUnread Failure
   | -- | the session runs other software than the table describes
     HeldUnwritable v
-  | -- | a level neither Kunde nor Fachmann
+  | -- | a level neither customer nor installer
     HeldAt OtherLevel
-  | -- | the level was Fachmann, and leaving it, so that the hold knows when
+  | -- | the level was Installer, and leaving it, so that the hold knows when
     -- the sixty minutes of its own entry begin, failed
     HeldNotLeft (NotLeft v)
   deriving (Show, Eq)
@@ -199,19 +199,20 @@ data NotHeld v
 holdPeriod :: NominalDiffTime
 holdPeriod = 30
 
--- | 'withFachmannOn' the web link given, the level changed only on a
+-- | 'withInstallerOn' the web link given, the level changed only on a
 -- session on the software the table describes.
-withFachmann :: LinkOn s SessionView -> (HoldEvent -> IO ()) -> IO a -> IO (Either (NotHeld SessionView) a)
-withFachmann link = withFachmannOn (holdRequestsOn (isRight . viewWritable) link)
+withInstaller :: LinkOn s SessionView -> (HoldEvent -> IO ()) -> IO a -> IO (Either (NotHeld SessionView) a)
+withInstaller link = withInstallerOn (holdRequestsOn (isRight . viewWritable) link)
 
--- | Hold the Fachmann level while the action runs, and leave it on every
+-- | Hold the installer level while the action runs, and leave it on every
 -- exit where an entry of the hold's own may stand.
 --
--- First the level is read. Kunde is entered in the hold's first round, and
--- Fachmann left now, to be entered 'entryGap' later, so that the hold
--- knows when its sixty minutes began. At any other level, at Fachmann where
--- the leave fails, or on other software than the table describes, the
--- action does not run, and 'NotHeld' says why.
+-- First the level is read. At customer level the level is entered in the
+-- hold's first round, and at installer level left now, to be entered
+-- 'entryGap' later, so that the hold knows when its sixty minutes began. At
+-- any other level, at installer level where the leave fails, or on other
+-- software than the table describes, the action does not run, and 'NotHeld'
+-- says why.
 --
 -- Then the action runs in the calling thread, so that an exception thrown
 -- to that thread, a signal's, interrupts it, and the hold in a thread of its
@@ -221,17 +222,17 @@ withFachmann link = withFachmannOn (holdRequestsOn (isRight . viewWritable) link
 --
 -- On exit, the action's return or an exception, the hold's thread is ended
 -- first, then the level left where the hold's entry may stand: on the
--- link's session, or, where that fails, on a new one. Only Fachmann is left:
--- at Kunde, or at another level, nothing is sent. After an entry that did
--- not read Fachmann, Kunde is read again once 'settleTime' has passed,
--- since the controller may not have applied the entry yet. The
--- leave runs under the ordinary mask, as in 'Control.Exception.finally', so
--- that the timeouts of its requests still work: a program that wants no
--- second signal to cut it short ignores signals from the first on. The
--- action's exception is thrown again after the leave; one the leave throws,
--- in its place.
-withFachmannOn :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IO a -> IO (Either (NotHeld v) a)
-withFachmannOn rq report action =
+-- link's session, or, where that fails, on a new one. Only the installer
+-- level is left: at customer level, or at another level, nothing is sent.
+-- After an entry that did not read at installer level, the level is read
+-- again once 'settleTime' has passed, since the controller may not have
+-- applied the entry yet. The leave runs under the ordinary mask, as in
+-- 'Control.Exception.finally', so that the timeouts of its requests still
+-- work: a program that wants no second signal to cut it short ignores signals
+-- from the first on. The action's exception is thrown again after the leave;
+-- one the leave throws, in its place.
+withInstallerOn :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IO a -> IO (Either (NotHeld v) a)
+withInstallerOn rq report action =
   begin rq report >>= \case
     Left why -> pure (Left why)
     Right since -> do
@@ -266,9 +267,9 @@ begin rq report = do
         Right st
           | not (holdWritable rq (exchangeSession x)) -> pure (Left (HeldUnwritable (exchangeSession x)))
           | otherwise -> case statusUserLevel st of
-              Kunde -> pure (Right Unentered)
+              Customer -> pure (Right Unentered)
               OtherLevel o -> pure (Left (HeldAt o))
-              Fachmann -> leaving
+              Installer -> leaving
   where
     leaving = do
       reply <- holdLeave rq
@@ -279,12 +280,12 @@ begin rq report = do
           dropped report x
           case exchangeResult x of
             Left e -> pure (Left (HeldNotLeft (LeaveFailed e)))
-            Right AlreadyKunde -> pure (Right Unentered)
+            Right AlreadyCustomer -> pure (Right Unentered)
             Right (ExitDeclined o) -> pure (Left (HeldNotLeft (LeaveDeclined o)))
             Right NoNotice -> pure (Left (HeldNotLeft LeaveWithoutNotice))
             Right (ExitSent sent) -> case sentAfter sent of
-              Right Kunde -> do
-                report (LevelChanged (exchangeSession x) LevelLeaving (Just Kunde))
+              Right Customer -> do
+                report (LevelChanged (exchangeSession x) LevelLeaving (Just Customer))
                 Right . Paused <$> holdClock rq
               after -> pure (Left (HeldNotLeft (unleft after)))
 
@@ -347,7 +348,7 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
               v = exchangeSession x
           writeIORef claim (claimAfter a)
           case a of
-            Took -> report (LevelChanged v (took since) (Just Fachmann))
+            Took -> report (LevelChanged v (took since) (Just Installer))
             Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
             Preempted -> pure ()
           dropped report x
@@ -369,13 +370,13 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
             RenewalTried a -> do
               writeIORef claim (claimAfter a)
               case a of
-                Took -> report (LevelChanged v LevelRenewed (Just Fachmann))
+                Took -> report (LevelChanged v LevelRenewed (Just Installer))
                 Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
                 Preempted -> pure ()
               pure (afterTry started tries a)
-            RenewalFoundKunde -> do
+            RenewalFoundCustomer -> do
               writeIORef claim Unclaimed
-              report (LevelChanged v LevelFellBack (Just Kunde))
+              report (LevelChanged v LevelFellBack (Just Customer))
               pure (Holding tries Unentered)
             RenewalUnsent e -> h <$ report (RenewalNotSent (RenewalUnread e))
           h' <$ dropped report x
@@ -388,13 +389,13 @@ data LeaveTry
   = -- | another session could do better: none could be opened, or the
     -- request failed
     TryAnother
-  | -- | the level read Kunde, and nothing was sent
-    FoundKunde
+  | -- | the level read Customer, and nothing was sent
+    FoundCustomer
   | -- | the level was left, or is not to be left: another session, whose
     -- controller answers alike, could not do better
     Finished
 
--- | The leave on exit; see 'withFachmannOn'.
+-- | The leave on exit; see 'withInstallerOn'.
 leaveAtExit :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> IO ()
 leaveAtExit rq report claim =
   readIORef claim >>= \case
@@ -402,7 +403,7 @@ leaveAtExit rq report claim =
     Held -> void leaving
     Pending ->
       leaving >>= \case
-        FoundKunde -> holdSleep rq settleTime >> void leaving
+        FoundCustomer -> holdSleep rq settleTime >> void leaving
         _ -> pure ()
   where
     leaving =
@@ -422,11 +423,11 @@ leaveAtExit rq report claim =
             Right (ExitSent sent) -> case sentAfter sent of
               Right after -> do
                 report (LevelChanged (exchangeSession x) LevelLeft (Just after))
-                unless (after == Kunde) (notLeft (LeaveUnchanged after))
+                unless (after == Customer) (notLeft (LeaveUnchanged after))
                 pure Finished
               -- the level is not known: another session reads it
               Left e -> TryAnother <$ notLeft (LeaveUnreadAfter e)
-            Right AlreadyKunde -> pure FoundKunde
+            Right AlreadyCustomer -> pure FoundCustomer
             Right (ExitDeclined o) -> Finished <$ notLeft (LeaveDeclined o)
             Right NoNotice -> Finished <$ notLeft LeaveWithoutNotice
             Left e -> TryAnother <$ notLeft (LeaveFailed e)

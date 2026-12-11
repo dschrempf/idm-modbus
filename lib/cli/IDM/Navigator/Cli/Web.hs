@@ -41,8 +41,8 @@ data Mode
 data Hold
   = -- | nothing: it reads at whatever level the controller is at
     AsItIs
-  | -- | it enters the Fachmann level, renews it, and leaves it on every exit
-    HoldFachmann
+  | -- | it enters the installer level, renews it, and leaves it on every exit
+    HoldInstaller
   deriving (Show, Eq)
 
 -- | The host and the run the arguments ask for.
@@ -59,8 +59,8 @@ modeArg args = case args of
     p <- periodArg period
     (queries, hold) <- watchArgs rest
     pure (Watch p queries hold)
-  ["--enter-fachmann"] -> Right Enter
-  ["--leave-fachmann"] -> Right Leave
+  ["--enter-installer"] -> Right Enter
+  ["--leave-installer"] -> Right Leave
   ["--set-clock"] -> Right (SetClock Judged)
   ["--set-clock", "--force"] -> Right (SetClock Forced)
   _ -> Left Usage
@@ -72,13 +72,13 @@ watchArgs = flags [] AsItIs
     -- the flags come in either order, each at most once
     flags reason hold args = case args of
       ("--reason" : rest) | null reason -> flags [SystemOverview] hold rest
-      ("--fachmann" : rest) | AsItIs <- hold -> flags reason HoldFachmann rest
+      ("--installer" : rest) | AsItIs <- hold -> flags reason HoldInstaller rest
       (f : _) | f `elem` watchFlags -> Left (Invalid (f <> ": given twice"))
       ids
         | null ids && null reason -> Left Usage
         | f : _ <- filter (`elem` watchFlags) ids -> Left (Invalid (f <> ": a flag goes before the settings"))
         | otherwise -> (\qs -> (reason <> qs, hold)) <$> traverse (fmap SettingDetail . settingArg) ids
-    watchFlags = ["--reason", "--fachmann"]
+    watchFlags = ["--reason", "--installer"]
 
 settingArg :: String -> Either Unparsed SettingId
 settingArg a = case readMaybe a :: Maybe Int of

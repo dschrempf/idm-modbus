@@ -79,7 +79,7 @@ library core
     , text              <2.2
     , time              <1.15
 
--- What the test suite needs of a link and of the hold of the Fachmann level,
+-- What the test suite needs of a link and of the hold of the installer level,
 -- and a consumer must not reach: the core of a link runs any action on its
 -- session, and a link's state may hold a session its caller keeps; the
 -- hold's decisions, with the web backend's types they need, which the
@@ -88,7 +88,7 @@ library internal
   import:          lib
   exposed-modules:
     IDM.Navigator.Link.Core
-    IDM.Navigator.Web.Fachmann.Core
+    IDM.Navigator.Web.Installer.Core
     IDM.Navigator.Web.Types
 
   hs-source-dirs:  lib/internal
@@ -115,7 +115,7 @@ library
     IDM.Navigator.Target
     IDM.Navigator.Web
     IDM.Navigator.Web.Clock
-    IDM.Navigator.Web.Fachmann
+    IDM.Navigator.Web.Installer
     IDM.Navigator.Web.Level
     IDM.Navigator.Web.Link
     IDM.Navigator.Web.Rounds

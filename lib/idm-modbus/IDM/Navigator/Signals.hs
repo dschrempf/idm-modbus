@@ -5,8 +5,8 @@
 -- License     :  BSD-3-Clause
 --
 -- A program that writes owes the controller its final values on every
--- exit ("IDM.Navigator.Drive"), and one that holds the Fachmann level owes
--- it the leave ("IDM.Navigator.Web.Fachmann"). Both run in an exception
+-- exit ("IDM.Navigator.Drive"), and one that holds the installer level owes
+-- it the leave ("IDM.Navigator.Web.Installer"). Both run in an exception
 -- handler, which a signal reaches only as an exception: GHC throws one for
 -- SIGINT, but SIGTERM and SIGHUP end the process without it, as SIGHUP does
 -- where the ssh session a program runs in drops.

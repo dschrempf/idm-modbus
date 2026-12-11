@@ -16,13 +16,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal run idm-dump -- HOST --widths 1534 1074 > captures/navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json
     tools/transcribe.py manual/812663-rev0.pdf --scan SCAN [--webapi WEBAPI --widths WIDTHS]
     tools/transcribe.py                # without the manual: its rows carried over from the TSVs
-    IDM_PIN=... tools/capture-dump HOST [SETTING...]   # a dump capture, named for you; build output stays out of it; a Fachmann setting needs --enter-fachmann first
+    IDM_PIN=... tools/capture-dump HOST [SETTING...]   # a dump capture, named for you; build output stays out of it; an installer-level setting needs --enter-installer first
     IDM_PIN=... tools/webprobe.py HOST > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json
     IDM_PIN=... cabal run idm-web -- HOST --status      # user level, clock, notices
     IDM_PIN=... cabal run idm-web -- HOST --show 4768   # a setting, read for a person
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
-    IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --fachmann 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # holds the Fachmann level
-    IDM_PIN=... cabal run idm-web -- HOST --enter-fachmann   # and --leave-fachmann
+    IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # holds the installer level
+    IDM_PIN=... cabal run idm-web -- HOST --enter-installer   # and --leave-installer
     IDM_PIN=... cabal run idm-web -- HOST --set-clock        # --force whatever the offset
     cabal run idm-write -- HOST 74 3.0               # a target; --eeprom where it costs a cycle
     cabal run idm-drive -- HOST schedules/dry-run.toml > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # SIGTERM the pid of its begin line
@@ -116,7 +116,7 @@ The web backend is a second channel. `tools/webprobe.py` and
 `IDM.Navigator.Web` send only its reads, `overview`, `detail` and `traverse`:
 `save` and `execute` stay out of them, but for the writes of
 `IDM.Navigator.Web.Level` and `IDM.Navigator.Web.Clock`. Note `web-backend-and-captures`: what its captures
-are evidence for, which `detail` requests the probe may send at Fachmann
+are evidence for, which `detail` requests the probe may send at installer
 level, and how the user level behaves; read it before changing either or
 reading a web capture as evidence.
 
@@ -219,19 +219,19 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the
   software when it opens, and gives the `Writable` the writes of the
   level and of the clock need.
-- `IDM.Navigator.Web.Level` — the writes: entering the Fachmann level,
-  with a code spelled from the controller's clock, from Kunde only,
-  renewing it with the same code from Fachmann only, and leaving it. The
+- `IDM.Navigator.Web.Level` — the writes: entering the installer level,
+  with a code spelled from the controller's clock, from customer level only,
+  renewing it with the same code from installer level only, and leaving it. The
   level is the controller's, not the connection's, and the controller ends
   it too, sixty minutes from the last entry; anyone else, at the display or
   remotely, may change it sooner (`doc/web-backend.md`).
 - `IDM.Navigator.Web.Clock` — the other write: setting the controller's
-  clock to the host's local time, at Kunde or Fachmann, only where a status
-  read bounds the offset past a threshold and within a bound, unless
-  forced, and never where it could move the controller's hour while a
-  code spelled from it may be on its way. When to set it is the
-  consumer's choice. What the level's writes and this one share of
-  waiting for the hour is the hidden `IDM.Navigator.Web.Hour`.
+  clock to the host's local time, at customer or installer level, only where a
+  status read bounds the offset past a threshold and within a bound, unless
+  forced, and never where it could move the controller's hour while a code
+  spelled from it may be on its way. When to set it is the consumer's choice.
+  What the level's writes and this one share of waiting for the hour is the
+  hidden `IDM.Navigator.Web.Hour`.
 - `IDM.Navigator.Web.Link` — one web session per program, shared from any
   thread, on the core of `IDM.Navigator.Link`: a request takes what arrived
   before it off the session's one inbox, so the session needs the lock as
@@ -245,13 +245,13 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   each query and what the link did is an event handed to a callback. A
   round stops at a query that found no session, as a Modbus round does, but
   goes on after a loss.
-- `IDM.Navigator.Web.Fachmann` — holding the Fachmann level while a program
-  reads: `withFachmann` enters it, renews it 55 minutes from each entry by
-  an entry at Fachmann, enters again where it fell back, and reads on at
-  Kunde after three entries that did not take, in a thread of its own
+- `IDM.Navigator.Web.Installer` — holding the installer level while a program
+  reads: `withInstaller` enters it, renews it 55 minutes from each entry by
+  an entry at installer level, enters again where it fell back, and reads on at
+  customer level after three entries that did not take, in a thread of its own
   through the web link, and leaves it on every exit where an entry of its
   own may stand. Its decisions have no IO and are
-  `IDM.Navigator.Web.Fachmann.Core`, in the
+  `IDM.Navigator.Web.Installer.Core`, in the
   private sublibrary `internal` too, with the web backend's types they
   need, `IDM.Navigator.Web.Types`, which the library re-exports from the
   modules where they belong. The hold runs on any `HoldRequests`, so that
@@ -344,7 +344,11 @@ controller's software, so it says which software a measurement was made on.
   in `core`, is the one place that converts to the microseconds
   `threadDelay` and `timeout` take, and reads that clock.
 - German register names and the manufacturer's identifiers (`FLOAT`, `FW030`,
-  `B32`) are quoted verbatim; prose is US English.
+  `B32`) are quoted verbatim; prose is US English. So are identifiers, flags
+  and what the executables print, even where the controller's term is
+  German: the user level is `Customer` and `Installer`, not "Kunde" and
+  "Fachmann". A German term is quoted once where its English one is
+  defined, so that a reader can match it to the display.
 - Commits follow Conventional Commits, whatever the older history shows:
   `type(scope): summary`, the summary in the imperative and lower case, the
   scope optional and free. Types: `feat`, `fix`, `docs`, `test`, `refactor`,

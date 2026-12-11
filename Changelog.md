@@ -264,8 +264,8 @@ Nothing has been released yet; this is the package as it stands.
   for a setting the user level does not reach, and the session goes on.
   A graph's answer names its graph by the id its own list gives the name,
   and is taken on its span alone where the list leaves the name out, as
-  for graph 2 at Kunde. `status` reads the controller's user level, a
-  `UserLevel`, `Kunde`, `Fachmann` or an `OtherLevel`, which only
+  for graph 2 at customer level. `status` reads the controller's user level, a
+  `UserLevel`, `Customer`, `Installer` or an `OtherLevel`, which only
   `userLevel` builds and `otherLevelNumber` reads, and `userLevelNumber`
   gives the number the controller sends for a level. `operation` reads the `system` overview's `heatpump` to an `Operation`:
   its `OperationMode` and the bits of `info`, each a `Reason`, and
@@ -309,7 +309,7 @@ Nothing has been released yet; this is the package as it stands.
   the same `Reply`, `Exchange` and `LinkEventOn`: a web request takes what
   arrived before it off the session's one inbox, so two at once would take
   each other's answers. `ask`, `askFor` and `askStatus` send a `Query`;
-  `enterFachmann`, `renewFachmann` and `leaveFachmann` change the level,
+  `enterInstaller`, `renewInstaller` and `leaveInstaller` change the level,
   and `setClock` sets the controller's clock, where the session runs the
   table's software, and skip with `NotWritableOn` otherwise; a
   `LinkRequests` gives them as `Writes`. A write holds the lock for all
@@ -330,23 +330,24 @@ Nothing has been released yet; this is the package as it stands.
   next, and after one refused or not recognized. `readRound` and
   `roundsWith` run on any `RoundRequests`, for the test suite.
 - `IDM.Navigator.Web.Level`, the writes of the web backend, sent as the
-  web interface sends them: `enterFachmann`, with the code spelled from the
-  controller's clock, from Kunde only and never so close to the hour that
-  it could arrive in the next one; `renewFachmann`, the same code from
-  Fachmann only, which restarts the controller's sixty minutes; and
-  `leaveFachmann`, which acknowledges the notice `N2_USERLEVELACTIVE`, from
-  Fachmann only. `enterOnce` and `renewOnce` are the entry and the renewal
-  without their wait for the hour, `HourTurnsIn` of an `HourStep` where
-  it would be due, and `enterAfterTheHour` and `renewAfterTheHour` the two
-  once the hour has turned. At a level neither Kunde nor Fachmann each
+  web interface sends them: `enterInstaller`, with the code spelled from the
+  controller's clock, from customer level only and never so close to the hour
+  that it could arrive in the next one; `renewInstaller`, the same code from
+  installer level only, which restarts the controller's sixty minutes; and
+  `leaveInstaller`, which acknowledges the notice `N2_USERLEVELACTIVE`, from
+  installer level only. `enterOnce` and `renewOnce` are the entry and the
+  renewal without their wait for the hour, `HourTurnsIn` of an `HourStep`
+  where it would be due, and `enterAfterTheHour` and `renewAfterTheHour` the
+  two once the hour has turned. At a level neither customer nor installer each
   sends nothing, `EntryDeclined`, `RenewalDeclined` and `ExitDeclined` with
   the `OtherLevel`; where the level is not the one it goes from, each sends
-  nothing either, `AlreadyFachmann`, `RenewalAtKunde` and `AlreadyKunde`. A `Left` says
-  that nothing was sent; once the request is tried, the result is a `LevelSent`,
-  whose `sentAfter` is the level read after it or why it was not, and whose
-  `sentResponses` are what arrived or the failure that ended the session. `settleTime` is how long each
-  listens before it reads the level again. The controller ends the level
-  sixty minutes after the last entry.
+  nothing either, `AlreadyInstaller`, `RenewalAtCustomer` and
+  `AlreadyCustomer`. A `Left` says that nothing was sent; once the request is
+  tried, the result is a `LevelSent`, whose `sentAfter` is the level read
+  after it or why it was not, and whose `sentResponses` are what arrived or
+  the failure that ended the session. `settleTime` is how long each listens
+  before it reads the level again. The controller ends the level sixty minutes
+  after the last entry.
 - `IDM.Navigator.Web.Clock`, setting the controller's clock to the host's
   local time, with the `setting`/`save` of `N2_SETDATETIME` the web
   interface sends, the local time with a literal `Z`, sent at the whole
@@ -354,10 +355,10 @@ Nothing has been released yet; this is the package as it stands.
   a status read bounds the offset, the controller's clock less the host's,
   surely past `clockThreshold`, 5 s, and within `clockBound`, 35 min, and
   otherwise sends nothing, `ClockWithin` or `ClockBeyond` with the
-  `Offset`; `Forced` writes whatever the offset. At a level neither Kunde
-  nor Fachmann it sends nothing, `ClockDeclined`. It does not write where
+  `Offset`; `Forced` writes whatever the offset. At a level neither customer
+  nor installer level it sends nothing, `ClockDeclined`. It does not write where
   either clock is within the margin of the hour an entry keeps, or where
-  the two stand in different hours, since the code of the Fachmann level
+  the two stand in different hours, since the code of the installer level
   is spelled from the controller's clock: it waits for the hour instead,
   `hourWait`, and `setClockOnce` and `setClockAfterTheHour` are its two
   steps, as for an entry. A `Left` says that nothing was sent; once the
@@ -365,34 +366,32 @@ Nothing has been released yet; this is the package as it stands.
   time sent, the answer, and the offset read after or why it was not.
   `readOffset` reads the offset alone, on any session, as a `ClockRead`,
   which `offsetOf` bounds.
-- `IDM.Navigator.Web.Fachmann`, holding the Fachmann level while a program
-  reads. `withFachmann LINK REPORT ACTION` reads the level, leaves a
-  Fachmann level standing so that it knows when its own sixty minutes
+- `IDM.Navigator.Web.Installer`, holding the installer level while a program
+  reads. `withInstaller LINK REPORT ACTION` reads the level, leaves a
+  installer level standing so that it knows when its own sixty minutes
   begin, and runs the action while a thread of its own holds the level
   through the web link: it enters it, renews it 55 minutes from each entry
-  by an entry at Fachmann, `renewFachmann`, enters again where it fell back,
-  and reads on at Kunde after three entries in a row that did not take. It
-  reads the level every `holdPeriod`, 30 s, and when a renewal or a
-  try is due. A hold that throws interrupts the action. On every exit it
+  by an entry at installer level, `renewInstaller`, enters again where it fell
+  back, and reads on at customer level after three entries in a row that did
+  not take. It reads the level every `holdPeriod`, 30 s, and when a renewal or
+  a try is due. A hold that throws interrupts the action. On every exit it
   ends the hold's thread first, then leaves the level where an entry of its
-  own may stand, on a new session where the link's fails, and
-  after an entry it did not see take, reads Kunde again a second later
-  before it gives up the leave. A Fachmann level it did not enter it leaves
-  alone, reading at it until it falls back, and so one read after an entry
-  that failed before it was sent. Where it cannot begin, at
-  another level, on other software, or without a session, it runs nothing,
-  and `NotHeld` says why, `HeldAt` with the `OtherLevel` at another level,
-  `HeldNotOpened` with the link's failure where no
-  session opened. What it does is a `HoldEvent` handed to a
-  callback, a `LevelChanged`, with the view of the session the change went
-  out on, for each line of a webwatch, and a try that did not take says
+  own may stand, on a new session where the link's fails, and after an entry
+  it did not see take, reads customer level again a second later before it
+  gives up the leave. An installer level it did not enter it leaves alone,
+  reading at it until it falls back, and so one read after an entry that
+  failed before it was sent. Where it cannot begin, at another level, on other
+  software, or without a session, it runs nothing, and `NotHeld` says why,
+  `HeldAt` with the `OtherLevel` at another level, `HeldNotOpened` with the
+  link's failure where no session opened. What it does is a `HoldEvent` handed
+  to a callback, a `LevelChanged`, with the view of the session the change
+  went out on, for each line of a webwatch, and a try that did not take says
   why, an `Untaken`; what the link did with its session for the hold is a
-  `LinkDid`, as in a round; a renewal that sent nothing is a
-  `RenewalNotSent`, which says why, and the next round decides again. Its
-  timings are exported:
-  `renewAfter`, `renewalMargin`, `entryGap` and
-  `maxTries`. Its decisions have no IO and are in a private sublibrary,
-  which the test suite reaches, and `withFachmannOn` runs it on any `HoldRequests`, for the test suite.
+  `LinkDid`, as in a round; a renewal that sent nothing is a `RenewalNotSent`,
+  which says why, and the next round decides again. Its timings are exported:
+  `renewAfter`, `renewalMargin`, `entryGap` and `maxTries`. Its decisions have
+  no IO and are in a private sublibrary, which the test suite reaches, and
+  `withInstallerOn` runs it on any `HoldRequests`, for the test suite.
 - `idm-dump`: `HOST` reads the registers the reference machine answered
   for, `--all` the whole parameter list, `HOST ADDRESS...` the given
   addresses once, in the same table, `--json` writes a scan capture,
@@ -411,26 +410,26 @@ Nothing has been released yet; this is the package as it stands.
 - `idm-web`: `--status` prints the user level, the controller's clock, the
   notices, and the heat pump's mode and request reasons;
   `--show SETTING...` reads settings for a person, naming the user level
-  beside one it does not reach; `--enter-fachmann` and `--leave-fachmann`
+  beside one it does not reach; `--enter-installer` and `--leave-installer`
   change the level, on the table's software only; `--set-clock [--force]`
   sets the controller's clock with `setClock`, prints the offset before and
   after, and fails where the clock is still off after the write;
-  `--watch SECONDS [--reason] [--fachmann] SETTING...` follows settings
+  `--watch SECONDS [--reason] [--installer] SETTING...` follows settings
   round after round, the two flags in either order, each once and before
   the settings. `--reason` asks the
-  `system` overview first in every round. `--fachmann` holds the level for
-  the watch with `withFachmann`, on the watch's web link: it reads the level
+  `system` overview first in every round. `--installer` holds the level for
+  the watch with `withInstaller`, on the watch's web link: it reads the level
   every 30 s, whatever the period, enters it, renews it 55 minutes from each entry by an
-  entry at Fachmann, enters again where it fell back, reads on at
-  Kunde after three entries in a row that did not take, and leaves it on
-  every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
-  own may stand. A Fachmann level it did not enter it leaves alone,
-  reading at it until it falls back, and enters its own then.
-  After an entry it did not see take, it reads Kunde again a second later
-  before it gives up the leave.
-  Each change of level is a line of the webwatch. The watch asks through a
-  web link and `IDM.Navigator.Web.Rounds`, and stamps a line with the time
-  the link sent its request. A `SETTING` is a whole number, 0 or more.
+  entry at installer level, enters again where it fell back, reads on at
+  customer level after three entries in a row that did not take, and leaves it
+  on every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
+  own may stand. An installer level it did not enter it leaves alone, reading
+  at it until it falls back, and enters its own then. After an entry it did
+  not see take, it reads customer level again a second later before it gives
+  up the leave. Each change of level is a line of the webwatch. The watch asks
+  through a web link and `IDM.Navigator.Web.Rounds`, and stamps a line with
+  the time the link sent its request. A `SETTING` is a whole number, 0 or
+  more.
 - `idm-drive HOST SCHEDULE` runs a schedule of `schedules/`, fixed before
   the run, on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
   read every round, its writes of 74, 88 and 4108, 74 computed from 4122
@@ -461,7 +460,7 @@ Nothing has been released yet; this is the package as it stands.
   late one is not taken for the next request's. A walk an error stops
   is written as far as it went, its `incomplete` naming the request in
   flight and the error, and the script exits 1. A capture that holds
-  graphs but not the log `N2_LOG_HISTORY`, which only the Fachmann level
+  graphs but not the log `N2_LOG_HISTORY`, which only the installer level
   shows, draws a warning: a graph is exact only back to the controller's
   last restart, and the capture cannot date it.
 - `tools/webprobe.py` asks the page of each heating circuit the system

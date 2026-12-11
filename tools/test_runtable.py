@@ -137,7 +137,7 @@ class Level(unittest.TestCase):
         # Left at 12:00:22 for the renewal, back at 12:00:52; fallen back at
         # 12:01:02, a failed entry at 12:01:12, one that failed with an error
         # at 12:01:32, entered at 12:01:42 and left at 12:01:52. 10263
-        # answers at Kunde, 6245 does not.
+        # answers at customer level, 6245 does not.
         code, out, _ = run(FIXTURES / "watch.jsonl", "--web", FIXTURES / "webwatch.jsonl", "--writes", FIXTURES / "write.log", "--mean", "20")
         self.assertEqual(code, 0)
         rows = [r.split("\t") for r in out.splitlines()]
@@ -146,18 +146,18 @@ class Level(unittest.TestCase):
             [(r[0], r[4], r[5], r[6]) for r in rows[1:]],
             [
                 ("12:00:00", "-", "-", "-"),
-                ("12:00:10", "Fachmann (2)", "30.0", "1.2"),
-                ("12:00:20", "Fachmann (2)", "32.0", "1.3"),
-                ("12:00:30", "Kunde (0)", "-", "-"),
-                ("12:00:40", "Kunde (0)", "-", "-"),
-                ("12:00:50", "Kunde (0)", "-", "-"),
-                ("12:01:00", "Fachmann (2)", "34.0", "1.4"),
-                ("12:01:10", "Kunde (0)", "-", "-"),
-                ("12:01:20", "Kunde (0)", "-", "-"),
-                ("12:01:30", "Kunde (0)", "-", "-"),
+                ("12:00:10", "Installer (2)", "30.0", "1.2"),
+                ("12:00:20", "Installer (2)", "32.0", "1.3"),
+                ("12:00:30", "Customer (0)", "-", "-"),
+                ("12:00:40", "Customer (0)", "-", "-"),
+                ("12:00:50", "Customer (0)", "-", "-"),
+                ("12:01:00", "Installer (2)", "34.0", "1.4"),
+                ("12:01:10", "Customer (0)", "-", "-"),
+                ("12:01:20", "Customer (0)", "-", "-"),
+                ("12:01:30", "Customer (0)", "-", "-"),
                 ("12:01:40", "-", "-", "-"),
-                ("12:01:50", "Fachmann (2)", "36.0", "1.5"),
-                ("12:02:00", "Kunde (0)", "-", "-"),
+                ("12:01:50", "Installer (2)", "36.0", "1.5"),
+                ("12:02:00", "Customer (0)", "-", "-"),
             ],
         )
         self.assertEqual({r[7] for r in rows[2:]}, {"1.5"})
@@ -174,11 +174,13 @@ class Level(unittest.TestCase):
         self.assertEqual(rows[0], ["time", "74", "4122", "mean74", "rps", "motor", "forecast"])
         self.assertEqual(rows[4][4:6], ["32.0", "1.3"])
 
-    def test_fachmann(self):
-        self.assertTrue(runtable.fachmann("Fachmann (2)"))
-        self.assertFalse(runtable.fachmann("Kunde (0)"))
-        self.assertFalse(runtable.fachmann("1"))
-        self.assertFalse(runtable.fachmann(None))
+    def test_installer(self):
+        self.assertTrue(runtable.installer("Installer (2)"))
+        self.assertTrue(runtable.installer("Fachmann (2)"))
+        self.assertFalse(runtable.installer("Customer (0)"))
+        self.assertFalse(runtable.installer("Kunde (0)"))
+        self.assertFalse(runtable.installer("1"))
+        self.assertFalse(runtable.installer(None))
 
 
 class Writes(unittest.TestCase):

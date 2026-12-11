@@ -1,18 +1,18 @@
 {-# LANGUAGE DeriveFunctor #-}
 
 -- |
--- Module      :  IDM.Navigator.Web.Fachmann.Core
--- Description :  What the hold of the Fachmann level decides, without IO
+-- Module      :  IDM.Navigator.Web.Installer.Core
+-- Description :  What the hold of the installer level decides, without IO
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- The decisions of "IDM.Navigator.Web.Fachmann": what a round does after it
+-- The decisions of "IDM.Navigator.Web.Installer": what a round does after it
 -- read the level, what a try came to, where the hold stands after it, and
--- whether a Fachmann level may be the hold's own, which it leaves on exit.
+-- whether an installer level may be the hold's own, which it leaves on exit.
 -- They have no IO, so that the test suite reaches them. The package
 -- re-exports 'Untaken', which a change of level carries, 'Tries' and the
 -- hold's timings but 'periodFits', and nothing else of them.
-module IDM.Navigator.Web.Fachmann.Core
+module IDM.Navigator.Web.Installer.Core
   ( -- * What a round decides
     Writability (..),
     Tries (..),
@@ -57,11 +57,11 @@ newtype Tries = Tries Int
 -- | What the hold last did about the level, and when.
 data Since t
   = -- | nothing yet, the level fell back, or a try sent nothing: an entry
-    -- is due, and a Fachmann level read is not the hold's
+    -- is due, and an installer level read is not the hold's
     Unentered
   | -- | an entry took
     Entered t
-  | -- | the hold left a Fachmann level it found as it began, to enter it
+  | -- | the hold left an installer level it found as it began, to enter it
     -- again after 'entryGap'
     Paused t
   | -- | a try went out, or may have, and did not take
@@ -81,17 +81,17 @@ data Holding t = Holding
 
 -- | What the hold does in a round, after reading the level.
 data Decision
-  = -- | send nothing. Also where the level is Fachmann and the hold has no
+  = -- | send nothing. Also where the level is Installer and the hold has no
     -- entry of its own that may stand: a person's at the display or another
     -- session's, which the hold reads at until it falls back.
     Hold
   | -- | try an entry
     Try
-  | -- | send the code again at Fachmann, which restarts the sixty
+  | -- | send the code again at installer level, which restarts the sixty
     -- minutes. Also where an entry of the hold that did not take at once
-    -- turned Fachmann, so that it knows when the sixty minutes began.
+    -- turned to installer level, so that it knows when the sixty minutes began.
     Renew
-  | -- | the level is not Fachmann where an entry took; the next round tries
+  | -- | the level is not Installer where an entry took; the next round tries
     FellBack
   | -- | 'maxTries' tries in a row did not take; try no more
     GiveUp
@@ -114,13 +114,13 @@ decide writability level (Holding tries since)
   | writability == CannotWrite = if since == Barred then Hold else Unwritable
   | otherwise = case (level, since) of
       (Nothing, _) -> Hold
-      (Just Fachmann, Entered t)
+      (Just Installer, Entered t)
         | t >= renewAfter -> Renew
         | otherwise -> Hold
       -- an entry that took late: when the sixty minutes began is not known
-      (Just Fachmann, Tried _) -> Renew
+      (Just Installer, Tried _) -> Renew
       -- not the hold's: it sends nothing
-      (Just Fachmann, _) -> Hold
+      (Just Installer, _) -> Hold
       (Just _, Entered _) -> FellBack
       (Just _, Paused t) -> after t
       (Just _, Tried t) -> after t
@@ -140,10 +140,10 @@ nextDue latest (Holding _ since) = case since of
 
 -- | What a try came to.
 data Attempt
-  = -- | the level is Fachmann now
+  = -- | the level is Installer now
     Took
   | Untaken Untaken
-  | -- | Fachmann already, though the round read another level; nothing was
+  | -- | Installer already, though the round read another level; nothing was
     -- sent, and the level is not the hold's
     Preempted
   deriving (Show, Eq)
@@ -152,7 +152,7 @@ data Attempt
 data Untaken
   = -- | the entry answered, and the controller reported this level after it
     AnsweredAt UserLevel
-  | -- | a level neither Kunde nor Fachmann; nothing was sent
+  | -- | a level neither customer nor installer; nothing was sent
     Declined OtherLevel
   | -- | nothing was sent: the level could not be read before the entry
     FailedWith Failure
@@ -166,13 +166,13 @@ attempt :: Either Failure Entry -> Attempt
 attempt r = case r of
   Right (EntrySent sent) -> sentAttempt sent
   Right (EntryDeclined o) -> Untaken (Declined o)
-  Right AlreadyFachmann -> Preempted
+  Right AlreadyInstaller -> Preempted
   Left e -> Untaken (FailedWith e)
 
 -- | What a code that went out, or may have, came to.
 sentAttempt :: LevelSent -> Attempt
 sentAttempt sent = case sentAfter sent of
-  Right Fachmann -> Took
+  Right Installer -> Took
   Right l -> Untaken (AnsweredAt l)
   Left e -> Untaken (UnreadAfter e)
 
@@ -181,7 +181,7 @@ data RenewalAttempt
   = -- | a try, as an entry is one: it took, or did not
     RenewalTried Attempt
   | -- | the level fell back before the renewal; nothing was sent
-    RenewalFoundKunde
+    RenewalFoundCustomer
   | -- | nothing was sent: the level could not be read before the renewal.
     -- The hold stands as before, and the next round decides again.
     RenewalUnsent Failure
@@ -192,7 +192,7 @@ renewalAttempt :: Either Failure Renewal -> RenewalAttempt
 renewalAttempt r = case r of
   Right (RenewalSent sent) -> RenewalTried (sentAttempt sent)
   Right (RenewalDeclined o) -> RenewalTried (Untaken (Declined o))
-  Right RenewalAtKunde -> RenewalFoundKunde
+  Right RenewalAtCustomer -> RenewalFoundCustomer
   Left e -> RenewalUnsent e
 
 -- | Where the hold stands after a try begun at the instant. A try that sent
@@ -205,7 +205,7 @@ afterTry t tries@(Tries n) a = case a of
   Untaken _ -> Holding (Tries (n + 1)) (Tried t)
   Preempted -> Holding tries Unentered
 
--- | Whether a Fachmann level may be the hold's own, which it leaves on
+-- | Whether an installer level may be the hold's own, which it leaves on
 -- exit. A level the hold did not enter, a person's at the display or a
 -- remote session's, it leaves alone then.
 data Claim
@@ -213,18 +213,18 @@ data Claim
     -- saw it fall back
     Unclaimed
   | -- | an entry of the hold went out, or may have, and the level did not
-    -- read Fachmann after it: it may still take. The hold counts an entry
-    -- as one from before it is sent.
+    -- read at installer level after it: it may still take. The hold counts an
+    -- entry as one from before it is sent.
     Pending
   | -- | an entry of the hold took
     Held
   deriving (Show, Eq)
 
 -- | The claim after a try. An entry that answered but left the level at
--- Kunde may still take, and one whose level was not read after it may have
--- gone out. An entry that failed before it was sent claims nothing: the
--- round's read found the level not Fachmann, 'entryGap' or more after
--- the hold's last entry.
+-- customer level may still take, and one whose level was not read after it
+-- may have gone out. An entry that failed before it was sent claims nothing:
+-- the round's read found the level not at installer level, 'entryGap' or more
+-- after the hold's last entry.
 claimAfter :: Attempt -> Claim
 claimAfter a = case a of
   Took -> Held
@@ -251,14 +251,14 @@ renewalMargin = 5 * 60
 -- | Whether a hold whose rounds start the time given apart renews in
 -- time: the round that leaves the level must fall within 'renewalMargin'.
 -- With a longer period the level ends before the hold renews it, and the
--- pages of the Fachmann level are refused until a round enters it again.
--- 'IDM.Navigator.Web.Fachmann.holdPeriod' fits.
+-- pages of the installer level are refused until a round enters it again.
+-- 'IDM.Navigator.Web.Installer.holdPeriod' fits.
 periodFits :: NominalDiffTime -> Bool
 periodFits period = period < renewalMargin
 
 -- | The time from a leave to the entry after it, and from a try that did not
 -- take to the next. An entry sent seconds after a leave answered success and
--- left the level at Kunde; sent again 20 s later it took
+-- left the level at customer level; sent again 20 s later it took
 -- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@). 30 s
 -- leave a margin.
 entryGap :: NominalDiffTime

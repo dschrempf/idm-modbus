@@ -11,7 +11,7 @@
 -- part the answers to the queries it named.
 --
 -- Each query takes the link's lock for itself, so another part of the
--- program, the hold of the Fachmann level among them, may ask between two
+-- program, the hold of the installer level among them, may ask between two
 -- of them. A round whose query found no session, as where the backend is
 -- unreachable, asks nothing more, and each query it cost is in the round,
 -- unasked; the next round's first query has the link open a new one. Unlike

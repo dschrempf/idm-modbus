@@ -86,7 +86,7 @@ hold it off ([below](#the-power-limit-at-4108)).
 
 The help texts name a PID controller per mode, `N2_CA20PV_PID_HEAT_Y`,
 `…_PRIO_Y` and `…_COOL_Y`, and a target consumption, `N2_PV_POWERTARGET`.
-The PV menu at Fachmann level holds one set of gains, `IV017` to `IV019`;
+The PV menu at installer level holds one set of gains, `IV017` to `IV019`;
 with D at 0 it is a PI controller. Whether `IV018` is a gain or a reset
 time, and the units of either, no source states. `IV017` scales the
 integral: from 5.0 to 1.0 it slowed the speed's rate 6 to 13 times, more
@@ -278,7 +278,7 @@ not measured.
   and `N2_ELECTRIC_POWER_WITH_PVOFFSET`. iDM's other controllers name an I
   term a reset time (`N2_PID_HEAT_TN`, `N2_HC_MIXER_I`), but the cascade's
   help texts use it as a gain once.
-- **The PV menu**, 10256 `N2_PV`, at Fachmann level
+- **The PV menu**, 10256 `N2_PV`, at installer level
   (`captures/navigator-10-webapi-20.24-2608-2026-11-06-1148.json`): the gains
   `N2_MOD_POWER_CONTROL_P`, `_I` and `_D`, `float`, no unit, 0 to 1000,
   steps 0.1, 1.0 and 0.1. Their help texts are the untranslated keys.
@@ -322,5 +322,5 @@ not measured.
 - **What the Smartfox writes to 74**, which no source documents.
 - **The form of `IV017` and `IV018`**, which a run with `IV018` changed
   alone would tell, and whether the target of +0.25 is
-  `N2_PV_POWERTARGET`; a Fachmann walk during a run, searched for `CA20PV`
-  and `POWERTARGET`, would show whether a page lists them.
+  `N2_PV_POWERTARGET`; an installer-level walk during a run, searched for
+  `CA20PV` and `POWERTARGET`, would show whether a page lists them.

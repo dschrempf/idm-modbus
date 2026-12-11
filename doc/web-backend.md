@@ -34,18 +34,18 @@ controller's clock runs its own course: 82 s ahead of NTP on 2026-10-01, 28 s
 on 2026-11-07, 45 s on 2026-12-10
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
 [2026-11-07-restart](verification/2026-11-07-restart.md)). A `setting`/`save`
-of 4537 `N2_SETDATETIME` sets it, at Kunde, from the local time with a
+of 4537 `N2_SETDATETIME` sets it, at customer level, from the local time with a
 literal `Z`, as the web interface sends it, to within half a second. It
 leaves no notice, no line in the log and no mark in a graph
 ([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
 `IDM.Navigator.Web.Clock` sends that `save`, at the whole second it
-names, at Kunde or Fachmann, where a status read bounds the offset past
-`clockThreshold` and within `clockBound`, unless forced. Since the code
-of the Fachmann level is spelled from the controller's clock, it does not
-write where either clock is as close to the hour as an entry would not
-send its code, or where the two stand in different hours, so that a write
-cannot move the controller's hour while another program's code is on its
-way; it waits for the hour instead.
+names, at customer or installer level, where a status read bounds the offset
+past `clockThreshold` and within `clockBound`, unless forced. Since the code
+of the installer level is spelled from the controller's clock, it does not
+write where either clock is as close to the hour as an entry would not send
+its code, or where the two stand in different hours, so that a write cannot
+move the controller's hour while another program's code is on its way; it
+waits for the hour instead.
 
 ## What it shows that Modbus does not
 
@@ -73,19 +73,19 @@ machine without cooling, 1006, the three demands 1091 to 1093, 1122 and
 
 ## The user level
 
-The controller stands at Kunde, user level 0, or Fachmann. Several pages
-answer only at Fachmann: 5888, 6245, 12763 `N2_GLTMON`, 4838
-`N2_SERVICE_INFO`, the PV menu 10256. At Kunde a `detail` of them stalls
-rather than being refused, or answers "not accessible"
+The controller stands at customer level ("Kundenebene"), user level 0, or at
+installer level ("Fachmannebene"), user level 2. Several pages answer only
+at installer level: 5888, 6245, 12763 `N2_GLTMON`, 4838 `N2_SERVICE_INFO`,
+the PV menu 10256. At customer level a `detail` of them stalls rather than being refused, or answers "not accessible"
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
 [2026-11-07-restart](verification/2026-11-07-restart.md)).
 
-`IDM.Navigator.Web.Level` enters Fachmann with a `setting`/`save` of item
-12503, a code spelled from the controller's clock, from Kunde only, and
-leaves it by acknowledging the notice `N2_USERLEVELACTIVE`, from Fachmann
+`IDM.Navigator.Web.Level` enters installer level with a `setting`/`save` of item
+12503, a code spelled from the controller's clock, from customer level only, and
+leaves it by acknowledging the notice `N2_USERLEVELACTIVE`, from installer level
 only. The display
 switches with it: the level is the controller's, not the connection's. A
-restart returns it to Kunde.
+restart returns it to customer level.
 
 The controller ends the level sixty minutes after the last entry, however
 often it was read meanwhile
@@ -94,33 +94,34 @@ often it was read meanwhile
 60 to 61 minutes on a count of its own: set three minutes ahead, the clock
 did not move the end
 ([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
-An entry sent while the level is Fachmann restarts the sixty minutes: it
-answers as one from Kunde does, the level stays Fachmann, and the notice
-`N2_USERLEVELACTIVE` keeps the time of the entry from Kunde
+An entry sent at installer level restarts the sixty minutes: it
+answers as one from customer level does, the level stays at installer level,
+and the notice `N2_USERLEVELACTIVE` keeps the time of the entry from customer
+level
 ([2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes](verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md)).
-Anyone else can change the level in the meantime: a person at the display
-or a remote session. The fallbacks after 8 and 10 minutes on 2026-11-05
+Anyone else can change the level in the meantime: a person at the display or a
+remote session. The fallbacks after 8 and 10 minutes on 2026-11-05
 ([2026-11-05-software-update](verification/2026-11-05-software-update.md))
-were no shorter timeout: a watch on the same software held sixty minutes.
-An entry sent seconds after a leave answers success and leaves the level
-at Kunde; sent again 20 s to 1.5 min later it takes
+were no shorter timeout: a watch on the same software held sixty minutes. An
+entry sent seconds after a leave answers success and leaves the level at
+customer level; sent again 20 s to 1.5 min later it takes
 ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md)).
 
-`withFachmann` of `IDM.Navigator.Web.Fachmann`, and `idm-web --watch
---fachmann` on it, hold the level beside a program's reads: in a thread of
+`withInstaller` of `IDM.Navigator.Web.Installer`, and `idm-web --watch
+--installer` on it, hold the level beside a program's reads: in a thread of
 its own, through the program's web link, the hold reads the level every
 30 s, enters it, renews it 55 minutes from each entry by sending the code
-again at Fachmann, enters it again where it fell back, and leaves it on
+again at installer level, enters it again where it fell back, and leaves it on
 exit where an entry of its own may stand. A level someone else entered it
 neither renews nor leaves, and enters its own once that one falls back. A
-Fachmann level standing as it begins it leaves, and enters its own 30 s
+installer level standing as it begins it leaves, and enters its own 30 s
 later, so that it knows when the sixty minutes began: whether an entry at
-Fachmann restarts a level someone else entered is open. Before 2026-12-10
+installer level restarts a level someone else entered is open. Before 2026-12-10
 the hold renewed by leaving the level and entering again 30 s later; a
 70-minute watch on 2026-11-11 held it so, the renewal took, and in the
 pause 5888 and 6245 answered "not accessible" at once
 ([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
-No run has yet held the level through a renewal by an entry at Fachmann.
+No run has yet held the level through a renewal by an entry at installer level.
 
 ## The request reason
 
@@ -167,19 +168,18 @@ recorded. A graph holds ten channels at most and is created or changed by a
 `save`, by hand in the web interface; no read reaches a channel outside a
 graph ([2026-11-09-graphs-record-every-channel](verification/2026-11-09-graphs-record-every-channel.md)).
 
-**A graph answers the channels of the current level.** At Kunde `traverse`
-lists 37 channels, at Fachmann 54; most of the 17 more are the
-refrigerant circuit's. Read at Kunde, a graph of Fachmann channels answers
-none, and a mixed one its Kunde channels. The built-in graph 2
-`Kältewerte`, at level 2, is left out of the Kunde `overview` but answers a
-`detail`
+**A graph answers the channels of the current level.** At customer level
+`traverse` lists 37 channels, at installer level 54; most of the 17 more are
+the refrigerant circuit's. Read at customer level, a graph of installer-level
+channels answers none, and a mixed one its customer-level channels. The
+built-in graph 2 `Kältewerte`, at level 2, is left out of the customer-level
+`overview` but answers a `detail`
 ([2026-11-10-a-graph-answers-the-channels-of-the-current-level](verification/2026-11-10-a-graph-answers-the-channels-of-the-current-level.md)).
 So a run reads the refrigerant circuit live, from 4768 and 5888, not from a
-graph.
-A `detail`'s answer carries no id: it names its graph, and its own list of
-graphs gives the name its id, but for graph 2 at Kunde, which it leaves
-out. A session takes an answer whose name the list leaves out by its span,
-as it has one request in flight, and one whose name the list gives two
+graph. A `detail`'s answer carries no id: it names its graph, and its own list
+of graphs gives the name its id, but for graph 2 at customer level, which it
+leaves out. A session takes an answer whose name the list leaves out by its
+span, as it has one request in flight, and one whose name the list gives two
 graphs, named by hand, as the answer of either.
 
 **A temperature's point is the mean over the interval it closes**, stamped
@@ -225,11 +225,11 @@ heat does not, and it books a day without runtime
 
 ## Open
 
-- **What held the Fachmann level 73 minutes** on 2026-11-06, from 11:04:38
+- **What held the installer level 73 minutes** on 2026-11-06, from 11:04:38
   to 12:17:36, with `PV006` changed at the display meanwhile, and what
-  returned it to Kunde after 8 and 10 minutes on 2026-11-05
+  returned it to customer level after 8 and 10 minutes on 2026-11-05
   ([2026-11-05-software-update](verification/2026-11-05-software-update.md)).
-  An entry at Fachmann restarts the sixty minutes; whether one at the
+  An entry at installer level restarts the sixty minutes; whether one at the
   display does is open.
 - **Why a second circuit's request never shows**: either a circuit does not
   request while the heat pump runs, or `info` holds only the request that

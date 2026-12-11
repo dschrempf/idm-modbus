@@ -18,7 +18,7 @@
 -- A write holds the lock for all its requests, so that nothing comes
 -- between the read of the level or the clock and the change it decides.
 -- The wait of an entry, a renewal or a write of the clock for the hour to
--- turn is outside it ('enterFachmann').
+-- turn is outside it ('enterInstaller').
 --
 -- 'LinkOn', 'Link', 'newLink', 'closeLink', 'withLinkOn', 'withLink',
 -- 'sessionRequests' and 'linkOpenings' share their names with those of
@@ -55,9 +55,9 @@ module IDM.Navigator.Web.Link
     askStatus,
 
     -- * The level
-    enterFachmann,
-    renewFachmann,
-    leaveFachmann,
+    enterInstaller,
+    renewInstaller,
+    leaveInstaller,
 
     -- * The clock
     setClock,
@@ -94,7 +94,7 @@ data Writes m = Writes
     writeRenewalOnce :: m (Either Failure (HourStep Renewal)),
     -- | 'Level.renewAfterTheHour'
     writeRenewalAfterTheHour :: m (Either Failure Renewal),
-    -- | 'Level.leaveFachmann'
+    -- | 'Level.leaveInstaller'
     writeLeave :: m (Either Failure Exit),
     -- | 'setClockOnce'
     writeClockOnce :: Force -> m (Either Failure (HourStep ClockSetting)),
@@ -143,7 +143,7 @@ sessionRequests opening =
           writeEntryAfterTheHour = enterAfterTheHour w,
           writeRenewalOnce = renewOnce w,
           writeRenewalAfterTheHour = renewAfterTheHour w,
-          writeLeave = Level.leaveFachmann w,
+          writeLeave = Level.leaveInstaller w,
           writeClockOnce = (`setClockOnce` w),
           writeClockAfterTheHour = (`setClockAfterTheHour` w)
         }
@@ -196,20 +196,20 @@ within f r = r {replyResult = (\x -> x {exchangeResult = f (exchangeResult x)}) 
 askStatus :: LinkOn s v -> IO (WebReply v (Either Failure Status))
 askStatus link = askFor status link StatusOverview
 
--- | 'Level.enterFachmann' through the link, where the session runs the
+-- | 'Level.enterInstaller' through the link, where the session runs the
 -- software the table describes. Near the hour it waits for the hour to turn
 -- with the lock released, and enters in a second call; what the link did
 -- with its session in either comes back, in order.
-enterFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Entry))
-enterFachmann link = hourCall link writeEntryOnce writeEntryAfterTheHour
+enterInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Entry))
+enterInstaller link = hourCall link writeEntryOnce writeEntryAfterTheHour
 
--- | 'Level.renewFachmann' through the link, as 'enterFachmann'.
-renewFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Renewal))
-renewFachmann link = hourCall link writeRenewalOnce writeRenewalAfterTheHour
+-- | 'Level.renewInstaller' through the link, as 'enterInstaller'.
+renewInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Renewal))
+renewInstaller link = hourCall link writeRenewalOnce writeRenewalAfterTheHour
 
 -- | 'IDM.Navigator.Web.Clock.setClock' through the link, where the session
 -- runs the software the table describes. Where the hour turns too soon it
--- waits as 'enterFachmann' does.
+-- waits as 'enterInstaller' does.
 setClock :: Force -> LinkOn s v -> IO (WebReply v (Either Failure ClockSetting))
 setClock force link = hourCall link (`writeClockOnce` force) (`writeClockAfterTheHour` force)
 
@@ -230,10 +230,10 @@ hourCall link once afterTheHour = do
         second <- writeCall link afterTheHour
         pure second {replyBefore = replyBefore first <> replyBefore second}
 
--- | 'Level.leaveFachmann' through the link, where the session runs the
+-- | 'Level.leaveInstaller' through the link, where the session runs the
 -- software the table describes.
-leaveFachmann :: LinkOn s v -> IO (WebReply v (Either Failure Exit))
-leaveFachmann link = writeCall link writeLeave
+leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Exit))
+leaveInstaller link = writeCall link writeLeave
 
 writeCall :: LinkOn s v -> (Writes IO -> IO a) -> IO (WebReply v a)
 writeCall link which =

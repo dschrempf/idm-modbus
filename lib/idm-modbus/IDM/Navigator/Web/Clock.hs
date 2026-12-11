@@ -12,8 +12,8 @@
 -- module sets it to the host's local time, with the @setting@\/@save@ of
 -- @N2_SETDATETIME@ the web interface sends: the local time with a literal
 -- @Z@, which the controller takes as local time. Such a write takes at
--- Kunde, lands about a quarter of a second behind, and leaves no notice,
--- no line in the log, and the end of a Fachmann level where it was
+-- customer level, lands about a quarter of a second behind, and leaves no
+-- notice, no line in the log, and the end of an installer level where it was
 -- (@doc/verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md@).
 --
 -- When to set it is the caller's choice. 'setClock' reads the offset first
@@ -21,10 +21,10 @@
 -- 'clockBound', so that a host whose own clock is off does not set the
 -- controller's wrong, unless 'Forced'. It goes only to a controller running
 -- the software the table describes, which
--- 'IDM.Navigator.Web.Session.writable' checks, and at Kunde or Fachmann
--- only.
+-- 'IDM.Navigator.Web.Session.writable' checks, and at customer or installer
+-- level only.
 --
--- The code of the Fachmann level is spelled from the controller's clock,
+-- The code of the installer level is spelled from the controller's clock,
 -- so a write that moves it across the hour would make the code that
 -- another program just spelled the previous hour's: the write waits where
 -- the hour turns too soon on either clock, as an entry does
@@ -133,7 +133,7 @@ data ClockSetting
     ClockWithin Offset
   | -- | possibly past 'clockBound'; nothing was sent
     ClockBeyond Offset
-  | -- | a level neither Kunde nor Fachmann. Nothing was sent: what the
+  | -- | a level neither customer nor installer. Nothing was sent: what the
     -- write does there is unknown.
     ClockDeclined OtherLevel
   | ClockWritten ClockSent

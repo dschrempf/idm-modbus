@@ -10,9 +10,9 @@ made on.
 
 ## Where the versions are read
 
-- The web page `N2_SERVICE_INFO`, setting 4838, at Fachmann level: every
+- The web page `N2_SERVICE_INFO`, setting 4838, at installer level: every
   component below. A `webapi` capture holds it.
-- The web page `N2_SYSTEM_INFO`, setting 4754, at Kunde level: the software
+- The web page `N2_SYSTEM_INFO`, setting 4754, at customer level: the software
   version only.
 - Since 20.24-2608, over Modbus: 522 major, 524 minor and 526 patch
   ([registers.md](registers.md#the-software-version)).

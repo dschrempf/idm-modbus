@@ -97,25 +97,25 @@ readArguments =
         expect (WebCli.webArguments ["h", "--status"]) (Right (Host "h", WebCli.Report))
         expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [idOf "4768", idOf "5888"]))
         expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.AsItIs))
-        expect (WebCli.webArguments ["h", "--enter-fachmann"]) (Right (Host "h", WebCli.Enter))
-        expect (WebCli.webArguments ["h", "--leave-fachmann"]) (Right (Host "h", WebCli.Leave))
+        expect (WebCli.webArguments ["h", "--enter-installer"]) (Right (Host "h", WebCli.Enter))
+        expect (WebCli.webArguments ["h", "--leave-installer"]) (Right (Host "h", WebCli.Leave))
         expect (WebCli.webArguments ["h", "--set-clock"]) (Right (Host "h", WebCli.SetClock Judged))
         expect (WebCli.webArguments ["h", "--set-clock", "--force"]) (Right (Host "h", WebCli.SetClock Forced))
     ),
-    ( "idm-web --watch takes --reason and --fachmann in either order, each once, before the settings, which --reason makes optional",
+    ( "idm-web --watch takes --reason and --installer in either order, each once, before the settings, which --reason makes optional",
       do
         let watching args = WebCli.webArguments (["h", "--watch", "10"] <> args)
-            both = Right (Host "h", WebCli.Watch (Period 10) [SystemOverview, SettingDetail (idOf "4768")] WebCli.HoldFachmann)
-        expect (watching ["--reason", "--fachmann", "4768"]) both
-        expect (watching ["--fachmann", "--reason", "4768"]) both
+            both = Right (Host "h", WebCli.Watch (Period 10) [SystemOverview, SettingDetail (idOf "4768")] WebCli.HoldInstaller)
+        expect (watching ["--reason", "--installer", "4768"]) both
+        expect (watching ["--installer", "--reason", "4768"]) both
         expect (watching ["--reason"]) (Right (Host "h", WebCli.Watch (Period 10) [SystemOverview] WebCli.AsItIs))
-        expect (watching ["--fachmann", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.HoldFachmann))
+        expect (watching ["--installer", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.HoldInstaller))
         expect (watching []) (Left Usage)
-        expect (watching ["--fachmann"]) (Left Usage)
+        expect (watching ["--installer"]) (Left Usage)
         expect (watching ["--reason", "--reason", "4768"]) (Left (Invalid "--reason: given twice"))
-        expect (watching ["--fachmann", "--reason", "--fachmann"]) (Left (Invalid "--fachmann: given twice"))
+        expect (watching ["--installer", "--reason", "--installer"]) (Left (Invalid "--installer: given twice"))
         expect (watching ["4768", "--reason"]) (Left (Invalid "--reason: a flag goes before the settings"))
-        expect (watching ["--reason", "4768", "--fachmann"]) (Left (Invalid "--fachmann: a flag goes before the settings"))
+        expect (watching ["--reason", "4768", "--installer"]) (Left (Invalid "--installer: a flag goes before the settings"))
     ),
     ( "idm-web refuses what fits no form, a period that is not positive, a setting id that is not a whole number from 0",
       do

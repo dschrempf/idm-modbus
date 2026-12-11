@@ -2,7 +2,7 @@
 
 -- |
 -- Module      :  Web
--- Description :  Checks of a web link, a web round and the hold of the Fachmann level, against fakes
+-- Description :  Checks of a web link, a web round and the hold of the installer level, against fakes
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
@@ -23,7 +23,7 @@ import Data.Time (LocalTime (..), NominalDiffTime, ZonedTime, defaultTimeLocale,
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
-import IDM.Navigator.Web.Fachmann
+import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level (Entry (..), Exit (..), HourStep (..), LevelSent (..), Renewal (..))
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
@@ -104,9 +104,9 @@ otherLevel = case userLevel 4 of
   OtherLevel o -> o
   l -> error ("not another level: " <> show l)
 
--- | Every query answered with a status at Kunde, after the time given.
+-- | Every query answered with a status at customer level, after the time given.
 answeringAfter :: NominalDiffTime -> Int -> Query -> IO (Either Failure [A.Value])
-answeringAfter t _ _ = delayFor t >> pure (Right [statusMessage Kunde])
+answeringAfter t _ _ = delayFor t >> pure (Right [statusMessage Customer])
 
 -- | The session a reply's request went out on, if it went out.
 answeredOn :: Reply v o e a -> Maybe v
@@ -134,7 +134,7 @@ webLinkChecks = do
           renewalUntaken,
           fallingBack,
           givingUp,
-          beginningAtFachmann,
+          beginningAtInstaller,
           refusedAtOtherSoftware,
           cancelledInRequest,
           failedBeforeTheSave,
@@ -162,7 +162,7 @@ oneAtATime = do
         that "two requests were in flight at once" (not overlapped)
         expect (map answeredOn replies) (replicate 8 (Just 10))
         expect (concatMap replyBefore replies) [SessionOpened 10]
-        expect [statusUserLevel <$> exchangeResult x | Right x <- map replyResult replies] (replicate 8 (Right Kunde))
+        expect [statusUserLevel <$> exchangeResult x | Right x <- map replyResult replies] (replicate 8 (Right Customer))
     )
 
 -- | A request that ended its session, and the opening for the next.
@@ -190,9 +190,9 @@ levelOnTableSoftware :: IO Check
 levelOnTableSoftware = do
   f <- newFake 1
   link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing))
-  entry <- WL.enterFachmann link
-  renewal <- WL.renewFachmann link
-  exit <- WL.leaveFachmann link
+  entry <- WL.enterInstaller link
+  renewal <- WL.renewInstaller link
+  exit <- WL.leaveInstaller link
   clock <- WL.setClock Forced link
   pure
     ( "a web link changes the level or the clock only on a session on the table's software, and sends nothing on another",
@@ -210,17 +210,17 @@ entryWaitsUnlocked = do
   let writes =
         WL.Writes
           { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
-            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
-            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtKunde)),
-            WL.writeRenewalAfterTheHour = pure (Right RenewalAtKunde),
-            WL.writeLeave = pure (Right AlreadyKunde),
+            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))),
+            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
+            WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
+            WL.writeLeave = pure (Right AlreadyCustomer),
             WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
             WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
           }
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
-  _ <- forkIO (WL.enterFachmann link >>= putMVar done)
+  _ <- forkIO (WL.enterInstaller link >>= putMVar done)
   threadDelay 100000
   asked <- timeout 150000 (WL.askStatus link)
   entry <- takeMVar done
@@ -231,7 +231,7 @@ entryWaitsUnlocked = do
         that "a request waited for the entry's wait" (maybe False (const True) asked)
         expect order ["once", "status", "after the hour"]
         expect (replyBefore entry) [SessionOpened 10]
-        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))))
+        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
     )
 
 -- | A write of the clock near the hour lets another request through while
@@ -242,11 +242,11 @@ clockWaitsUnlocked = do
   let written = ClockWithin (Offset 0 1)
       writes =
         WL.Writes
-          { WL.writeEntryOnce = pure (Right (StepDone AlreadyFachmann)),
-            WL.writeEntryAfterTheHour = pure (Right AlreadyFachmann),
-            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtKunde)),
-            WL.writeRenewalAfterTheHour = pure (Right RenewalAtKunde),
-            WL.writeLeave = pure (Right AlreadyKunde),
+          { WL.writeEntryOnce = pure (Right (StepDone AlreadyInstaller)),
+            WL.writeEntryAfterTheHour = pure (Right AlreadyInstaller),
+            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
+            WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
+            WL.writeLeave = pure (Right AlreadyCustomer),
             WL.writeClockOnce = \force -> said f ("once " <> show force) >> pure (Right (HourTurnsIn 0.3)),
             WL.writeClockAfterTheHour = \force -> said f ("after the hour " <> show force) >> pure (Right written)
           }
@@ -274,10 +274,10 @@ failingLeave f s
   | s == 1 =
       Just
         WL.Writes
-          { WL.writeEntryOnce = pure (Right (StepDone (EntrySent (LevelSent Kunde (Right Fachmann) (Right []))))),
-            WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))),
-            WL.writeRenewalOnce = pure (Right (StepDone (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right []))))),
-            WL.writeRenewalAfterTheHour = pure (Right (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right [])))),
+          { WL.writeEntryOnce = pure (Right (StepDone (EntrySent (LevelSent Customer (Right Installer) (Right []))))),
+            WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))),
+            WL.writeRenewalOnce = pure (Right (StepDone (RenewalSent (LevelSent Installer (Right Installer) (Right []))))),
+            WL.writeRenewalAfterTheHour = pure (Right (RenewalSent (LevelSent Installer (Right Installer) (Right [])))),
             WL.writeLeave = do
               said f "leave"
               endSession f s NoAnswer
@@ -300,7 +300,7 @@ holdThrough f = do
         case e of
           LevelChanged _ LevelEntered _ -> putMVar entered ()
           _ -> pure ()
-  r <- withFachmannOn (holdRequestsOn (== 10) link) report (takeMVar entered)
+  r <- withInstallerOn (holdRequestsOn (== 10) link) report (takeMVar entered)
   (,) r . reverse <$> readIORef events
 
 -- | W1: the leave on exit fails on the link's session, and the new session
@@ -317,7 +317,7 @@ exitGivesUpOnUnreadSoftware = do
         expect (length leaves) 1
         expect
           [e | e <- events, notLink e]
-          [ LevelChanged 10 LevelEntered (Just Fachmann),
+          [ LevelChanged 10 LevelEntered (Just Installer),
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveUnsent (NotWritableOn 20))
           ]
@@ -335,7 +335,7 @@ exitGivesUpWithoutSession = do
         expect r (Right ())
         expect
           [e | e <- events, notLink e]
-          [ LevelChanged 10 LevelEntered (Just Fachmann),
+          [ LevelChanged 10 LevelEntered (Just Installer),
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveUnsent NoSession)
           ]
@@ -398,26 +398,26 @@ controllerRequests c =
         logged c "enter"
         before <- readIORef (ctlLevel c)
         case before of
-          Kunde
-            | ctlTakes c -> onSession (Right (EntrySent (LevelSent Kunde (Right Fachmann) (Right [])))) <$ writeIORef (ctlLevel c) Fachmann
-            | otherwise -> pure (onSession (Right (EntrySent (LevelSent Kunde (Right Kunde) (Right [])))))
-          Fachmann -> pure (onSession (Right AlreadyFachmann))
+          Customer
+            | ctlTakes c -> onSession (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))) <$ writeIORef (ctlLevel c) Installer
+            | otherwise -> pure (onSession (Right (EntrySent (LevelSent Customer (Right Customer) (Right [])))))
+          Installer -> pure (onSession (Right AlreadyInstaller))
           OtherLevel o -> pure (onSession (Right (EntryDeclined o))),
       holdRenew = do
         logged c "renew"
         before <- readIORef (ctlLevel c)
         case before of
-          Fachmann
-            | ctlRenewalTakes c -> pure (onSession (Right (RenewalSent (LevelSent Fachmann (Right Fachmann) (Right [])))))
-            | otherwise -> onSession (Right (RenewalSent (LevelSent Fachmann (Right Kunde) (Right [])))) <$ writeIORef (ctlLevel c) Kunde
-          Kunde -> pure (onSession (Right RenewalAtKunde))
+          Installer
+            | ctlRenewalTakes c -> pure (onSession (Right (RenewalSent (LevelSent Installer (Right Installer) (Right [])))))
+            | otherwise -> onSession (Right (RenewalSent (LevelSent Installer (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
+          Customer -> pure (onSession (Right RenewalAtCustomer))
           OtherLevel o -> pure (onSession (Right (RenewalDeclined o))),
       holdLeave = do
         logged c "leave"
         before <- readIORef (ctlLevel c)
         case before of
-          Fachmann -> onSession (Right (ExitSent (LevelSent Fachmann (Right Kunde) (Right [])))) <$ writeIORef (ctlLevel c) Kunde
-          Kunde -> pure (onSession (Right AlreadyKunde))
+          Installer -> onSession (Right (ExitSent (LevelSent Installer (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
+          Customer -> pure (onSession (Right AlreadyCustomer))
           OtherLevel o -> pure (onSession (Right (ExitDeclined o))),
       holdWritable = const True,
       holdReopen = logged c "reopen",
@@ -447,11 +447,11 @@ untilChange c ch = changes c >>= \cs -> when (ch `notElem` map snd cs) (threadDe
 
 renewing :: IO Check
 renewing = do
-  c <- newController Kunde True
-  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 7000)
+  c <- newController Customer True
+  r <- withInstallerOn (controllerRequests c) (reportTo c) (untilClock c 7000)
   cs <- changes c
   pure
-    ( "the hold enters at once, renews 55 minutes from each entry or renewal by an entry at Fachmann, and leaves on exit",
+    ( "the hold enters at once, renews 55 minutes from each entry or renewal by an entry at installer level, and leaves on exit",
       do
         expect r (Right ())
         expect (take 3 cs) [(0, LevelEntered), (3300, LevelRenewed), (6600, LevelRenewed)]
@@ -460,22 +460,22 @@ renewing = do
 
 renewalUntaken :: IO Check
 renewalUntaken = do
-  c <- (\c -> c {ctlRenewalTakes = False}) <$> newController Kunde True
-  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 3400)
+  c <- (\c -> c {ctlRenewalTakes = False}) <$> newController Customer True
+  r <- withInstallerOn (controllerRequests c) (reportTo c) (untilClock c 3400)
   cs <- changes c
   pure
-    ( "a renewal that left the level at Kunde is a failed try, and the hold enters from Kunde 30 s later",
+    ( "a renewal that left the level at customer level is a failed try, and the hold enters from customer level 30 s later",
       do
         expect r (Right ())
-        expect (take 3 cs) [(0, LevelEntered), (3300, LevelFailed (AnsweredAt Kunde)), (3330, LevelEntered)]
+        expect (take 3 cs) [(0, LevelEntered), (3300, LevelFailed (AnsweredAt Customer)), (3330, LevelEntered)]
     )
 
 fallingBack :: IO Check
 fallingBack = do
-  c <- newController Kunde True
-  r <- withFachmannOn (controllerRequests c) (reportTo c) $ do
+  c <- newController Customer True
+  r <- withInstallerOn (controllerRequests c) (reportTo c) $ do
     untilClock c 600
-    writeIORef (ctlLevel c) Kunde
+    writeIORef (ctlLevel c) Customer
     untilChange c LevelFellBack
     untilClock c 1200
   cs <- changes c
@@ -491,13 +491,13 @@ fallingBack = do
 
 givingUp :: IO Check
 givingUp = do
-  c <- newController Kunde False
-  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilChange c LevelGaveUp)
+  c <- newController Customer False
+  r <- withInstallerOn (controllerRequests c) (reportTo c) (untilChange c LevelGaveUp)
   cs <- changes c
   asked <- reverse <$> readIORef (ctlLog c)
-  let failed = LevelFailed (AnsweredAt Kunde)
+  let failed = LevelFailed (AnsweredAt Customer)
   pure
-    ( "the hold tries 30 s apart, gives up after three tries, and leaves on exit only after reading Kunde twice",
+    ( "the hold tries 30 s apart, gives up after three tries, and leaves on exit only after reading Customer twice",
       do
         expect r (Right ())
         expect cs [(0, failed), (30, failed), (60, failed), (90, LevelGaveUp)]
@@ -505,13 +505,13 @@ givingUp = do
         expect (map snd (dropWhile ((/= "leave") . snd) asked)) ["leave", "leave"]
     )
 
-beginningAtFachmann :: IO Check
-beginningAtFachmann = do
-  c <- newController Fachmann True
-  r <- withFachmannOn (controllerRequests c) (reportTo c) (untilClock c 60)
+beginningAtInstaller :: IO Check
+beginningAtInstaller = do
+  c <- newController Installer True
+  r <- withInstallerOn (controllerRequests c) (reportTo c) (untilClock c 60)
   cs <- changes c
   pure
-    ( "the hold leaves a Fachmann level standing as it begins, and enters its own 30 s later",
+    ( "the hold leaves an installer level standing as it begins, and enters its own 30 s later",
       do
         expect r (Right ())
         expect (take 2 cs) [(0, LevelLeaving), (30, LevelRenewed)]
@@ -519,11 +519,11 @@ beginningAtFachmann = do
 
 refusedAtOtherSoftware :: IO Check
 refusedAtOtherSoftware = do
-  c <- newController Kunde True
+  c <- newController Customer True
   ran <- newIORef False
-  r <- withFachmannOn (controllerRequests c) {holdWritable = const False} (reportTo c) (writeIORef ran True)
+  r <- withInstallerOn (controllerRequests c) {holdWritable = const False} (reportTo c) (writeIORef ran True)
   other <- newController (OtherLevel otherLevel) True
-  r' <- withFachmannOn (controllerRequests other) (reportTo other) (writeIORef ran True)
+  r' <- withInstallerOn (controllerRequests other) (reportTo other) (writeIORef ran True)
   didRun <- readIORef ran
   pure
     ( "the hold runs nothing on other software or at another level, and says why",
@@ -537,7 +537,7 @@ refusedAtOtherSoftware = do
 -- interrupted before the leave goes out.
 cancelledInRequest :: IO Check
 cancelledInRequest = do
-  c <- newController Kunde True
+  c <- newController Customer True
   started <- newEmptyMVar
   let rq = controllerRequests c
       entering = do
@@ -545,30 +545,30 @@ cancelledInRequest = do
         putMVar started ()
         threadDelay 10000000 `onException` logged c "interrupted"
         holdEnter rq
-  r <- withFachmannOn rq {holdEnter = entering} (reportTo c) (takeMVar started)
+  r <- withInstallerOn rq {holdEnter = entering} (reportTo c) (takeMVar started)
   asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   pure
-    ( "the hold's thread, cut short in an entry, ends before the leave on exit, which reads Kunde again",
+    ( "the hold's thread, cut short in an entry, ends before the leave on exit, which reads customer level again",
       do
         expect r (Right ())
         expect asked ["enter", "interrupted", "leave", "leave"]
     )
 
 -- | An entry fails before its save, its status read unanswered, and a
--- person enters Fachmann at the display meanwhile: the level is not the
+-- person enters installer level at the display meanwhile: the level is not the
 -- hold's, which neither renews it nor leaves it on exit.
 failedBeforeTheSave :: IO Check
 failedBeforeTheSave = do
-  c <- newController Kunde True
+  c <- newController Customer True
   let entering = do
         logged c "enter"
-        writeIORef (ctlLevel c) Fachmann
+        writeIORef (ctlLevel c) Installer
         pure (onSession (Left (Ended NoAnswer)))
-  r <- withFachmannOn (controllerRequests c) {holdEnter = entering} (reportTo c) (untilClock c 120)
+  r <- withInstallerOn (controllerRequests c) {holdEnter = entering} (reportTo c) (untilClock c 120)
   asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   cs <- changes c
   pure
-    ( "an entry that failed before its save claims nothing: the hold neither renews nor leaves a Fachmann level read after it",
+    ( "an entry that failed before its save claims nothing: the hold neither renews nor leaves an installer level read after it",
       do
         expect r (Right ())
         expect asked ["enter"]
@@ -578,18 +578,18 @@ failedBeforeTheSave = do
 -- | A hold that throws interrupts the action with its exception.
 holdDies :: IO Check
 holdDies = do
-  c <- newController Kunde True
+  c <- newController Customer True
   reads' <- newIORef (0 :: Int)
   let rq = controllerRequests c
       failingStatus = do
         n <- atomicModifyIORef' reads' (\k -> (k + 1, k + 1))
         if n > 1 then throwIO Boom else holdStatus rq
-  r <- timeout 2000000 (try (withFachmannOn rq {holdStatus = failingStatus} (reportTo c) (threadDelay 10000000)))
+  r <- timeout 2000000 (try (withInstallerOn rq {holdStatus = failingStatus} (reportTo c) (threadDelay 10000000)))
   pure
-    ( "a hold that throws interrupts the action, and its exception comes out of withFachmann",
+    ( "a hold that throws interrupts the action, and its exception comes out of withInstaller",
       case r of
         Nothing -> Left "the action was not interrupted"
-        Just (Right _) -> Left "withFachmann returned"
+        Just (Right _) -> Left "withInstaller returned"
         Just (Left e) -> expect (linkedBoom e) (Just Boom)
     )
   where
@@ -641,7 +641,7 @@ webRoundChecks =
     requests :: WR.RoundRequests (State [String]) Int
     requests = WR.RoundRequests answer (pure stamp) (pure 1) (const (pure ()))
     answer q = pure $ case q of
-      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Kunde]) Nothing))
+      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
       SystemOverview -> Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession)
       _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left (Ended NoAnswer)) (Just NoAnswer)))
     saw :: WR.RoundEventOn Int -> State [String] ()
