@@ -49,6 +49,13 @@ to the minute, date the last restart before the capture: the log
 lost the controller. A walk at Kunde level dates none, so take one at Fachmann where its
 graphs are to be read.
 
+The display's log of notices, the `history` of `notification` `overview`,
+whose 20101 and 20999 entries date each outage of the link to the central
+unit, comes at Fachmann level only too: every webapi capture from
+2026-11-11 to 2026-12-10 that holds it was walked at level 2, and the two
+at Kunde, `captures/navigator-10-webapi-20.24-2608-2026-12-03-2208.json`
+and `…-2026-12-11-2217.json`, hold its `current` alone.
+
 ## What `tools/webprobe.py` may send
 
 It writes the capture over the websocket the web interface itself uses,
