@@ -104,8 +104,8 @@ happens.
 
 1. The three captures of 2026-12-11 again, by day, when outages come
    most, until one meets a 20101.
-2. A walk at Fachmann level, `idm-web --enter-fachmann`,
-   `tools/webprobe.py` and `idm-web --leave-fachmann`, for the display's
+2. A walk at installer level, `idm-web --enter-installer`,
+   `tools/webprobe.py` and `idm-web --leave-installer`, for the display's
    log, whose 20101 and 20999 entries date each outage.
 3. At those times, the status log's runs, and 1950 to 1958 and 1004 in
    the Modbus watch. Replaying a freeze, every float of the watch and

@@ -60,7 +60,7 @@ answered ends sooner by SIGTERM to the drive, since heating the store
 further only costs COP.
 
 Every run watches the request reason beside its settings,
-`idm-web HOST --watch 10 --reason --fachmann SETTING...`, so a start or
+`idm-web HOST --watch 10 --reason --installer SETTING...`, so a start or
 stop reads as PV's or a circuit's. The settings always include 4768
 `N2_SENSORS`, 5888 `N2_EVR_OVERVIEW` and 6245 `N2_MODULATION_OVERVIEW`, the
 refrigerant circuit and the inverter, 5888 and 6245 at Fachmann level only:

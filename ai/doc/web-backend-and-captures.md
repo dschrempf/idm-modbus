@@ -22,13 +22,13 @@ attributed to. The controller records every channel `graph`/`traverse`
 lists whether or not a graph holds it, about eight days back; a graph only
 chooses what a read returns, and creating one is a `save`, done by hand in
 the web interface. Since 2026-11-09 seven graphs hold all 37 channels of the
-Kunde level; the 17 more of the Fachmann level, the refrigerant circuit's,
+customer level; the 17 more of the installer level, the refrigerant circuit's,
 are in 106 and 107 since 2026-11-10. B33, the flow, is no channel at either
 level (`doc/verification/2026-11-09-graphs-record-every-channel.md`). A graph
 answers those of its channels that belong to the level the controller is at
-when it is read: at Kunde level 106 answers none and 107 only 53, and the
+when it is read: at customer level 106 answers none and 107 only 53, and the
 built-in graph 2, of level 2, is left out of `graph`/`overview` but answers
-`detail` with its Kunde channels
+`detail` with its customer-level channels
 (`doc/verification/2026-11-10-a-graph-answers-the-channels-of-the-current-level.md`). The
 web interface's JavaScript (`main-7UP7UE6I.js`, served by the controller,
 read 2026-11-10) asks history only as `graph`/`detail {id, fromSecs,
@@ -45,18 +45,18 @@ A graph is exact only back to the controller's last restart; the history
 before it comes laid out anew, with no mark where
 (`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`, and `doc/web-backend.md`, "Graphs"). Before citing a graph's point
 to the minute, date the last restart before the capture: the log
-`N2_LOG_HISTORY`, which only a walk at Fachmann level holds, or a watch that
-lost the controller. A walk at Kunde level dates none, so take one at Fachmann where its
-graphs are to be read.
+`N2_LOG_HISTORY`, which only a walk at installer level holds, or a watch that
+lost the controller. A walk at customer level dates none, so take one at
+installer level where its graphs are to be read.
 
 The display's log of notices, the `history` of `notification` `overview`,
 whose 20101 and 20999 entries date each outage of the link to the central
-unit, comes at Fachmann level only too: every webapi capture from
+unit, comes at installer level only too: every webapi capture from
 2026-11-11 to 2026-12-10 that holds it was walked at level 2, and the two
-at Kunde, `captures/navigator-10-webapi-20.24-2608-2026-12-03-2208.json`
-and `…-2026-12-11-2217.json`, hold its `current` alone; the walk at
-Fachmann half an hour after the second, `…-2026-12-11-2245.json`, holds
-it again.
+at customer level,
+`captures/navigator-10-webapi-20.24-2608-2026-12-03-2208.json` and
+`…-2026-12-11-2217.json`, hold its `current` alone; the walk at installer
+level half an hour after the second, `…-2026-12-11-2245.json`, holds it again.
 
 ## What `tools/webprobe.py` may send
 
@@ -70,7 +70,7 @@ which has a constructor for each of the three reads and none other, and the
 level's two `save`s are spelled only in `IDM.Navigator.Web.Level`.
 
 What the capture contains depends on the user level the controller is left
-at; the script never raises it. At Fachmann level the settings tree also
+at; the script never raises it. At installer level the settings tree also
 holds controls — the relay test, a reboot, resets. The web interface acts only
 on a `save` or `execute`, but of the controls only `N2_PING` has been asked
 its `detail`, so the walk asks `detail` only of the item types in
@@ -80,51 +80,52 @@ asks whatever id it is given.
 
 ## The user level
 
-`IDM.Navigator.Web.Level` enters the Fachmann level with a `setting`/`save` of
+`IDM.Navigator.Web.Level` enters the installer level with a `setting`/`save` of
 item 12503, a code spelled from the controller's clock, as a number, from
-Kunde only, and leaves it by acknowledging the `N2_USERLEVELACTIVE` notice.
-Both work on the machine, and the display switches with them. The level is
-the controller's, not the connection's: it holds until it is left or the
-controller ends it, sixty minutes from the entry, however often it was
+customer level only, and leaves it by acknowledging the `N2_USERLEVELACTIVE`
+notice. Both work on the machine, and the display switches with them. The
+level is the controller's, not the connection's: it holds until it is left or
+the controller ends it, sixty minutes from the entry, however often it was
 read meanwhile, on both softwares
 (`doc/verification/2026-11-09-heating-run-as-on-1574.md`). Anyone else may
-change it sooner, a person at the display or a remote session, so a
-watch that needs it checks it every round and enters it again. An entry sent
-seconds after a leave answered success and left the level at Kunde; sent
+change it sooner, a person at the display or a remote session, so a watch that
+needs it checks it every round and enters it again. An entry sent seconds
+after a leave answered success and left the level at customer level; sent
 again 20 s later it took (2026-11-10,
 `captures/navigator-10-level-20.24-2608-2026-11-10-2056.log`). The frost
 protection wizard's code page is not a way in: it answers "wizard is not
 available!" unless a wizard runs.
 
-`withFachmann` in `IDM.Navigator.Web.Fachmann` holds the level for a program
-through the writes of the level, and `idm-web --watch --fachmann` runs on it. In a
-thread of its own, through the program's web link, it reads the level with a
-`status` `overview` every `holdPeriodSeconds`, and `decide`, in
-`IDM.Navigator.Web.Fachmann.Core` of the private sublibrary `internal`, says
-what to do: enter it from Kunde; renew it, `renewAfterSeconds`
-from the entry, by sending the code again at Fachmann, which restarts the
-sixty minutes (`doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md`);
-leave a Fachmann level it did not enter and
-enter it the same way, so that it knows when the sixty minutes began; enter
-again where the level fell back. An entry that answered but left the level
-at Kunde, one declined and one that failed are each a try that did not
-take. Only one that went out, or may have, leaves an entry that may take
-late: after one that sent nothing, a Fachmann level read is not the hold's
-(B2 of `review-of-modularity-and-types-with-four-defects`). After `maxTries` of them in a row, `gapSeconds` apart, the watch
-reads on at Kunde and tries no more, so that it cannot run into
-`N2_USERLEVELINPUTBLOCKED`. The module documents the three constants and
-the measurement behind each. Without a `Writable` it tries nothing. On
-every exit, with SIGINT, SIGTERM and SIGHUP ignored from the first of them
-on, it leaves the level only where an entry of its own may stand, a `Claim`
-of `Fachmann.Core`: a Fachmann level it did not enter it leaves alone there.
-After an entry it did not see take, it reads the level again
-`settleMicroseconds` later before it gives up the leave. `leaveFachmann`
-acts from Fachmann only, and at Kunde it sends nothing. It exits
-at once, having sent nothing, on other software, at a level neither Kunde
-nor Fachmann, or at Fachmann without the notice. Each change of level is a
-line of the webwatch with `level` and `userLevel`, and no `request`.
-On the machine, a 70-minute watch renewed the level at 55 minutes, and the
-entry after the 30 s gap took
+`withInstaller` in `IDM.Navigator.Web.Installer` holds the level for a program
+through the writes of the level, and `idm-web --watch --installer` runs on it.
+In a thread of its own, through the program's web link, it reads the level
+with a `status` `overview` every `holdPeriodSeconds`, and `decide`, in
+`IDM.Navigator.Web.Installer.Core` of the private sublibrary `internal`, says
+what to do: enter it from customer level; renew it, `renewAfterSeconds` from
+the entry, by sending the code again at installer level, which restarts the
+sixty minutes
+(`doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md`);
+leave an installer level it did not enter and enter it the same way, so that
+it knows when the sixty minutes began; enter again where the level fell back.
+An entry that answered but left the level at customer level, one declined and
+one that failed are each a try that did not take. Only one that went out, or
+may have, leaves an entry that may take late: after one that sent nothing, an
+installer level read is not the hold's (B2 of
+`review-of-modularity-and-types-with-four-defects`). After `maxTries` of them
+in a row, `gapSeconds` apart, the watch reads on at customer level and tries
+no more, so that it cannot run into `N2_USERLEVELINPUTBLOCKED`. The module
+documents the three constants and the measurement behind each. Without a
+`Writable` it tries nothing. On every exit, with SIGINT, SIGTERM and SIGHUP
+ignored from the first of them on, it leaves the level only where an entry of
+its own may stand, a `Claim` of `Installer.Core`: an installer level it did
+not enter it leaves alone there. After an entry it did not see take, it reads
+the level again `settleMicroseconds` later before it gives up the leave.
+`leaveInstaller` acts from installer level only, and at customer level it
+sends nothing. It exits at once, having sent nothing, on other software, at a
+level neither customer nor installer level, or at installer level without the
+notice. Each change of level is a line of the webwatch with `level` and
+`userLevel`, and no `request`. On the machine, a 70-minute watch renewed the
+level at 55 minutes, and the entry after the 30 s gap took
 (`doc/verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md`).
 
 Xerolux/idm-heatpump-hass, `docs/wiki/Navigator-Protocol-Analysis.md` in
