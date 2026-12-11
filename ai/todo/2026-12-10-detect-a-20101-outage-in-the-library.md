@@ -55,20 +55,29 @@ of `pv-control-of-74-and-88`
 third web session, which held the Fachmann level from 17:28:40 to
 18:24:02. So the status log reads Fachmann and notice 20005 for those
 minutes, and the PV charge, 74, 4122 and B38 move in the watches as they
-would not otherwise. No PIN was refused and no 20101 came while it ran.
+would not otherwise. The run with `IV017` at 1.0, from 19:47 to 20:39
+(`doc/verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md`),
+did the same, with
+`captures/navigator-10-webwatch-20.24-2608-2026-12-11-1946.jsonl`. No PIN
+was refused and no 20101 came while either ran.
 
-Checked at 18:44: all three ran without a gap or a failed request, the
-PIN refused only at 08:33:08, and still no 20101. The status log names
-none, and no stretch of the Modbus watch held every float unchanged
-longer than 80 s (10:17:50 to 10:19:10), so the replay's 120 s keeps a
-margin. 1950, "Alarm Code 1", read 20005 `N2_USERLEVELACTIVE` for exactly
-the Fachmann hold, 17:28:40 to 18:24:00, and 0 otherwise: it carries an
-active notice; whether it carries 20101 or freezes with the rest, an
-outage will show. Ten hours without one were chance, 0.11 by the hour
-of the day; a session does not change the rate
-(`doc/verification/2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md`).
+Checked at 22:08, after 13.6 hours: all three ran without a gap or a
+failed request, the PIN refused only at 08:33:08, and still no 20101.
+The status log names none in 792 runs, and no stretch of the Modbus
+watch held every float unchanged longer than 90 s (21:33:00 to
+21:34:30), so the replay's 120 s still keeps a margin, if a narrower one
+at night. 1950, "Alarm Code 1", read 20005 `N2_USERLEVELACTIVE` for
+exactly the two Fachmann holds, 17:28:40 to 18:24:10 and 19:47:00 to
+20:39:50, and 0 otherwise: it carries an active notice; whether it
+carries 20101 or freezes with the rest, an outage will show. 1952 to
+1958 and 1004 read 0 throughout. By each hour's rate the span expects
+2.9 outages, so none has a chance of about 0.05: unlikely, but a session
+does not change the rate
+(`doc/verification/2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md`),
+and the outages may have become rarer of their own accord; a second day
+without one would say so.
 Fewest come after midnight, so a capture by day finds one sooner. Left
-running overnight.
+running for another day, to be checked on the evening of 2026-12-12.
 
 The freeze itself needs no new capture: the measurement of 2026-12-10
 shows it in four watches. What step 1 adds is what those did not read
