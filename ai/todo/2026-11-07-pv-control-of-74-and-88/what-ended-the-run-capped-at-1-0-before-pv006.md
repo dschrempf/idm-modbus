@@ -32,6 +32,6 @@ The 2026-11-09 run as a schedule for `idm-drive`,
 `schedules/pv-limit-1-0.toml`, with the watch of
 `schedules/pv-clamp-0-1.toml`, which has 1066 and 1070:
 
-    IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --fachmann 4768 5888 6245 10263 12763 > webwatch.jsonl
+    IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 6245 10263 12763 > webwatch.jsonl
     cabal run idm-drive -- HOST schedules/pv-limit-1-0.toml > drive.jsonl
     IDM_PIN=... tools/webprobe.py HOST > webapi.json

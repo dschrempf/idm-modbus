@@ -7,7 +7,7 @@ of two links in one process. The test of a renewal without a gap went
 there too.
 
 A PV run is two processes today: `idm-drive` over Modbus, and
-`idm-web --watch --reason --fachmann` beside it. Each has its own session
+`idm-web --watch --reason --installer` beside it. Each has its own session
 and its own capture, and `runtable.py` lines the two up by time. The
 design of `idm-drive` (2026-11-10) left the web channel out: it is a second
 channel, with its own session and the Fachmann level. A need on it is the
