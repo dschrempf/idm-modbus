@@ -8,12 +8,12 @@ Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
 
-`pv-control-of-74-and-88`, in its README's order: lower gains, since the
-clamp around the target, run on 2026-12-11, bounds the swing but does not
-damp it. The overnight test of a 74 no one renews is done, which
-idm-manager's first version waited for: the controller acts on it. The
-clamp run tried most of the review's fixes and the link with `idm-drive`;
-the next run tries the rest.
+`pv-control-of-74-and-88`, in its README's order: `IV018` changed alone,
+since `IV017` at 1.0 settles the clamped loop of 2026-12-11 but the form
+of the two gains is open. The overnight test of a 74 no one renews is
+done, which idm-manager's first version waited for: the controller acts
+on it. The review's fixes and the link have been tried with `idm-drive`
+on the machine.
 
 ## 2. Questions about the controller, reading only
 
