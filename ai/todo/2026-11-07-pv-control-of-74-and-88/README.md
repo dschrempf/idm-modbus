@@ -20,12 +20,24 @@ the swing to about 15 to 20 rps but does not damp it: it met both bounds
 every 50 to 80 s at 2.0, 1.5 and 1.2 kW of PV, and settled only at the
 floor (`doc/verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md`).
 
-1. Lower gains, `IV017` to `IV019`, now 5.0, 10.0 and 0.0: an EEPROM
-   cycle at the display each way. The same schedule,
-   `schedules/pv-clamp-0-25.toml`, so that the run compares with the one
-   of 2026-12-11; which gain and by how much is to be chosen before it.
-   Whether the swing damps at 2.0, 1.5 and 1.2 kW of PV.
-2. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
+`IV017` at 1.0 settles it: the same schedule, run the same evening with
+`IV017` lowered from 5.0 for the run alone, held 74 within the clamp at
+2.0, 1.5, 1.2 and 1.0 kW, and followed a step in 1 to 1.5 minutes
+(`doc/verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md`).
+`IV017` stands at 5.0 again; idm-manager needs it at about 1.0 before it
+feeds 74 from a meter, which is the house's setting to make, not a run's.
+Read as an integral behind a dead time of 12 to 20 s, the loop's
+crossover at 1.0 is about 1/(2·dead time), the usual tuning for such a
+loop, and at 5.0 beyond its limit of stability, which fits both runs.
+
+1. `IV018` changed alone, `IV017` at 1.0: whether `IV018` is a gain or
+   a reset time, which the 6 to 13 times by which the rate fell when
+   `IV017` fell 5 times does not settle. Double it, 10 to 20, and read
+   the rate at a clamp bound: halved, a reset time; doubled, a gain.
+   An EEPROM cycle at the display each way for each of the two.
+2. Without the clamp, `IV017` at 1.0: whether it settles too, which a
+   consumer that writes the export as measured needs.
+3. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
 
 Unranked: `what-ended-the-run-capped-at-1-0-before-pv006.md`.
 
@@ -39,9 +51,6 @@ Unranked: `what-ended-the-run-capped-at-1-0-before-pv006.md`.
 - `IV002` caps the speed, 96 rps at its 80 %; a run that needs the top
   needs it at 100 %, an EEPROM cycle at the display each way.
 - 88 reads 0.0.
-
-The next run also tries the review's fixes and the link,
-`next-run-tries-the-review-fixes-and-the-link.md`.
 
 At the end the driver writes its finals, 88 to 0 among them. Check that 88
 reads 0.0 and stop the web watch, which leaves the Fachmann level. End a
@@ -60,9 +69,7 @@ can change.
 
 ## Files
 
-- `next-run-tries-the-review-fixes-and-the-link.md`: what the next run
-  watches for besides its own question.
-- `pv-hot-water-charge-on-74-untested.md`: step 2.
+- `pv-hot-water-charge-on-74-untested.md`: step 3.
 - `what-ended-the-run-capped-at-1-0-before-pv006.md`: the run at 1.0 of
   2026-11-09 ended 2.1 K below `PV006`; the time of 30 minutes is left,
   and the run that tells it.
