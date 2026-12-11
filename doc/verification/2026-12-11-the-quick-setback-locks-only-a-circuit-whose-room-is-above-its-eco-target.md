@@ -43,7 +43,9 @@ at 17:00:12, the heat pump stopped, with C's set flow at 25.0.
 ## What it does not settle
 
 - **What ends the lock.** The room falling below the Eco target is the
-  likely reading; it was not watched.
+  likely reading; it was not watched. It is the room falling to the
+  target, read since from the controller's history
+  ([2026-12-11-the-quick-setbacks-lock-ends-when-the-room-falls-to-its-eco-target](2026-12-11-the-quick-setbacks-lock-ends-when-the-room-falls-to-its-eco-target.md)).
 - Whether C's pump ran from 16:00 on: 4789 was read from 16:58 only.
 
 ## Reproducing
