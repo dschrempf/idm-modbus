@@ -57,6 +57,18 @@ third web session, which held the Fachmann level from 17:28:40 to
 minutes, and the PV charge, 74, 4122 and B38 move in the watches as they
 would not otherwise. No PIN was refused and no 20101 came while it ran.
 
+Checked at 18:44: all three ran without a gap or a failed request, the
+PIN refused only at 08:33:08, and still no 20101. The status log names
+none, and no stretch of the Modbus watch held every float unchanged
+longer than 80 s (10:17:50 to 10:19:10), so the replay's 120 s keeps a
+margin. 1950, "Alarm Code 1", read 20005 `N2_USERLEVELACTIVE` for exactly
+the Fachmann hold, 17:28:40 to 18:24:00, and 0 otherwise: it carries an
+active notice; whether it carries 20101 or freezes with the rest, an
+outage will show. Ten hours without one, against four a day, bears on
+whether a session keeps the link up (todo
+`find-what-drops-the-link-between-display-and-central-unit`). Left
+running overnight.
+
 The freeze itself needs no new capture: the measurement of 2026-12-10
 shows it in four watches. What step 1 adds is what those did not read
 while one stood: the `current` of `notification` `overview`, which the

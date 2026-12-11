@@ -34,5 +34,21 @@ log, the `history` of `notification` `overview` in a webapi walk: it keeps
    with nothing to read meanwhile, and read the log after: 20101 going on
    rules out anything on the building's network.
 
+## Whether our own sessions bear on it
+
+Two guesses of Dominik's, neither measured: an open session keeps the
+display connected to the central unit, or accessing the web interface
+brings the 20101 on, since outages seemed to come around such visits.
+2026-12-11 bears on both, from 08:30 to 18:44 (todo
+`detect-a-20101-outage-in-the-library`): a Modbus connection and a web
+session open throughout, and a fresh web login every minute, 594 of them,
+and no 20101. At four a day, ten hours without one has a chance of about
+0.18; at the eight a day of 2026-12-09 to 12-10, about 0.03. That leans
+towards the first guess and against a login bringing one on; a browser's
+visit may load more than our requests do. Settled from data at hand by
+lining up every 20101 since 2026-11-05 in the display's log against the
+spans of the captures in `captures/`, a session open or not: the rate
+with one against without. Do that before step 2 needs one to come.
+
 Record what each step shows as a measurement in `doc/verification/` and
 what it changes in `doc/controller.md`; a fix closes this.
