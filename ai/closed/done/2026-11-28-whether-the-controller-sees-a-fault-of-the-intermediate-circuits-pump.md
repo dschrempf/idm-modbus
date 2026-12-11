@@ -38,3 +38,12 @@ value. Step 1 runs since then: 1682 in
 `captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`, 4782 in
 `captures/navigator-10-webwatch-20.24-2608-2026-12-11-0835.jsonl`, both
 to run until the pump rests.
+
+## Outcome
+
+Measured on 2026-12-11: 1682 answers `ffff` whatever M125 does, M125's
+control signal on page 4782 reads -1.0 at rest and 60 to 100 % running,
+and no walk, at Kunde or Fachmann level, reports a fault of the pump
+(`doc/verification/2026-12-11-1682-gives-no-value-while-m125-runs-or-rests.md`).
+`doc/registers.md` has a section on it. What the controller does at a real
+fault stays open: none occurred.
