@@ -24,3 +24,23 @@ it trusts a round.
 3. **Whether a write during an outage reaches the central unit**: a write
    to 4108, volatile, in one, and a read after it ends; only once 1 or 2
    can tell an outage while it stands.
+
+## Where it stands
+
+Step 1 started on 2026-12-11 at 08:30, with three captures beside each
+other, to run across at least one 20101:
+
+- `captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`, every
+  10 s: 1950 to 1958, 1004, and the registers of the todos on 1756, 1682,
+  4124 and the quick setback;
+- `captures/navigator-10-webwatch-20.24-2608-2026-12-11-0835.jsonl`,
+  `--watch 30 --reason 4768 4782`;
+- `captures/navigator-10-status-20.24-2608-2026-12-11-0830.log`,
+  `idm-web --status` once a minute, stopping after two refused PINs in a
+  row.
+
+Of its first four runs, the one at 08:33:08 had the PIN refused,
+`{"authorized":false}`, with the right PIN, while the webwatch held a
+session; the runs before and after it entered. Whether a second session
+causes it is open; repeated wrong entries may block the input for a while
+(note `web-backend-and-captures`), hence the stop.

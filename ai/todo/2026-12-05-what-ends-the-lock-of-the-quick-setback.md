@@ -37,3 +37,12 @@ Normal begins:
 The finding goes into `doc/verification/`, what it changes into
 `doc/heat-pump.md`; the house's note then cites the measurement by its
 path.
+
+## Where it stands
+
+The Modbus half runs since 2026-12-11 at 08:31, in the watch of the todo
+`detect-a-20101-outage-in-the-library`
+(`captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`), so the
+evening's change to Eco falls in it if it runs on. The web half does not:
+`--fachmann` enters the level, a write, which that run was to make none
+of.
