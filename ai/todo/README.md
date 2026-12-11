@@ -20,9 +20,7 @@ machine on 2026-12-10.
 1. `detect-a-20101-outage-in-the-library`, its reading step: four outages a
    day freeze every read, and idm-manager must tell one before it trusts
    a round. The captures of 2026-12-11 run across the next one.
-2. `what-ends-the-lock-of-the-quick-setback`: what enters the lock is
-   measured; its end may be in the captures of 2026-12-11.
-3. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
+2. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
    could not settle it; it waits for a restart in a watch.
 
 ## 3. Writes beyond PV
