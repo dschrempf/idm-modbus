@@ -19,15 +19,11 @@ machine on 2026-12-10.
 
 1. `detect-a-20101-outage-in-the-library`, its reading step: four outages a
    day freeze every read, and idm-manager must tell one before it trusts
-   a round; 1950 to 1958 ride along with any watch of a few hours.
-2. `what-1756-waermemenge-abtauung-counts`: it needs defrosts, which the
-   cold weeks bring now.
-3. `whether-the-controller-sees-a-fault-of-the-intermediate-circuits-pump`:
-   any season; a watch of 1682 can ride along with the one for 1756.
-4. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
-   any evening.
-5. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
-   only, any time.
+   a round. The captures of 2026-12-11 run across the next one.
+2. `what-ends-the-lock-of-the-quick-setback`: it needs the change to Eco,
+   any evening; the Modbus half rides along with the same watch.
+3. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
+   could not settle it; it waits for a restart in a watch.
 
 ## 3. Writes beyond PV
 
