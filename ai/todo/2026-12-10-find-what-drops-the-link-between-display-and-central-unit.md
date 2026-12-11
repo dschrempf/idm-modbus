@@ -48,5 +48,32 @@ someone at the display or the app. Lining the outages up against the
 operating state (1090, 1100, a defrost) in the graphs of a walk would
 test the first, without a visit to the machine.
 
+## Whether the internet's drops bring it on
+
+Dominik's guess of 2026-12-11, untested: the building's internet
+connection drops, more often at busy hours (the house's side: the iDM
+note of `~/shared/haus`), and the display, which alone of the two
+reaches the internet, for myiDM, loses the central unit when it does.
+It fits what is known: only the display's software changed with the
+rise, so `1.0-4103` may handle a drop that `1.0-4002` rode out; the
+static address did not help, the building's network itself being no
+cause; and the rate's hour, lowest after midnight and high from 16:00 to
+midnight, is that of a busy network. The web's `status` `overview` has
+`network` and `myidmInfo`, which may say whether the display is online;
+`idm-web --status` prints neither, and the redaction hides the second, so
+no capture dates a drop. Before the steps above, cheapest first:
+
+1. **A log of the connection's drops**, if the router or a host keeps
+   one, lined up against the 126 outages since 2026-11-05: nothing to
+   read on the machine. Ask Dominik where one is.
+2. **The display without the internet** for a day or two: myiDM off at
+   the display (setting 4656, `N2_MYIDM`), or its internet blocked at the
+   router with the building's network kept, then a walk for the rate.
+   Unlike step 4, the reads go on meanwhile.
+3. **The display's own view in the status log**: `idm-web --status`
+   printing `network`, and whether `myidmInfo` is empty, so the loop
+   dates every drop. A change to an executable's output, to raise with
+   Dominik first; only if 1 finds no log.
+
 Record what each step shows as a measurement in `doc/verification/` and
 what it changes in `doc/controller.md`; a fix closes this.
