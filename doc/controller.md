@@ -69,7 +69,11 @@ While one stands
   ([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
 
 It came 0.38 times a day on `1.0-4002` and about 4 times a day since
-`1.0-4103`, at a static address as at one by DHCP.
+`1.0-4103`, at a static address as at one by DHCP. The rate follows the
+hour of the day, from 1.5 a day after midnight to 6 in the late
+afternoon, and is the same while this project's tools hold a session,
+by Modbus or the web, as while none does
+([2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night](verification/2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md)).
 
 A consumer cannot take `ok` for a reading. Every float of a Modbus round
 repeating the round before raw for raw is the mark of a 20101 in the
@@ -80,7 +84,8 @@ the web's rounded strings repeat for minutes at rest.
 
 - **What drops the link**: the display's software, the cable `XS2`, a
   port, or a central unit that hangs without restarting
-  (`find-what-drops-the-link-between-display-and-central-unit`).
+  (`find-what-drops-the-link-between-display-and-central-unit`); and
+  what varies with the hour that its rate follows.
 - **Whether a channel says so**: the alarm codes 1950 to 1958 and the web's
   current notices, read during one
   (`detect-a-20101-outage-in-the-library`).
