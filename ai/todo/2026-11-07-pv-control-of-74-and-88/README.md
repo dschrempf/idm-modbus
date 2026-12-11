@@ -12,20 +12,20 @@ left is a loop fed as a meter would feed it.
 
 ## Next
 
-Steps 1 and 2 are a pair, on a sunny day or with a simulated PV. The
-overnight test of a 74 no one renews is done: the controller acts on it,
-a charge an hour after each stop at `PV006`, which is what idm-manager's
-first version waited for (`doc/verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md`).
+The overnight test of a 74 no one renews is done: the controller acts on
+it, a charge an hour after each stop at `PV006`, which is what
+idm-manager's first version waited for (`doc/verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md`).
+The clamp around the target, run on 2026-12-11 with a simulated PV, bounds
+the swing to about 15 to 20 rps but does not damp it: it met both bounds
+every 50 to 80 s at 2.0, 1.5 and 1.2 kW of PV, and settled only at the
+floor (`doc/verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md`).
 
-1. The clamp around the target: 74 as the export of a simulated PV,
-   clamped to +0.15 to +0.35, every 10 s, `PV011` at 0.1 min. The clamp of
-   ±0.1 around 0 never left its upper bound; around +0.25 it limits the
-   integral to about 65 rps a minute either way. Whether the swing of
-   2026-11-10 damps, and what PV the run holds down to. A copy of
-   `schedules/pv-clamp-0-1.toml` with the bounds moved.
-2. Lower gains, `IV017` to `IV019`, if it still swings: an EEPROM cycle at
-   the display each way.
-3. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
+1. Lower gains, `IV017` to `IV019`, now 5.0, 10.0 and 0.0: an EEPROM
+   cycle at the display each way. The same schedule,
+   `schedules/pv-clamp-0-25.toml`, so that the run compares with the one
+   of 2026-12-11; which gain and by how much is to be chosen before it.
+   Whether the swing damps at 2.0, 1.5 and 1.2 kW of PV.
+2. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
 
 Unranked: `what-ended-the-run-capped-at-1-0-before-pv006.md`.
 
@@ -46,7 +46,9 @@ The next run also tries the review's fixes and the link,
 At the end the driver writes its finals, 88 to 0 among them. Check that 88
 reads 0.0 and stop the web watch, which leaves the Fachmann level. End a
 schedule on the stop, `until = "stop"`, rather than a time, so the final
--0.5 does not end a run the controller would hold.
+-0.5 does not end a run the controller would hold; a run whose question is
+answered ends sooner by SIGTERM to the drive, since heating the store
+further only costs COP.
 
 Every run watches the request reason beside its settings,
 `idm-web HOST --watch 10 --reason --fachmann SETTING...`, so a start or
@@ -60,7 +62,7 @@ can change.
 
 - `next-run-tries-the-review-fixes-and-the-link.md`: what the next run
   watches for besides its own question.
-- `pv-hot-water-charge-on-74-untested.md`: step 3.
+- `pv-hot-water-charge-on-74-untested.md`: step 2.
 - `what-ended-the-run-capped-at-1-0-before-pv006.md`: the run at 1.0 of
   2026-11-09 ended 2.1 K below `PV006`; the time of 30 minutes is left,
   and the run that tells it.

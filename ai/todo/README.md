@@ -8,12 +8,12 @@ Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
 
-`pv-control-of-74-and-88`, in its README's order: the clamp around the
-target, on a sunny day or with a simulated PV. The overnight test of a 74
-no one renews is done, which idm-manager's first version waited for: the
-controller acts on it. The next run with `idm-drive` also tries what of
-the review's fixes and the link needs it; the hold's renewal ran on the
-machine on 2026-12-10.
+`pv-control-of-74-and-88`, in its README's order: lower gains, since the
+clamp around the target, run on 2026-12-11, bounds the swing but does not
+damp it. The overnight test of a 74 no one renews is done, which
+idm-manager's first version waited for: the controller acts on it. The
+clamp run tried most of the review's fixes and the link with `idm-drive`;
+the next run tries the rest.
 
 ## 2. Questions about the controller, reading only
 

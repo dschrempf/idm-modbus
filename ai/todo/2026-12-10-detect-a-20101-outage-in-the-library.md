@@ -47,6 +47,16 @@ causes it is open; repeated wrong entries may block the input for a while
 (note `web-backend-and-captures`), hence the stop. By 16:00 it had stayed
 the only one, and no 20101 had come.
 
+From 17:28 to 18:24 a PV run shared the machine with them, the clamp run
+of `pv-control-of-74-and-88`
+(`doc/verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md`):
+`idm-drive` as a second Modbus connection, and
+`captures/navigator-10-webwatch-20.24-2608-2026-12-11-1728.jsonl` as a
+third web session, which held the Fachmann level from 17:28:40 to
+18:24:02. So the status log reads Fachmann and notice 20005 for those
+minutes, and the PV charge, 74, 4122 and B38 move in the watches as they
+would not otherwise. No PIN was refused and no 20101 came while it ran.
+
 The freeze itself needs no new capture: the measurement of 2026-12-10
 shows it in four watches. What step 1 adds is what those did not read
 while one stood: the `current` of `notification` `overview`, which the
