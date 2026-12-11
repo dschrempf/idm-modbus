@@ -61,35 +61,48 @@ did the same, with
 `captures/navigator-10-webwatch-20.24-2608-2026-12-11-1946.jsonl`. No PIN
 was refused and no 20101 came while either ran.
 
-Checked at 22:08, after 13.6 hours: all three ran without a gap or a
-failed request, the PIN refused only at 08:33:08, and still no 20101.
-The status log names none in 792 runs, and no stretch of the Modbus
-watch held every float unchanged longer than 90 s (21:33:00 to
-21:34:30), so the replay's 120 s still keeps a margin, if a narrower one
-at night. 1950, "Alarm Code 1", read 20005 `N2_USERLEVELACTIVE` for
-exactly the two Fachmann holds, 17:28:40 to 18:24:10 and 19:47:00 to
-20:39:50, and 0 otherwise: it carries an active notice; whether it
-carries 20101 or freezes with the rest, an outage will show. 1952 to
-1958 and 1004 read 0 throughout. By each hour's rate the span expects
-2.9 outages, so none has a chance of about 0.05: unlikely, but a session
-does not change the rate
+Stopped at 22:17, after 13.75 hours, `kill -TERM` on each, with no
+20101 met. All three ran without a gap or a failed request, the PIN
+refused only at 08:33:08. That none came rests on the Modbus watch: an
+outage freezes every float for 270 to 280 s, and no stretch held every
+float unchanged longer than 90 s (21:33:00 to 21:34:30), so the replay's
+120 s keeps a margin, if a narrower one at night. The status log names
+none in 792 runs, but whether it would is what step 1 asks. By each
+hour's rate the span expects 2.9 outages, so none has a chance of about
+0.05: unlikely, but a session does not change the rate
 (`doc/verification/2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md`),
-and the outages may have become rarer of their own accord; a second day
-without one would say so.
-Fewest come after midnight, so a capture by day finds one sooner. Left
-running for another day, to be checked on the evening of 2026-12-12.
+and the outages may have become rarer of their own accord.
+
+What the captures did show: 1950, "Alarm Code 1", read 20005
+`N2_USERLEVELACTIVE` for exactly the two Fachmann holds, 17:28:40 to
+18:24:10 and 19:47:00 to 20:39:50, and 0 otherwise. It carries an active
+notice; whether it carries 20101 or freezes with the rest, an outage
+will show. 1952 to 1958 and 1004 read 0 throughout. It goes into step
+1's measurement; alone it would be a measurement of 1950, not of an
+outage.
+
+The display's log did not come: a walk at Kunde level,
+`captures/navigator-10-webapi-20.24-2608-2026-12-11-2217.json`, holds
+`notification` `overview` with its `current` alone, and every walk that
+holds the `history` ran at Fachmann (note `web-backend-and-captures`).
+The walk at Fachmann after it was not taken.
+
+## To finish step 1
 
 The freeze itself needs no new capture: the measurement of 2026-12-10
 shows it in four watches. What step 1 adds is what those did not read
 while one stood: the `current` of `notification` `overview`, which the
 display, raising 20101 itself, may report while every value freezes, and
 1950 to 1958; 1004 two of them read. Nobody needs to watch for it as it
-happens. To finish step 1:
+happens.
 
-1. One `tools/webprobe.py` walk, reading only, for the display's log,
-   whose 20101 and 20999 entries date each outage.
-2. At those times, the status log's runs, and 1950 to 1958 and 1004 in
+1. The three captures of 2026-12-11 again, by day, when outages come
+   most, until one meets a 20101.
+2. A walk at Fachmann level, `idm-web --enter-fachmann`,
+   `tools/webprobe.py` and `idm-web --leave-fachmann`, for the display's
+   log, whose 20101 and 20999 entries date each outage.
+3. At those times, the status log's runs, and 1950 to 1958 and 1004 in
    the Modbus watch. Replaying a freeze, every float of the watch and
    web 4768 unchanged for 120 s, found both outages of 2026-12-10, two
    minutes after each began, and none outside them.
-3. Stop the captures, `kill -TERM` on each, and write the measurement.
+4. Stop the captures, `kill -TERM` on each, and write the measurement.

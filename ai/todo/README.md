@@ -19,8 +19,8 @@ on the machine.
 
 1. `detect-a-20101-outage-in-the-library`, its reading step: four outages a
    day freeze every read, and idm-manager must tell one before it trusts
-   a round. The captures of 2026-12-11 run on into a second day, none yet
-   having met one.
+   a round. The captures of 2026-12-11 met no outage in 13.75 hours and
+   are stopped; they run again by day until one does.
 2. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
    could not settle it; it waits for a restart in a watch.
 
