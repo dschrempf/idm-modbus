@@ -27,3 +27,14 @@ Reading only:
    controller's translations for a notice naming a fault of it.
 3. Record it in a dated `doc/verification/`, and what 1682's `ffff` means
    in `doc/registers.md`.
+
+## Where it stands
+
+M125's control signal is setting 4782, `N2_ANALOGUE_OUTPUTS`, which
+Kunde reads. On 2026-12-11 at 08:35, with the compressor running, it read
+100.0 % where the display read -1.0 on 2026-09-20; 1682 answered `ffff`
+all the same. So the controller drives M125 now, and 1682 still gives no
+value. Step 1 runs since then: 1682 in
+`captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`, 4782 in
+`captures/navigator-10-webwatch-20.24-2608-2026-12-11-0835.jsonl`, both
+to run until the pump rests.

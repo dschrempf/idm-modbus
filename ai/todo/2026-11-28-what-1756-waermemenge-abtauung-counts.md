@@ -37,3 +37,11 @@ Reading only:
    for a day's figure per defrost.
 3. Record it in a dated `doc/verification/`, and what it settles in
    `doc/registers.md` and `doc/heat-pump.md`, "Defrost".
+
+## Where it stands
+
+Step 1 runs since 2026-12-11 at 08:31, in the watch of the todo
+`detect-a-20101-outage-in-the-library`
+(`captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`), which
+reads 1756, 1090, 4122 and 4126 every 10 s. 1756 read 73.66 kWh at its
+start, 41.65 more than on 2026-11-17.

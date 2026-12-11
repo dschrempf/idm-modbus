@@ -12,3 +12,14 @@ so `data/navigator-10-measured-ranges.tsv` gives it a minimum of 0 and
 decodes to `NoValueOr`. Search its rows in `captures/` as that
 measurement did for 4122; add a range only with that evidence, as a
 measurement of its own.
+
+## Where it stands
+
+Searched on 2026-12-11: the captures cannot settle it. No watch and no
+drive read 4124; 8 scans and 25 dumps on 20.24-1574 and 20.24-2608 did,
+none below 0, and in each 4124 equals 4122, from 0.00 to 3.40 kW, the
+scans raw for raw. That it copies 4122 is likely, but no read of 4124
+falls in a restart. The watch of 2026-12-11
+(`captures/navigator-10-watch-20.24-2608-2026-12-11-0831.jsonl`) reads
+it beside 4122, so the next restart a watch meets answers it; reading
+only, none is caused for it.
