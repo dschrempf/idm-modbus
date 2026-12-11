@@ -19,6 +19,7 @@ The kind of capture is in the name:
     navigator-10-levelprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo whether-an-entry-at-fachmann-restarts-the-sixty-minutes
     navigator-10-clockprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo set-the-controllers-clock-it-gains-half-a-second-a-day
     navigator-10-show-SOFTWARE-YYYY-MM-DD-HHMM.txt        idm-web HOST --show SETTING...
+    navigator-10-status-SOFTWARE-YYYY-MM-DD-HHMM.log      idm-web HOST --status, repeated, each run after a line `=== TIME`
     navigator-10-write-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-write HOST ADDRESS VALUE, or tools/drivepv.py
     navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-drive HOST SCHEDULE
 
