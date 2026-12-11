@@ -52,10 +52,10 @@ of `pv-control-of-74-and-88`
 (`doc/verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md`):
 `idm-drive` as a second Modbus connection, and
 `captures/navigator-10-webwatch-20.24-2608-2026-12-11-1728.jsonl` as a
-third web session, which held the Fachmann level from 17:28:40 to
-18:24:02. So the status log reads Fachmann and notice 20005 for those
-minutes, and the PV charge, 74, 4122 and B38 move in the watches as they
-would not otherwise. The run with `IV017` at 1.0, from 19:47 to 20:39
+third web session, which held the installer level from 17:28:40 to
+18:24:02. So the status log reads the installer level and notice 20005 for
+those minutes, and the PV charge, 74, 4122 and B38 move in the watches as
+they would not otherwise. The run with `IV017` at 1.0, from 19:47 to 20:39
 (`doc/verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md`),
 did the same, with
 `captures/navigator-10-webwatch-20.24-2608-2026-12-11-1946.jsonl`. No PIN
@@ -64,7 +64,7 @@ was refused and no 20101 came while either ran.
 Stopped at 22:17, after 13.75 hours, `kill -TERM` on each, with no
 20101 met. All three ran without a gap or a failed request, the PIN
 refused only at 08:33:08. The display's log confirms it: a walk at
-Fachmann level,
+installer level,
 `captures/navigator-10-webapi-20.24-2608-2026-12-11-2245.json`, dates the
 last 20101 at 06:38:44, before the captures began, and the three before
 it at 18:38:41 and 22:40:20 on 2026-12-10 and 03:23:41, none since until
@@ -80,15 +80,15 @@ and they have not become rarer: the night before brought three, at the
 hours they come least.
 
 What the captures did show: 1950, "Alarm Code 1", read 20005
-`N2_USERLEVELACTIVE` for exactly the two Fachmann holds, 17:28:40 to
+`N2_USERLEVELACTIVE` for exactly the two installer holds, 17:28:40 to
 18:24:10 and 19:47:00 to 20:39:50, and 0 otherwise. It carries an active
 notice; whether it carries 20101 or freezes with the rest, an outage
 will show. 1952 to 1958 and 1004 read 0 throughout. It goes into step
 1's measurement; alone it would be a measurement of 1950, not of an
 outage.
 
-The display's log comes only in a walk at Fachmann level: the walk at
-Kunde before it,
+The display's log comes only in a walk at installer level: the walk at
+customer level before it,
 `captures/navigator-10-webapi-20.24-2608-2026-12-11-2217.json`, holds
 `notification` `overview` with its `current` alone (note
 `web-backend-and-captures`).

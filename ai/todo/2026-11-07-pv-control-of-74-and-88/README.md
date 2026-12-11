@@ -53,7 +53,7 @@ Unranked: `what-ended-the-run-capped-at-1-0-before-pv006.md`.
 - 88 reads 0.0.
 
 At the end the driver writes its finals, 88 to 0 among them. Check that 88
-reads 0.0 and stop the web watch, which leaves the Fachmann level. End a
+reads 0.0 and stop the web watch, which leaves the installer level. End a
 schedule on the stop, `until = "stop"`, rather than a time, so the final
 -0.5 does not end a run the controller would hold; a run whose question is
 answered ends sooner by SIGTERM to the drive, since heating the store
@@ -63,7 +63,7 @@ Every run watches the request reason beside its settings,
 `idm-web HOST --watch 10 --reason --installer SETTING...`, so a start or
 stop reads as PV's or a circuit's. The settings always include 4768
 `N2_SENSORS`, 5888 `N2_EVR_OVERVIEW` and 6245 `N2_MODULATION_OVERVIEW`, the
-refrigerant circuit and the inverter, 5888 and 6245 at Fachmann level only:
+refrigerant circuit and the inverter, 5888 and 6245 at installer level only:
 a run reads them live, not from a graph, since a graph is edited by hand and
 can change.
 

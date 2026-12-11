@@ -22,7 +22,7 @@ does after, to `PV005`. Not known on this machine:
 
 After the store charge questions on 74 are settled:
 
-1. Read the PV menu at Fachmann level; set `PV002` to Yes, at one EEPROM
+1. Read the PV menu at installer level; set `PV002` to Yes, at one EEPROM
    cycle, and note `PV005`.
 2. With the tank below `PV005`, write a surplus above the page's hot water
    threshold every minute, then stop writing once the charge runs. Watch
