@@ -43,4 +43,20 @@ Of its first four runs, the one at 08:33:08 had the PIN refused,
 `{"authorized":false}`, with the right PIN, while the webwatch held a
 session; the runs before and after it entered. Whether a second session
 causes it is open; repeated wrong entries may block the input for a while
-(note `web-backend-and-captures`), hence the stop.
+(note `web-backend-and-captures`), hence the stop. By 16:00 it had stayed
+the only one, and no 20101 had come.
+
+The freeze itself needs no new capture: the measurement of 2026-12-10
+shows it in four watches. What step 1 adds is what those did not read
+while one stood: the `current` of `notification` `overview`, which the
+display, raising 20101 itself, may report while every value freezes, and
+1950 to 1958; 1004 two of them read. Nobody needs to watch for it as it
+happens. To finish step 1:
+
+1. One `tools/webprobe.py` walk, reading only, for the display's log,
+   whose 20101 and 20999 entries date each outage.
+2. At those times, the status log's runs, and 1950 to 1958 and 1004 in
+   the Modbus watch. Replaying a freeze, every float of the watch and
+   web 4768 unchanged for 120 s, found both outages of 2026-12-10, two
+   minutes after each began, and none outside them.
+3. Stop the captures, `kill -TERM` on each, and write the measurement.
