@@ -58,6 +58,12 @@ While one stands
 - **Modbus and the web answer every request as before it**, raw for raw
   and byte for byte, with status `ok` and no error. 1004 reads 0. A read
   is the reading of the moment the outage began.
+- **Both channels say so.** 1952, "Alarm Code 2", reads 20101 from
+  within 20 s of the start to the end, while the floats stand still; the
+  web's current notices list 20101 `N2_ZENOTCONN`, its status's clock
+  stops at the start, and a setting the central unit holds, the PV
+  menu's gains, answers that it is not accessible
+  ([2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice](verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md)).
 - **The graphs record nothing.** Their points resume once it ends.
 - **It lasts 270 to 280 s** on display software `1.0-4103`, about half a
   minute on `1.0-4002`. The log's end of the notice is not the outage's.
@@ -67,6 +73,9 @@ While one stands
   outage ended it is open. The next start, 60 minutes after the store would
   have reached `PV006`, fits a stop at `PV006`
   ([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
+  Another ran on through one that began with its start, at 79 rps when
+  the reads moved again
+  ([2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would](verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md)).
 
 It came 0.38 times a day on `1.0-4002` and about 4 times a day since
 `1.0-4103`, at a static address as at one by DHCP. It is the same while
@@ -89,11 +98,17 @@ Being on does not bring outages, though: none came from 2026-12-11
 computer on, where its rate gives 6.0, and 22.6 of those with three
 captures of ours running
 ([2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on](verification/2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on.md)).
+Nor do our captures keep them away: the next came on 2026-12-12 at
+18:30:22, 9.3 hours into them
+([2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice](verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md)).
 
-A consumer cannot take `ok` for a reading. Every float of a Modbus round
-repeating the round before raw for raw is the mark of a 20101 in the
-watches read; a single temperature repeats now and then outside one, and
-the web's rounded strings repeat for minutes at rest.
+A consumer cannot take `ok` for a reading, but it can read 1950 to 1958
+beside it: 1952 named the one outage read there
+([2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice](verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md)).
+Every float of a Modbus round repeating the round before raw for raw is
+the mark of a 20101 in the watches read too; a single temperature repeats
+now and then outside one, and the web's rounded strings repeat for
+minutes at rest.
 
 ## Open
 
@@ -103,11 +118,11 @@ the web's rounded strings repeat for minutes at rest.
   how the computer that is on in every outage brings it on, by its
   traffic on the building's network, to the internet, by the display's
   connection to myiDM, which it carries, or by something switched with
-  it; and why none came after 06:38 on 2026-12-11, whether our captures
-  kept them away or something else changed.
-- **Whether a channel says so**: the alarm codes 1950 to 1958 and the web's
-  current notices, read during one
+  it; and why none came from 06:38 on 2026-12-11 to 18:30 on
+  2026-12-12, 35.9 hours, with our captures running and without.
+- **Whether 1952 says so in every outage**, or whichever alarm code is
+  free, since 1950 held 20005 in the one read
   (`detect-a-20101-outage-in-the-library`).
-- **Whether an outage ends a PV run**, and whether a write during one
-  reaches the central unit.
+- **Whether an outage ends a PV run**, which one did not, and whether a
+  write during one reaches the central unit.
 - **What the uPC is**, and where it sits.
