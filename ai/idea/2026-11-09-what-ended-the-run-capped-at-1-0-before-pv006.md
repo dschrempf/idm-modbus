@@ -7,7 +7,10 @@ request, `info` 33 to 0, before the compressor stopped, with B38 at
 37.9 °C, 2.1 K below `PV006`, and no error, lock or defrost
 (`doc/verification/2026-11-09-power-limit-held-at-1-0.md`). The run on 1.5
 of 2026-11-08 went on to B38 at 40.00 °C. A consumer holding a long low
-run needs to know what ends it.
+run by 4108 needs to know what ends it; none does yet, since idm-manager's
+first version holds a run by 74, which held one at the floor for 77
+minutes, to `PV006`. Moved here from `pv-control-of-74-and-88` on
+2026-12-12, when nothing waited on it.
 
 ## Candidates
 

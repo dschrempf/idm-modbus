@@ -20,11 +20,12 @@ does after, to `PV005`. Not known on this machine:
 
 ## How we might solve it
 
-After the store charge questions on 74 are settled:
-
 1. Read the PV menu at installer level; set `PV002` to Yes, at one EEPROM
    cycle, and note `PV005`.
-2. With the tank below `PV005`, write a surplus above the page's hot water
-   threshold every minute, then stop writing once the charge runs. Watch
-   1090, 1100, 4122, B48, B41 and the page.
-3. Record it in a dated `doc/`, and restore `PV002`.
+2. With the tank below `PV005`, a schedule for `idm-drive`: a constant
+   surplus above the page's hot water threshold `until = "start"` and on
+   to `after-start = 720`, past the start program, so the draw is read
+   first; then -0.5 `until = "stop"`, which tests 812184's claim that the
+   charge runs to its end. Watch 1090, 1100, 4122, 1014 B48, 1012 B41 and 1032, and
+   the page with the web watch of every run.
+3. Record it in `doc/verification/`, and restore `PV002`.
