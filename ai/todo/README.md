@@ -27,8 +27,6 @@ its question does, as on 2026-12-12.
 2. `whether-a-write-during-a-20101-reaches-the-central-unit`: a write of
    4108 in an outage, once one can be told while it stands; it waits for
    an outage, and the flag may serve it.
-3. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
-   could not settle it; it waits for a restart in a watch.
 
 ## 3. Writes beyond PV
 

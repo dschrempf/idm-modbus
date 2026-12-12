@@ -117,10 +117,10 @@ one, is `data/navigator-10-measured-ranges.tsv`: address, minimum, maximum,
 and the document in `doc/verification/` holding the evidence. A maximum of
 `Infinity` states none, since `Range` holds both bounds. 4122 reads 0 to
 `Infinity`, so its -1.0, seen only in a restart, decodes to `NoValue` for
-every consumer. The script refuses an address the table lacks, a bound that
-is no number, a minimum above the maximum, evidence that is no file, a range
-reaching beyond the manual's, and one that leaves out a labeled code. 4124,
-the Smartfox's draw, likely asks the same and has no row yet.
+every consumer; so do 4124's. The script refuses an address the table
+lacks, a bound that is no number, a minimum above the maximum, evidence that
+is no file, a range reaching beyond the manual's, and one that leaves out a
+labeled code.
 
 ## Software
 
