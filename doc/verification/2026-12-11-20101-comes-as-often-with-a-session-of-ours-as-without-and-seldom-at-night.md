@@ -9,6 +9,11 @@ allowed for: a session neither keeps the display connected to the central
 unit nor brings an outage on. The hour does matter: from midnight to
 04:00 the rate is a quarter of the afternoon's.
 
+**Note.** The hour is mostly a computer's: outages come only while a
+certain computer on the building's network is on, and while it is on, the
+night's rate is close to the day's
+([2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on](2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on.md)).
+
 ## What was read
 
 - **The display's log**, the `history` of `notification` `overview`, in
