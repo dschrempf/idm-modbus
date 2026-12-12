@@ -21,11 +21,13 @@ its question does, as on 2026-12-12.
 
 ## 2. Questions about the controller, reading only
 
-1. `detect-a-20101-outage-in-the-library`, its design step: 1952 read
-   20101 through the outage of 2026-12-12 18:30, which came with the
-   captures running, and idm-manager must tell an outage before it
-   trusts a round.
-2. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
+1. `flag-a-round-read-during-a-20101`, its design first: 1952 read
+   20101 through the outage of 2026-12-12 18:30, and idm-manager must
+   tell an outage before it trusts a round.
+2. `whether-a-write-during-a-20101-reaches-the-central-unit`: a write of
+   4108 in an outage, once one can be told while it stands; it waits for
+   an outage, and the flag may serve it.
+3. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
    could not settle it; it waits for a restart in a watch.
 
 ## 3. Writes beyond PV

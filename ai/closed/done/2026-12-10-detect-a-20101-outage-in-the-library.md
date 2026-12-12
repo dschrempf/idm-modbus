@@ -140,17 +140,20 @@ Step 1 is done
 1952, "Alarm Code 2", read 20101 from within 20 s of the start to the
 end, 1950 holding the 20005 of the PV run's installer level; the
 status's current notices listed 20101 and its clock stood at the start;
-the PV menu's gains answered "not accessible". The units stop at 22:15
-as set.
+the PV menu's gains answered "not accessible". The units were stopped
+at 20:42, `systemctl --user stop`, before the 22:15 they were set to.
 
-## Next
+## Outcome, 2026-12-12
 
-1. **Step 2, the design**, to raise before building: a round in which
-   any of 1950 to 1958 reads 20101 is one in an outage, which covers
-   1952 and whichever slot is free. Whether every outage lands in one,
-   one outage cannot tell; the Modbus watch of 1950 to 1958 alone, without
-   the web captures, would add outages at little cost.
-2. **Step 3**, a write during an outage: the PV run wrote 74 28 times
-   during this one, and ran at 79 rps when the reads moved again, which
-   does not tell whether the writes reached the central unit. With 1952
-   to tell an outage live, a write of 4108 in one is now possible.
+Done: its question, what tells an outage while it stands, is answered.
+1952 read 20101 through the one met, and the web's current notices
+listed it; no round needs comparing with the one before. The captures
+were stopped at 20:42. What caused the outage is not this note's
+question but `find-what-drops-the-link-between-display-and-central-unit`'s.
+
+What was left goes on in two todos of its own:
+
+- `flag-a-round-read-during-a-20101`, step 2: the library says that a
+  round was read in an outage, by 1950 to 1958, its design raised with
+  Dominik before building.
+- `whether-a-write-during-a-20101-reaches-the-central-unit`, step 3.
