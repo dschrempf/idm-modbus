@@ -93,6 +93,26 @@ customer level before it,
 `notification` `overview` with its `current` alone (note
 `web-backend-and-captures`).
 
+On 2026-12-12 at 09:13 the three captures started again, as transient
+user units of systemd, so that they outlive the session that started them,
+each stopped by SIGTERM at 22:15 (`RuntimeMaxSec`):
+
+- `idm-20101-watch`:
+  `captures/navigator-10-watch-20.24-2608-2026-12-12-0913.jsonl`, the
+  addresses of 2026-12-11;
+- `idm-20101-webwatch`:
+  `captures/navigator-10-webwatch-20.24-2608-2026-12-12-0913.jsonl`,
+  `--watch 30 --reason 4768 4782 4789`;
+- `idm-20101-status`:
+  `captures/navigator-10-status-20.24-2608-2026-12-12-0913.log`, which
+  exits after two refused PINs in a row.
+
+`systemctl --user status 'idm-20101-*'` shows whether they still run, and
+`systemctl --user stop 'idm-20101-*'` stops them sooner. They run the
+binaries of `dist-newstyle` as built at 09:13; a rebuild does not touch
+the running processes. They do not survive a logout: the user does not
+linger.
+
 ## To finish step 1
 
 The freeze itself needs no new capture: the measurement of 2026-12-10

@@ -48,6 +48,30 @@ someone at the display or the app. Lining the outages up against the
 operating state (1090, 1100, a defrost) in the graphs of a walk would
 test the first, without a visit to the machine.
 
+## A computer is on in every outage
+
+Found on 2026-12-12
+(`doc/verification/2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on.md`;
+the house's note names the computer, this repository does not): since
+2026-11-16, where the computer's journal begins, all 98 outages came
+while it was on, none in its 4.3 days off, a chance of 10⁻⁶·⁶ within
+each hour. With it on, the night brings about the day's rate, so the
+hour above is mostly its off-time, and the internet's busy hours no
+longer support the guess below by themselves. Weekends bring slightly
+more, within chance (0.13). It presumably ran before 2026-11-05 too, so
+the display's `1.0-4103` and the computer together, not the computer
+alone.
+
+This puts a step before all others. Dominik wants an outage captured first
+(`detect-a-20101-outage-in-the-library`); after that:
+
+1. **What the computer does on the network** all day: ask Dominik before
+   reading anything there but its boot list, which he allowed.
+2. **Its network cable out for a day**, with the captures running: at
+   about five a day, a day without one has a chance under 0.01.
+3. **The computer on with the local network but without the internet**,
+   to tell its local traffic from its internet traffic, if 2 stops them.
+
 ## Whether the internet's drops bring it on
 
 Dominik's guess of 2026-12-11, untested: the building's internet
