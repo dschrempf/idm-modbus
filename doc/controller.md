@@ -78,6 +78,17 @@ since 2026-11-16, 98 while it was on, about 5 a day by night as by day,
 and none in the 4.3 days it was off, a chance of 10⁻⁶·⁶; the rate's
 fall after midnight is mostly that computer's off-time
 ([2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on](verification/2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on.md)).
+The display's connection to myiDM depends on the same computer: 20017
+`N2_MYIDM_NO_CONNECTION` comes 61 minutes after each of its shutdowns
+and ends one to three minutes after it boots, so its on-time and the
+display's myiDM connection are almost the same span; the hour between
+them brought no 20101 in 15 nights, a chance of 0.04 to 0.08
+([2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots](verification/2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots.md)).
+Being on does not bring outages, though: none came from 2026-12-11
+06:38 to the walk of 2026-12-12 18:04, 28.8 hours of them with the
+computer on, where its rate gives 6.0, and 22.6 of those with three
+captures of ours running
+([2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on](verification/2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on.md)).
 
 A consumer cannot take `ok` for a reading. Every float of a Modbus round
 repeating the round before raw for raw is the mark of a 20101 in the
@@ -90,8 +101,10 @@ the web's rounded strings repeat for minutes at rest.
   port, or a central unit that hangs without restarting
   (`find-what-drops-the-link-between-display-and-central-unit`); and
   how the computer that is on in every outage brings it on, by its
-  traffic on the building's network, to the internet, or by something
-  switched with it.
+  traffic on the building's network, to the internet, by the display's
+  connection to myiDM, which it carries, or by something switched with
+  it; and why none came after 06:38 on 2026-12-11, whether our captures
+  kept them away or something else changed.
 - **Whether a channel says so**: the alarm codes 1950 to 1958 and the web's
   current notices, read during one
   (`detect-a-20101-outage-in-the-library`).
