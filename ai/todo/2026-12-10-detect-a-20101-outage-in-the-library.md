@@ -113,6 +113,33 @@ binaries of `dist-newstyle` as built at 09:13; a rebuild does not touch
 the running processes. They do not survive a logout: the user does not
 linger.
 
+By the walk at installer level at 18:04
+(`captures/navigator-10-webapi-20.24-2608-2026-12-12-1804.json`), they
+had met none either, and nor had the hours without them: the log holds
+no 20101 after 2026-12-11 06:38:44, 35.4 hours, 28.8 of them with the
+computer of `find-what-drops-the-link-between-display-and-central-unit`
+on, where its rate gives 6.0
+(`doc/verification/2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on.md`).
+The notice of the morning was 20017 `N2_MYIDM_NO_CONNECTION`, 01:22 to
+06:58, which follows that computer's shutdown by an hour
+(`doc/verification/2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots.md`).
+Our captures ran for 22.6 of the 28.8 hours and began two hours after
+the last outage, so whether they keep outages away is the question
+now, before more of the same: the 6.2 hours without them would bring
+none with a chance of 0.27.
+
+## Next
+
+1. **A day without our captures**, the units stopped at 22:15 as set,
+   and nothing of ours connected until a walk at installer level the
+   evening after: outages back says the captures keep them away, the new
+   web login every minute first among them, since no earlier session
+   that left the rate alone had one; none says something else changed
+   about 06:38 on 2026-12-11.
+2. If they come back, the captures again without the status loop, to
+   tell the loop from the watches; then "To finish step 1", below, with
+   the captures that let outages come.
+
 ## To finish step 1
 
 The freeze itself needs no new capture: the measurement of 2026-12-10
