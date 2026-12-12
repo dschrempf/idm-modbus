@@ -312,8 +312,7 @@ not measured.
   does not hold, and why 0 held one run and ended another.
 - **What ended the run capped at 1.0** before `PV006`
   (`what-ended-the-run-capped-at-1-0-before-pv006`).
-- **Whether 88 weighs in the start or the stop**
-  (`pv-control-of-74-and-88`).
+- **Whether 88 weighs in the start or the stop.**
 - **4108 beyond what was measured**: whether a limit below 1.0 holds off a
   start, and what 4108 does outside a PV run.
 - **What `SSYSPV030`'s five hours do** to a 74 no one renews: the run
