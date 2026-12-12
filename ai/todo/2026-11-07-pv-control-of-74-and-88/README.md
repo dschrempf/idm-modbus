@@ -30,14 +30,16 @@ Read as an integral behind a dead time of 12 to 20 s, the loop's
 crossover at 1.0 is about 1/(2·dead time), the usual tuning for such a
 loop, and at 5.0 beyond its limit of stability, which fits both runs.
 
-1. `IV018` changed alone, `IV017` at 1.0: whether `IV018` is a gain or
-   a reset time, which the 6 to 13 times by which the rate fell when
-   `IV017` fell 5 times does not settle. Double it, 10 to 20, and read
-   the rate at a clamp bound: halved, a reset time; doubled, a gain.
-   An EEPROM cycle at the display each way for each of the two.
-2. Without the clamp, `IV017` at 1.0: whether it settles too, which a
+`IV018` is a reset time: doubled to 20 with `IV017` at 1.0, it halved the
+integral's rate at a clamp bound, 0.50 to 0.59 times, and the loop still
+settled, twice as slow to follow a step
+(`doc/verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md`).
+Their units, and why `IV017` slowed the rate more than in proportion, are
+open, and no run here needs them.
+
+1. Without the clamp, `IV017` at 1.0: whether it settles too, which a
    consumer that writes the export as measured needs.
-3. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
+2. A PV hot water charge, `pv-hot-water-charge-on-74-untested.md`.
 
 Unranked: `what-ended-the-run-capped-at-1-0-before-pv006.md`.
 
@@ -69,7 +71,7 @@ can change.
 
 ## Files
 
-- `pv-hot-water-charge-on-74-untested.md`: step 3.
+- `pv-hot-water-charge-on-74-untested.md`: step 2.
 - `what-ended-the-run-capped-at-1-0-before-pv006.md`: the run at 1.0 of
   2026-11-09 ended 2.1 K below `PV006`; the time of 30 minutes is left,
   and the run that tells it.
@@ -80,8 +82,9 @@ can change.
   reported in evcc-io/evcc#19002.
 - `todo/README.md`: where this folder stands among the other todos.
 - `idm-drive-replaces-drivepv`, done: `idm-drive` drives every run.
-- `idm-drive-takes-a-new-value-without-ending-the-run`, an idea: a run
-  steered by hand, as on 2026-11-11, without a drive per step; no step here
+- `idm-drive-takes-a-new-value-without-ending-the-run`, a todo: a run
+  steered by hand, as on 2026-11-11, without a drive per step, and a run
+  held at a chosen power once its question is answered; no step here
   needs it.
 - `controller-behavior-when-glt-values-stop-unknown`, an idea: the question
   of the overnight test for every register a building management system writes.

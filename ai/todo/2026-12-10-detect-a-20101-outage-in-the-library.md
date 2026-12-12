@@ -128,34 +128,29 @@ the last outage, so whether they keep outages away is the question
 now, before more of the same: the 6.2 hours without them would bring
 none with a chance of 0.27.
 
+An outage came at 18:30:22, 9.3 hours into them, and a PV run of
+`pv-control-of-74-and-88` beside them met it at its start; a walk at
+installer level at 20:22
+(`captures/navigator-10-webapi-20.24-2608-2026-12-12-2022.json`) dates
+it to 18:34:55. So the captures do not keep outages away, and the day
+without them is moot.
+
+Step 1 is done
+(`doc/verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md`):
+1952, "Alarm Code 2", read 20101 from within 20 s of the start to the
+end, 1950 holding the 20005 of the PV run's installer level; the
+status's current notices listed 20101 and its clock stood at the start;
+the PV menu's gains answered "not accessible". The units stop at 22:15
+as set.
+
 ## Next
 
-1. **A day without our captures**, the units stopped at 22:15 as set,
-   and nothing of ours connected until a walk at installer level the
-   evening after: outages back says the captures keep them away, the new
-   web login every minute first among them, since no earlier session
-   that left the rate alone had one; none says something else changed
-   about 06:38 on 2026-12-11.
-2. If they come back, the captures again without the status loop, to
-   tell the loop from the watches; then "To finish step 1", below, with
-   the captures that let outages come.
-
-## To finish step 1
-
-The freeze itself needs no new capture: the measurement of 2026-12-10
-shows it in four watches. What step 1 adds is what those did not read
-while one stood: the `current` of `notification` `overview`, which the
-display, raising 20101 itself, may report while every value freezes, and
-1950 to 1958; 1004 two of them read. Nobody needs to watch for it as it
-happens.
-
-1. The three captures of 2026-12-11 again, by day, when outages come
-   most, until one meets a 20101.
-2. A walk at installer level, `idm-web --enter-installer`,
-   `tools/webprobe.py` and `idm-web --leave-installer`, for the display's
-   log, whose 20101 and 20999 entries date each outage.
-3. At those times, the status log's runs, and 1950 to 1958 and 1004 in
-   the Modbus watch. Replaying a freeze, every float of the watch and
-   web 4768 unchanged for 120 s, found both outages of 2026-12-10, two
-   minutes after each began, and none outside them.
-4. Stop the captures, `kill -TERM` on each, and write the measurement.
+1. **Step 2, the design**, to raise before building: a round in which
+   any of 1950 to 1958 reads 20101 is one in an outage, which covers
+   1952 and whichever slot is free. Whether every outage lands in one,
+   one outage cannot tell; the Modbus watch of 1950 to 1958 alone, without
+   the web captures, would add outages at little cost.
+2. **Step 3**, a write during an outage: the PV run wrote 74 28 times
+   during this one, and ran at 79 rps when the reads moved again, which
+   does not tell whether the writes reached the central unit. With 1952
+   to tell an outage live, a write of 4108 in one is now possible.

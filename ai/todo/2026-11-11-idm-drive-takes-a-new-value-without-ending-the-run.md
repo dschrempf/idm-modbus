@@ -1,11 +1,16 @@
 # `idm-drive` takes a new value without ending the run
 
-An idea since 2026-12-05: the runs `pv-control-of-74-and-88` plans are
-fixed schedules, and none needs steering by hand. D5, `Drive` for a
-service, of `what-idm-manager-needs-from-the-library` builds the library
-half; it makes the steerable driver interface and leaves a schedule the
-measurement, which answers the first question below for the library but
-not for this executable.
+A todo since 2026-12-12, an idea from 2026-12-05 to then. On 2026-12-12 a
+PV run, its question answered, ran on at 1.0 kW for the heat, and the draw
+could not be changed without ending it: the finals stop the run, and the
+next start waits 30 to 60 minutes. Holding a chosen power is a feature in
+its own right, not only a way to steer a measurement.
+
+D5, `Drive` for a service, of `what-idm-manager-needs-from-the-library`
+builds the library half; it makes the steerable driver interface and
+leaves a schedule the measurement, which answers the first question below
+for the library but not for this executable. The questions below are
+raised with a recommendation before anything is built.
 
 ## The problem
 

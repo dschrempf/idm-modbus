@@ -8,20 +8,23 @@ Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
 
-`pv-control-of-74-and-88`, in its README's order: `IV018` changed alone,
-since `IV017` at 1.0 settles the clamped loop of 2026-12-11 but the form
-of the two gains is open. The overnight test of a 74 no one renews is
+`pv-control-of-74-and-88`, in its README's order: the loop without the
+clamp, `IV017` at 1.0, since with the clamp it settles and `IV018` is
+known now to be a reset time. The overnight test of a 74 no one renews is
 done, which idm-manager's first version waited for: the controller acts
 on it. The review's fixes and the link have been tried with `idm-drive`
 on the machine.
 
+`idm-drive-takes-a-new-value-without-ending-the-run` beside it, built
+between runs: no run waits on it, but a run held at a chosen power after
+its question does, as on 2026-12-12.
+
 ## 2. Questions about the controller, reading only
 
-1. `detect-a-20101-outage-in-the-library`, its reading step: four outages a
-   day freeze every read, and idm-manager must tell one before it trusts
-   a round. No outage has come since 2026-12-11 06:38, 22.6 hours of
-   captures among the hours without one; a day without the captures
-   comes first, to tell whether they keep outages away.
+1. `detect-a-20101-outage-in-the-library`, its design step: 1952 read
+   20101 through the outage of 2026-12-12 18:30, which came with the
+   captures running, and idm-manager must tell an outage before it
+   trusts a round.
 2. `whether-4124-reads-minus-one-in-a-restart-as-4122-does`: the captures
    could not settle it; it waits for a restart in a watch.
 
