@@ -22,6 +22,7 @@ The kind of capture is in the name:
     navigator-10-status-SOFTWARE-YYYY-MM-DD-HHMM.log      idm-web HOST --status, repeated, each run after a line `=== TIME`
     navigator-10-write-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-write HOST ADDRESS VALUE, or tools/drivepv.py
     navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-drive HOST SCHEDULE
+    host-boots-YYYY-MM-DD-HHMM.json                       journalctl --list-boots -o json, on a computer on the building's network
 
 The time is the local minute the capture started. `SOFTWARE` is the
 controller's software as `doc/software-versions.md` spells it, `20.24-2608`.
@@ -125,6 +126,11 @@ A `drive` capture is what `idm-drive` printed: a line per read, as a
 `watch` has it, and a line per event, with an `event` field, `begin` first,
 with the pid and the schedule's text, and `end` last, with why the run
 ended. `IDM.Navigator.Schedule.Log` says which lines a round leaves.
+
+A `host-boots` capture is not the controller's: it is the boot list of a
+computer on the building's network, read on that computer, which dates
+when it was on. Each boot has `first_entry` and `last_entry`, its
+journal's first and last entry in microseconds since 1970, UTC.
 
 A `webui` capture is a directory of the web interface's own files, as the
 controller serves them over HTTP on port 80, each at its path on the server
