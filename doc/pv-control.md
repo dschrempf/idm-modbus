@@ -87,11 +87,15 @@ hold it off ([below](#the-power-limit-at-4108)).
 The help texts name a PID controller per mode, `N2_CA20PV_PID_HEAT_Y`,
 `…_PRIO_Y` and `…_COOL_Y`, and a target consumption, `N2_PV_POWERTARGET`.
 The PV menu at installer level holds one set of gains, `IV017` to `IV019`;
-with D at 0 it is a PI controller. Whether `IV018` is a gain or a reset
-time, and the units of either, no source states. `IV017` scales the
-integral: from 5.0 to 1.0 it slowed the speed's rate 6 to 13 times, more
-than either form gives, and no step of the speed answered a step at 74
+with D at 0 it is a PI controller. `IV018` is a reset time: doubled from
+10 to 20, it slowed the speed's rate at a bound to 0.50 to 0.59 times
+([2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would](verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md)).
+`IV017` scales the integral too: from 5.0 to 1.0 it slowed the rate 6 to
+13 times, more than in proportion, though between runs a month apart
 ([2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0](verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md)).
+No source states the units of either, and no step of the speed answered
+a step at 74, the proportional term a PI controller has, at either
+setting.
 
 The runs read as such a controller on the error "mean of 74 over `PV011`
 less 0.25 kW", bounded by the heating floor, 24 rps, and the top, 120 rps,
@@ -145,6 +149,8 @@ which is `IV002` at its 100 %
   and 1.0 kW of PV, the speed within 2 to 5 rps at each; a step of the PV
   took 1 to 1.5 minutes to follow
   ([2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0](verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md)).
+  With `IV018` at 20 as well it settles too, and takes twice as long
+  ([2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would](verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md)).
 - **How long the top holds once the mean falls below the target varies**:
   20 s, 10 s and 100 s in three runs, and a mean of 0 held 120
   rps for three minutes
@@ -175,6 +181,7 @@ The stops measured:
 | [2026-12-10](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)                  | 19 and 20 min | 96, `IV002` | 1.2, written once                      | the store at `PV006`, twice                 |
 | [2026-12-11](verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md) | 52 min 53 s   | floor       | +0.15 to +0.35                         | -0.5, the finals, store 2.6 K below `PV006` |
 | [2026-12-11, `IV017` 1.0](verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md)       | 31 min 54 s   | 25          | +0.15 to +0.35                         | -0.5, the finals, store 2.5 K below `PV006` |
+| [2026-12-12, `IV018` 20](verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md)         | 108 min 39 s  | floor       | +0.15 to +0.35                         | the store at `PV006`                        |
 
 What they show:
 
@@ -297,7 +304,7 @@ not measured.
   ±0.1 around +0.25 settles it; whether it settles without the clamp, and
   whether the target is the same with `PV011` at 2.0 min.
 - **What made the speed fall** 12 rps in 20 s at 2.0 kW, with nothing
-  written to call for it.
+  written to call for it, twice, each about 9 minutes after the start.
 - **Why the start program's speed held 8 minutes** at +0.1 and about 4 at
   +0.8.
 - **How long the top holds** once the mean falls below the target.
@@ -319,8 +326,11 @@ not measured.
   inside a 20101, with 74 unchanged; the next start, 60 minutes after the
   moment the store reached `PV006`, fits a stop at `PV006`
   ([controller.md](controller.md#20101-the-display-loses-the-central-unit)).
+  Another ran on through one that began with its start
+  ([2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would](verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md)).
 - **What the Smartfox writes to 74**, which no source documents.
-- **The form of `IV017` and `IV018`**, which a run with `IV018` changed
-  alone would tell, and whether the target of +0.25 is
-  `N2_PV_POWERTARGET`; an installer-level walk during a run, searched for
-  `CA20PV` and `POWERTARGET`, would show whether a page lists them.
+- **The units of `IV017` and `IV018`**, why `IV017` slows the integral
+  more than in proportion, and why no proportional step shows; and
+  whether the target of +0.25 is `N2_PV_POWERTARGET`; an installer-level
+  walk during a run, searched for `CA20PV` and `POWERTARGET`, would show
+  whether a page lists them.
