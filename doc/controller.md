@@ -122,7 +122,8 @@ minutes at rest.
   2026-12-12, 35.9 hours, with our captures running and without.
 - **Whether 1952 says so in every outage**, or whichever alarm code is
   free, since 1950 held 20005 in the one read
-  (`detect-a-20101-outage-in-the-library`).
+  (`flag-a-round-read-during-a-20101`).
 - **Whether an outage ends a PV run**, which one did not, and whether a
-  write during one reaches the central unit.
+  write during one reaches the central unit
+  (`whether-a-write-during-a-20101-reaches-the-central-unit`).
 - **What the uPC is**, and where it sits.
