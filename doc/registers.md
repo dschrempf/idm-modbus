@@ -127,6 +127,15 @@ The manual prints no range for it, so
 `data/navigator-10-measured-ranges.tsv`, written by hand, states 0 with no
 maximum, and `decode` reads -1.0 as `NoValue`.
 
+### 4124
+
+`Elektr. Gesamtleist. Wärmepumpe (Smartfox)` equals 4122 in every scan and
+dump, and in a watch but for a step of the draw between the two reads. In
+a restart it reads -1.0 in the same reads as 4122, and below 0 never
+otherwise, so its range too is 0 with no maximum, and `decode` reads -1.0
+as `NoValue`
+([2026-12-12-4124-reads-below-0-only-in-a-restart-as-4122-does](verification/2026-12-12-4124-reads-below-0-only-in-a-restart-as-4122-does.md)).
+
 ### 4126 and 1790
 
 4126, `thermische Leistung (basierend auf Durchflusssensor)`, is computed

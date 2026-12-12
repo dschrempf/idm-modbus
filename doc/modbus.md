@@ -59,7 +59,7 @@ Where a sentinel could be a reading, the documented range decides:
   `NoValue` only where a documented range excludes it, and `NoValueOr`, no
   value or -1, elsewhere ([2026-09-19-scan](verification/2026-09-19-scan.md)).
   A range measured where the manual prints none excludes it too, as 4122's
-  from 0 ([registers.md](registers.md#4122)).
+  and 4124's from 0 ([registers.md](registers.md#4122)).
 - **`WORD`.** A `WORD` is two's complement where the parameter list
   documents a negative minimum for it, or a negative default for a read-only
   one, and there 65535 is -1, a value. The bivalence points 1120 and 1121
@@ -180,12 +180,13 @@ does with a value nobody renews is open
 
 ### A restart
 
-A restart from the display drops every value a building management system
+A restart, from the display or the web interface, drops every value a building management system
 wrote that was watched, 74, 88 and 4108, and the `GLT Value` of 12763 empties.
 Modbus answers again about 10 s after the controller closes the connection,
 and for another 20 to 30 s answers the sentinels of an unfitted sensor, with
 no exception. Settings stand
-([2026-11-07-restart](verification/2026-11-07-restart.md)). A consumer that
+([2026-11-07-restart](verification/2026-11-07-restart.md),
+[2026-12-12-4124-reads-below-0-only-in-a-restart-as-4122-does](verification/2026-12-12-4124-reads-below-0-only-in-a-restart-as-4122-does.md)). A consumer that
 wants a written value writes it again after a restart.
 
 ## Open

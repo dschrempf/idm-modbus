@@ -75,8 +75,8 @@ Nothing has been released yet; this is the package as it stands.
   `data/navigator-10-measured-enums.tsv`, the codes measured that the
   manual does not print, 1005's -1 "Aus" and 3 "Urlaub";
   `data/navigator-10-measured-ranges.tsv`, the ranges measured where the
-  manual prints none, 4122's from 0 with no maximum, so that its -1.0
-  decodes to `NoValue`, each with its evidence, which `tools/transcribe.py`
+  manual prints none, 4122's and 4124's from 0 with no maximum, so that
+  their -1.0 decodes to `NoValue`, each with its evidence, which `tools/transcribe.py`
   refuses where it reaches beyond the range the manual prints or leaves out
   a labeled code; `data/navigator-10-software.tsv`, the software the table
   describes; and `data/navigator-10-settings.tsv`, the id and the name of each web setting
