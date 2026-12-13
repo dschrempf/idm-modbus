@@ -23,6 +23,13 @@ module IDM.Navigator.Schedule
     Surplus (..),
     Bounds (..),
     End (..),
+
+    -- * What a schedule may write
+    Range (..),
+    surplusRange,
+    targetRange,
+    limitRange,
+    clampTo,
   )
 where
 
@@ -42,7 +49,9 @@ import IDM.Navigator.Rounds (Period (..))
 -- * a phase's 'phaseEvery' is at least 'scheduleRound';
 -- * every 'Seconds' is positive.
 --
--- Its numbers in kW are finite too.
+-- Its numbers in kW are finite too, and each lies in the 'Range' of its
+-- register: a value of 74 in 'surplusRange', and an export's PV and bounds
+-- too, a value of 88 in 'targetRange', one of 4108 in 'limitRange'.
 data Schedule = Schedule
   { -- | the period of the rounds, shared by the watch and the driver
     scheduleRound :: Seconds,
@@ -97,7 +106,8 @@ data Surplus
     Constant Double
   | -- | the export a meter would see with this PV and the pump as the only
     -- load: 'exportPv' less the round's 4122, rounded to 0.01 kW and then
-    -- bounded, so a bound holds exactly
+    -- bounded, by 'exportBounds' and by 'surplusRange', so a bound holds
+    -- exactly
     Export
       { -- | in kW
         exportPv :: Double,
@@ -123,3 +133,32 @@ data End
   | -- | so long after the phase's first round
     For Seconds
   deriving (Show, Eq)
+
+-- | The values a schedule may write to a register, in kW, both ends
+-- included. None of 74, 88 and 4108 has a range in the table, so a write
+-- enforces none; these are a choice, wide enough for any run so far and
+-- narrow enough to refuse a slip such as @100@ for @1.00@.
+data Range = Range
+  { rangeMin :: Double,
+    rangeMax :: Double
+  }
+  deriving (Show, Eq)
+
+-- | 74's: -1 ends a charge as any value below 0 does, and 4 lies above the
+-- highest draw measured, 3.9 kW
+-- (@doc\/verification\/2026-11-06-pv-surplus-own-draw.md@).
+surplusRange :: Range
+surplusRange = Range (-1) 4
+
+-- | 88's: the values tried, -1 to 0, had no effect on a PV run.
+targetRange :: Range
+targetRange = Range (-1) 1
+
+-- | 4108's: -1, its default, sets no limit, and 4 lies above the highest
+-- draw measured, as 74's does.
+limitRange :: Range
+limitRange = Range (-1) 4
+
+-- | The value brought into the range.
+clampTo :: Range -> Double -> Double
+clampTo (Range lo hi) = min hi . max lo

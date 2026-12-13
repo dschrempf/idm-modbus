@@ -7,7 +7,8 @@
 -- The parser refuses rather than ignores, as the table's does: a key the
 -- format does not name, a phase with two ends or two values for 74, a bound
 -- beside a constant, @min@ above @max@, @every@ below @round@, a phase after
--- @until = "stop"@, and a number that is not finite.
+-- @until = "stop"@, a number that is not finite, and a value outside its
+-- register's 'Range', in a phase and in the finals alike.
 --
 -- @toml-parser@ 2.0 reports a key that no matcher took as a warning in
 -- a successful result, @Success [\"2:1: unexpected key: b in \<top-level\>\"] x@,
@@ -73,9 +74,9 @@ watched v = do
 finals :: ParseTable l Finals
 finals =
   Finals
-    <$> reqKeyOf (T.pack "surplus") finite
-    <*> reqKeyOf (T.pack "target") finite
-    <*> reqKeyOf (T.pack "limit") finite
+    <$> reqKeyOf (T.pack "surplus") to74
+    <*> reqKeyOf (T.pack "target") to88
+    <*> reqKeyOf (T.pack "limit") to4108
 
 phases :: Seconds -> Value' l -> Matcher l (NE.NonEmpty Phase)
 phases r v = do
@@ -90,13 +91,13 @@ phases r v = do
 
 phase :: Seconds -> ParseTable l Phase
 phase (Seconds r) = do
-  constant <- opt "surplus" finite
-  pv <- opt "pv" finite
-  lo <- opt "min" finite
-  hi <- opt "max" finite
+  constant <- opt "surplus" to74
+  pv <- opt "pv" to74
+  lo <- opt "min" to74
+  hi <- opt "max" to74
   every <- opt "every" seconds
-  target <- opt "target" finite
-  limit <- opt "limit" finite
+  target <- opt "target" to88
+  limit <- opt "limit" to4108
   untilEnd <- opt "until" startOrStop
   afterStart <- opt "after-start" seconds
   for' <- opt "for" seconds
@@ -137,6 +138,21 @@ seconds v = do
 
 integer :: Value' l -> Matcher l Integer
 integer = fromValue
+
+-- | A value of 74, of 88 and of 4108, in the register's range.
+to74, to88, to4108 :: Value' l -> Matcher l Double
+to74 = within 74 surplusRange
+to88 = within 88 targetRange
+to4108 = within 4108 limitRange
+
+-- | A number in the range of the register at this address, both ends
+-- included.
+within :: Int -> Range -> Value' l -> Matcher l Double
+within address (Range lo hi) v = do
+  x <- finite v
+  if x >= lo && x <= hi
+    then pure x
+    else failAt (valueAnn v) (show x <> " is outside " <> show lo <> " to " <> show hi <> " kW, what a schedule may write to " <> show address)
 
 -- | A finite number; TOML has @inf@ and @nan@.
 finite :: Value' l -> Matcher l Double

@@ -136,7 +136,9 @@ controller did:
   unforeseen happens: `idm-drive --steer SOCKET 'surplus = 1.0, until = "stop"'`
   replaces the current phase and the later ones from the next round,
   without ending the run, and the stream records the change. The finals
-  stay those of the file. It took the place of
+  stay those of the file. A value outside the range `idm-drive` allows a
+  register, -1 to 4 kW for 74 and 4108 and -1 to 1 kW for 88, is refused,
+  in a file and a change alike. It took the place of
   `tools/drivepv.py`, which wrote such a schedule through `idm-write` beside
   `idm-dump --watch`.
 - `tools/webprobe.py` records what the web backend answers. It only sends

@@ -106,6 +106,42 @@ stepChecks =
             expect (map snd rs) (map (Right . pure . surplusOf) [0.105, -0.1, 0.03])
             expect [computationWritten e | (es, _) <- rs, Exported e <- es] [0.105, -0.1, 0.03]
     ),
+    ( "an export without a bound on one side is bounded there by 74's range",
+      let rs = stepping [["pv = 1.0", "until = \"stop\""]] [drawing 0 (Just 3.0), drawing 10 (Just 0.5)]
+       in do
+            expect (map snd rs) (map (Right . pure . surplusOf) [-1, 0.5])
+            expect [computationExport e | (es, _) <- rs, Exported e <- es] [-2, 0.5]
+    ),
+    ( "the parser refuses a value outside its register's range, in a phase and in the finals, and takes either end",
+      let final f = "round = 10\n[final]\n" <> f <> "\n[[phase]]\nsurplus = 1.0\nuntil = \"stop\"\n"
+       in do
+            mapM_
+              (\ps -> inCase (show ps) (parses (parseSchedule (T.pack (withPhases [ps])))))
+              [ ["surplus = -1.0", "until = \"stop\""],
+                ["surplus = 4.0", "target = 1.0", "limit = 4.0", "until = \"stop\""],
+                ["pv = 4.0", "min = -1.0", "max = 4.0", "target = -1.0", "limit = -1.0", "until = \"stop\""]
+              ]
+            mapM_
+              (\ps -> inCase (show ps) (refuses (parseSchedule (T.pack (withPhases [ps <> ["until = \"stop\""]])))))
+              [ ["surplus = 100"],
+                ["surplus = -1.01"],
+                ["pv = 4.5"],
+                ["pv = 2.0", "min = -2.0"],
+                ["pv = 2.0", "max = 5.0"],
+                ["surplus = 1.0", "target = 1.5"],
+                ["surplus = 1.0", "limit = 15"]
+              ]
+            mapM_
+              (\f -> inCase f (refuses (parseSchedule (T.pack (final f)))))
+              [ "surplus = -5\ntarget = 0.0\nlimit = -1.0",
+                "surplus = -0.5\ntarget = -2\nlimit = -1.0",
+                "surplus = -0.5\ntarget = 0.0\nlimit = 10"
+              ]
+            parses (parseSchedule (T.pack (final "surplus = -0.5\ntarget = 0.0\nlimit = -1.0")))
+            expect
+              (either (any (T.isInfixOf (T.pack "what a schedule may write to 74") . T.pack)) (const False) (parseSteer (Seconds 10) (T.pack "phase = [{surplus = 100, until = \"stop\"}]")))
+              True
+    ),
     ( "a round without 4122, or with -1.0 there, writes no 74 in a pv phase, and the write stays due",
       let sentinel = drawOf =<< decodeRaw 4122 (B.pack [0x00, 0x00, 0xbf, 0x80])
           rs =

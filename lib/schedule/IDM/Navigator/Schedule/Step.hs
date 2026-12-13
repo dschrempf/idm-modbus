@@ -128,7 +128,8 @@ data Computation = Computation
     computationDraw :: Double,
     -- | 'computationPv' less 'computationDraw'
     computationExport :: Double,
-    -- | the export rounded to 0.01 kW, then bounded
+    -- | the export rounded to 0.01 kW, then bounded by the phase's bounds
+    -- and by 'surplusRange'
     computationWritten :: Double
   }
   deriving (Show, Eq)
@@ -243,5 +244,7 @@ passed (Seconds p) (Seconds n) (Instant from) (Instant to) =
 hundredths :: Double -> Double
 hundredths x = fromInteger (round (x * 100)) / 100
 
+-- | The phase's bounds, then 74's range, which a phase without a bound on
+-- one side leaves the only bound there.
 bounded :: Bounds -> Double -> Double
-bounded (Bounds lo hi) = maybe id min hi . maybe id max lo
+bounded (Bounds lo hi) = clampTo surplusRange . maybe id min hi . maybe id max lo

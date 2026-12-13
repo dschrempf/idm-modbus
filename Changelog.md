@@ -451,7 +451,10 @@ Nothing has been released yet; this is the package as it stands.
   steps, by the rules of a schedule file, and leaves the finals as the file
   states them. It prints the reply and exits 1 on a refusal; the stream
   records each change in a `steer` line, its text and outcome, before the
-  `phase` lines it begins.
+  `phase` lines it begins. A value of 74 or 4108 lies within -1 to 4 kW
+  and one of 88 within -1 to 1 kW, in a file's phases and finals and in a
+  change alike, and the parser refuses one outside; an export a phase
+  computes is bounded by 74's range too.
 - The four executables write UTF-8 to stdout and stderr whatever the
   locale, so a German name or unit does not end them under `LC_ALL=C`, as
   in a systemd unit without `LANG`.
