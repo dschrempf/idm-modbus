@@ -9,7 +9,8 @@ import Check (Check, expect)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar, threadDelay)
 import Control.Exception (finally, fromException, try)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
-import IDM.Navigator.Signals (Interruption (..), interruptOnSignals, interruptionExitCode)
+import IDM.Navigator.Duration (timeoutAfter)
+import IDM.Navigator.Signals (Interruption (..), firstLimit, interruptOnSignals, interruptionExitCode)
 import System.Exit (ExitCode (..))
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
@@ -30,11 +31,21 @@ signalChecks = do
     threadDelay 100000
     pure first
   signalled <- readIORef seen
+  -- an action that never returns, as a print to a pipe no one reads
+  held <- flip finally restore $ do
+    caught <- newEmptyMVar
+    worker <- forkIO (try (threadDelay 10000000) >>= putMVar caught)
+    interruptOnSignals (const (threadDelay 10000000)) worker
+    raiseSignal sigINT
+    timeoutAfter (firstLimit + 2) (takeMVar caught)
   pure
     [ ( "the first of SIGINT, SIGTERM and SIGHUP runs the action and interrupts the thread, and the next is ignored",
         do
           expect (either fromException (const Nothing) <$> result) (Just (Just (Interruption sigHUP)))
           expect signalled [sigHUP]
+      ),
+      ( "an action on the first signal that does not return holds the interruption back for firstLimit at most",
+        expect (either fromException (const Nothing) <$> held) (Just (Just (Interruption sigINT)))
       ),
       ("a signal ends a process with 128 and its number", expect (interruptionExitCode (Interruption sigTERM)) (ExitFailure 143))
     ]

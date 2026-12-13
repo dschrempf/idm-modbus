@@ -193,20 +193,25 @@ library schedule
     , unix                <2.9
 
 -- What the executables decide before they connect, where the test suite
--- reaches it: their arguments, and idm-write's EEPROM consent above all.
+-- reaches it: their arguments, and idm-write's EEPROM consent above all;
+-- and how a writer prints without waiting for stdout.
 library cli
   import:          lib
   exposed-modules:
     IDM.Navigator.Cli
     IDM.Navigator.Cli.Dump
+    IDM.Navigator.Cli.Output
     IDM.Navigator.Cli.Web
     IDM.Navigator.Cli.Write
 
   hs-source-dirs:  lib/cli
   build-depends:
-    , base        >=4.7 && <5
+    , base             >=4.7 && <5
     , idm-modbus
-    , text        <2.2
+    , idm-modbus:core
+    , stm              <2.6
+    , text             <2.2
+    , time             <1.15
 
 executable idm-dump
   import:         exec

@@ -10,7 +10,7 @@ module Main (main) where
 
 import Capture (captureChecks)
 import Check (runChecks)
-import Cli (cliChecks)
+import Cli (cliChecks, outputChecks)
 import Drive (driveChecks)
 import Hold (holdChecks)
 import Link (linkChecks)
@@ -40,6 +40,7 @@ main = do
         scheduleChecks,
         captureChecks,
         pure cliChecks,
+        outputChecks,
         webProtocolChecks,
         webLinkChecks,
         pure webRoundChecks,

@@ -8,7 +8,7 @@
 -- License     :  BSD-3-Clause
 module Drive (driveChecks) where
 
-import Check (Check, expect, that)
+import Check (Check, expect, that, timedOut)
 import Control.Exception (SomeException, fromException, throwIO, toException, try)
 import Control.Monad (join, when)
 import Control.Monad.Trans.State.Strict (State, gets, runState)
@@ -20,9 +20,11 @@ import qualified Data.Text as T
 import Data.Word (Word16)
 import FakeController (Controller (..), FakeSession (..), RoundRequest (..), Seen (..), endedWith, endingOf, fakeLink, fakeLocalClock, fakeMonotonicClock, requested, requestsOf, saw, seenOf, seenRound)
 import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), Failure (..))
+import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import IDM.Navigator.Client (OpenFailure)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
+import IDM.Navigator.Duration (delayFor, timeoutAfter)
 import IDM.Navigator.Link (LinkRequests (..), Sessions (..), Writer (..), withLinkOn)
 import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Register
@@ -104,6 +106,14 @@ driveChecks = do
       after <- steerWith steering (NE.singleton (Phase (Constant 4) Nothing Nothing Nothing AtStop))
       pure (finish, after)
   steeredBefore <- readIORef steers
+  -- every report queued behind a print that never returns, and a signal in
+  -- the second round
+  signalSteps <- newIORef [pure (Right [surplusOf 1]), throwIO Signalled]
+  let signalStep _ _ = join (atomicModifyIORef' signalSteps (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
+  queued <-
+    timeoutAfter 5 . withOutput 0.1 $ \output ->
+      rig (Rigged (const False) [] [] []) [s1] [] ein $ \_ rq _ ->
+        driveWith rq (const (output (delayFor 10))) (Period 10) [] (Drive [register 1100] signalStep exampleFinals defaultReopening)
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
         do
@@ -242,6 +252,14 @@ driveChecks = do
           expect steeredBefore [Accepted]
           expect (either (const Nothing) (Just . snd) steeredAfter) (Just Ending)
           expect (writesOf c21) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 74, Real 3)] <> finalsOn s1)
+      ),
+      ( "a print that never returns, behind which every report queues, holds back neither the rounds nor a signal's finals",
+        case queued of
+          Nothing -> timedOut
+          Just ((finish, c22), printed) -> do
+            expect printed Dropped
+            signalledBy finish
+            expect (writesOf c22) ((s1, 74, Real 1) : finalsOn s1)
       ),
       ( "a report that throws on a round's retirement or loss of a session leaves it closed",
         do

@@ -240,13 +240,15 @@ Nothing has been released yet; this is the package as it stands.
   writes without `drive` and calls them on its way out, and says what each
   came to and the first exception thrown in them, a `Released`. It prints
   nothing and installs no signal handler: each event is a `DriveEvent`,
-  handed to a callback. `driveWith` drives through any link, with a
-  `DriveRequests`, so that a program can share the link with other parts,
-  which it stops before the drive exits.
+  handed to a callback, which the rounds and the finals wait for, so a
+  program queues a print that may block. `driveWith` drives through any
+  link, with a `DriveRequests`, so that a program can share the link with
+  other parts, which it stops before the drive exits.
 - `IDM.Navigator.Signals`, the signal policy of a program that writes, for
   it to install: `interruptOnSignals` makes the first of SIGINT, SIGTERM and
-  SIGHUP run an action and throw an `Interruption`, an asynchronous
-  exception, to the thread given, and ignores all three from then on, so
+  SIGHUP run an action, for `firstLimit`, a second, at most, and throw an
+  `Interruption`, an asynchronous exception, to the thread given, and
+  ignores all three from then on, so
   that the finals or the leave of the level go out under the ordinary mask.
   `ignoreSignals` ignores them for an exit that no signal began, and
   `interruptionExitCode` is the status a shell gives a process the signal
@@ -454,7 +456,10 @@ Nothing has been released yet; this is the package as it stands.
   `phase` lines it begins. A value of 74 or 4108 lies within -1 to 4 kW
   and one of 88 within -1 to 1 kW, in a file's phases and finals and in a
   change alike, and the parser refuses one outside; an export a phase
-  computes is bounded by 74's range too.
+  computes is bounded by 74's range too. Its lines and its warnings go out
+  on a thread of their own, so that a stdout or stderr no one reads holds
+  back neither the rounds nor the finals; once the finals are written it
+  waits 10 s at most for the lines left, and exits without them.
 - The four executables write UTF-8 to stdout and stderr whatever the
   locale, so a German name or unit does not end them under `LC_ALL=C`, as
   in a systemd unit without `LANG`.

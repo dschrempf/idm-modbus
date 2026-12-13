@@ -43,7 +43,7 @@ new entry in its layer's group: `Modbus` the framing and a connection,
 `WriteCore` a write's decision, `Link` a link, `Rounds` rounds and their
 cadence, `Drive` the drive loop and a schedule's drive, `Schedule` a schedule's
 parser and step and the socket that steers it, `Capture` a line the executables print and the fixtures of
-`tools/`, `Cli` the executables' arguments, `WebProtocol` the web protocol and
+`tools/`, `Cli` the executables' arguments and their output, `WebProtocol` the web protocol and
 a web session, `Web` a web link, a web round and the hold in IO, `Hold` the
 hold's decisions, `Signals` the signal handlers. A check against a fake reuses
 its layer's: `FakeController`'s controller in `State`, which rounds and drives
@@ -274,7 +274,9 @@ the cost is in the type of every target and every outcome rather than in an
 extra argument, and `idm-write` refuses an EEPROM target without `--eeprom`:
 the private sublibrary `cli` decides that, so that the test suite reaches it,
 and reads the arguments of `idm-dump` and `idm-web`, which services and
-scripts call, so that a change to them fails a check.
+scripts call, so that a change to them fails a check; its
+`IDM.Navigator.Cli.Output` prints on a thread of its own, so that a
+stdout no one reads holds back no write.
 A confirmed write says the register stored the value, not that the controller
 acts on it; checking that is the consumer's concern.
 

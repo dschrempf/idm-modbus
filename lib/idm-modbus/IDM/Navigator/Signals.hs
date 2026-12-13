@@ -14,7 +14,10 @@
 -- Nothing here installs a handler of its own accord: a program calls
 -- 'interruptOnSignals' once, in its main thread, before it begins what the
 -- finals end. The first of the three signals then ignores all three from
--- then on and throws an 'Interruption' to that thread. The exit runs under
+-- then on, runs the program's action, as its record of the signal, for
+-- 'firstLimit' at most, and throws an 'Interruption' to that thread. The
+-- limit keeps an action that waits, as for a stdout no one reads, from
+-- holding the interruption back. The exit runs under
 -- the ordinary mask, so that the timeout of each of its requests still
 -- works, which a second signal would otherwise interrupt in its first wait
 -- for an answer.
@@ -28,6 +31,7 @@ module IDM.Navigator.Signals
   ( Interruption (..),
     interruptionExitCode,
     interruptOnSignals,
+    firstLimit,
     ignoreSignals,
   )
 where
@@ -36,6 +40,8 @@ import Control.Concurrent (ThreadId, throwTo)
 import Control.Exception (Exception (..), SomeException, asyncExceptionFromException, asyncExceptionToException, try)
 import Control.Monad (void, when)
 import Data.IORef (atomicModifyIORef', newIORef)
+import Data.Time (NominalDiffTime)
+import IDM.Navigator.Duration (timeoutAfter)
 import System.Exit (ExitCode (..))
 import System.Posix.Signals (Handler (..), Signal, installHandler, sigHUP, sigINT, sigTERM)
 
@@ -60,9 +66,9 @@ interruptionExitCode (Interruption signal) = ExitFailure (128 + fromIntegral sig
 -- 'Interruption' to the thread.
 interruptOnSignals ::
   -- | run once, on the first signal, as where a program records its exit;
-  -- what it throws is passed over, so that the interruption goes out also
-  -- where it fails, as where stdout is a pipe whose reader the same SIGINT
-  -- ended
+  -- what it throws is passed over, and it is stopped after 'firstLimit', so
+  -- that the interruption goes out also where it fails, as where stdout is
+  -- a pipe whose reader the same SIGINT ended, or waits
   (Signal -> IO ()) ->
   -- | the thread the 'Interruption' is thrown to, the one whose exit writes
   -- the finals
@@ -74,9 +80,14 @@ interruptOnSignals first thread = do
         isFirst <- atomicModifyIORef' fired (\f -> (True, not f))
         when isFirst $ do
           ignoreSignals
-          void (try (first signal) :: IO (Either SomeException ()))
+          void (try (timeoutAfter firstLimit (first signal)) :: IO (Either SomeException (Maybe ())))
           throwTo thread (Interruption signal)
   mapM_ (\signal -> void (installHandler signal (Catch (once signal)) Nothing)) signals
+
+-- | How long the action on the first signal may run before the
+-- interruption goes out without it.
+firstLimit :: NominalDiffTime
+firstLimit = 1
 
 -- | Ignore SIGINT, SIGTERM and SIGHUP from now on.
 ignoreSignals :: IO ()

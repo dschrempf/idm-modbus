@@ -189,9 +189,13 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 --
 -- After the finals, the first exception a 'report' threw in them is thrown
 -- again; otherwise the first other one turns a 'Finished' into
--- 'Interrupted'. An exception thrown to the drive while a 'report' blocks,
--- as a signal's where stdout is a full pipe, is the report's failure: it is
--- thrown again rather than returned.
+-- 'Interrupted'. An exception thrown to the drive while a 'report' blocks
+-- is the report's failure: it is thrown again rather than returned.
+--
+-- The rounds and the finals wait for each 'report', and nothing interrupts
+-- one in the finals once a program ignores its signals there, so a report
+-- that may block, as a print to a pipe no one reads, holds the finals back
+-- for as long: a program queues such a print and returns.
 driveWith :: DriveRequests s v -> (DriveEventOn v -> IO ()) -> Period -> [NeedOn v] -> DriveOn v r -> IO (Finish r)
 driveWith rq report period needs d = do
   let roundReport = report . RoundEvent
@@ -257,7 +261,8 @@ type Released = ReleasedOn SessionView
 -- final goes again, within the openings. An opening that throws is a failed
 -- one, which the link reports with the result of its next call. A report
 -- that throws is passed over, and the first exception a report threw is
--- thrown again after the finals; the first other one is in 'Released'.
+-- thrown again after the finals; the first other one is in 'Released'. A
+-- report that blocks holds them back, as in 'driveWith'.
 release :: DriveRequests s v -> Reopening -> (DriveEventOn v -> IO ()) -> [Command] -> IO (ReleasedOn v)
 release rq reopening report commands = mask_ $ do
   reportFailed <- newIORef (Nothing :: Maybe SomeException)

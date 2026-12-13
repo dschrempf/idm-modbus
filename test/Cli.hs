@@ -5,15 +5,18 @@
 -- Description :  Checks of the executables' arguments
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
-module Cli (cliChecks) where
+module Cli (cliChecks, outputChecks) where
 
-import Check (Check, expect, that)
+import Check (Check, expect, that, timedOut)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Address (..), Host (..))
 import IDM.Navigator.Cli (Unparsed (..))
 import qualified IDM.Navigator.Cli.Dump as Dump
+import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import qualified IDM.Navigator.Cli.Web as WebCli
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
+import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import qualified IDM.Navigator.Table as Table
@@ -127,3 +130,38 @@ readArguments =
   ]
   where
     idOf = SettingId . T.pack
+
+-- | The checks of the output, which prints on a thread of its own.
+outputChecks :: IO [Check]
+outputChecks = do
+  printed <- newIORef []
+  let record x = atomicModifyIORef' printed (\xs -> (xs <> [x :: Int], ()))
+  ordered <- timeoutAfter 2 . withOutput 1 $ \output -> do
+    output (record 1)
+    output (ioError (userError "the reader is gone"))
+    output (record 2)
+  inOrder <- readIORef printed
+  late <- newIORef []
+  started <- monotonicNow
+  stalled <- timeoutAfter 2 . withOutput 0.2 $ \output -> do
+    output (delayFor 10)
+    output (atomicModifyIORef' late (\xs -> (() : xs, ())))
+    monotonicNow
+  ended <- monotonicNow
+  dropped <- readIORef late
+  pure
+    [ ( "the output prints in the order queued, and passes over a print that fails",
+        do
+          expect ordered (Just ((), AllPrinted))
+          expect inOrder [1, 2]
+      ),
+      ( "a print that waits holds back neither the program nor its exit past the grace, and what is left is dropped",
+        case stalled of
+          Nothing -> timedOut
+          Just (returned, printed) -> do
+            expect printed Dropped
+            that "the program waited for the print" (returned - started < 0.1)
+            that "the exit did not wait for the grace" (ended - started >= 0.2)
+            expect dropped []
+      )
+    ]
