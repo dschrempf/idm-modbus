@@ -333,8 +333,16 @@ not measured.
   start, and what 4108 does outside a PV run.
 - **What `SSYSPV030`'s five hours do** to a 74 no one renews: the run
   that tried one ended after three.
-- **A PV hot water charge on 74**, which 812184 says runs to its end however
-  far the surplus falls (`pv-hot-water-charge-on-74-untested`).
+- **A PV hot water charge on 74**, of which 812184 says two things: its
+  `PV Leistung` text excepts hot water from the stop at the minimum
+  runtime, so the charge would run to its end however far the surplus
+  falls, and its `PV002` text ends the charge as any other, the PV below
+  the requested power past the minimum runtime. On this path it starts
+  the pump in heating and goes over to hot water once the surplus exceeds
+  the forecast draw for hot water, which needs at least the nominal speed
+  (§2.3); `PV005`'s help text raises the tank past its usual switch-off
+  temperature, to 52 °C as recommended
+  (`pv-hot-water-charge-on-74-untested`).
 - **What holds a PV start off for 30 or 60 minutes**, and whether the
   request reason shows a start that waits.
 - **Whether the display's loss of the central unit ends a run**: one ended
