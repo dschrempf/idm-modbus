@@ -13,13 +13,14 @@ Check an unchecked one before building its fix.
 
 ## Where it stands
 
-Filed; nothing built. Close this todo once the order below is worked
-through. A finding left unfixed by then moves to an idea of its own, or to
+Step 1, D1 and D3, built and checked without the machine on 2026-12-13
+([idm-drive.md](idm-drive.md) says how); the rest open. Close this todo
+once the order below is worked through. A finding left unfixed by then moves to an idea of its own, or to
 `closed/dropped` with the reason.
 
 ## Order of fixes
 
-1. **Before the next run with `--control`**, the first use that
+1. **Built.** **Before the next run with `--control`**, the first use that
    `idm-drive-takes-a-new-value-without-ending-the-run` is waiting for:
    - D1, a steered value has no bound;
    - D3, a stalled stdout leaves a drive that only SIGKILL stops, which
@@ -49,7 +50,7 @@ through. A finding left unfixed by then moves to an idea of its own, or to
 
 ## Files
 
-- [idm-drive.md](idm-drive.md): D1 to D6, all checked.
+- [idm-drive.md](idm-drive.md): D1 to D6, all checked; D1 and D3 fixed.
 - [mainboard-serial-unredacted.md](mainboard-serial-unredacted.md): P1, checked.
 - [web.md](web.md): W1 to W7; W1 and W2 checked.
 - [modbus.md](modbus.md): M1 to M9; M1 checked.

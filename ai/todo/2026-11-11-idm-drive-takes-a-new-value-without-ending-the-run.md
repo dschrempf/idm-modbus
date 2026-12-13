@@ -37,7 +37,10 @@ want it again.
 Built on 2026-12-13 as decided below, and checked without the machine:
 the step, the parser, the drive's steering, the socket over a real one,
 the lines, and a smoke run against an address where nothing answers.
-Left: its first use in a run on the machine, then close this note. A
+Step 1 of `review-of-idm-drive-and-the-repository-in-fix-order`, which
+the first use waited for, is built: a value is bounded, and a stalled
+stdout holds back no finals. Left: its first use in a run on the machine,
+then close this note. A
 `steer` mark in `tools/runtable.py` waits until a run shows it is missed.
 
 ## Decided (2026-12-13)
@@ -55,6 +58,9 @@ Left: its first use in a run on the machine, then close this note. A
   and prints the reply, accepted or refused with why. A `steer` line in the
   stream records the text and the reply.
 - **Bounds.** The register's range, which a write enforces already.
+  Wrong: none of 74, 88 and 4108 has one (D1 of the review). Corrected
+  on 2026-12-13: ranges of `idm-drive`'s own, -1 to 4 kW for 74 and 4108,
+  -1 to 1 kW for 88, for a file and a steer alike.
 - **Finals.** Fixed by the file; a change cannot touch them.
 - **`idm-drive-reads-the-web-watch-too`.** A design of its own; this one
   only adds lines to the stream they share.

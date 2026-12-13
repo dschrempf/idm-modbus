@@ -16,7 +16,14 @@ and `data/navigator-10-measured-ranges.tsv` holds only 4122 and 4124.
 - A file's phases are just as unbounded, and so are its finals:
   `--check` passes any finite number.
 
-**Recommendation.** Bounds for the three registers in
+**Fixed** (2026-12-13): `surplusRange` and `limitRange`, -1 to 4 kW, and
+`targetRange`, -1 to 1 kW, in `IDM.Navigator.Schedule`; the parser refuses
+a value outside its register's range, in a phase, the finals and a steer,
+an export's `pv`, `min` and `max` included, and the step clamps a computed
+export to 74's range, which bounds an export with no `min`. A steer of
+`surplus = 100` was refused over a real socket.
+
+**Recommendation, as filed.** Bounds for the three registers in
 `IDM.Navigator.Schedule.Parse`, applied to the phases, the finals and a
 steer alike, so that a bad value is refused when it is parsed and the
 `--steer` reply says why. Measured ranges in the table would serve as well,
@@ -64,10 +71,28 @@ round, and 74 with it.
 **Scenario.** `idm-drive … | less`, with the pager scrolled back, or any
 reader that stops reading without closing the pipe.
 
-**Fix.** Throw the `Interruption` before running `first`, and write the
+**Fix, as filed.** Throw the `Interruption` before running `first`, and write the
 lines from a thread of their own behind a queue, so that neither a signal
 nor the finals wait for stdout. A check: a report that blocks forever,
 and a signal, still give the finals.
+
+**Fixed** (2026-12-13), with two departures from the filed fix:
+
+- `first` still runs before the interruption, so that the `signal` line
+  keeps its place before the `finals` line, but for `firstLimit`, a
+  second, at most.
+- `IDM.Navigator.Cli.Output` queues idm-drive's lines and its warnings on
+  stderr. A print to stdout is a foreign call no exception interrupts, so
+  `killThread` on a stuck printer blocks, and so does GHC's flush of stdout
+  at exit: `withOutput` waits 10 s for the queue, says `Dropped` where a
+  print still waits, and idm-drive then exits by `exitImmediately`. The
+  first build missed this; a run with a full 4 KiB stdout pipe hung after
+  SIGTERM until it was killed. With the fix it exits 143, 30 s after the
+  SIGTERM: three refused openings of the finals, then the grace.
+
+Checks: a `first` that never returns, a print that never returns with
+`Dropped`, and a drive whose reports queue behind one, interrupted in its
+second round, writing its finals.
 
 ## D4. A `steer` line can follow the `phase` lines it caused
 
