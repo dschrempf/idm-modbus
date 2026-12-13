@@ -8,30 +8,12 @@ of the runs left: they serve a consumer fed by a meter, and hot water on 74.
 
 ## Next
 
-1. **A meter-fed 74 without the clamp, `IV017` at 1.0**: whether it
-   settles too, which a consumer that writes the export as measured needs.
-   With the clamp of ±0.1 around +0.25 it settles at 1.0 and swings at 5.0
-   (`doc/pv-control.md`, "What sets the speed"). Read as an integral
-   behind a dead time of 12 to 20 s, the loop's crossover at 1.0 is about
-   1/(2·dead time), the usual tuning for such a loop, and at 5.0 beyond its
-   limit of stability: by that reading it settles unclamped too, and a
-   swing would show the clamp, not the gain, did the damping. If 74 falls
-   below 0 for a mean of `PV011` the run ends, as the meter-style runs of
-   2026-11-06 to 2026-11-10 did; that is an answer, not a failed run.
-   `schedules/pv-meter.toml` is `schedules/pv-clamp-0-25.toml` without
-   the clamp, so the two compare phase by phase:
+1. **A PV hot water charge**, `pv-hot-water-charge-on-74-untested.md`.
 
-       IDM_PIN=... idm-web HOST --watch 10 --reason --installer 4768 5888 6245 10263 12763 10403 10410 10417 > webwatch.jsonl
-       idm-drive HOST schedules/pv-meter.toml > drive.jsonl
-       tools/runtable.py drive.jsonl --web webwatch.jsonl
-
-   `IV017` stands at 5.0: an EEPROM cycle at the display each way, unless
-   the house sets it to 1.0 for good, which idm-manager needs before it
-   feeds 74 from a meter.
-
-2. **A PV hot water charge**, `pv-hot-water-charge-on-74-untested.md`.
-
-The todo closes once these have run.
+The todo closes once it has run. The meter-fed 74 without the clamp ran
+on 2026-12-13: it settles at a steady PV, and a step of the PV below the
+draw ends the run (`doc/pv-control.md`, "What sets the speed"); whether it
+follows a smaller step is an idea now.
 
 ## Before each run
 
@@ -61,7 +43,7 @@ can change. A run that changes a setting of the PV menu watches it too.
 
 ## Files
 
-- `pv-hot-water-charge-on-74-untested.md`: step 2.
+- `pv-hot-water-charge-on-74-untested.md`: the step left.
 
 ## Outside this folder
 
@@ -73,6 +55,8 @@ can change. A run that changes a setting of the PV menu watches it too.
   of the overnight test for every register a building management system writes.
 - `what-a-power-cycle-does-to-74-and-the-controller`, an idea: open for a
   power cycle and an update; no run here needs it.
+- `whether-an-unclamped-meter-fed-74-follows-a-step-of-the-pv`, an idea:
+  a step within the margin, and a longer `PV011`.
 - `what-ended-the-run-capped-at-1-0-before-pv006`, an idea: the run at
   1.0 of 2026-11-09 ended 2.1 K below `PV006`, and the run that tells why.
 - `power-limit-4108-outside-pv-and-locks-4110-to-4114`, an idea: 4108 for a

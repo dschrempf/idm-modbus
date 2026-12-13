@@ -8,12 +8,10 @@ Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
 
-`pv-control-of-74-and-88`, in its README's order: the loop without the
-clamp, `IV017` at 1.0, since with the clamp it settles and `IV018` is
-known now to be a reset time. The overnight test of a 74 no one renews is
-done, which idm-manager's first version waited for: the controller acts
-on it. The review's fixes and the link have been tried with `idm-drive`
-on the machine.
+`pv-control-of-74-and-88`: the PV hot water charge, the one run left,
+once the tank is below `PV005`. The meter-fed 74 without the clamp ran on
+2026-12-13. The overnight test of a 74 no one renews is done, which
+idm-manager's first version waited for: the controller acts on it.
 
 `idm-drive-takes-a-new-value-without-ending-the-run` beside it, built
 between runs: no run waits on it, but a run held at a chosen power after
