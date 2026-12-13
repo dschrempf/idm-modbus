@@ -80,16 +80,30 @@ driveChecks = do
   (scheduled, c19) <-
     rig (Rigged (const False) [] [] []) [s1, s2] [] [aus, drawn, ein1, Left (Ended NoAnswer), ein1, drawn, aus, drawn] $ \run rq report -> do
       begun <- run (gets controllerClock)
-      d <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
+      (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
       (,) begun <$> driveWith rq report (roundPeriod twoPhases) [] d
   stepped <- reverse <$> readIORef steps
   othersSteps <- newIORef []
   -- on other software, until the report of a second session stops the drive
   (_, c20) <-
     rig (Rigged (== SawOpened s2) [] [] []) [] [] [aus, drawn, ein1, drawn] $ \_ rq report -> do
-      d <- scheduleDrive (const False) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
+      (d, _) <- scheduleDrive (const False) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
       driveWith rq report (roundPeriod twoPhases) [] d
   steppedOnOthers <- readIORef othersSteps
+  steers <- newIORef []
+  -- the report of the first round steers in a phase, the next round begins it
+  (steeredAfter, c21) <-
+    rig (Rigged (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+      rec' <- newIORef Nothing
+      let steerOnce st = do
+            when (BeganPhase 0 (NE.head (schedulePhases twoPhases)) `elem` steppedEvents st) $
+              readIORef rec' >>= mapM_ (\steering -> steerWith steering (NE.singleton (Phase (Constant 3) Nothing Nothing Nothing AtStop)) >>= \r -> atomicModifyIORef' steers (\rs -> (r : rs, ())))
+      (d, steering) <- scheduleDrive (const True) (driveMonotonicClock rq) steerOnce twoPhases
+      atomicModifyIORef' rec' (const (Just steering, ()))
+      finish <- driveWith rq report (roundPeriod twoPhases) [] d
+      after <- steerWith steering (NE.singleton (Phase (Constant 4) Nothing Nothing Nothing AtStop))
+      pure (finish, after)
+  steeredBefore <- readIORef steers
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
         do
@@ -221,6 +235,13 @@ driveChecks = do
               expect
                 (map (observedAt . steppedObservation) stepped)
                 [Instant (ML.sentMonotonic (askedTime a) - begun) | st <- stepped, a <- roundReads (steppedRound st), registerAddress (askedRegister a) == Address 1100]
+      ),
+      ( "phases steered in from a report go out from the next round, and a schedule that ended takes none",
+        do
+          expect (either (const Nothing) (reason . fst) steeredAfter) (Just Stopped)
+          expect steeredBefore [Accepted]
+          expect (either (const Nothing) (Just . snd) steeredAfter) (Just Ending)
+          expect (writesOf c21) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 74, Real 3)] <> finalsOn s1)
       ),
       ( "a report that throws on a round's retirement or loss of a session leaves it closed",
         do

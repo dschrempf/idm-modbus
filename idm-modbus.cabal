@@ -165,12 +165,13 @@ library capture
     , text        <2.2
     , time        <1.15
 
--- The schedule @idm-drive@ runs: a measurement, fixed before a run, and no
+-- The schedule @idm-drive@ runs, and the socket that steers it: no
 -- interface, so a consumer does not reach it.
 library schedule
   import:          lib
   exposed-modules:
     IDM.Navigator.Schedule
+    IDM.Navigator.Schedule.Control
     IDM.Navigator.Schedule.Drive
     IDM.Navigator.Schedule.Log
     IDM.Navigator.Schedule.Parse
@@ -179,12 +180,17 @@ library schedule
   hs-source-dirs:  lib/schedule
   build-depends:
     , aeson               <2.3
+    , async               >=2.2 && <2.3
     , base                >=4.7 && <5
+    , bytestring          <0.13
     , idm-modbus
     , idm-modbus:capture
+    , idm-modbus:core
+    , network             <3.3
     , text                <2.2
     , time                <1.15
     , toml-parser         >=2.0 && <2.1
+    , unix                <2.9
 
 -- What the executables decide before they connect, where the test suite
 -- reaches it: their arguments, and idm-write's EEPROM consent above all.

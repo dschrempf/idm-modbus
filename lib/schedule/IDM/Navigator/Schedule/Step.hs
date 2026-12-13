@@ -23,6 +23,7 @@ module IDM.Navigator.Schedule.Step
     Progress,
     notBegun,
     step,
+    steer,
     finalCommands,
     Event (..),
     Computation (..),
@@ -76,7 +77,10 @@ data Progress = Progress
   { -- | the run's start: the round in which 1100 first read Ein
     progressStart :: Maybe Instant,
     -- | Nothing before the first round
-    progressPhase :: Maybe Current
+    progressPhase :: Maybe Current,
+    -- | the phases a person gave while the schedule ran, which the next
+    -- round begins in place of the current phase and the later ones
+    progressSteered :: Maybe (NE.NonEmpty Phase)
   }
 
 data Current = Current
@@ -92,7 +96,16 @@ data Current = Current
 
 -- | Before the first round.
 notBegun :: Progress
-notBegun = Progress Nothing Nothing
+notBegun = Progress Nothing Nothing Nothing
+
+-- | Replace the current phase and every later one with these, from the next
+-- round: it begins the first of them, numbered on from the current phase,
+-- and checks its end as any phase's. A second call before that round
+-- replaces the first one's phases.
+--
+-- The phases keep the rules of a 'Schedule'.
+steer :: NE.NonEmpty Phase -> Progress -> Progress
+steer ps p = p {progressSteered = Just ps}
 
 -- | What a round did, besides its commands.
 data Event
@@ -131,10 +144,11 @@ data Done = ScheduleDone | Stopped
 --    the first round after the start in which it reads Aus. A round without
 --    1100 changes neither.
 -- 2. The stop ends the schedule.
--- 3. The current phase's end is checked; where it is reached, the next
---    phase begins and is checked in turn, so several can end in one round.
---    The end of the last ends the schedule. The first phase begins in the
---    first round.
+-- 3. The phases 'steer' gave, where it gave any, begin in place of the
+--    current phase and the later ones. The current phase's end is checked;
+--    where it is reached, the next phase begins and is checked in turn, so
+--    several can end in one round. The end of the last ends the schedule.
+--    The first phase begins in the first round.
 -- 4. The current phase's commands: 88 in its first round, then, where 74
 --    is due, 4108 and 74, or a 'NoDraw' where a @pv@ phase has no draw. A
 --    phase writes 74 in its first round; a 74 not written stays due.
@@ -156,18 +170,18 @@ step s p o = case (progressStart p, observedCompressor o) of
     now = observedAt o
     prepend e (p', es, r) = (p', e : es, r)
     phases start =
-      let (begun, c0) = case progressPhase p of
-            Just c -> ([], c)
-            Nothing ->
-              let ps = schedulePhases s
-               in ([BeganPhase 0 (NE.head ps)], Current 0 (NE.head ps) (NE.tail ps) now Nothing)
+      let beginning i ps = ([BeganPhase i (NE.head ps)], Current i (NE.head ps) (NE.tail ps) now Nothing)
+          (begun, c0) = case (progressSteered p, progressPhase p) of
+            (Just ps, c) -> beginning (maybe 0 ((+ 1) . currentIndex) c) ps
+            (Nothing, Just c) -> ([], c)
+            (Nothing, Nothing) -> beginning 0 (schedulePhases s)
           (advanced, current) = advance (scheduleRound s) start now c0
        in case current of
-            Nothing -> (Progress start Nothing, begun <> advanced, Left ScheduleDone)
+            Nothing -> (Progress start Nothing Nothing, begun <> advanced, Left ScheduleDone)
             Just c ->
               let fresh = maybe True ((/= currentIndex c) . currentIndex) (progressPhase p)
                   (c', es, cs) = commands (scheduleRound s) o fresh c
-               in (Progress start (Just c'), begun <> advanced <> es, Right cs)
+               in (Progress start (Just c') Nothing, begun <> advanced <> es, Right cs)
 
 -- | Ends phases until one runs on; Nothing where the last ended.
 advance :: Seconds -> Maybe Instant -> Instant -> Current -> ([Event], Maybe Current)

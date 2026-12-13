@@ -11,11 +11,15 @@
 --
 -- @toml-parser@ 2.0 reports a key that no matcher took as a warning in
 -- a successful result, @Success [\"2:1: unexpected key: b in \<top-level\>\"] x@,
--- for a nested table too (@in phase[0]@), so 'parseSchedule' fails on any
+-- for a nested table too (@in phase[0]@), so a document fails on any
 -- warning. A key given twice in one table is an error of TOML itself, and
 -- fails before any matcher runs.
+--
+-- 'parseSteer' reads the phases a person gives a running schedule
+-- ("IDM.Navigator.Schedule.Step.steer") by the same rules.
 module IDM.Navigator.Schedule.Parse
   ( parseSchedule,
+    parseSteer,
   )
 where
 
@@ -28,20 +32,26 @@ import qualified Data.Text as T
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Schedule
 import qualified IDM.Navigator.Table as Table
-import Toml (Result (..), decode, valueAnn)
-import Toml.Schema (FromValue (..), Matcher, ParseTable, Value', failAt, listOf, optKeyOf, parseTableFromValue, reqKeyOf)
+import Toml (Position (..), Result (..), Value' (Table'), parse, prettyMatchMessage, valueAnn)
+import Toml.Schema (FromValue (..), Matcher, ParseTable, failAt, listOf, optKeyOf, parseTableFromValue, reqKeyOf, runMatcher)
 
 -- | The schedule a file states, or every message of why it states none.
 parseSchedule :: Text -> Either [String] Schedule
-parseSchedule src = case decode src of
-  Success [] (Parsed s) -> Right s
-  Success warnings _ -> Left warnings
-  Failure errors -> Left errors
+parseSchedule = document schedule
 
-newtype Parsed = Parsed Schedule
+-- | The phases a document of the key @phase@ alone states, as a schedule
+-- of this round would state them, or every message of why it states none.
+parseSteer :: Seconds -> Text -> Either [String] (NE.NonEmpty Phase)
+parseSteer r = document (reqKeyOf (T.pack "phase") (phases r))
 
-instance FromValue Parsed where
-  fromValue = parseTableFromValue (Parsed <$> schedule)
+-- | What a document states by these keys, failing on a warning too.
+document :: ParseTable Position a -> Text -> Either [String] a
+document keys src = case parse src of
+  Left e -> Left [e]
+  Right t -> case runMatcher (parseTableFromValue keys (Table' (Position 0 1 1) t)) of
+    Success [] x -> Right x
+    Success warnings _ -> Left (map prettyMatchMessage warnings)
+    Failure errors -> Left (map prettyMatchMessage errors)
 
 schedule :: ParseTable l Schedule
 schedule = do

@@ -1,16 +1,18 @@
 -- |
 -- Module      :  IDM.Navigator.Schedule
--- Description :  A schedule of writes to 74, 88 and 4108, fixed before a run
+-- Description :  A schedule of writes to 74, 88 and 4108
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
 -- What @idm-drive@ runs: phases that write the PV surplus 74, its target 88
 -- and the power limit 4108, each until a time or until the compressor
 -- starts or stops, and the values all three get on every exit. A schedule
--- is a measurement, not a strategy, so it lives in a private sublibrary and
--- the package does not expose it. @IDM.Navigator.Schedule.Parse@ reads one
--- from a file, @IDM.Navigator.Schedule.Step@ runs it round by round, and
--- @IDM.Navigator.Schedule.Drive@ makes it a drive.
+-- is written before a run, and a person may change its phases while it
+-- runs; it is no strategy, so it lives in a private sublibrary and the
+-- package does not expose it. @IDM.Navigator.Schedule.Parse@ reads one
+-- from a file, and a change, @IDM.Navigator.Schedule.Step@ runs it round
+-- by round, @IDM.Navigator.Schedule.Drive@ makes it a drive, and
+-- @IDM.Navigator.Schedule.Control@ is the socket a change comes on.
 module IDM.Navigator.Schedule
   ( Schedule (..),
     roundPeriod,

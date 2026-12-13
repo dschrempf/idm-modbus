@@ -28,6 +28,10 @@
 -- finals open again. On other software the drive does
 -- not see the compressor's stop and runs until a signal; an update restarts
 -- the controller, which resets 74 and 4108.
+--
+-- A @steer@ line is written as a change of phases comes, and the @phase@
+-- lines of the round that begins them follow it: none where that round
+-- does not come, as on other software or where the drive ends first.
 module IDM.Navigator.Schedule.Log
   ( -- * Event lines
     Entry (..),
@@ -35,6 +39,7 @@ module IDM.Navigator.Schedule.Log
     beginEntry,
     driveEntry,
     stepEntry,
+    steerEntry,
     signalEntry,
     endEntry,
 
@@ -48,6 +53,7 @@ import Control.Exception (SomeException (..), displayException, fromException)
 import Data.Aeson (Key)
 import Data.Aeson.Encoding (Encoding)
 import qualified Data.Aeson.Encoding as E
+import Data.List (intercalate)
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
@@ -58,6 +64,7 @@ import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..))
 import IDM.Navigator.Rounds (RoundEventOn (..))
 import IDM.Navigator.Schedule (Bounds (..), End (..), Phase (..), Seconds (..), Surplus (..))
+import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software (ModbusVersion)
@@ -76,11 +83,23 @@ data Entry = Entry
 eventLine :: ZonedTime -> Entry -> Encoding
 eventLine t (Entry name fields) = object (("time", stamp t) : ("event", E.string name) : fields)
 
--- | The first line: the process to send SIGTERM to, the schedule's path, and
--- its file as read.
-beginEntry :: ProcessID -> FilePath -> T.Text -> Entry
-beginEntry pid path text =
-  Entry "begin" [("pid", E.int32 (fromIntegral pid)), ("schedule", E.string path), ("text", E.text text)]
+-- | The first line: the process to send SIGTERM to, the schedule's path, the
+-- socket that takes a change of phases, and the schedule's file as read.
+beginEntry ::
+  ProcessID ->
+  FilePath ->
+  -- | the socket, where the drive listens on one
+  Maybe FilePath ->
+  T.Text ->
+  Entry
+beginEntry pid path control text =
+  Entry
+    "begin"
+    [ ("pid", E.int32 (fromIntegral pid)),
+      ("schedule", E.string path),
+      ("control", maybe E.null_ E.string control),
+      ("text", E.text text)
+    ]
 
 -- | What a drive event comes to: a read's line, as a watch writes it, or an
 -- event.
@@ -131,6 +150,17 @@ stepEntry e = case e of
         ("written", number (computationWritten c))
       ]
   NoDraw t -> Entry "skip" [("address", address t), ("why", E.text "no-draw")]
+
+-- | A change of phases, as its text came, and what came of it: refused
+-- where it states no phases, with why, or where the schedule takes none
+-- any more. The @phase@ lines of the round that begins them follow.
+steerEntry :: T.Text -> Either [String] Steered -> Entry
+steerEntry text result = Entry "steer" (("text", E.text text) : outcome)
+  where
+    outcome = case result of
+      Right Accepted -> [("outcome", E.text "accepted"), ("detail", E.null_)]
+      Right Ending -> [("outcome", E.text "refused"), ("detail", E.text "the drive is ending")]
+      Left why -> [("outcome", E.text "refused"), ("detail", E.string (intercalate "\n" why))]
 
 -- | A signal, by its name.
 signalEntry :: String -> Entry

@@ -27,6 +27,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal run idm-write -- HOST 74 3.0               # a target; --eeprom where it costs a cycle
     cabal run idm-drive -- HOST schedules/dry-run.toml > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # SIGTERM the pid of its begin line
     cabal run idm-drive -- --check schedules/dry-run.toml   # a schedule's phases, connecting to nothing
+    cabal run idm-drive -- --control "$XDG_RUNTIME_DIR/idm-drive.sock" HOST SCHEDULE > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # a run that takes a change of phases
+    cabal run idm-drive -- --steer "$XDG_RUNTIME_DIR/idm-drive.sock" 'surplus = 1.0, until = "stop"'   # replaces the current phase and the later ones
     tools/runtable.py DRIVE --web WEBWATCH   # a run lined up by time; --last for a status line; a watch and --writes for a run before idm-drive
     python3 tools/test_runtable.py     # runtable.py on tools/fixtures/, and on captures/ where it has write logs
     python3 tools/test_transcribe.py   # transcribe.py's readers of a scan and a widths capture, on tools/fixtures/
@@ -40,7 +42,7 @@ new entry in its layer's group: `Modbus` the framing and a connection,
 `Register` the table, decoding, encoding and the targets, `Software` a version,
 `WriteCore` a write's decision, `Link` a link, `Rounds` rounds and their
 cadence, `Drive` the drive loop and a schedule's drive, `Schedule` a schedule's
-parser and step, `Capture` a line the executables print and the fixtures of
+parser and step and the socket that steers it, `Capture` a line the executables print and the fixtures of
 `tools/`, `Cli` the executables' arguments, `WebProtocol` the web protocol and
 a web session, `Web` a web link, a web round and the hold in IO, `Hold` the
 hold's decisions, `Signals` the signal handlers. A check against a fake reuses
@@ -282,17 +284,21 @@ do — from a PV surplus, a meter, a tariff, the household's appliances — belo
 to its consumers, and no such strategy goes in here, not even as an example. A
 write of the surplus register 74, of its target 88, or of the power limit 4108
 is interface; computing any of them is not.
-A schedule fixed before a run, written to see how the controller responds,
-is a measurement and not a strategy: `idm-drive` runs one from `schedules/`,
-and `tools/runtable.py` lines up what it wrote with what the controller did.
+A schedule, written before a run to see how the controller responds or to
+run it, is not a strategy: `idm-drive` runs one from `schedules/`, and
+`tools/runtable.py` lines up what it wrote with what the controller did.
 `idm-drive` ships with the package and computes 74 from 4122, the PV a
-phase states less the heat pump's draw, and stays a measurement all the
-same: the schedule, fixed before the run, states what it computes and when. The
-schedule, its parser, its step, and the drive that steps it, in which rounds
-and on what it reads of them, are the private sublibrary `schedule`, which a
-consumer does not reach, and the loop they run on, `IDM.Navigator.Drive`,
-holds no strategy. `app/drive` keeps the arguments, the signals, the
-printing and the link.
+phase states less the heat pump's draw, and holds no strategy all the
+same: the schedule states what it computes and when. A person may change
+a running schedule's phases where something unforeseen happens, through
+the socket of `--control`, and the run's capture records each change; a
+change is phases as a file states them, so it computes nothing a file
+could not, and the finals stay the file's. The schedule, its parser, its
+step, the drive that steps it, in which rounds and on what it reads of
+them, and the socket that steers it are the private sublibrary
+`schedule`, which a consumer does not reach, and the loop they run on,
+`IDM.Navigator.Drive`, holds no strategy. `app/drive` keeps the arguments,
+the signals, the printing and the link.
 
 ## Things the wire does that surprise people
 

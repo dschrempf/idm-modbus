@@ -31,7 +31,9 @@ import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Schedule
+import IDM.Navigator.Schedule.Drive (Steered (..))
 import qualified IDM.Navigator.Schedule.Log as Log
+import IDM.Navigator.Schedule.Parse (parseSteer)
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software
@@ -305,11 +307,12 @@ logChecks = do
         \[[phase]]\nsurplus = 2.0\ntarget = 0.0\nuntil = \"start\"\n\n\
         \[[phase]]\npv = 2.0\nmin = -0.1\nmax = 0.1\nuntil = \"stop\"\n"
       escaped = "a\"b\\c\n\t\r\x01\x7f é ∑ 😀"
-      kinds = ["begin", "session", "unopened", "lost", "phase", "start", "stop", "export", "skip", "write", "signal", "final", "end"]
+      kinds = ["begin", "session", "unopened", "lost", "phase", "start", "stop", "export", "skip", "write", "steer", "signal", "final", "end"]
+      unended = "phase = [{surplus = 1.0}]\n"
   pure
     [ ( "idm-drive's begin, session, unopened and lost lines are the fixture's",
         do
-          exactly (t' "00:00.000") (Log.beginEntry 4242 "schedules/example.toml" (T.pack text))
+          exactly (t' "00:00.000") (Log.beginEntry 4242 "schedules/example.toml" (Just "drive.sock") (T.pack text))
           event (RoundEvent (LinkDid (SessionOpened (FakeSession 1)))) >>= exactly (t' "00:00.100")
           event (RoundEvent (LinkDid (SessionNotOpened refusedConnect))) >>= exactly (t' "00:51.000")
           event (RoundEvent (LinkDid (SessionDropped NoAnswer))) >>= exactly (t' "00:46.600")
@@ -359,6 +362,21 @@ logChecks = do
           expect (event (Skipped (surplusOf 1) NoSession)) (Right (entryOf "skip" [("address", "74"), ("why", "\"no-session\"")]))
           expect (event (Skipped (limitOf 1) (NotWritableOn (FakeSession 1)))) (Right (entryOf "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
       ),
+      ( "idm-drive's steer line of a refusal is the fixture's, and one of an acceptance or of an ending drive has its fields",
+        do
+          case parseSteer (Seconds 10) (T.pack unended) of
+            Right ps -> Left ("parsed as " <> show ps)
+            Left why -> exactly (t' "00:35.000") (Log.steerEntry (T.pack unended) (Left why))
+          expect
+            (Log.steerEntry (T.pack "phase = [{surplus = 1.0, until = \"stop\"}]\n") (Right Accepted))
+            (entryOf "steer" [("text", "\"phase = [{surplus = 1.0, until = \\\"stop\\\"}]\\n\""), ("outcome", "\"accepted\""), ("detail", "null")])
+          expect
+            (Log.steerEntry (T.pack unended) (Right Ending))
+            (entryOf "steer" [("text", "\"phase = [{surplus = 1.0}]\\n\""), ("outcome", "\"refused\""), ("detail", "\"the drive is ending\"")])
+          expect
+            (fmap parsed (lines (rendered (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 "s.toml" Nothing (T.pack ""))))))
+            [parsed "{\"time\": \"2026-11-10T12:00:00.000+01:00\", \"event\": \"begin\", \"pid\": 4242, \"schedule\": \"s.toml\", \"control\": null, \"text\": \"\"}"]
+      ),
       ( "idm-drive's signal, final and end lines are the fixture's, and an end names a signal or an error",
         do
           exactly (t' "01:01.450") (Log.signalEntry "SIGTERM")
@@ -369,7 +387,7 @@ logChecks = do
           expect (Log.endEntry (Interrupted (toException (userError "step")))) (entryOf "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
       ),
       ( "a capture's and idm-drive's JSON strings read back as the text they escape",
-        let line = E.encodingToLazyByteString (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 escaped (T.pack escaped)))
+        let line = E.encodingToLazyByteString (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 escaped Nothing (T.pack escaped)))
             field k = parseEither (\o -> o .: K.fromString k) =<< A.eitherDecode line
          in expect (map field ["schedule", "text"]) (replicate 2 (Right (T.pack escaped)))
       ),

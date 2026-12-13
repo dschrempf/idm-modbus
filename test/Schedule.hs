@@ -5,10 +5,12 @@
 -- License     :  BSD-3-Clause
 module Schedule (scheduleChecks, withPhases) where
 
-import Check (Check, expect, inCase, that)
+import Check (Check, expect, inCase, that, timedOut)
 import qualified Check
+import Control.Exception (IOException, try)
 import qualified Data.Aeson.Key as K
 import qualified Data.ByteString as B
+import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
@@ -17,21 +19,26 @@ import IDM.Modbus.TCP.Internal (Address (..))
 import IDM.Navigator.Drive (Command)
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule
+import IDM.Navigator.Schedule.Control (PathTaken, Reply (..), messageLimit, phaseDocument, steerControl, withControl)
 import qualified IDM.Navigator.Schedule.Log as Log
-import IDM.Navigator.Schedule.Parse (parseSchedule)
+import IDM.Navigator.Schedule.Parse (parseSchedule, parseSteer)
 import IDM.Navigator.Schedule.Step
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import Support (decodeRaw, limitOf, rendered, surplusOf, targetOf)
-import System.Directory (listDirectory)
+import System.Directory (getTemporaryDirectory, listDirectory, removeDirectoryRecursive)
 import System.FilePath (takeExtension, (</>))
+import System.Posix.Files (accessModes, fileExist, fileMode, getFileStatus, intersectFileModes, ownerReadMode, ownerWriteMode, unionFileModes)
+import System.Posix.Temp (mkdtemp)
+import System.Timeout (timeout)
 
 -- | The checks of a schedule, its step and the files of @schedules/@.
 scheduleChecks :: IO [Check]
 scheduleChecks = do
   files <- scheduleFiles
   written <- phasesWrittenBack
-  pure (stepChecks <> files <> written)
+  control <- controlChecks
+  pure (stepChecks <> files <> written <> control)
 
 -- | The checks of a schedule's parser and its step.
 stepChecks :: [Check]
@@ -130,6 +137,58 @@ stepChecks =
                 withPhases [stop, ["surplus = 2.0", "for = 60"]]
               ]
     ),
+    ( "phases steered in begin in the next round, numbered on, in place of the current and the later ones",
+      let ps = [["surplus = 1.0", "target = 0.5", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]]
+          rs =
+            steering
+              ps
+              [ (running 0 Aus, Nothing),
+                (running 10 Aus, Just [["surplus = 3.0", "target = 0.2", "for = 20"], ["surplus = 4.0", "until = \"stop\""]]),
+                (running 20 Ein, Nothing),
+                (running 30 Ein, Nothing),
+                (running 40 Aus, Nothing)
+              ]
+       in do
+            expect (map (began . fst) rs) [[0], [1], [], [2], []]
+            expect (map snd rs) [Right [targetOf 0.5, surplusOf 1], Right [targetOf 0.2, surplusOf 3], Right [surplusOf 3], Right [surplusOf 4], Left Stopped]
+    ),
+    ( "phases steered in before the first round replace the schedule's; the last of two steers stands",
+      let ps = [["surplus = 1.0", "until = \"stop\""]]
+          rs = steeringTwice ps [["surplus = 2.0", "until = \"stop\""]] [["surplus = 3.0", "until = \"stop\""]] [running 0 Aus, running 10 Aus]
+       in do
+            expect (map (began . fst) rs) [[0], []]
+            expect (map snd rs) [Right [surplusOf 3], Right [surplusOf 3]]
+    ),
+    ( "a phase steered in checks its end in its first round, and its last end ends the schedule",
+      let rs =
+            steering
+              [["surplus = 1.0", "until = \"stop\""]]
+              [ (running 0 Ein, Nothing),
+                (running 10 Ein, Just [["surplus = 2.0", "until = \"start\""], ["surplus = 3.0", "for = 10"]]),
+                (running 20 Ein, Nothing)
+              ]
+       in do
+            expect (map (began . fst) rs) [[0], [1, 2], []]
+            expect (map snd rs) [Right [surplusOf 1], Right [surplusOf 3], Left ScheduleDone]
+    ),
+    ( "the phases steered in keep a file's rules, and come as a document of the key phase alone",
+      let steered t = parseSteer (Seconds 10) (T.pack t)
+       in do
+            expect (steered "phase = [{surplus = 1.0, until = \"stop\"}]") (Right (NE.singleton (Phase (Constant 1) Nothing Nothing Nothing AtStop)))
+            expect (fmap NE.length (steered "[[phase]]\nsurplus = 1.0\nfor = 60\n[[phase]]\npv = 2.0\nuntil = \"stop\"\n")) (Right 2)
+            mapM_
+              (\t -> inCase t (either (const (Right ())) (\x -> Left ("parsed as " <> show x)) (steered t)))
+              [ "phase = []",
+                "",
+                "round = 10\nphase = [{surplus = 1.0, until = \"stop\"}]",
+                "phase = [{surplus = 1.0, colour = 1, until = \"stop\"}]",
+                "phase = [{surplus = 1.0, every = 5, until = \"stop\"}]",
+                "phase = [{surplus = 1.0, until = \"stop\"}, {surplus = 2.0, for = 60}]",
+                "phase = [{surplus = 1.0}]",
+                "phase = [{surplus = nan, until = \"stop\"}]",
+                "phase = [{surplus = 1.0, until = \"stop\"}"
+              ]
+    ),
     ( "a schedule watches only readable addresses of the parameter list",
       let watching w = parseSchedule (T.pack ("watch = " <> w <> "\n" <> withPhases [["surplus = 1.0", "until = \"stop\""]]))
        in do
@@ -150,11 +209,11 @@ phasesWrittenBack = do
     [ ( "a phase written back as its keys parses again to the same phase",
         do
           that "schedules/ holds a schedule" (not (null names))
-          mapM_ phasesOf (zip names texts)
+          mapM_ phasesIn (zip names texts)
       )
     ]
   where
-    phasesOf (name, text) = case parseSchedule text of
+    phasesIn (name, text) = case parseSchedule text of
       Left e -> Left (name <> ": " <> show e)
       Right sch -> mapM_ (again name) (NE.toList (schedulePhases sch))
     again name p =
@@ -162,6 +221,51 @@ phasesWrittenBack = do
        in case parseSchedule (T.pack (withPhases [keys])) of
             Left e -> Left (name <> ": " <> unwords keys <> ": " <> show e)
             Right sch -> expect (NE.toList (schedulePhases sch)) [p]
+
+-- | The checks of the socket a running drive takes its phases on, through
+-- a socket in a directory of its own, each under a time limit.
+controlChecks :: IO [Check]
+controlChecks = do
+  tmp <- getTemporaryDirectory
+  dir <- mkdtemp (tmp </> "idm-drive-test-")
+  let path = dir </> "drive.sock"
+  heard <- newIORef []
+  let handler t = do
+        atomicModifyIORef' heard (\ts -> (t : ts, ()))
+        pure (if T.isInfixOf (T.pack "stop") t then Took (T.pack "ok\n") else Refused (T.pack "no end\n"))
+      document = phaseDocument (NE.fromList [T.pack "surplus = 1.0, until = \"stop\""])
+  served <-
+    timeout 10000000 . try $
+      withControl path handler $ do
+        mode <- fileMode <$> getFileStatus path
+        took <- steerControl path document
+        refused <- steerControl path (T.pack "phase = [{surplus = 1.0}]")
+        long <- steerControl path (T.replicate (messageLimit + 1) (T.pack "x"))
+        stale <- try (withControl path handler (pure ()))
+        pure (mode, took, refused, long, stale :: Either PathTaken ())
+  gone <- not <$> fileExist path
+  removeDirectoryRecursive dir
+  messages <- reverse <$> readIORef heard
+  pure
+    [ ( "the drive's socket has mode 0600, answers each message by the handler, refuses a long one without it, and refuses a path that exists",
+        case served of
+          Nothing -> timedOut
+          Just (Left e) -> Left (show (e :: IOException))
+          Just (Right (mode, took, refused, long, stale)) -> do
+            expect (mode `intersectFileModes` accessModes) (ownerReadMode `unionFileModes` ownerWriteMode)
+            expect took (Took (T.pack "ok\n"))
+            expect refused (Refused (T.pack "no end\n"))
+            expect long (Refused (T.pack ("longer than " <> show messageLimit <> " bytes")))
+            expect messages [document, T.pack "phase = [{surplus = 1.0}]"]
+            that "a second socket on the path was not refused" (either (const True) (const False) stale)
+            that "the socket's file stayed after the drive" gone
+      ),
+      ( "a phase document of the client parses to the phases its arguments state",
+        expect
+          (parseSteer (Seconds 10) (phaseDocument (NE.fromList [T.pack "surplus = 1.0, for = 60", T.pack "pv = 2.0, min = 0, until = \"stop\""])))
+          (Right (NE.fromList [Phase (Constant 1) Nothing Nothing Nothing (For (Seconds 60)), Phase (Export 2 (Bounds (Just 0) Nothing)) Nothing Nothing Nothing AtStop]))
+      )
+    ]
 
 -- | The checks that read the repository's files.
 scheduleFiles :: IO [Check]
@@ -185,13 +289,32 @@ withPhases ps =
 
 -- | What each round of a schedule of these phases did, up to its end.
 stepping :: [[String]] -> [Observation] -> [([Event], Either Done [Command])]
-stepping ps = go notBegun
+stepping ps os = steeringFrom notBegun ps [(o, Nothing) | o <- os]
+
+-- | What each round of a schedule of these phases did, up to its end, where
+-- some rounds are preceded by phases steered in.
+steering :: [[String]] -> [(Observation, Maybe [[String]])] -> [([Event], Either Done [Command])]
+steering = steeringFrom notBegun
+
+-- | As 'stepping', with two steers before the first round.
+steeringTwice :: [[String]] -> [[String]] -> [[String]] -> [Observation] -> [([Event], Either Done [Command])]
+steeringTwice ps a b os = steeringFrom (steer (phasesOf b) (steer (phasesOf a) notBegun)) ps [(o, Nothing) | o <- os]
+
+steeringFrom :: Progress -> [[String]] -> [(Observation, Maybe [[String]])] -> [([Event], Either Done [Command])]
+steeringFrom p0 ps = go p0
   where
-    s = either (error . unlines) id (parseSchedule (T.pack (withPhases ps)))
+    s = schedule ps
     go _ [] = []
-    go p (o : os) =
-      let (p', es, r) = step s p o
+    go p ((o, steered) : os) =
+      let (p', es, r) = step s (maybe id (steer . phasesOf) steered p) o
        in (es, r) : either (const []) (const (go p' os)) r
+
+schedule :: [[String]] -> Schedule
+schedule ps = either (error . unlines) id (parseSchedule (T.pack (withPhases ps)))
+
+-- | The phases of a schedule of these phases.
+phasesOf :: [[String]] -> NE.NonEmpty Phase
+phasesOf = schedulePhases . schedule
 
 -- | A round in which 1100 read this, and 4122 nothing.
 running :: NominalDiffTime -> Compressor -> Observation

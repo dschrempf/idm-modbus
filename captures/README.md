@@ -21,7 +21,7 @@ The kind of capture is in the name:
     navigator-10-show-SOFTWARE-YYYY-MM-DD-HHMM.txt        idm-web HOST --show SETTING...
     navigator-10-status-SOFTWARE-YYYY-MM-DD-HHMM.log      idm-web HOST --status, repeated, each run after a line `=== TIME`
     navigator-10-write-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-write HOST ADDRESS VALUE, or tools/drivepv.py
-    navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-drive HOST SCHEDULE
+    navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-drive [--control SOCKET] HOST SCHEDULE
     host-boots-YYYY-MM-DD-HHMM.json                       journalctl --list-boots -o json, on a computer on the building's network
 
 The time is the local minute the capture started. `SOFTWARE` is the
@@ -124,8 +124,11 @@ laptop's time. The write logs of the PV runs before `idm-drive` are what
 
 A `drive` capture is what `idm-drive` printed: a line per read, as a
 `watch` has it, and a line per event, with an `event` field, `begin` first,
-with the pid and the schedule's text, and `end` last, with why the run
-ended. `IDM.Navigator.Schedule.Log` says which lines a round leaves.
+with the pid, the control socket and the schedule's text, and `end` last,
+with why the run ended. A `steer` line is a change of phases from the
+socket, its text and whether it was accepted; the `phase` lines of the
+round that begins it follow. `IDM.Navigator.Schedule.Log` says which lines
+a round leaves.
 
 A `host-boots` capture is not the controller's: it is the boot list of a
 computer on the building's network, read on that computer, which dates

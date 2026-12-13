@@ -430,19 +430,28 @@ Nothing has been released yet; this is the package as it stands.
   through a web link and `IDM.Navigator.Web.Rounds`, and stamps a line with
   the time the link sent its request. A `SETTING` is a whole number, 0 or
   more.
-- `idm-drive HOST SCHEDULE` runs a schedule of `schedules/`, fixed before
-  the run, on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
+- `idm-drive [--control SOCKET] HOST SCHEDULE` runs a schedule of
+  `schedules/` on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
   read every round, its writes of 74, 88 and 4108, 74 computed from 4122
   where a phase states its PV, and the finals to 88, 4108 and 74 on every
   exit, SIGINT, SIGTERM and SIGHUP included. It prints one JSONL stream,
   the reads as `idm-dump --watch` prints them and a line per event, `begin`
-  with the pid and the schedule's text first and `end` with why last. On
+  with the pid, the control socket and the schedule's text first and `end`
+  with why last. On
   other software than the table describes it writes nothing and steps no
   phase; each session it opens on one draws a warning on stderr that names
   both, as `idm-dump` and `idm-web` do, and it reads on until a signal
   stops it.
   `idm-drive --check SCHEDULE` prints the schedule's phases and connects to
-  nothing.
+  nothing. With `--control`, a running drive takes a change of phases on a
+  Unix socket at `SOCKET`, mode 0600, which must not exist yet and is
+  removed on exit: `idm-drive --steer SOCKET PHASE...`, each `PHASE` the
+  keys of a phase as one argument (`'surplus = 1.0, until = "stop"'`),
+  replaces the current phase and every later one from the next round that
+  steps, by the rules of a schedule file, and leaves the finals as the file
+  states them. It prints the reply and exits 1 on a refusal; the stream
+  records each change in a `steer` line, its text and outcome, before the
+  `phase` lines it begins.
 - The four executables write UTF-8 to stdout and stderr whatever the
   locale, so a German name or unit does not end them under `LC_ALL=C`, as
   in a systemd unit without `LANG`.

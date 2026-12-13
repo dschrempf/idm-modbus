@@ -5,18 +5,22 @@
 -- License     :  BSD-3-Clause
 --
 -- What joins a 'Schedule' to "IDM.Navigator.Drive": the registers the step
--- reads, the 'Observation' it makes of a round, and the rounds it steps in.
--- @idm-drive@ keeps the link, the signals and the printing.
+-- reads, the 'Observation' it makes of a round, the rounds it steps in, and
+-- the 'Steering' a person changes its phases by while it runs. @idm-drive@
+-- keeps the link, the signals and the printing.
 module IDM.Navigator.Schedule.Drive
   ( scheduleDrive,
+    Steering (..),
+    Steered (..),
     SteppedOn (..),
     observedRegisters,
     compressorSent,
   )
 where
 
-import Data.IORef (newIORef, readIORef, writeIORef)
+import Control.Concurrent.MVar (modifyMVar, modifyMVar_, newMVar)
 import Data.List (find)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (mapMaybe)
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP (Address (..))
@@ -48,14 +52,36 @@ observedRegisters = mapMaybe (either (const Nothing) Just . Table.readableAt) [1
 compressorSent :: RoundOn v -> Maybe SentAt
 compressorSent r = askedTime <$> find ((== Address 1100) . registerAddress . askedRegister) (roundReads r)
 
+-- | Changing the phases of a running schedule, from any thread.
+data Steering = Steering
+  { -- | the phases replace the current phase and every later one from the
+    -- next round that steps, as 'IDM.Navigator.Schedule.Step.steer' says
+    steerWith :: NonEmpty Phase -> IO Steered,
+    -- | the schedule takes no more phases: its finals begin
+    closeSteering :: IO ()
+  }
+
+-- | What came of a change of phases.
+data Steered
+  = -- | the next round that steps begins them
+    Accepted
+  | -- | none will: the schedule ended, or its finals began
+    Ending
+  deriving (Show, Eq)
+
+-- | Where a schedule stands, for a step and a change of phases alike.
+data Standing = Running Progress | Over
+
 -- | The schedule as a drive, which reads 'observedRegisters' and writes the
--- schedule's finals. It counts its time from when it is made.
+-- schedule's finals, and the steering of its phases. It counts its time from
+-- when it is made.
 --
 -- A round is stepped only where its session runs the software the table
 -- describes, so that its commands can go out. A round that cannot write is
 -- not stepped, and the schedule waits for one that can: a phase's 88, which
 -- goes in its first round only, is not lost to it. The schedule is fixed
--- before the run, so what its writes came to does not steer it.
+-- before the run, or changed by a person through the 'Steering', so what
+-- its writes came to does not steer it.
 scheduleDrive ::
   -- | whether a session runs the software the table describes
   (v -> Bool) ->
@@ -64,20 +90,28 @@ scheduleDrive ::
   -- | handed every round the schedule stepped in, its last included
   (SteppedOn v -> IO ()) ->
   Schedule ->
-  IO (DriveOn v Done)
+  IO (DriveOn v Done, Steering)
 scheduleDrive writable clock report s = do
   begun <- clock
-  progress <- newIORef notBegun
+  standing <- newMVar (Running notBegun)
   let stepping _ r
         | Just session <- roundSession r,
           writable session = do
             o <- observation clock begun r
-            (p', es, result) <- (\p -> step s p o) <$> readIORef progress
-            writeIORef progress p'
-            report (Stepped r o es)
-            pure result
+            stepped <- modifyMVar standing $ \st -> pure $ case st of
+              Over -> (Over, Nothing)
+              Running p ->
+                let (p', es, result) = step s p o
+                 in (either (const Over) (const (Running p')) result, Just (es, result))
+            case stepped of
+              Nothing -> pure (Right [])
+              Just (es, result) -> report (Stepped r o es) >> pure result
         | otherwise = pure (Right [])
-  pure (Drive observedRegisters stepping (finalCommands (scheduleFinal s)) defaultReopening)
+      steering ps = modifyMVar standing $ \st -> pure $ case st of
+        Running p -> (Running (steer ps p), Accepted)
+        Over -> (Over, Ending)
+      drive' = Drive observedRegisters stepping (finalCommands (scheduleFinal s)) defaultReopening
+  pure (drive', Steering steering (modifyMVar_ standing (const (pure Over))))
 
 -- | What the schedule sees of a round: 1100 and 4122, and the time the read
 -- of 1100 went out, since the drive began; the time of the step where the
