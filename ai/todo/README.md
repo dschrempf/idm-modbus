@@ -15,7 +15,15 @@ idm-manager's first version waited for: the controller acts on it.
 
 `idm-drive-takes-a-new-value-without-ending-the-run` beside it, built on
 2026-12-13: its first use in a run is left, with `--control` on the next
-PV run.
+PV run, once the first step of
+`review-of-idm-drive-and-the-repository-in-fix-order` is built: a steered
+value has no bound, and a stalled stdout leaves a drive only SIGKILL stops.
+
+## 1a. The review's fixes, without the machine
+
+`review-of-idm-drive-and-the-repository-in-fix-order` holds its own order.
+Its first step goes before the next PV run with `--control`; the rest runs
+beside both tracks, as an evening's work.
 
 ## 2. Questions about the controller, reading only
 
