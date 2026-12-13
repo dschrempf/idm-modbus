@@ -63,8 +63,9 @@ usual switch-off temperature, 52 °C recommended. Not known on this machine:
      timed from the first.
    - `PV001` at No for the run, two more EEPROM cycles; leaves the order
      open, and §2.3 suggests no start at all.
-   - `idm-drive-takes-a-new-value-without-ending-the-run`, once built,
-     would let -0.5 be written by hand when 1090 reads 4.
+   - `idm-drive-takes-a-new-value-without-ending-the-run`, built on
+     2026-12-13: with `--control`, -0.5 `until = "stop"` steered in by
+     hand when 1090 reads 4, a round late at most; no code.
 
    No schedule reaches whether a store charge resumes after the hot water
    charge: the end of the charge stops the compressor, `until = "stop"`

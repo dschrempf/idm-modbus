@@ -13,9 +13,9 @@ once the tank is below `PV005`. The meter-fed 74 without the clamp ran on
 2026-12-13. The overnight test of a 74 no one renews is done, which
 idm-manager's first version waited for: the controller acts on it.
 
-`idm-drive-takes-a-new-value-without-ending-the-run` beside it, built
-between runs: no run waits on it, but a run held at a chosen power after
-its question does, as on 2026-12-12.
+`idm-drive-takes-a-new-value-without-ending-the-run` beside it, built on
+2026-12-13: its first use in a run is left, with `--control` on the next
+PV run.
 
 ## 2. Questions about the controller, reading only
 

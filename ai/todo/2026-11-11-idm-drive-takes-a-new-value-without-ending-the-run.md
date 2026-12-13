@@ -32,6 +32,33 @@ Steering by hand found the target of +0.25 in half an hour; a schedule
 fixed before would have needed a run per guess. The next runs on 74 will
 want it again.
 
+## Where it stands
+
+Built on 2026-12-13 as decided below, and checked without the machine:
+the step, the parser, the drive's steering, the socket over a real one,
+the lines, and a smoke run against an address where nothing answers.
+Left: its first use in a run on the machine, then close this note. A
+`steer` mark in `tools/runtable.py` waits until a run shows it is missed.
+
+## Decided (2026-12-13)
+
+- **What it is for.** Changing a planned run when something unforeseen
+  happens, in a measurement or a normal PV run alike. A change is a
+  person's, recorded in the run's capture, and computes nothing from a
+  surplus, a meter or a tariff, so the boundary of `CLAUDE.md` holds; its
+  wording, "fixed before the run", widens to say so.
+- **Message.** One or more phases in the schedule's keys, which replace the
+  current phase and every later one from the next round that steps. The
+  parser's rules hold for them as for a file's.
+- **Channel.** A Unix socket, opt-in by `--control SOCKET`, mode 0600, its
+  path in the `begin` line; `idm-drive --steer SOCKET PHASE...` sends one
+  and prints the reply, accepted or refused with why. A `steer` line in the
+  stream records the text and the reply.
+- **Bounds.** The register's range, which a write enforces already.
+- **Finals.** Fixed by the file; a change cannot touch them.
+- **`idm-drive-reads-the-web-watch-too`.** A design of its own; this one
+  only adds lines to the stream they share.
+
 ## Ways in
 
 - **A socket.** A Unix domain socket beside the drive, its path in the
