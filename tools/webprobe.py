@@ -62,9 +62,10 @@ N2_SYSTEM_INFO, and the version it prints is the capture's `software`, beside
 its `entries`. Where it is not the software the register table describes, a
 warning names it. The walk goes on all the same: it only reads.
 
-A walk that an error or an interrupt stops is written all the same, as far as
-it went; its `incomplete` names the request in flight, null between two, and
-the error, and the script exits 1. A finished walk has `incomplete` null.
+A walk that an error or an interrupt, SIGINT or SIGTERM, stops is written all
+the same, as far as it went; its `incomplete` names the request in flight,
+null between two, and the error, and the script exits 1. A finished walk has
+`incomplete` null.
 
 One thing is not verbatim: the settings tree hands out the code that opens the
 controller, and the pages name the machine. Those are redacted, in the open.
@@ -79,6 +80,7 @@ import csv
 import json
 import os
 import re
+import signal
 import socket
 import sys
 import time
@@ -591,7 +593,19 @@ def refusal(hello):
     return f"the controller did not authorize us: {shown}"
 
 
+def interrupt_on_sigterm():
+    """Have SIGTERM stop the walk as SIGINT does; a second one is ignored, so
+    that it does not cut short the writing of the capture."""
+
+    def interrupted(signum, frame):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise KeyboardInterrupt("SIGTERM")
+
+    signal.signal(signal.SIGTERM, interrupted)
+
+
 def main(host, pin):
+    interrupt_on_sigterm()
     ws = WebSocket(host, PORT, f"/?auth_code={pin}")
     session = Session(ws)
     software = None
