@@ -101,6 +101,13 @@ captures of ours running
 Nor do our captures keep them away: the next came on 2026-12-12 at
 18:30:22, 9.3 hours into them
 ([2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice](verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md)).
+Nor does the heat pump's operation: with the computer on, 91 outages came
+in standby, heating, a hot water charge and a defrost each at the share
+of the time spent in it, about five a day whether the compressor ran or
+not, and no start or stop of the compressor, a defrost or a charge in
+the 10 minutes before one came more often than at the same hour on
+other days
+([2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time](verification/2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time.md)).
 
 A consumer cannot take `ok` for a reading, but it can read 1950 to 1958
 beside it: 1952 named the one outage read there
@@ -119,7 +126,12 @@ minutes at rest.
   traffic on the building's network, to the internet, by the display's
   connection to myiDM, which it carries, or by something switched with
   it; and why none came from 06:38 on 2026-12-11 to 18:30 on
-  2026-12-12, 35.9 hours, with our captures running and without.
+  2026-12-12, 35.9 hours, with our captures running and without. Two
+  leads from the heat pump are within chance: the first half hour after
+  a compressor start, at 1.7 times the rate, and the bivalent stage
+  switching on, followed twice of six times by an outage within four
+  minutes
+  ([2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time](verification/2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time.md)).
 - **Whether 1952 says so in every outage**, or whichever alarm code is
   free, since 1950 held 20005 in the one read
   (`flag-a-round-read-during-a-20101`).
