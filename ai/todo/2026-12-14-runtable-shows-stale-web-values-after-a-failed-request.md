@@ -1,6 +1,6 @@
 # `runtable.py` shows stale web values after a failed request
 
-An idea since 2026-12-14, left from
+A todo since 2026-12-14, left from
 `review-of-idm-drive-and-the-repository-in-fix-order` (T2), not checked in
 the code; check it before building a fix.
 

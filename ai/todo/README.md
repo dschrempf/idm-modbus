@@ -18,6 +18,16 @@ idm-manager's first version waited for: the controller acts on it.
 PV run. The steering now refuses a change whose phases would all end on
 arrival, and a phase's 88 and 74 go again until a write of each went out.
 
+## 1a. The tools, without the machine
+
+Left from the review of 2026-12-13, an evening's work beside both tracks:
+
+1. `runtable-shows-stale-web-values-after-a-failed-request` and
+   `runtable-mean74-averages-what-was-sent-not-what-74-read`, before the
+   next PV run is read: both make a run's table look other than it went.
+2. `capture-dump-records-the-software-from-the-web-channel-only` and
+   `webprobe-loses-the-walk-on-sigterm`: what a capture records, cheap.
+
 ## 2. Questions about the controller, reading only
 
 1. `flag-a-round-read-during-a-20101`, its design first: 1952 read
