@@ -1,5 +1,32 @@
 # A PV hot water charge on 74 is untested
 
+## Where it stands
+
+Run once on 2026-12-14, with `PV005` at 60 °C and `IV017` at 2.0, 74
+clamped around a simulated 2.25 kW
+(`doc/verification/2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005.md`).
+Settled: a surplus above the hot water forecast, 1.9 kW on the PV page,
+starts the compressor in hot water at once; the charge holds 72.1 rps
+past the start program whatever 74 says, at 2.2 to 2.5 kW. Open: it
+ended after 14 min 30 s, far below `PV005`, with 74 positive and the PV
+request standing on, so not for PV; the stop rule, a following store
+charge and the tank reaching `PV005` are still open, the last the
+household's legionella charge too.
+
+`IV017` stays at 2.0 (the household's choice), which a store charge has
+not yet run at. `idm-drive` ends every run at a compressor stop, so a
+schedule cannot carry a run past one.
+
+Dominik suspects the regular hot water settings, switch-on 38 °C and
+switch-off 45 °C (1033, 1034), bound a PV charge too; no sensor crossed
+45 °C during the charge, so not by a crossing.
+
+Next, a run that tells what ended it: a constant surplus of 3.0 kW,
+unclamped, until the stop, a time apart from the 15 minutes, with the
+hot water menu read at installer level for a maximum loading time
+first; its walk also gives `PV005`'s id
+(`the-web-watch-cannot-read-pv005`).
+
 ## The question
 
 The runs on 74 so far charged the heating store, with `PV002`
@@ -77,5 +104,6 @@ usual switch-off temperature, 52 °C recommended. Not known on this machine:
    page's figure first. Watch 1090, 1100, 4122, 1014 B48, 1012 B41 and
    1032, and the page and `PV002` and `PV005` with the web watch of every
    run.
+
 4. Record it in `doc/verification/`, and restore `PV002`, and `PV005` if
    changed.

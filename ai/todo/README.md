@@ -8,21 +8,26 @@ Where two compete, the PV control comes first.
 
 ## 1. PV control, on the machine
 
-`pv-control-of-74-and-88`: the PV hot water charge, the one run left,
-once the tank is below `PV005`. The meter-fed 74 without the clamp ran on
+`pv-control-of-74-and-88`: the PV hot water charge, run once on
+2026-12-14 and ended after 14 minutes for a reason not yet known; a
+second run is to tell it. The meter-fed 74 without the clamp ran on
 2026-12-13. The overnight test of a 74 no one renews is done, which
 idm-manager's first version waited for: the controller acts on it.
 
 `idm-drive-takes-a-new-value-without-ending-the-run` beside it, built on
-2026-12-13: its first use in a run is left, with `--control` on the next
-PV run. The steering now refuses a change whose phases would all end on
+2026-12-13: its first use in a run is left. The hot water run of
+2026-12-14 ran with `--control` and sent no change, so it is still left. The steering now refuses a change whose phases would all end on
 arrival, and a phase's 88 and 74 go again until a write of each went out.
 
 Since 2026-12-14 every Modbus round reads 1950 to 1958 and a drive steps
-nothing after a round read during a 20101: the next PV run is the first
-under it, and its capture shows the alarm reads as columns of
-`tools/runtable.py` but no `unstepped` line
+nothing after a round read during a 20101; the hot water run of that
+evening was the first under it, met no outage and read the alarm codes
+in every round. `tools/runtable.py` would show an `unstepped` round as
+one that wrote nothing
 (`runtable-shows-no-outage-mark-and-no-unstepped-round`).
+
+`the-web-watch-cannot-read-pv005` before the next hot water run: a
+walk, then the id in its watch.
 
 ## 2. A write during a 20101
 
