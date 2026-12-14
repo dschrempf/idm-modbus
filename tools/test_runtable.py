@@ -175,6 +175,32 @@ class Level(unittest.TestCase):
         self.assertEqual(rows[0], ["time", "74", "4122", "mean74", "rps", "motor", "forecast"])
         self.assertEqual(rows[4][4:6], ["32.0", "1.3"])
 
+    def test_failed_request(self):
+        # The requests of 6245 and 10263 at 12:00:13 failed, at installer
+        # level: the round of 12:00:20 shows `error` for what they ask, not
+        # the answers of 12:00:03, and 10263's next answer stands again.
+        with tempfile.TemporaryDirectory() as d:
+            web = Path(d) / "webwatch.jsonl"
+            lines = (FIXTURES / "webwatch.jsonl").read_text().splitlines()
+            for i in (3, 4):
+                failed = json.loads(lines[i])
+                failed.update(error="nothing sent: no answer in time", responses=[])
+                lines[i] = json.dumps(failed)
+            web.write_text("\n".join(lines) + "\n")
+            _, out, _ = run(FIXTURES / "watch.jsonl", "--web", web)
+        rows = [r.split("\t") for r in out.splitlines()]
+        self.assertEqual(rows[3][:1] + rows[3][4:], ["12:00:20", "Installer (2)", "error", "error", "error"])
+        self.assertEqual(rows[4][:1] + rows[4][4:], ["12:00:30", "Customer (0)", "-", "-", "1.5"])
+
+    def test_failed_reason(self):
+        # A failed request of the heat pump's state leaves its mode and info
+        # unknown.
+        with tempfile.TemporaryDirectory() as d:
+            web = Path(d) / "webwatch.jsonl"
+            line = {"captured": "2026-11-10T12:00:03.000+01:00", "error": "not connected", "request": {"command": "overview", "controller": "system", "data": None}, "responses": [], "software": None}
+            web.write_text(json.dumps(line) + "\n")
+            self.assertEqual([(f, v) for _, f, v in runtable.read_web(web)], [("mode", "error"), ("info", "error")])
+
     def test_installer(self):
         self.assertTrue(runtable.installer("Installer (2)"))
         self.assertTrue(runtable.installer("Fachmann (2)"))

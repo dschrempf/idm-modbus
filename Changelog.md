@@ -513,7 +513,9 @@ Nothing has been released yet; this is the package as it stands.
   watch by time, with the mean of 74 the controller weighs, and the
   columns `mode`, `info`, `level`, `export` and `written` where its inputs
   hold them; `level` is `-` after an entry that failed with an error, and
-  a read that failed shows its status, `exception` or `error`. `--from`
+  a read that failed shows its status, `exception` or `error`, as a
+  request of the web watch that failed shows `error`, rather than the
+  last value. `--from`
   and `--to` take a time of day, which a run past midnight reaches on the
   next day.
   `--writes` reads the write logs of the runs before

@@ -10,7 +10,9 @@ with `--reason` adds the heat pump's `operationMode` and the bits of its
 webwatch with level lines, from `idm-web --watch --installer`, adds the user
 level each round was read at, `-` after an entry that failed with an
 error; in a round not known to be at installer level, 6245 has no answer, and its
-speed and power are `-` rather than the last ones read.
+speed and power are `-` rather than the last ones read. A request of the
+webwatch that failed shows `error` for what it asks, as a failed read
+does, until the next answer.
 
 WATCH is a watch or the drive file of `idm-drive`, which holds the same
 read lines and an event line wherever the drive did something. A drive
@@ -89,16 +91,31 @@ def bits(n):
     return "+".join(str(1 << i) for i in range(n.bit_length()) if n >> i & 1) or "0"
 
 
+def failed_fields(request):
+    """The fields a request answers for, which its failure leaves unknown."""
+    if request["controller"] == "system":
+        return ("mode", "info")
+    setting = (request.get("data") or {}).get("settingId")
+    return {"6245": ("rps", "motor"), "10263": ("forecast",)}.get(setting, ())
+
+
 def read_web(path):
-    """(time, field, value) from 6245's speed and motor power, 10263's forecast, the heat pump's request and the level lines."""
+    """(time, field, value) from 6245's speed and motor power, 10263's forecast, the heat pump's request and the level lines.
+
+    A request that failed, a line with an `error`, gives its fields a `Failed` `error`.
+    """
     out = []
     for r in json_lines(path):
         if "level" in r and "request" not in r:
             out.append((datetime.fromisoformat(r["captured"]), "level", r["userLevel"]))
             continue
+        t = datetime.fromisoformat(r["captured"])
+        if r.get("error"):
+            for field in failed_fields(r["request"]):
+                out.append((t, field, Failed("error")))
+            continue
         if not r.get("responses"):
             continue
-        t = datetime.fromisoformat(r["captured"])
         if r["request"]["controller"] == "system":
             for m in r["responses"]:
                 pump = m.get("system", {}).get("heatpump")
