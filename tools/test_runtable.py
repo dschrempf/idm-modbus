@@ -65,6 +65,7 @@ class Drive(unittest.TestCase):
         # 12:00:11.4: (0.2 s * -0.5 + 9.8 s * 2.0) / 10 s = 1.95;
         # 12:00:21.4: (0.2 s * 2.0 + 9.8 s * 0.1) / 10 s = 0.14;
         # 12:00:31.4: (0.2 s * 0.1 + 9.8 s * -0.5) / 10 s = -0.49.
+        # The round of 12:01:01 was read in an outage, and not stepped.
         code, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10")
         self.assertEqual(code, 0)
         self.assertEqual(
@@ -79,6 +80,7 @@ class Drive(unittest.TestCase):
                 12:00:41  -0.50  1     2.20  -0.50   -0.20   -0.10
                 12:00:51  error  error error -       -       -
                 12:01:01  0.10   0     0.00  -       -       -
+                12:01:11  0.10   0     0.00  0.10    -       -
                 """
             ),
         )
@@ -105,13 +107,14 @@ class Drive(unittest.TestCase):
     def test_read_without_write(self):
         # Without the failed write, the mean at 12:01:01.4 takes the 0.10
         # that 74 read at 01.0 though no write set it, as after a restart:
-        # (9.6 s * -0.5 + 0.4 s * 0.1) / 10 s = -0.48.
+        # (9.6 s * -0.5 + 0.4 s * 0.1) / 10 s = -0.48; at 12:01:11.4 it holds
+        # 0.10 throughout.
         with tempfile.TemporaryDirectory() as d:
             drive = Path(d) / "drive.jsonl"
             lines = (FIXTURES / "drive.jsonl").read_text().splitlines(keepends=True)
             drive.write_text("".join(line for line in lines if '"outcome": "failed"' not in line))
             _, out, _ = run(drive, "--mean", "10")
-        self.assertEqual([r.split("\t")[4] for r in out.splitlines()[5:]], ["-0.50", "-0.50", "-0.48"])
+        self.assertEqual([r.split("\t")[4] for r in out.splitlines()[5:]], ["-0.50", "-0.50", "-0.48", "0.10"])
 
     def test_refused(self):
         # A read the controller refused shows `exception`, not the value
@@ -130,7 +133,7 @@ class Drive(unittest.TestCase):
 
     def test_last(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--last")
-        self.assertEqual(out.splitlines()[1:], ["12:01:01\t0.10\t0\t0.00\t-\t-\t-"])
+        self.assertEqual(out.splitlines()[1:], ["12:01:11\t0.10\t0\t0.00\t0.10\t-\t-"])
 
     def test_range(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--from", "12:00:11", "--to", "12:00:21")

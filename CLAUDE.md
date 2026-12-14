@@ -181,7 +181,13 @@ The modules stack, each refusing to know the next one's business:
 - `IDM.Navigator.Rounds` — reading what each part of a program needs, round
   after round: the union of the `Need`s due once per `Period`, a need due
   `Every` so many rounds, through a link, and each part handed the reads it
-  named. A read that finds no session,
+  named. Every round reads the alarm codes 1950 to 1958 first, besides the
+  needs, and carries its `Outage`: `InOutage` where one read 20101, the
+  display's notice that it has lost the central unit, while it answers with
+  the values of the moment it did; `OutageUnknown` where one was not read;
+  `NoOutage` otherwise. The mark lags an outage's start by a round or two.
+  A need is handed the mark, and the alarm codes' reads only where it names
+  them. A read that finds no session,
   or loses it, ends the round, and the next round's first read has the
   link open a new one. A read is stamped with the time the link sent it,
   so a wait for another part's request is not in it. Nothing prints: a
@@ -199,7 +205,11 @@ The modules stack, each refusing to know the next one's business:
   they began stops; `release` writes them alone, for a program's own exit.
   The step, handed its reads and what its last commands came to, is where
   a strategy goes, so the module holds none, and it installs no signal
-  handler.
+  handler. After a round marked `InOutage`, or `OutageUnknown` on a session
+  that stands, it calls no step and sends nothing, an `Unstepped` event,
+  and hands the next step it calls what the commands before came to; an
+  `OutageUnknown` round that found no session or lost it is stepped and
+  its commands skipped, as before.
 - `IDM.Navigator.Signals` — what a program that writes calls once, so that
   the first SIGINT, SIGTERM or SIGHUP interrupts the thread whose exit
   writes the finals, as an `Interruption`, and all three are ignored from

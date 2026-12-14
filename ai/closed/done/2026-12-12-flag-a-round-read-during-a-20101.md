@@ -39,3 +39,40 @@ From the outage of 2026-12-12 18:30
 Whether every outage lands in 1950 to 1958: one outage cannot tell. A
 Modbus watch of 1950 to 1958 alone, without the web captures, would add
 outages at little cost.
+
+## Outcome, 2026-12-14
+
+Built as Dominik decided the design on 2026-12-14:
+
+1. **Where**: `IDM.Navigator.Rounds` reads `alarmCodes`, 1950 to 1958 from
+   the table, first in every Modbus round, besides the needs; a need is
+   handed their reads only where it names them. The web rounds are
+   unchanged.
+2. **What a round in an outage is**: a mark beside its samples, the
+   values kept: `roundOutage :: Outage`, `NoOutage` where every alarm code
+   answered and none 20101, `InOutage` where one answered 20101, and
+   `OutageUnknown` where none did and one was not read (not sent, as
+   after a lost session, or failed). The alarm codes go first so that a
+   round read as an outage ends is marked with fresh values rather than
+   unmarked with frozen ones.
+3. **Drive**: after a round marked `InOutage`, or `OutageUnknown` on a
+   session that stands, `IDM.Navigator.Drive` calls no step, sends
+   nothing, reports the new `Unstepped Outage` event, and hands the next
+   step it calls what the last commands came to. A round that found no
+   session or lost it is stepped and its commands skipped as before,
+   whatever its mark. The finals are unchanged. `idm-drive` prints an
+   `unstepped` line with the field `outage`, `outage` or `unknown`.
+4. **Lag**: the first one or two rounds of an outage go unflagged; the
+   Haddock of `Outage` and `doc/controller.md` say so. No replay check.
+
+`idm-dump --watch` prints the alarm codes' reads in every round and no
+line of the mark: `tools/runtable.py` takes any line with an `event`
+field for a drive file's, so a watch with one would lose its `mean74`
+and refuse `--writes`.
+
+Commits: `feat(rounds): read the alarm codes 1950 to 1958 in every round,
+and mark a round read during a 20101`; `feat(drive): step and write
+nothing after a round read during a 20101`.
+
+The question above stays open, in `doc/controller.md`'s open questions
+too: the mark rests on every outage landing in 1950 to 1958.

@@ -89,9 +89,11 @@ data Standing = Running Progress | Over
 --
 -- A round is stepped only where its session runs the software the table
 -- describes, so that its commands can go out. A round that cannot write is
--- not stepped, and the schedule waits for one that can. Every round settles
--- what the commands of the round before came to
--- ('IDM.Navigator.Schedule.Step.settle'), stepped or not, so that a
+-- not stepped, and the schedule waits for one that can. Every round the
+-- drive calls it for settles what the commands before it came to
+-- ('IDM.Navigator.Schedule.Step.settle'), stepped or not; the drive does
+-- not call it for a round in an outage ('IDM.Navigator.Drive.Unstepped'),
+-- and hands the next round it calls it for what they came to. So a
 -- phase's 88 goes again until a write of it went out, and a 74 that did not
 -- go out stays due: a write that failed, was refused or was skipped waits
 -- for the next round stepped, not for the next phase or a whole @every@.

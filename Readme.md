@@ -74,7 +74,9 @@ each. Options:
   further interpretation.
 - `--watch SECONDS ADDRESS...` reads the given addresses every `SECONDS`
   seconds until you stop it, and prints one line per read in the same format,
-  with a local timestamp.
+  with a local timestamp. Each round reads the alarm codes 1950 to 1958
+  first, which say whether the display has lost the central unit and
+  serves stale values (`doc/controller.md`).
 - `--widths ADDRESS...` measures how many registers the value at each address
   takes up.
 
@@ -125,7 +127,11 @@ controller did:
   process and one session: it reads the schedule's
   watch and the compressor's status and draw every round, writes 74, 88 and
   4108 as the current phase says, and writes the schedule's final values to
-  88, 4108 and 74 on every exit, SIGINT, SIGTERM and SIGHUP included. On
+  88, 4108 and 74 on every exit, SIGINT, SIGTERM and SIGHUP included.
+  After a round in which an alarm code, 1950 to 1958, read 20101, the
+  display's notice that it has lost the central unit and serves stale
+  values, it steps and writes nothing, and its output says so in an
+  `unstepped` line. On
   the machine, a SIGTERM ends a run with the finals written and read back,
   and a second one does not cut them short
   (`doc/verification/2026-11-11-idm-drive-writes-its-finals-through-a-second-sigterm.md`).

@@ -53,8 +53,10 @@ usage = do
   hPutStrLn stderr "  the number they spell. Nothing the parameter list already"
   hPutStrLn stderr "  says is repeated there."
   hPutStrLn stderr "  --watch reads the given addresses every SECONDS until"
-  hPutStrLn stderr "  interrupted, and prints a line per read in the same format,"
-  hPutStrLn stderr "  stamped with the local time the read was sent."
+  hPutStrLn stderr "  interrupted, after the alarm codes 1950 to 1958, which say"
+  hPutStrLn stderr "  whether the display has lost the central unit, and prints a"
+  hPutStrLn stderr "  line per read in the same format, stamped with the local time"
+  hPutStrLn stderr "  the read was sent."
   hPutStrLn stderr "  --widths reads each address as one register and as two, and"
   hPutStrLn stderr "  the address after it as one, whether or not the parameter"
   hPutStrLn stderr "  list names it, and prints what the machine answered."
@@ -162,7 +164,9 @@ widths s a@(Address n) =
     pause = delayFor (pollInterval defaultPoll)
 
 -- | Read the same registers round after round, a line per read, until
--- interrupted.
+-- interrupted. Every round reads the alarm codes first
+-- ('IDM.Navigator.Rounds.alarmCodes'), whose lines say whether the display
+-- had lost the central unit; the round's mark is not a line of its own.
 --
 -- A lost connection is opened again at the next round, so that a stall does
 -- not end a run left to watch a charge. Each read it cost is still a line, with

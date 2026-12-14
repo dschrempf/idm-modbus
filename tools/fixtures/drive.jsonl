@@ -39,10 +39,14 @@
 {"time": "2026-11-10T12:01:01.000+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 74, "status": "ok", "exception": null, "raw": "cccd3dcc", "value": 0.10000000149011612}
 {"time": "2026-11-10T12:01:01.200+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 1100, "status": "ok", "exception": null, "raw": "0000", "value": 0}
 {"time": "2026-11-10T12:01:01.400+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 4122, "status": "ok", "exception": null, "raw": "00000000", "value": 0.0}
-{"time": "2026-11-10T12:01:01.200+01:00", "event": "stop"}
-{"time": "2026-11-10T12:01:01.450+01:00", "event": "signal", "name": "SIGTERM"}
-{"time": "2026-11-10T12:01:01.500+01:00", "event": "final"}
-{"time": "2026-11-10T12:01:01.600+01:00", "event": "write", "address": 88, "value": 0.0, "outcome": "confirmed", "detail": null}
-{"time": "2026-11-10T12:01:01.700+01:00", "event": "write", "address": 4108, "value": -1.0, "outcome": "confirmed", "detail": null}
-{"time": "2026-11-10T12:01:01.800+01:00", "event": "write", "address": 74, "value": -0.5, "outcome": "read-back-failed", "detail": "DeviceException ServerDeviceFailure"}
-{"time": "2026-11-10T12:01:01.900+01:00", "event": "end", "why": "stop", "detail": null}
+{"time": "2026-11-10T12:01:01.450+01:00", "event": "unstepped", "outage": "outage"}
+{"time": "2026-11-10T12:01:11.000+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 74, "status": "ok", "exception": null, "raw": "cccd3dcc", "value": 0.10000000149011612}
+{"time": "2026-11-10T12:01:11.200+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 1100, "status": "ok", "exception": null, "raw": "0000", "value": 0}
+{"time": "2026-11-10T12:01:11.400+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 4122, "status": "ok", "exception": null, "raw": "00000000", "value": 0.0}
+{"time": "2026-11-10T12:01:11.200+01:00", "event": "stop"}
+{"time": "2026-11-10T12:01:11.450+01:00", "event": "signal", "name": "SIGTERM"}
+{"time": "2026-11-10T12:01:11.500+01:00", "event": "final"}
+{"time": "2026-11-10T12:01:11.600+01:00", "event": "write", "address": 88, "value": 0.0, "outcome": "confirmed", "detail": null}
+{"time": "2026-11-10T12:01:11.700+01:00", "event": "write", "address": 4108, "value": -1.0, "outcome": "confirmed", "detail": null}
+{"time": "2026-11-10T12:01:11.800+01:00", "event": "write", "address": 74, "value": -0.5, "outcome": "read-back-failed", "detail": "DeviceException ServerDeviceFailure"}
+{"time": "2026-11-10T12:01:11.900+01:00", "event": "end", "why": "stop", "detail": null}

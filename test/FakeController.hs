@@ -16,6 +16,10 @@ module FakeController
     Controller (..),
     roundsAgainst,
     roundsIdle,
+    roundsAlarmed,
+    isAlarmCode,
+    besideAlarms,
+    requestedBesideAlarms,
     fakeLink,
     fakeLocalClock,
     fakeMonotonicClock,
@@ -72,15 +76,19 @@ data Seen
   | SawWrote Command (Outcome 'Free)
   | SawSkipped Command (SkipReason FakeSession)
   | SawFinals
+  | -- | a round the step was not called for, and its mark
+    SawUnstepped Outage
   | -- | what the step was handed of the commands before
     SawHanded [WrittenOn FakeSession]
   deriving (Show, Eq)
 
 -- | A controller that answers each opening and each read with the next of
 -- its answers: once they run out, an opening succeeds and a read is not
--- answered.
+-- answered. A read of an alarm code takes the next of the alarm codes'
+-- answers instead, and reads 0 once they run out.
 data Controller = Controller
-  { controllerOpenings :: [Either OpenFailure ()],
+  { controllerAlarms :: [Either (Failure 'Reading) B.ByteString],
+    controllerOpenings :: [Either OpenFailure ()],
     controllerAnswers :: [Either (Failure 'Reading) B.ByteString],
     controllerSessions :: Int,
     -- | the sessions idle past their limit
@@ -97,14 +105,22 @@ data Controller = Controller
   }
 
 -- | Rounds read one after another off the fake controller, each from the
--- session the one before it ended with.
+-- session the one before it ended with, its alarm codes reading 0.
 roundsAgainst :: [Either OpenFailure ()] -> [Either (Failure 'Reading) B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
 roundsAgainst = roundsIdle []
 
 -- | 'roundsAgainst', with the sessions given idle past their limit.
 roundsIdle :: [FakeSession] -> [Either OpenFailure ()] -> [Either (Failure 'Reading) B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
-roundsIdle idle openings answers held regss =
-  let ((done, _), c) = runState (foldM next ([], holding held) regss) (Controller openings answers 0 idle 0 [] [] [])
+roundsIdle = roundsOn []
+
+-- | 'roundsAgainst', with the alarm codes' reads answered as given, in
+-- order, and with 0 once they run out.
+roundsAlarmed :: [Either (Failure 'Reading) B.ByteString] -> [Either OpenFailure ()] -> [Either (Failure 'Reading) B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
+roundsAlarmed alarms = roundsOn alarms []
+
+roundsOn :: [Either (Failure 'Reading) B.ByteString] -> [FakeSession] -> [Either OpenFailure ()] -> [Either (Failure 'Reading) B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
+roundsOn alarms idle openings answers held regss =
+  let ((done, _), c) = runState (foldM next ([], holding held) regss) (Controller alarms openings answers 0 idle 0 [] [] [])
    in (reverse done, c)
   where
     next (done, st) regs = do
@@ -150,7 +166,7 @@ fakeLink =
           },
       readSample = \s r -> do
         requested (ReadOn s (registerAddress r))
-        a <- state answer
+        a <- state (if isAlarmCode (registerAddress r) then alarm else answer)
         either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
         pure (sampleOf tableView r a),
       writerOn = const Nothing
@@ -162,6 +178,22 @@ fakeLink =
     answer c = case controllerAnswers c of
       a : rest -> (a, c {controllerAnswers = rest})
       [] -> (Left (Ended NoAnswer), c)
+    alarm c = case controllerAlarms c of
+      a : rest -> (a, c {controllerAlarms = rest})
+      [] -> (Right (B.pack [0, 0]), c)
+
+-- | Whether a round reads the address as an alarm code, besides the needs.
+isAlarmCode :: Address -> Bool
+isAlarmCode = (`elem` map registerAddress alarmCodes)
+
+-- | The reports but for the reads of the alarm codes.
+besideAlarms :: [Seen] -> [Seen]
+besideAlarms = filter (\e -> case e of SawRead a _ _ -> not (isAlarmCode a); _ -> True)
+
+-- | The requests made of the controller, in order, but for the reads of the
+-- alarm codes.
+requestedBesideAlarms :: Controller -> [RoundRequest]
+requestedBesideAlarms = filter (\q -> case q of ReadOn _ a -> not (isAlarmCode a); _ -> True) . requestsOf
 
 -- | Why a failure ended the connection, where it did.
 endingOf :: Failure d -> Maybe Ending

@@ -112,6 +112,12 @@ other days
 A consumer cannot take `ok` for a reading, but it can read 1950 to 1958
 beside it: 1952 named the one outage read there
 ([2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice](verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md)).
+Every Modbus round of `IDM.Navigator.Rounds` reads them first and is
+marked by them: an outage where one reads 20101, unknown where one was
+not read, and `IDM.Navigator.Drive`, `idm-drive` with it, steps and
+writes nothing after a round marked an outage. The mark lags the outage's start by the 20 s 1952 lagged the
+floats, one or two rounds at 10 s; a check that every float repeats the
+round before would close that gap, and is not made.
 Every float of a Modbus round repeating the round before raw for raw is
 the mark of a 20101 in the watches read too; a single temperature repeats
 now and then outside one, and the web's rounded strings repeat for
@@ -132,9 +138,10 @@ minutes at rest.
   switching on, followed twice of six times by an outage within four
   minutes
   ([2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time](verification/2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time.md)).
-- **Whether 1952 says so in every outage**, or whichever alarm code is
-  free, since 1950 held 20005 in the one read
-  (`flag-a-round-read-during-a-20101`).
+- **Whether every outage lands in 1950 to 1958**, in 1952 or whichever
+  alarm code is free, since 1950 held 20005 in the one read; the rounds'
+  mark rests on it. A Modbus watch of 1950 to 1958 alone, without the web
+  captures, would add outages at little cost.
 - **Whether an outage ends a PV run**, which one did not, and whether a
   write during one reaches the central unit
   (`whether-a-write-during-a-20101-reaches-the-central-unit`).
