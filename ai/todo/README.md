@@ -26,9 +26,6 @@ in every round. `tools/runtable.py` would show an `unstepped` round as
 one that wrote nothing
 (`runtable-shows-no-outage-mark-and-no-unstepped-round`).
 
-`the-web-watch-cannot-read-pv005` before the next hot water run: a
-walk, then the id in its watch.
-
 ## 2. A write during a 20101
 
 `whether-a-write-during-a-20101-reaches-the-central-unit`: a write of

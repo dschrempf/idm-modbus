@@ -22,7 +22,8 @@ follows a smaller step is an idea now.
 - The pump idle, B38 below `PV006` less `PV031` 13300, 34 °C since
   2026-12-10 with `PV031` at 6 K, which a start needs; the run ends at
   `PV006`, 40 °C. 31 °C or below leaves a store charge of half an hour.
-  A hot water charge needs the tank below `PV005`.
+  A hot water charge needs the tank's lower sensor `PV030`, 4 K, below
+  `PV005`, 60 °C (`doc/pv-control.md`).
 - At least 60 minutes since the last PV stop: a stop at `PV006` holds the
   next start off for 60, one at the minimum runtime for 30.
 - `IV002` caps the speed, 96 rps at its 80 %; a run that needs the top

@@ -24,8 +24,7 @@ switch-off 45 °C (1033, 1034), bound a PV charge too; no sensor crossed
 Next, a run that tells what ended it: a constant surplus of 3.0 kW,
 unclamped, until the stop, a time apart from the 15 minutes, with the
 hot water menu read at installer level for a maximum loading time
-first; its walk also gives `PV005`'s id
-(`the-web-watch-cannot-read-pv005`).
+first, and `PV005` 10319 and `PV030` 13299 in its web watch.
 
 ## The question
 
@@ -41,9 +40,8 @@ the nominal speed (§2.3). `PV005`'s help text says the charge goes past the
 usual switch-off temperature, 52 °C recommended. Not known on this machine:
 
 - Which of the two stop rules holds.
-- What `PV005` reads (it is absent from the walk of 2026-12-12 with
-  `PV002` at No, so it likely shows once `PV002` is Yes), and whether the
-  tank reaches it.
+- Whether the tank reaches `PV005`, 60 °C (it shows in a walk only with
+  `PV002` at Yes, `captures/navigator-10-webapi-20.24-2608-2026-12-14-1825.json`).
 - What the charge draws. At its floor of 40 % a hot water charge drew 1.5 to
   1.7 kW (`doc/verification/2026-10-01-charge.md`), more than twice the
   heating floor, so the threshold on the PV page is higher too.
@@ -60,21 +58,18 @@ usual switch-off temperature, 52 °C recommended. Not known on this machine:
   the order on this path and the nominal speed, near line 1955.
 - The help text `N2D_PV_DHW_HEATER_MAX_TEMP` in
   `captures/navigator-10-webui-20.24-2608-2026-11-05-1641/assets/translations/en.json`.
-- `PV002` is setting 10312, `PV001` 10326
-  (`captures/navigator-10-webapi-20.24-2608-2026-12-12-2022.json`).
+- The PV menu's settings and their ids: `doc/pv-control.md`, "The path".
 - `doc/heat-pump.md`, "A start and a stop": the end of a hot water charge
   stops the compressor, and the mode goes back to heating in the same
   second.
 
 ## How we might solve it
 
-1. Read the PV menu at installer level; set `PV002` to Yes at the display,
-   at one EEPROM cycle (`save` is not in the web backend), and note
-   `PV005` and its setting id for the web watch.
-2. With the tank's top, 1014 B48, below `PV005` by its hysteresis, which
-   no source states: on 2026-12-13 20:50 it read 48.0 °C against 1032 at
-   46, 1012 B41 24.3 °C. At `PV005`'s default of 50 a charge may have too
-   little room; 52, the help text's value, is a second EEPROM cycle.
+1. Done 2026-12-14: `PV002` at Yes, `PV005` 10319 at 60 °C, `PV030` 13299
+   at 4 K, read in a walk at installer level.
+2. With the tank's lower sensor below `PV005` by `PV030`
+   (`N2D_PV_HOT_WATER_HYSTERESIS`). On 2026-12-13 20:50 the tank's top,
+   1014 B48, read 48.0 °C against 1032 at 46, 1012 B41 24.3 °C.
 3. A schedule for `idm-drive`. The todo's first design, a surplus
    `until = "start"`, on to `after-start = 720`, then -0.5
    `until = "stop"`, fails if §2.3 holds: the start is a store charge's,
@@ -102,8 +97,8 @@ usual switch-off temperature, 52 °C recommended. Not known on this machine:
    A constant 3.0 started a store charge on 2026-11-05; with the draw
    added back it stands well above any hot water forecast, but check the
    page's figure first. Watch 1090, 1100, 4122, 1014 B48, 1012 B41 and
-   1032, and the page and `PV002` and `PV005` with the web watch of every
-   run.
+   1032, and the page, `PV002` 10312, `PV005` 10319 and `PV030` 13299
+   with the web watch of every run.
 
 4. Record it in `doc/verification/`, and restore `PV002`, and `PV005` if
    changed.
