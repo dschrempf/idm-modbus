@@ -407,8 +407,12 @@ Nothing has been released yet; this is the package as it stands.
   `-- or -1.00`. The summary of the table counts a read that got
   no answer apart by why: absent, the `IllegalDataAddress` of hardware not
   fitted; refused, another exception; or failed, no answer or one that
-  does not read as the register. Where no session opens it says why on
-  stderr and exits with 1, as `idm-write` does.
+  does not read as the register. Where a read failed so, the table,
+  `--json` and `--widths` print all the same, then name on stderr how many
+  reads failed and exit with 1: they do not connect again, so a read that
+  ends the connection fails every read after it, and the output is partial.
+  Where no session opens it says why on stderr and exits with 1, as
+  `idm-write` does.
 - `idm-write HOST ADDRESS VALUE`, which writes a target, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions.

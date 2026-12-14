@@ -8,14 +8,16 @@
 module Cli (cliChecks, outputChecks) where
 
 import Check (Check, expect, that, timedOut)
+import qualified Data.ByteString as B
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import qualified Data.Text as T
-import IDM.Modbus.TCP.Internal (Address (..), Host (..))
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
 import IDM.Navigator.Cli (Unparsed (..))
 import qualified IDM.Navigator.Cli.Dump as Dump
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import qualified IDM.Navigator.Cli.Web as WebCli
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
+import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -94,6 +96,18 @@ readArguments =
         expect (Dump.dumpArguments ["h", "1090", "1650"]) (Left (Invalid "1650: write-only"))
         expect (Dump.dumpArguments ["h", "1090", "1"]) (Left (Invalid "1: not an address in the parameter list"))
         expect (Dump.dumpArguments ["h", "--widths", "65535"]) (Left (Invalid "65535: not an address below 65535"))
+    ),
+    ( "idm-dump fails a run where a read got no answer, or one that does not read as the register, and not where the controller refused one",
+      let ended = ReadFailed (Ended NoAnswer)
+          unsent = ReadFailed (Unsent NoAnswer)
+          absent = ReadFailed (DeviceException IllegalDataAddress)
+          refused = ReadFailed (DeviceException IllegalDataValue)
+       in do
+            expect (map Dump.miss [absent, refused, ended, unsent, WidthDiffers (B.pack [0])]) [Dump.AbsentAddress, Dump.Refused, Dump.Failed, Dump.Failed, Dump.Failed]
+            expect (Dump.completeness []) Dump.Complete
+            expect (Dump.completeness [absent, refused]) Dump.Complete
+            expect (Dump.completeness [absent, ended, unsent, refused, unsent]) (Dump.Incomplete 3)
+            expect (Dump.completeness [WidthDiffers (B.pack [0, 1])]) (Dump.Incomplete 1)
     ),
     ( "idm-web reads a host and a mode",
       do

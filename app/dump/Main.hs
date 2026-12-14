@@ -13,7 +13,7 @@ import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, openFailureText, scanCapture, watchLine, widthsCapture)
 import IDM.Navigator.Cli (Unparsed (..), warn)
-import IDM.Navigator.Cli.Dump (Mode (..), Scope (..), dumpArguments)
+import IDM.Navigator.Cli.Dump (Completeness (..), Miss (..), Mode (..), Scope (..), completeness, dumpArguments, miss)
 import IDM.Navigator.Client
 import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Link (LinkEventOn (..), withLink)
@@ -63,6 +63,11 @@ usage = do
   hPutStrLn stderr "  Each connection first reads the controller's software, which"
   hPutStrLn stderr "  every capture records. Where it is not the software the table"
   hPutStrLn stderr "  describes, a warning on stderr names both."
+  hPutStrLn stderr "  Where a read got no answer, or one that does not read as asked,"
+  hPutStrLn stderr "  every mode but --watch prints all the same, then names on stderr"
+  hPutStrLn stderr "  how many reads failed and exits with 1: it does not connect again,"
+  hPutStrLn stderr "  so a read that ends the connection fails every read after it. An"
+  hPutStrLn stderr "  exception the controller answers with is an answer, not a failure."
   exitFailure
 
 run :: String -> Mode -> IO ()
@@ -72,8 +77,8 @@ run host mode = case mode of
     samples <- readMany s (registers scope)
     mapM_ (putStrLn . render) samples
     let readings = [answerReading a | sample <- samples, Right a <- [sampleResult sample]]
-        misses = [miss f | sample <- samples, Left f <- [sampleResult sample]]
-        count m = length (filter (== m) misses)
+        failures = [f | sample <- samples, Left f <- [sampleResult sample]]
+        count m = length (filter ((== m) . miss) failures)
     printf
       "\n%d read, %d no value, %d perhaps no value, %d absent, %d refused, %d failed\n"
       (length [() | Measured _ <- readings])
@@ -82,22 +87,34 @@ run host mode = case mode of
       (count AbsentAddress)
       (count Refused)
       (count Failed)
+    pure failures
   Capture -> connected $ \s -> do
     warn (sessionView s)
     samples <- probe s Table.navigator10
     putCapture (scanCapture (sessionSoftware s) samples)
+    pure [f | sample <- samples, Left f <- [sampleResult sample]]
   Watch period regs -> watch (open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit) period regs
   Widths addrs -> connected $ \s -> do
     warn (sessionView s)
-    answers <- mapM (widths s) addrs
-    putCapture (widthsCapture (sessionSoftware s) (concat answers))
+    answers <- concat <$> mapM (widths s) addrs
+    putCapture (widthsCapture (sessionSoftware s) answers)
+    pure [ReadFailed e | Left e <- map widthResult answers]
   where
     connected action =
       withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit action
-        >>= either (\why -> hPutStrLn stderr (openFailureText why) >> exitFailure) pure
+        >>= either (\why -> hPutStrLn stderr (openFailureText why) >> exitFailure) finish
     registers Fitted = Table.presentOnReference
     registers Documented = Table.readable
     registers (Named regs) = regs
+
+-- | Exit with 1 where a read failed, once all is printed: the session is not
+-- opened again, so the output is partial.
+finish :: [ReadFailure] -> IO ()
+finish failures = case completeness failures of
+  Complete -> pure ()
+  Incomplete n -> do
+    hPutStrLn stderr (show n <> (if n == 1 then " read" else " reads") <> " failed; the output is partial")
+    exitFailure
 
 render :: Sample -> String
 render s =
@@ -164,22 +181,6 @@ watch opening period regs = do
       LinkDid (SessionOpeningThrew what) -> hPutStrLn stderr what
       LinkDid (SessionDropped why) -> hPutStrLn stderr (endingText why)
       LinkDid (SessionRetired _ _) -> pure ()
-
--- | Why a read got no answer, as the summary counts it.
-data Miss
-  = -- | 'IllegalDataAddress', as an address of hardware not fitted answers
-    AbsentAddress
-  | -- | the controller answered with another exception
-    Refused
-  | -- | no answer, or one that does not read as the register
-    Failed
-  deriving (Eq)
-
-miss :: ReadFailure -> Miss
-miss f = case f of
-  ReadFailed (DeviceException IllegalDataAddress) -> AbsentAddress
-  ReadFailed (DeviceException _) -> Refused
-  _ -> Failed
 
 failureText :: ReadFailure -> String
 failureText f = case f of

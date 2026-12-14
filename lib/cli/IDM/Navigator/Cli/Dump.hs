@@ -5,17 +5,23 @@
 -- License     :  BSD-3-Clause
 --
 -- The arguments of @idm-dump@ as the run they ask for, or why they ask for
--- none, without IO, so that the test suite reaches them.
+-- none, and whether a run that reads once got its answers, without IO, so
+-- that the test suite reaches them.
 module IDM.Navigator.Cli.Dump
   ( Mode (..),
     Scope (..),
     dumpArguments,
+    Miss (..),
+    miss,
+    Completeness (..),
+    completeness,
   )
 where
 
 import Data.List (isPrefixOf)
-import IDM.Modbus.TCP (Address (..), Host (..))
+import IDM.Modbus.TCP (Address (..), ExceptionCode (..), Failure (..), Host (..))
 import IDM.Navigator.Cli (Unparsed (..), periodArg)
+import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period)
 import qualified IDM.Navigator.Table as Table
@@ -70,3 +76,37 @@ addressArg :: String -> Either Unparsed Address
 addressArg a = case readMaybe a :: Maybe Integer of
   Just n | n >= 0, n < 65535 -> Right (Address (fromInteger n))
   _ -> Left (Invalid (a <> ": not an address below 65535"))
+
+-- | Why a read got no answer, as the summary of the table counts it.
+data Miss
+  = -- | 'IllegalDataAddress', as an address of hardware not fitted answers
+    AbsentAddress
+  | -- | the controller answered with another exception
+    Refused
+  | -- | no answer, or one that does not read as the register: what a
+    -- capture records as the status @error@, which says nothing about the
+    -- address
+    Failed
+  deriving (Show, Eq)
+
+miss :: ReadFailure -> Miss
+miss f = case f of
+  ReadFailed (DeviceException IllegalDataAddress) -> AbsentAddress
+  ReadFailed (DeviceException _) -> Refused
+  _ -> Failed
+
+-- | Whether a run that reads once, the table, a scan or a widths probe, has
+-- what the machine says of every address it asked: a refusal says
+-- something, a read that 'Failed' nothing. A run on a bare session reads
+-- through to the end, and a read that ends its connection leaves every
+-- later one failed, so a run with a failed read is partial.
+data Completeness
+  = Complete
+  | -- | this many reads failed
+    Incomplete Int
+  deriving (Show, Eq)
+
+completeness :: [ReadFailure] -> Completeness
+completeness fs = case length (filter ((== Failed) . miss) fs) of
+  0 -> Complete
+  n -> Incomplete n
