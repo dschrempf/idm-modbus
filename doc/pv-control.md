@@ -21,12 +21,20 @@ matter here:
 | ---------------------------------- | ------------------------------------------------------------ | -------------------------------------------- |
 | `PV001` 10326                      | PV charges the heating store                                 | Yes                                          |
 | `PV002` 10312                      | PV charges the hot water tank                                | No; Yes since 2026-12-14                     |
-| `PV005`                            | the tank's maximum for a PV charge                           | 60 °C since 2026-12-14                       |
-| `PV006`                            | the heating store's maximum for a PV charge                  | 32 to 40 °C                                  |
+| `PV005` 10319                      | the tank's maximum for a PV charge                           | 60 °C since 2026-12-14                       |
+| `PV030` 13299                      | a charge is allowed once the tank is this far below `PV005`  | 4 K                                          |
+| `PV006` 10333                      | the heating store's maximum for a PV charge                  | 32 to 40 °C                                  |
 | `PV031` 13300                      | a charge is allowed once the store is this far below `PV006` | 2 to 6 K                                     |
 | `PV011` 10389                      | the interval 74 is averaged over                             | 2.0 min; 0.1 min since 2026-11-10            |
 | `PV015` 10396                      | a shift of the forecast draw                                 | 0                                            |
 | `IV017` to `IV019`, 10403 to 10417 | the gains, P, I and D                                        | 5.0, 10.0, 0.0; `IV017` 2.0 since 2026-12-14 |
+
+`PV005` and `PV030`, and `PV025` `N2_BIVALENCE_WW`, the electric heater's
+share of a PV charge, at No, show in a walk only with `PV002` at Yes: the
+walk of 2026-12-12, at No, leaves them out, that of 2026-12-14 holds them
+(`captures/navigator-10-webapi-20.24-2608-2026-12-14-1825.json`). The help
+text `N2D_PV_HOT_WATER_HYSTERESIS` reads `PV030` against the tank's lower
+sensor, as `N2D_PV_HEATING_HYSTERESIS` reads `PV031` against the store's.
 
 The compressor's minimum runtime, 5412, and minimum standstill, 5419, are
 in [heat-pump.md](heat-pump.md#a-start-and-a-stop).
