@@ -87,7 +87,8 @@ data Ending
     -- the exception goes on to the caller, so no 'Failure' carries this, but
     -- every later request fails 'Unsent' with it
     Abandoned
-  | -- | the connection, as the websocket library or the socket says
+  | -- | the connection, as the websocket library or the socket says,
+    -- redacted as a message is
     Lost String
   | -- | 'IDM.Navigator.Web.Session.close' closed it, where no request had
     -- ended it; nothing was sent after

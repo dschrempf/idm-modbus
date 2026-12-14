@@ -47,7 +47,7 @@ import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
-import IDM.Navigator.Web (redact)
+import IDM.Navigator.Web (redact, redacted)
 import IDM.Navigator.Web.Types (Ending (..), Failure (..))
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -128,7 +128,7 @@ open pace (Host host) (Port port) (Pin pin) =
       reader <-
         forkIO $
           forever (WS.receiveData conn >>= atomically . writeTQueue inbox)
-            `catch` (\(e :: SomeException) -> loseWith lost (Lost (show e)))
+            `catch` (\(e :: SomeException) -> loseWith lost (lostFor (show e)))
       pure (Session sock conn pace inbox lost reader)
 
 -- | Close the session, within the patience. The socket is closed and the
@@ -261,9 +261,9 @@ caught action =
   try action >>= \case
     Right x -> pure x
     Left e
-      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Ended (Lost (show ws))))
-      | Just (io :: IOException) <- fromException e -> pure (Left (Ended (Lost (show io))))
-      | Just (hs :: WS.HandshakeException) <- fromException e -> pure (Left (Ended (Lost (handshakeText hs))))
+      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Ended (lostFor (show ws))))
+      | Just (io :: IOException) <- fromException e -> pure (Left (Ended (lostFor (show io))))
+      | Just (hs :: WS.HandshakeException) <- fromException e -> pure (Left (Ended (lostFor (handshakeText hs))))
       | otherwise -> throwIO e
 
 -- | A failed handshake, without the request, whose path carries the PIN.
@@ -277,6 +277,14 @@ handshakeText e = case e of
   WS.ConnectionTimeout -> show e
   where
     answered r = "the handshake was answered " <> show (WS.responseCode r) <> " " <> T.unpack (TE.decodeUtf8Lenient (WS.responseMessage r))
+
+-- | 'Lost', with what the websocket library or the socket said, redacted as
+-- a message is: a close frame's reason and a handshake's status line are
+-- the controller's.
+lostFor :: String -> Ending
+lostFor why = Lost $ case redact (String (T.pack why)) of
+  String t -> T.unpack t
+  _ -> T.unpack redacted
 
 andThen :: IO (Either e a) -> (a -> IO (Either e b)) -> IO (Either e b)
 andThen m k = m >>= either (pure . Left) k

@@ -301,7 +301,8 @@ Nothing has been released yet; this is the package as it stands.
   `Unrecognized` and `Refused`; `ended`, `Ended` and `Unsent` say why, an
   `Ending`: `NoAnswer`, `NotJson` with the length of the message, which is
   not kept since only JSON is redacted, `SendCut`, `Abandoned`, `Lost`
-  with what the websocket or the socket said, or `Closed` where the session
+  with what the websocket or the socket said, a close frame's reason
+  among it, redacted as a message is, or `Closed` where the session
   was closed at this end before any request ended it. An opening whose
   handshake the controller answers with other than 101, or not at all, as
   in a restart, fails `Ended` `Lost` with the status it answered, but not
