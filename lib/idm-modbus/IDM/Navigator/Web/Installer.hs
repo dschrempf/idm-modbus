@@ -346,13 +346,13 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
         Right x -> do
           let a = attempt (exchangeResult x)
               v = exchangeSession x
-          writeIORef claim (claimAfter a)
+          writeIORef claim (claimAfter before a)
           case a of
             Took -> report (LevelChanged v (took since) (Just Installer))
             Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
             Preempted -> pure ()
           dropped report x
-          pure (afterTry started tries a)
+          pure (afterTry started h a)
     untakenLevel u = case u of
       AnsweredAt l -> Just l
       Declined o -> Just (OtherLevel o)
@@ -360,6 +360,7 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
       UnreadAfter _ -> Nothing
     renewal = do
       started <- holdClock rq
+      before <- readIORef claim
       reply <- holdRenew rq
       linked report reply
       case replyResult reply of
@@ -368,12 +369,12 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
           let v = exchangeSession x
           h' <- case renewalAttempt (exchangeResult x) of
             RenewalTried a -> do
-              writeIORef claim (claimAfter a)
+              writeIORef claim (claimAfter before a)
               case a of
                 Took -> report (LevelChanged v LevelRenewed (Just Installer))
                 Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
                 Preempted -> pure ()
-              pure (afterTry started tries a)
+              pure (afterTry started h a)
             RenewalFoundCustomer -> do
               writeIORef claim Unclaimed
               report (LevelChanged v LevelFellBack (Just Customer))

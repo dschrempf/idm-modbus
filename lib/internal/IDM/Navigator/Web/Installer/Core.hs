@@ -157,7 +157,8 @@ data Attempt
     Took
   | Untaken Untaken
   | -- | Installer already, though the round read another level; nothing was
-    -- sent, and the level is not the hold's
+    -- sent. The level is the hold's only where an earlier try that went out,
+    -- or may have, took late.
     Preempted
   deriving (Show, Eq)
 
@@ -208,15 +209,25 @@ renewalAttempt r = case r of
   Right RenewalAtCustomer -> RenewalFoundCustomer
   Left e -> RenewalUnsent e
 
--- | Where the hold stands after a try begun at the instant. A try that sent
--- nothing counts, but leaves no entry that may take late.
-afterTry :: t -> Tries -> Attempt -> Holding t
-afterTry t tries@(Tries n) a = case a of
+-- | Where the hold stands after a try. A try that sent nothing counts, but
+-- leaves no entry that may take late. One that found the level at installer
+-- level after a try that may still take leaves the hold as it stood, with
+-- that try's entry, which the next round renews.
+afterTry ::
+  -- | when the try began
+  t ->
+  -- | where the hold stood before it
+  Holding t ->
+  Attempt ->
+  Holding t
+afterTry t h@(Holding (Tries n) since) a = case a of
   Took -> Holding (Tries 0) (Entered t)
   Untaken (FailedWith _) -> Holding (Tries (n + 1)) Unentered
   Untaken (Declined _) -> Holding (Tries (n + 1)) Unentered
   Untaken _ -> Holding (Tries (n + 1)) (Tried t)
-  Preempted -> Holding tries Unentered
+  Preempted -> case since of
+    Tried _ -> h
+    _ -> h {holdingSince = Unentered}
 
 -- | Whether an installer level may be the hold's own, which it leaves on
 -- exit. A level the hold did not enter, a person's at the display or a
@@ -237,16 +248,23 @@ data Claim
 -- customer level may still take, and one whose level was not read after it
 -- may have gone out. An entry that failed before it was sent claims nothing:
 -- the round's read found the level not at installer level, 'entryGap' or more
--- after the hold's last entry.
-claimAfter :: Attempt -> Claim
-claimAfter a = case a of
+-- after the hold's last entry. One that found the level at installer level
+-- keeps a claim that is 'Pending': the earlier entry took late.
+claimAfter ::
+  -- | the claim before the try
+  Claim ->
+  Attempt ->
+  Claim
+claimAfter before a = case a of
   Took -> Held
   Untaken (AnsweredAt _) -> Pending
   Untaken (UnreadAfter _) -> Pending
   -- nothing was sent
   Untaken (FailedWith _) -> Unclaimed
   Untaken (Declined _) -> Unclaimed
-  Preempted -> Unclaimed
+  Preempted
+    | before == Pending -> Pending
+    | otherwise -> Unclaimed
 
 -- | The time from an entry, or a renewal, to the next renewal,
 -- 'renewalMargin' short of the sixty minutes the controller grants from

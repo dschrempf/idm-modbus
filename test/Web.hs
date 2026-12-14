@@ -148,6 +148,7 @@ webLinkChecks = do
           failedBeforeTheSave,
           pastDuePaused,
           pastDueUnread,
+          lateEntry,
           holdDies
         ]
   backend <- backendChecks
@@ -728,6 +729,27 @@ pastDueUnread = do
       do
         expect r (Right ())
         expect (take 12 reads') [3000, 3030 .. 3330]
+    )
+
+-- | The first entry answers at customer level and takes late, once the next
+-- round has read Customer, before the next entry reads the level: the
+-- installer level is the hold's, which renews it and leaves it on exit.
+lateEntry :: IO Check
+lateEntry = do
+  c <- newController Customer False
+  entries <- newIORef (0 :: Int)
+  let rq = controllerRequests c
+      entering = do
+        n <- atomicModifyIORef' entries (\k -> (k + 1, k + 1))
+        when (n == 2) (writeIORef (ctlLevel c) Installer)
+        holdEnter rq
+  r <- withInstallerOn rq {holdEnter = entering} (reportTo c) (untilClockOrReads c 90)
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  pure
+    ( "an entry that takes after the round that tried again read Customer is the hold's, which renews it and leaves it on exit",
+      do
+        expect r (Right ())
+        expect asked ["enter", "enter", "renew", "leave"]
     )
 
 -- | A hold that throws interrupts the action with its exception.

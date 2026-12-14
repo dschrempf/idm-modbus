@@ -71,12 +71,12 @@ holdChecks =
           untaken = [Right ignored, Right unread]
           unsent = [Right (EntryDeclined otherLevel), Left (Web.Ended Web.NoAnswer)]
        in do
-            mapM_ (\r -> inCase (show r) (expect (afterTry (60 :: Int) (Tries 1) (attempt r)) (Holding (Tries 2) (Tried 60)))) untaken
-            mapM_ (\r -> inCase (show r) (expect (afterTry (60 :: Int) (Tries 1) (attempt r)) (Holding (Tries 2) Unentered))) unsent
+            mapM_ (\r -> inCase (show r) (expect (afterTry 60 (Holding (Tries 1) (Tried (30 :: Int))) (attempt r)) (Holding (Tries 2) (Tried 60)))) untaken
+            mapM_ (\r -> inCase (show r) (expect (afterTry 60 (Holding (Tries 1) (Tried (30 :: Int))) (attempt r)) (Holding (Tries 2) Unentered))) unsent
             expect (attempt (Right ignored)) (Untaken (AnsweredAt Customer))
             expect (attempt (Right unread)) (Untaken (UnreadAfter (Web.Unsent Web.NoAnswer)))
             expect
-              (afterTry (60 :: Int) (Tries 2) (attempt (Right (EntrySent (Level.LevelSent Customer (Right Installer) (Right []))))))
+              (afterTry 60 (Holding (Tries 2) (Tried (30 :: Int))) (attempt (Right (EntrySent (Level.LevelSent Customer (Right Installer) (Right []))))))
               (Holding (Tries 0) (Entered 60))
     ),
     ( "a renewal that took restarts the hold's time, one that found Customer is a fall-back, and one that sent nothing leaves the hold as it stood",
@@ -88,11 +88,11 @@ holdChecks =
             expect (renewalAttempt (Right (RenewalDeclined otherLevel))) (RenewalTried (Untaken (Declined otherLevel)))
             expect (renewalAttempt (Right RenewalAtCustomer)) RenewalFoundCustomer
             expect (renewalAttempt (Left (Web.Ended Web.NoAnswer))) (RenewalUnsent (Web.Ended Web.NoAnswer))
-            expect (afterTry (4000 :: Int) (Tries 0) Took) (Holding (Tries 0) (Entered 4000))
+            expect (afterTry 4000 (Holding (Tries 0) (Entered (700 :: Int))) Took) (Holding (Tries 0) (Entered 4000))
     ),
     ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
       let failed = Untaken (AnsweredAt Customer)
-          third = foldl (\h t -> afterTry t (holdingTries h) failed) (Holding (Tries 0) Unentered) [0, 30, 60 :: NominalDiffTime]
+          third = foldl (\h t -> afterTry t h failed) (Holding (Tries 0) Unentered) [0, 30, 60 :: NominalDiffTime]
           sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40, Barred]
           levels = [Nothing, Just Customer, Just Installer, Just (OtherLevel otherLevel)]
        in do
@@ -111,9 +111,21 @@ holdChecks =
     ( "the hold claims the level after an entry that went out or may have, and not after one it did not send",
       let sent after = Right (EntrySent (Level.LevelSent Customer after (Right [])))
        in do
-            expect (map (claimAfter . attempt) [sent (Right Installer), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [Held, Pending, Pending]
+            expect (map (claimAfter Unclaimed . attempt) [sent (Right Installer), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [Held, Pending, Pending]
             -- a failure before the save, as a status read that got no answer
-            expect (map (claimAfter . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel), Right AlreadyInstaller]) (replicate 3 Unclaimed)
+            expect (map (claimAfter Unclaimed . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel), Right AlreadyInstaller]) (replicate 3 Unclaimed)
+    ),
+    ( "an entry that finds the installer level after one of the hold that may still take keeps that one, which the hold renews; after none it is not the hold's",
+      let tried = Holding (Tries 1) (Tried (30 :: NominalDiffTime))
+       in do
+            expect (attempt (Right AlreadyInstaller)) Preempted
+            expect (afterTry 60 tried Preempted) tried
+            expect (claimAfter Pending Preempted) Pending
+            expect (decide CanWrite (Just Installer) (fmap (60 -) (afterTry 60 tried Preempted))) Renew
+            mapM_
+              (\since -> inCase (show since) (expect (afterTry 60 (Holding (Tries 1) since) Preempted) (Holding (Tries 1) Unentered)))
+              [Unentered, Paused 0, Barred]
+            mapM_ (\c -> inCase (show c) (expect (claimAfter c Preempted) Unclaimed)) [Unclaimed, Held]
     ),
     ( "the hold decides to try nothing without a Writable, and to say so once",
       let sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40]
