@@ -58,7 +58,13 @@ class Drive(unittest.TestCase):
         # The read of 4122 failed at 12:00:31, and every read at 12:00:51,
         # where the session did not open. The round of 12:00:41 came late,
         # so the link retired its idle session for a new one; its export was
-        # clamped, and its write failed, so the mean does not take it.
+        # clamped, and its write failed after it went out, so the mean is
+        # unknown from then. The mean of 74 is of what it held: -0.50 read
+        # at 12:00:01.0, 2.00 written at 01.6, 0.10 written at 11.6, -0.50
+        # read back at 21.6 from a write of -0.03 that did not stick.
+        # 12:00:11.4: (0.2 s * -0.5 + 9.8 s * 2.0) / 10 s = 1.95;
+        # 12:00:21.4: (0.2 s * 2.0 + 9.8 s * 0.1) / 10 s = 0.14;
+        # 12:00:31.4: (0.2 s * 0.1 + 9.8 s * -0.5) / 10 s = -0.49.
         code, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10")
         self.assertEqual(code, 0)
         self.assertEqual(
@@ -67,25 +73,45 @@ class Drive(unittest.TestCase):
                 """
                 time      74     1100  4122  mean74  export  written
                 12:00:01  -0.50  0     0.00  -       -       -
-                12:00:11  2.00   1     1.85  -       0.15    0.10
+                12:00:11  2.00   1     1.85  1.95    0.15    0.10
                 12:00:21  0.10   1     2.03  0.14    -0.03   -0.03
-                12:00:31  -0.50  1     error -0.03   -       -
-                12:00:41  -0.50  1     2.20  -0.03   -0.20   -0.10
-                12:00:51  error  error error -0.03   -       -
-                12:01:01  0.10   0     0.00  -0.03   -       -
+                12:00:31  -0.50  1     error -0.49   -       -
+                12:00:41  -0.50  1     2.20  -0.50   -0.20   -0.10
+                12:00:51  error  error error -       -       -
+                12:01:01  0.10   0     0.00  -       -       -
                 """
             ),
         )
 
     def test_acknowledged(self):
+        # A write that did not stick holds what it read back, -0.5; one that
+        # failed after it went out holds what no one knows.
         t = datetime.fromisoformat("2026-11-10T12:00:00+01:00")
+        details = {
+            "did-not-stick": "0000bf00",
+            "read-back-failed": "DeviceException ServerDeviceFailure",
+            "refused": "OutOfRange",
+            "failed": "Ended NoAnswer; the request went out and may have taken effect",
+            "unsent": "Unsent NoAnswer; nothing was sent",
+        }
         events = [
-            (t, {"event": "write", "address": 74, "value": float(i), "outcome": o, "detail": None})
-            for i, o in enumerate(["confirmed", "did-not-stick", "unconfirmed", "read-back-failed", "refused", "failed"])
+            (t, {"event": "write", "address": 74, "value": float(i), "outcome": o.replace("unsent", "failed"), "detail": details.get(o)})
+            for i, o in enumerate(["confirmed", "did-not-stick", "unconfirmed", "read-back-failed", "refused", "failed", "unsent"])
         ]
         events.append((t, {"event": "write", "address": 88, "value": 9.0, "outcome": "confirmed", "detail": None}))
         events.append((t, {"event": "export", "pv": 2.0, "draw": 1.0, "export": 1.0, "written": 0.1}))
-        self.assertEqual([v for _, v in runtable.drive_writes(events)], [0.0, 1.0, 2.0, 3.0])
+        self.assertEqual([v for _, v in runtable.drive_writes(events)], [0.0, -0.5, 2.0, 3.0, None])
+
+    def test_read_without_write(self):
+        # Without the failed write, the mean at 12:01:01.4 takes the 0.10
+        # that 74 read at 01.0 though no write set it, as after a restart:
+        # (9.6 s * -0.5 + 0.4 s * 0.1) / 10 s = -0.48.
+        with tempfile.TemporaryDirectory() as d:
+            drive = Path(d) / "drive.jsonl"
+            lines = (FIXTURES / "drive.jsonl").read_text().splitlines(keepends=True)
+            drive.write_text("".join(line for line in lines if '"outcome": "failed"' not in line))
+            _, out, _ = run(drive, "--mean", "10")
+        self.assertEqual([r.split("\t")[4] for r in out.splitlines()[5:]], ["-0.50", "-0.50", "-0.48"])
 
     def test_refused(self):
         # A read the controller refused shows `exception`, not the value
@@ -104,7 +130,7 @@ class Drive(unittest.TestCase):
 
     def test_last(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--last")
-        self.assertEqual(out.splitlines()[1:], ["12:01:01\t0.10\t0\t0.00\t-0.03\t-\t-"])
+        self.assertEqual(out.splitlines()[1:], ["12:01:01\t0.10\t0\t0.00\t-\t-\t-"])
 
     def test_range(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--from", "12:00:11", "--to", "12:00:21")
@@ -174,6 +200,32 @@ class Level(unittest.TestCase):
         rows = [r.split("\t") for r in out.splitlines()]
         self.assertEqual(rows[0], ["time", "74", "4122", "mean74", "rps", "motor", "forecast"])
         self.assertEqual(rows[4][4:6], ["32.0", "1.3"])
+
+    def test_failed_request(self):
+        # The requests of 6245 and 10263 at 12:00:13 failed, at installer
+        # level: the round of 12:00:20 shows `error` for what they ask, not
+        # the answers of 12:00:03, and 10263's next answer stands again.
+        with tempfile.TemporaryDirectory() as d:
+            web = Path(d) / "webwatch.jsonl"
+            lines = (FIXTURES / "webwatch.jsonl").read_text().splitlines()
+            for i in (3, 4):
+                failed = json.loads(lines[i])
+                failed.update(error="nothing sent: no answer in time", responses=[])
+                lines[i] = json.dumps(failed)
+            web.write_text("\n".join(lines) + "\n")
+            _, out, _ = run(FIXTURES / "watch.jsonl", "--web", web)
+        rows = [r.split("\t") for r in out.splitlines()]
+        self.assertEqual(rows[3][:1] + rows[3][4:], ["12:00:20", "Installer (2)", "error", "error", "error"])
+        self.assertEqual(rows[4][:1] + rows[4][4:], ["12:00:30", "Customer (0)", "-", "-", "1.5"])
+
+    def test_failed_reason(self):
+        # A failed request of the heat pump's state leaves its mode and info
+        # unknown.
+        with tempfile.TemporaryDirectory() as d:
+            web = Path(d) / "webwatch.jsonl"
+            line = {"captured": "2026-11-10T12:00:03.000+01:00", "error": "not connected", "request": {"command": "overview", "controller": "system", "data": None}, "responses": [], "software": None}
+            web.write_text(json.dumps(line) + "\n")
+            self.assertEqual([(f, v) for _, f, v in runtable.read_web(web)], [("mode", "error"), ("info", "error")])
 
     def test_installer(self):
         self.assertTrue(runtable.installer("Installer (2)"))

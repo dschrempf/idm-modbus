@@ -11,3 +11,17 @@ where a failed Modbus read shows `error`. The review's agent made every
 30.0 rps and 1.2 kW. The hold's `LevelUnread` goes to stderr only
 (`app/web/Main.hs`), so the capture cannot tell either. Show `error` for a
 failed request, as for a Modbus read.
+
+## Outcome, 2026-12-14
+
+Done in efb2ba0, "fix(tools): mark a failed web request in runtable's
+table rather than carry the last value". The claim held: `read_web`
+skipped a line with empty `responses`. A line with an `error` now gives
+the fields its request asks for, `rps` and `motor` for 6245, `forecast`
+for 10263, `mode` and `info` for the heat pump's state, the value
+`error` until the next answer. Every line of the webwatches in
+`captures/` with empty `responses` has an `error`. `test_failed_request`
+and `test_failed_reason` check it.
+
+Not done: the hold's `LevelUnread` still goes to stderr only, so a
+failed read of the level leaves the `level` column at the last level.
