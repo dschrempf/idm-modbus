@@ -84,9 +84,12 @@ usage = do
   hPutStrLn stderr "  --steer sends one there: the PHASEs, each the keys of a phase as"
   hPutStrLn stderr "  a schedule states it, as one argument, such as"
   hPutStrLn stderr "  'surplus = 1.0, until = \"stop\"', replace the current phase and"
-  hPutStrLn stderr "  every later one, from the next round. The finals stay the"
-  hPutStrLn stderr "  schedule's. It prints the reply, and exits 1 where the drive"
-  hPutStrLn stderr "  refused the change; the stream records it in a \"steer\" line."
+  hPutStrLn stderr "  every later one, from the next round, unless another change or"
+  hPutStrLn stderr "  the drive's end comes first. A change whose phases would all end"
+  hPutStrLn stderr "  in that round, as until = \"start\" after the start, is refused:"
+  hPutStrLn stderr "  it would end the run. The finals stay the schedule's. It prints"
+  hPutStrLn stderr "  the reply, and exits 1 where the drive refused the change; the"
+  hPutStrLn stderr "  stream records it in a \"steer\" line."
   hPutStrLn stderr "  --check reads the schedule and prints its phases, and connects"
   hPutStrLn stderr "  to nothing."
   exitFailure
@@ -170,9 +173,11 @@ steered emit r steering text = case parseSteer r text of
   Left why -> Refused (T.pack (unlines why)) <$ emit (steerEntry text (Left why))
   Right ps -> do
     result <- steerWith steering ps (emit . steerEntry text . Right)
-    pure $ case result of
-      Accepted -> Took (T.pack (unlines (map phaseText (NE.toList ps))))
-      Ending -> Refused (T.pack "the drive is ending\n")
+    pure $ case steerRefusal result of
+      Nothing -> Took (T.pack (unlines (from : map phaseText (NE.toList ps))))
+      Just why -> Refused (T.pack (why <> "\n"))
+  where
+    from = "from the next round, unless another change or the drive's end comes first:"
 
 -- | 0 where the schedule or the compressor ended the drive, the shell's
 -- status of the signal where one did, and 1 for an error.

@@ -69,10 +69,15 @@ data Steering = Steering
 
 -- | What came of a change of phases.
 data Steered
-  = -- | the next round that steps begins them
+  = -- | the next round that steps begins them, unless another change or
+    -- the drive's end comes first
     Accepted
   | -- | none will: the schedule ended, or its finals began
     Ending
+  | -- | none will: they would all end in the round that begins them, and
+    -- the schedule with them ('IDM.Navigator.Schedule.Step.steer'); the
+    -- end of the last
+    EndsOnArrival End
   deriving (Show, Eq)
 
 -- | Where a schedule stands, for a step and a change of phases alike.
@@ -123,7 +128,7 @@ scheduleDrive writable clock report s = do
       steering :: NonEmpty Phase -> (Steered -> IO ()) -> IO Steered
       steering ps recorded = modifyMVar standing $ \st -> do
         let (st', r) = case st of
-              Running p -> (Running (steer ps p), Accepted)
+              Running p -> either (\e -> (Running p, EndsOnArrival e)) (\p' -> (Running p', Accepted)) (steer s ps p)
               Over -> (Over, Ending)
         recorded r
         pure (st', r)

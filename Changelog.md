@@ -471,8 +471,12 @@ Nothing has been released yet; this is the package as it stands.
   removed on exit: `idm-drive --steer SOCKET PHASE...`, each `PHASE` the
   keys of a phase as one argument (`'surplus = 1.0, until = "stop"'`),
   replaces the current phase and every later one from the next round that
-  steps, by the rules of a schedule file, and leaves the finals as the file
-  states them. It prints the reply and exits 1 on a refusal; the stream
+  steps, unless another change or the drive's end comes first, as the reply
+  says, by the rules of a schedule file, and leaves the finals as the file
+  states them. A change whose phases would all end in the round that begins
+  them, `until = "start"` after the start or an `after-start` that has
+  passed, is refused, since that round would end the run with the finals.
+  It prints the reply and exits 1 on a refusal; the stream
   records each change in a `steer` line, its text and outcome, before the
   `phase` lines it begins. A value of 74 or 4108 lies within -1 to 4 kW
   and one of 88 within -1 to 1 kW, in a file's phases and finals and in a

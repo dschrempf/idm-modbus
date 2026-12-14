@@ -40,6 +40,7 @@ module IDM.Navigator.Schedule.Log
     driveEntry,
     stepEntry,
     steerEntry,
+    steerRefusal,
     signalEntry,
     endEntry,
 
@@ -152,15 +153,28 @@ stepEntry e = case e of
   NoDraw t -> Entry "skip" [("address", address t), ("why", E.text "no-draw")]
 
 -- | A change of phases, as its text came, and what came of it: refused
--- where it states no phases, with why, or where the schedule takes none
--- any more. The @phase@ lines of the round that begins them follow.
+-- where it states no phases, with why, or where the schedule does not take
+-- them, by 'steerRefusal'. The @phase@ lines of the round that begins them
+-- follow.
 steerEntry :: T.Text -> Either [String] Steered -> Entry
 steerEntry text result = Entry "steer" (("text", E.text text) : outcome)
   where
-    outcome = case result of
-      Right Accepted -> [("outcome", E.text "accepted"), ("detail", E.null_)]
-      Right Ending -> [("outcome", E.text "refused"), ("detail", E.text "the drive is ending")]
-      Left why -> [("outcome", E.text "refused"), ("detail", E.string (intercalate "\n" why))]
+    outcome = case either (Just . intercalate "\n") steerRefusal result of
+      Nothing -> [("outcome", E.text "accepted"), ("detail", E.null_)]
+      Just why -> [("outcome", E.text "refused"), ("detail", E.string why)]
+
+-- | Why the schedule did not take a change of phases, as the @steer@ line
+-- and the reply to it say; 'Nothing' where it took them.
+steerRefusal :: Steered -> Maybe String
+steerRefusal s = case s of
+  Accepted -> Nothing
+  Ending -> Just "the drive is ending"
+  EndsOnArrival e -> Just (cause e <> " ends the last phase in the round that begins it, and the schedule with it, which writes the finals")
+  where
+    cause e = case e of
+      AtStart -> "the compressor has started, so until = \"start\""
+      AfterStart (Seconds n) -> "after-start = " <> show n <> " has passed, so it"
+      _ -> "its end"
 
 -- | A signal, by its name.
 signalEntry :: String -> Entry

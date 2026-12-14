@@ -135,8 +135,11 @@ controller did:
   `--control SOCKET`, a run can be changed while it goes on, when something
   unforeseen happens: `idm-drive --steer SOCKET 'surplus = 1.0, until = "stop"'`
   replaces the current phase and the later ones from the next round,
-  without ending the run, and the stream records the change. The finals
-  stay those of the file. A value outside the range `idm-drive` allows a
+  unless another change or the end of the run comes first, without ending
+  the run, and the stream records the change. A change whose phases would
+  all end in that round, such as `until = "start"` once the compressor has
+  started, is refused, since it would end the run. The finals stay those
+  of the file. A value outside the range `idm-drive` allows a
   register, -1 to 4 kW for 74 and 4108 and -1 to 1 kW for 88, is refused,
   in a file and a change alike. It took the place of
   `tools/drivepv.py`, which wrote such a schedule through `idm-write` beside

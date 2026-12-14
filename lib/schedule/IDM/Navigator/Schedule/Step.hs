@@ -130,9 +130,21 @@ settle ws p = p {progressPhase = settled <$> progressPhase p}
 -- and checks its end as any phase's. A second call before that round
 -- replaces the first one's phases.
 --
+-- Refused, with the end of the last of them, where they would all end in
+-- the round that begins them, as an @until = "start"@ after the start or
+-- an @after-start@ that has passed: that round would end the schedule,
+-- and the drive write its finals, which a change of phases is there to
+-- avoid. It is judged by the step's own rule, on the last round stepped,
+-- or the drive's beginning before the first, so a phase whose end comes
+-- with a later round, the next one included, is taken.
+--
 -- The phases keep the rules of a 'Schedule'.
-steer :: NE.NonEmpty Phase -> Progress -> Progress
-steer ps p = p {progressSteered = Just ps}
+steer :: Schedule -> NE.NonEmpty Phase -> Progress -> Either End Progress
+steer s ps p = case advance (scheduleRound s) (progressStart p) at (Current 0 (NE.head ps) (NE.tail ps) at False Nothing) of
+  (_, Nothing) -> Left (phaseEnd (NE.last ps))
+  (_, Just _) -> Right p {progressSteered = Just ps}
+  where
+    at = fromMaybe (Instant 0) (progressLast p)
 
 -- | What a round did, besides its commands.
 data Event

@@ -366,7 +366,7 @@ logChecks = do
           expect (event (Skipped (surplusOf 1) NoSession)) (Right (entryOf "skip" [("address", "74"), ("why", "\"no-session\"")]))
           expect (event (Skipped (limitOf 1) (NotWritableOn (FakeSession 1)))) (Right (entryOf "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
       ),
-      ( "idm-drive's steer line of a refusal is the fixture's, and one of an acceptance or of an ending drive has its fields",
+      ( "idm-drive's steer line of a refusal is the fixture's, and one of an acceptance, of an ending drive or of phases that would end on arrival has its fields",
         do
           case parseSteer (Seconds 10) (T.pack unended) of
             Right ps -> Left ("parsed as " <> show ps)
@@ -377,6 +377,9 @@ logChecks = do
           expect
             (Log.steerEntry (T.pack unended) (Right Ending))
             (entryOf "steer" [("text", "\"phase = [{surplus = 1.0}]\\n\""), ("outcome", "\"refused\""), ("detail", "\"the drive is ending\"")])
+          expect
+            (Log.steerEntry (T.pack unended) (Right (EndsOnArrival AtStart)))
+            (entryOf "steer" [("text", "\"phase = [{surplus = 1.0}]\\n\""), ("outcome", "\"refused\""), ("detail", "\"the compressor has started, so until = \\\"start\\\" ends the last phase in the round that begins it, and the schedule with it, which writes the finals\"")])
           expect
             (fmap parsed (lines (rendered (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 "s.toml" Nothing (T.pack ""))))))
             [parsed "{\"time\": \"2026-11-10T12:00:00.000+01:00\", \"event\": \"begin\", \"pid\": 4242, \"schedule\": \"s.toml\", \"control\": null, \"text\": \"\"}"]

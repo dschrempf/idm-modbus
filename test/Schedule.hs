@@ -228,6 +228,23 @@ stepChecks =
             expect (map (began . fst) rs) [[0], [1, 2], []]
             expect (map snd rs) [Right [surplusOf 1], Right [surplusOf 3], Left ScheduleDone]
     ),
+    ( "phases steered in that would all end in the round that begins them are refused, with the end of the last; ones whose last runs on are taken",
+      let ps = [["surplus = 1.0", "until = \"stop\""]]
+          started = progressAfter ps [running 0 Aus, running 10 Ein, running 20 Ein, running 30 Ein]
+          unstarted = progressAfter ps [running 0 Aus]
+          steeredOn p x = either Left (const (Right ())) (steer (schedule ps) (phasesOf x) p)
+          start = ["surplus = 2.0", "until = \"start\""]
+          afterStart n = ["surplus = 2.0", "after-start = " <> show (n :: Int)]
+          stop = ["surplus = 3.0", "until = \"stop\""]
+       in do
+            expect (steeredOn started [start]) (Left AtStart)
+            expect (steeredOn started [afterStart 10]) (Left (AfterStart (Seconds 10)))
+            expect (steeredOn started [start, afterStart 20]) (Left (AfterStart (Seconds 20)))
+            expect (steeredOn started [afterStart 30]) (Right ())
+            expect (steeredOn started [start, stop]) (Right ())
+            expect (steeredOn unstarted [start]) (Right ())
+            expect (steeredOn notBegun [start]) (Right ())
+    ),
     ( "the phases steered in keep a file's rules, and come as a document of the key phase alone",
       let steered t = parseSteer (Seconds 10) (T.pack t)
        in do
@@ -355,7 +372,16 @@ steering = steeringFrom notBegun
 
 -- | As 'stepping', with two steers before the first round.
 steeringTwice :: [[String]] -> [[String]] -> [[String]] -> [Observation] -> [([Event], Either Done [Command])]
-steeringTwice ps a b os = steeringFrom (steer (phasesOf b) (steer (phasesOf a) notBegun)) ps [(o, Nothing) | o <- os]
+steeringTwice ps a b os = steeringFrom (steeredIn (schedule ps) b (steeredIn (schedule ps) a notBegun)) ps [(o, Nothing) | o <- os]
+
+-- | The progress with these phases steered in; as it was, as in the drive,
+-- where they are refused.
+steeredIn :: Schedule -> [[String]] -> Progress -> Progress
+steeredIn s x p = either (const p) id (steer s (phasesOf x) p)
+
+-- | Where a schedule of these phases stands after these rounds.
+progressAfter :: [[String]] -> [Observation] -> Progress
+progressAfter ps = foldl (\p o -> let (p', _, _) = step (schedule ps) p o in p') notBegun
 
 -- | As 'steering', from the progress given, every command sent and
 -- confirmed.
@@ -379,7 +405,7 @@ settlingFrom p0 ps = go p0
     s = schedule ps
     go _ [] = []
     go p ((o, steered, came) : os) =
-      let (p', es, r) = step s (maybe id (steer . phasesOf) steered p) o
+      let (p', es, r) = step s (maybe id (steeredIn s) steered p) o
           written = [Written c (came c) | c <- either (const []) id r]
        in (es, r) : either (const []) (const (go (settle written p') os)) r
 
