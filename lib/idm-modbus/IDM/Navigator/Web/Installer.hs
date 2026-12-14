@@ -240,7 +240,7 @@ withInstallerOn rq report action =
       mask $ \restore -> do
         r <-
           try . restore $
-            Async.withAsync (holdLoop rq report claim (Holding (Tries 0) since)) $ \h ->
+            Async.withAsync (holdLoop rq report claim (Holding (Tries 0) since Unbarred)) $ \h ->
               Async.link h >> action
         leaveAtExit rq report claim
         either (throwIO :: SomeException -> IO b) (pure . Right) r
@@ -312,7 +312,7 @@ holdLoop rq report claim h0 = holdClock rq >>= go h0
 -- monotonic clock, and keep the 'Claim' for the leave on exit. 'Nothing'
 -- once the hold has given up.
 holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Claim -> Holding NominalDiffTime -> IO (Maybe (Holding NominalDiffTime))
-holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since} = do
+holdRound rq report claim h = do
   reply <- holdStatus rq
   linked report reply
   case replyResult reply of
@@ -325,13 +325,27 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
       now <- holdClock rq
       let writability = if holdWritable rq v then CanWrite else CannotWrite
           noted change = report (LevelChanged v change level)
-      case decide writability level (fmap (now -) h) of
-        Hold -> pure (Just h)
-        Unwritable -> Just h {holdingSince = Barred} <$ noted LevelNotWritable
-        GiveUp -> Nothing <$ noted LevelGaveUp
-        FellBack -> Just h {holdingSince = Unentered} <$ (writeIORef claim Unclaimed >> noted LevelFellBack)
-        Try -> Just <$> entry
-        Renew -> Just <$> renewal
+      holdAct rq report claim (lifted writability h) (decide writability level (fmap (now -) h)) noted
+
+-- | Act on a round's decision, where the hold stands, the bar lifted where
+-- the round's session gives a 'IDM.Navigator.Web.Session.Writable'.
+holdAct ::
+  HoldRequests IO v e ->
+  (HoldEventOn v e -> IO ()) ->
+  IORef Claim ->
+  Holding NominalDiffTime ->
+  Decision ->
+  -- | report a change on the round's session, with the level it read
+  (Change -> IO ()) ->
+  IO (Maybe (Holding NominalDiffTime))
+holdAct rq report claim h@Holding {holdingSince = since} decision noted =
+  case decision of
+    Hold -> pure (Just h)
+    Unwritable -> Just h {holdingBar = Barred} <$ noted LevelNotWritable
+    GiveUp -> Nothing <$ noted LevelGaveUp
+    FellBack -> Just h {holdingSince = Unentered} <$ (writeIORef claim Unclaimed >> noted LevelFellBack)
+    Try -> Just <$> entry
+    Renew -> Just <$> renewal
   where
     entry = do
       started <- holdClock rq
@@ -378,7 +392,7 @@ holdRound rq report claim h@Holding {holdingTries = tries, holdingSince = since}
             RenewalFoundCustomer -> do
               writeIORef claim Unclaimed
               report (LevelChanged v LevelFellBack (Just Customer))
-              pure (Holding tries Unentered)
+              pure h {holdingSince = Unentered}
             RenewalUnsent e -> h <$ report (RenewalNotSent (RenewalUnread e))
           h' <$ dropped report x
     -- the entry that ends a renewal's pause

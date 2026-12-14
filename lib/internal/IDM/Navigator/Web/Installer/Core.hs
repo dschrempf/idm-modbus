@@ -17,7 +17,9 @@ module IDM.Navigator.Web.Installer.Core
     Writability (..),
     Tries (..),
     Since (..),
+    Bar (..),
     Holding (..),
+    lifted,
     Decision (..),
     decide,
     nextDue,
@@ -66,18 +68,35 @@ data Since t
     Paused t
   | -- | a try went out, or may have, and did not take
     Tried t
-  | -- | the session gave no 'IDM.Navigator.Web.Session.Writable', and the
-    -- hold said so
-    Barred
   deriving (Show, Eq, Functor)
+
+-- | Whether the hold has said that the session gives no
+-- 'IDM.Navigator.Web.Session.Writable'.
+data Bar
+  = Unbarred
+  | -- | it said so, and no session since gave one
+    Barred
+  deriving (Show, Eq)
 
 -- | Where the hold stands with the level. The hold keeps instants;
 -- 'decide' is given the time since them.
 data Holding t = Holding
   { holdingTries :: Tries,
-    holdingSince :: Since t
+    holdingSince :: Since t,
+    -- | kept beside what the hold did last, so that a session that gives no
+    -- 'IDM.Navigator.Web.Session.Writable' for a while costs the hold none
+    -- of what it knows of its own entry
+    holdingBar :: Bar
   }
   deriving (Show, Eq, Functor)
+
+-- | Where the hold stands once a round knows whether its session gives a
+-- 'IDM.Navigator.Web.Session.Writable': one that does lifts the bar, so that
+-- the hold says so again where a later session gives none.
+lifted :: Writability -> Holding t -> Holding t
+lifted writability h = case writability of
+  CanWrite -> h {holdingBar = Unbarred}
+  CannotWrite -> h
 
 -- | What the hold does in a round, after reading the level.
 data Decision
@@ -95,13 +114,15 @@ data Decision
     FellBack
   | -- | 'maxTries' tries in a row did not take; try no more
     GiveUp
-  | -- | the session gives no 'IDM.Navigator.Web.Session.Writable'; try
-    -- nothing
+  | -- | the session gives no 'IDM.Navigator.Web.Session.Writable', and the
+    -- hold has not said so yet; try nothing
     Unwritable
   deriving (Show, Eq)
 
 -- | The decision for a round. From 'maxTries' tries on, it is 'GiveUp'
 -- whatever else holds, so a hold that has given up tries nothing again.
+-- Without a 'IDM.Navigator.Web.Session.Writable' it sends nothing, but it
+-- sees its entry fall back, which needs no write.
 decide ::
   Writability ->
   -- | the level the round read, if it did
@@ -109,10 +130,16 @@ decide ::
   -- | with the time since what the hold did last
   Holding NominalDiffTime ->
   Decision
-decide writability level (Holding tries since)
+decide writability level (Holding tries since bar)
   | tries >= maxTries = GiveUp
-  | writability == CannotWrite = if since == Barred then Hold else Unwritable
-  | otherwise = case (level, since) of
+  | otherwise = case (writability, level, since) of
+      (_, Just l, Entered _) | l /= Installer -> FellBack
+      (CannotWrite, _, _)
+        | bar == Barred -> Hold
+        | otherwise -> Unwritable
+      (CanWrite, l, s) -> writing l s
+  where
+    writing l s = case (l, s) of
       (Nothing, _) -> Hold
       (Just Installer, Entered t)
         | t >= renewAfter -> Renew
@@ -125,8 +152,6 @@ decide writability level (Holding tries since)
       (Just _, Paused t) -> after t
       (Just _, Tried t) -> after t
       (Just _, Unentered) -> Try
-      (Just _, Barred) -> Try
-  where
     after t = if t >= entryGap then Try else Hold
 
 -- | When the next round is due: at the latest instant given, sooner where a
@@ -143,11 +168,11 @@ nextDue ::
   -- | where the hold stands after the round, at instants
   Holding NominalDiffTime ->
   NominalDiffTime
-nextDue began latest (Holding _ since) = case since of
+nextDue began latest (Holding _ since _) = case since of
   Entered t -> sooner (t + renewAfter)
   Paused t -> sooner (t + entryGap)
   Tried t -> sooner (t + entryGap)
-  _ -> latest
+  Unentered -> latest
   where
     sooner i = if i > began then min latest i else latest
 
@@ -220,14 +245,16 @@ afterTry ::
   Holding t ->
   Attempt ->
   Holding t
-afterTry t h@(Holding (Tries n) since) a = case a of
-  Took -> Holding (Tries 0) (Entered t)
-  Untaken (FailedWith _) -> Holding (Tries (n + 1)) Unentered
-  Untaken (Declined _) -> Holding (Tries (n + 1)) Unentered
-  Untaken _ -> Holding (Tries (n + 1)) (Tried t)
+afterTry t h@(Holding (Tries n) since _) a = case a of
+  Took -> h {holdingTries = Tries 0, holdingSince = Entered t}
+  Untaken (FailedWith _) -> failed Unentered
+  Untaken (Declined _) -> failed Unentered
+  Untaken _ -> failed (Tried t)
   Preempted -> case since of
     Tried _ -> h
     _ -> h {holdingSince = Unentered}
+  where
+    failed s = h {holdingTries = Tries (n + 1), holdingSince = s}
 
 -- | Whether an installer level may be the hold's own, which it leaves on
 -- exit. A level the hold did not enter, a person's at the display or a

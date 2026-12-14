@@ -393,7 +393,9 @@ Nothing has been released yet; this is the package as it stands.
   gives up the leave. An installer level it did not enter it leaves alone,
   reading at it until it falls back, and so one read after an entry that
   failed before it was sent; an entry of its own that took late it renews and
-  leaves, though a round read customer level after it and tried again. Where
+  leaves, though a round read customer level after it and tried again. On a
+  session that gives no `Writable` it sends nothing and says so once, and
+  renews its entry once a session gives one again. Where
   it cannot begin, at another level, on other
   software, or without a session, it runs nothing, and `NotHeld` says why,
   `HeldAt` with the `OtherLevel` at another level, `HeldNotOpened` with the

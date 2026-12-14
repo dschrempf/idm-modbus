@@ -149,6 +149,7 @@ webLinkChecks = do
           pastDuePaused,
           pastDueUnread,
           lateEntry,
+          barredForAWhile,
           holdDies
         ]
   backend <- backendChecks
@@ -750,6 +751,28 @@ lateEntry = do
       do
         expect r (Right ())
         expect asked ["enter", "enter", "renew", "leave"]
+    )
+
+-- | The hold entered, and the session gives no Writable for two rounds,
+-- then does again: the hold renews its entry in time.
+barredForAWhile :: IO Check
+barredForAWhile = do
+  c <- newController Customer True
+  let rq = controllerRequests c
+      status = do
+        r <- holdStatus rq
+        now <- readIORef (ctlClock c)
+        pure (if now >= 600 && now < 660 then r {replyResult = (\x -> x {exchangeSession = 2}) <$> replyResult r} else r)
+  r <- withInstallerOn rq {holdStatus = status, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 3400)
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  cs <- changes c
+  pure
+    ( "a hold whose session gives no Writable for a while says so once, and renews its entry once one does again",
+      do
+        expect r (Right ())
+        expect asked ["enter", "renew", "leave"]
+        expect (take 3 cs) [(0, LevelEntered), (600, LevelNotWritable), (3300, LevelRenewed)]
+        expect (map snd (drop 3 cs)) [LevelLeft]
     )
 
 -- | A hold that throws interrupts the action with its exception.
