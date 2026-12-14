@@ -16,15 +16,18 @@ does, until the next answer.
 
 WATCH is a watch or the drive file of `idm-drive`, which holds the same
 read lines and an event line wherever the drive did something. A drive
-file's writes of 74 are its `write` events that the controller
-acknowledged, and the export of a `pv` phase, the PV less 4122, goes in an
-`export` column beside the `written` value, which the bounds may have
-clamped; both are in the row of the round whose 4122 they were computed
-from. A read that failed shows its status, `exception` where the
+file's writes of 74 are its `write` events that went out, and the export
+of a `pv` phase, the PV less 4122, goes in an `export` column beside the
+`written` value, which the bounds may have clamped; both are in the row of
+the round whose 4122 they were computed from. A read that failed shows its status, `exception` where the
 controller refused the address and `error` where the read went wrong,
-rather than the last value read. The mean is taken from the writes, of a
-drive file or of the `drivepv.py` log `--writes` names, whose times are
-exact, and from the watch's reads of 74 that answered otherwise:
+rather than the last value read. The mean is of what 74 held: from each
+read of 74 that answered, and from each write, of a drive file or of the
+`drivepv.py` log `--writes` names, at the time it went out, until the next
+read; a write that did not stick at the value its read-back found. Where
+the run does not read 74, it is the mean of the writes alone. It is `-`
+over a window that holds a write that failed after it went out, until the
+next read or write, since that write may have taken effect:
 
     tools/runtable.py WATCH [--web WEBWATCH] [--writes LOG] [--mean SECONDS]
                             [--from HH:MM:SS] [--to HH:MM:SS] [--last]
@@ -39,8 +42,10 @@ to within one round of the watch.
 import argparse
 import json
 import re
+import struct
 from bisect import bisect_right
 from datetime import datetime, timedelta
+from itertools import takewhile
 
 # The outcomes of a drive's `write` event that went out and were answered.
 ACKNOWLEDGED = ("confirmed", "did-not-stick", "unconfirmed", "read-back-failed")
@@ -74,13 +79,31 @@ def read_watch(path):
     return reads, events
 
 
+def wire_float(raw):
+    """A `FLOAT` from its bytes in wire order, as hex: low word first."""
+    b = bytes.fromhex(raw)
+    return struct.unpack(">f", b[2:4] + b[0:2])[0]
+
+
 def drive_writes(events):
-    """The writes of 74 that a drive file records as acknowledged, as (time, value)."""
-    return [
-        (t, e["value"])
-        for t, e in events
-        if e["event"] == "write" and e["address"] == 74 and e["outcome"] in ACKNOWLEDGED
-    ]
+    """The writes of 74 that a drive file records, as (time, what 74 held after it).
+
+    That is the value sent where the controller acknowledged it, the value
+    read back where it did not stick, and `None`, unknown, where the write
+    failed after it went out, so it may have taken effect. A refused write
+    and one that was not sent are left out.
+    """
+    out = []
+    for t, e in events:
+        if e["event"] != "write" or e["address"] != 74:
+            continue
+        if e["outcome"] == "did-not-stick":
+            out.append((t, wire_float(e["detail"])))
+        elif e["outcome"] in ACKNOWLEDGED:
+            out.append((t, e["value"]))
+        elif e["outcome"] == "failed" and not e["detail"].endswith("nothing was sent"):
+            out.append((t, None))
+    return out
 
 
 def html_cells(html):
@@ -158,18 +181,22 @@ def read_writes(path, day):
 
 
 def mean(steps, t, window):
-    """The mean over (t - window, t] of a step function given as sorted (time, value)."""
+    """The mean over (t - window, t] of a step function given as sorted (time, value).
+
+    It is `None` where the window begins before the first step or holds a
+    stretch whose value is `None`.
+    """
     start = t - timedelta(seconds=window)
     i = bisect_right([s for s, _ in steps], start) - 1
     if i < 0:
         return None
     total, at, value = 0.0, start, steps[i][1]
-    for s, v in steps[i + 1 :]:
-        if s > t:
-            break
-        total += value * (s - at).total_seconds()
+    for s, v in [*takewhile(lambda step: step[0] <= t, steps[i + 1 :]), (t, None)]:
+        if s > at:
+            if value is None:
+                return None
+            total += value * (s - at).total_seconds()
         at, value = s, v
-    total += value * (t - at).total_seconds()
     return total / window
 
 
@@ -213,12 +240,9 @@ def main():
         return
     addresses = list(dict.fromkeys(addr for _, addr, _ in reads))
     pace = addresses[-1]
-    if a.writes:
-        steps = read_writes(a.writes, reads[0][0])
-    elif events:
-        steps = drive_writes(events)
-    else:
-        steps = [(t, v) for t, addr, v in reads if addr == 74 and not isinstance(v, Failed)]
+    writes = read_writes(a.writes, reads[0][0]) if a.writes else drive_writes(events)
+    # at the same time, a read comes after a write, since it says what 74 held
+    steps = sorted(writes + [(t, v) for t, addr, v in reads if addr == 74 and not isinstance(v, Failed)], key=lambda s: s[0])
     exports = [(t, float(e["export"]), float(e["written"])) for t, e in events if e["event"] == "export"]
     web = read_web(a.web) if a.web else []
     fields = ["rps", "motor", "forecast"] if web else []

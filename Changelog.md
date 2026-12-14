@@ -518,6 +518,10 @@ Nothing has been released yet; this is the package as it stands.
   last value. `--from`
   and `--to` take a time of day, which a run past midnight reaches on the
   next day.
+  The mean is of what 74 held: its reads where the run reads it, and
+  between them the writes at the time each went out, a write that did not
+  stick at the value read back; it is `-` over a window that holds a write
+  that failed after it went out, until the next read or write.
   `--writes` reads the write logs of the runs before
   `idm-drive`. `tools/test_runtable.py` tests it on `tools/fixtures/`.
 - `tools/capture-dump`, which builds first and then writes a dump capture
