@@ -39,7 +39,11 @@ the step, the parser, the drive's steering, the socket over a real one,
 the lines, and a smoke run against an address where nothing answers.
 Step 1 of `review-of-idm-drive-and-the-repository-in-fix-order`, which
 the first use waited for, is built: a value is bounded, and a stalled
-stdout holds back no finals. Left: its first use in a run on the machine,
+stdout holds back no finals. The rest of that review, done on 2026-12-14,
+changed the steering too: a `steer` line comes before the `phase` lines it
+causes, a change whose phases would all end on arrival is refused, and an
+accepted one says it begins from the next round, unless another change or
+the drive's end comes first. Left: its first use in a run on the machine,
 then close this note. A
 `steer` mark in `tools/runtable.py` waits until a run shows it is missed.
 

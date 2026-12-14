@@ -13,10 +13,38 @@ Check an unchecked one before building its fix.
 
 ## Where it stands
 
-Step 1, D1 and D3, built and checked without the machine on 2026-12-13
-([idm-drive.md](idm-drive.md) says how); the rest open. Close this todo
-once the order below is worked through. A finding left unfixed by then moves to an idea of its own, or to
-`closed/dropped` with the reason.
+Done on 2026-12-14, without the machine; every check and the three Python
+tests pass on `main`. Step 1 on 2026-12-13
+([idm-drive.md](idm-drive.md) says how), the rest on 2026-12-14, one
+commit each:
+
+- **P1**: both redactions hide setting 4866 by its param or its name, its
+  `types` entry included. 20 webapi captures held the serial, not 19:
+  one, of 2026-09-24 15:33, only in the overview item of 4859, which
+  carries no param. All 20 were redacted in place by the fixed redaction,
+  which changed those fields alone, and `captures/README.md` says so.
+  **T8** held and is fixed.
+- **W2**: a failed handshake is `Ended (Lost …)`, so the link opens again;
+  its text is built without the request, whose path carries the PIN.
+  **W5** held as a code path: every `Lost` text is redacted.
+- **D2**: `settle` hands the step what the last commands came to; 88 goes
+  again until a write of it is `Sent`, and 74 stays due until one went
+  out. A `Sent` that did not stick or whose read-back failed counts as
+  gone out.
+- **W1**: `nextDue` gives `latest` where the instant was due by the
+  round's start. **W3** and **W7** held and are fixed; W7's fix also has
+  the hold see its entry fall back without a `Writable`.
+- **M1**: `idm-dump` exits 1 where a read failed, other than by a device
+  exception; the session is not opened again. **T1** held: an `error`
+  leaves a width unmeasured, and `transcribe.py` says so on stderr; the
+  table is unchanged. **T5** held: the drive fixture has a `retired`
+  line, and the check runs both ways.
+- **D4**, **D5** as recommended, and **D6**: the bind refuses any
+  existing path, since `network`'s own bind connects to a taken one; the
+  signal handlers go in before the socket.
+
+Left as ideas of their own, each dated 2026-12-14 and citing this review:
+M2 with M7, M3 to M6, M8, M9, W4, W6, T2 to T4, T6, T7, T9, T10.
 
 ## Order of fixes
 
