@@ -56,7 +56,8 @@ def as_drive(watch, log, out):
 class Drive(unittest.TestCase):
     def test_table(self):
         # The read of 4122 failed at 12:00:31, and every read at 12:00:51,
-        # where the session did not open. The export of 12:00:41 was
+        # where the session did not open. The round of 12:00:41 came late,
+        # so the link retired its idle session for a new one; its export was
         # clamped, and its write failed, so the mean does not take it.
         code, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10")
         self.assertEqual(code, 0)

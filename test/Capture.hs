@@ -308,15 +308,18 @@ logChecks = do
         \[[phase]]\nsurplus = 2.0\ntarget = 0.0\nuntil = \"start\"\n\n\
         \[[phase]]\npv = 2.0\nmin = -0.1\nmax = 0.1\nuntil = \"stop\"\n"
       escaped = "a\"b\\c\n\t\r\x01\x7f é ∑ 😀"
-      kinds = ["begin", "session", "unopened", "lost", "phase", "start", "stop", "export", "skip", "write", "steer", "signal", "final", "end"]
+      -- every kind Log writes, by hand, since nothing enumerates the events'
+      -- constructors; the last check asks the fixture for a line of each
+      kinds = ["begin", "session", "unopened", "lost", "retired", "phase", "start", "stop", "export", "skip", "write", "steer", "signal", "final", "end"]
       unended = "phase = [{surplus = 1.0}]\n"
   pure
-    [ ( "idm-drive's begin, session, unopened and lost lines are the fixture's",
+    [ ( "idm-drive's begin, session, unopened, lost and retired lines are the fixture's",
         do
           exactly (t' "00:00.000") (Log.beginEntry 4242 "schedules/example.toml" (Just "drive.sock") (T.pack text))
           event (RoundEvent (LinkDid (SessionOpened (FakeSession 1)))) >>= exactly (t' "00:00.100")
           event (RoundEvent (LinkDid (SessionNotOpened refusedConnect))) >>= exactly (t' "00:51.000")
-          event (RoundEvent (LinkDid (SessionDropped NoAnswer))) >>= exactly (t' "00:46.600")
+          event (RoundEvent (LinkDid (SessionDropped NoAnswer))) >>= exactly (t' "00:46.950")
+          event (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 10.05))) >>= exactly (t' "00:41.500")
           expect
             (fmap (Log.eventLine (zoned (t' "00:00.100"))) (Log.driveEntry (const version) (const False) (RoundEvent (LinkDid (SessionOpened (FakeSession 1))))))
             (Right (line' (t' "00:00.100") "session" [("software", "{\"status\": \"ok\", \"exception\": null, \"major\": 24, \"minor\": 2608, \"patch\": 0}"), ("writable", "false")]))
@@ -342,7 +345,7 @@ logChecks = do
           writeOf (targetOf 0) (Sent Confirmed) >>= exactly (t' "00:01.500")
           writeOf (surplusOf 2) (Sent Confirmed) >>= exactly (t' "00:01.600")
           writeOf (surplusOf (-0.03)) (Sent (DidNotStick (B.pack [0, 0, 0xbf, 0]))) >>= asJSON (t' "00:21.600")
-          writeOf (surplusOf (-0.1)) (Failed (Ended NoAnswer)) >>= exactly (t' "00:41.600")
+          writeOf (surplusOf (-0.1)) (Failed (Ended NoAnswer)) >>= exactly (t' "00:41.950")
           writeOf (limitOf (-1)) (Sent Confirmed) >>= exactly (t' "01:01.700")
           writeOf (surplusOf (-0.5)) (Sent (ReadBackFailed (DeviceException ServerDeviceFailure))) >>= exactly (t' "01:01.800")
       ),
@@ -392,10 +395,11 @@ logChecks = do
             field k = parseEither (\o -> o .: K.fromString k) =<< A.eitherDecode line
          in expect (map field ["schedule", "text"]) (replicate 2 (Right (T.pack escaped)))
       ),
-      ( "the drive fixture has no line of a kind IDM.Navigator.Schedule.Log does not write",
-        mapM_
-          (\k -> that ("a line of the kind " <> show k <> ", which the log does not write") (k `elem` kinds))
-          [T.unpack k | Just (A.Object o) <- map parsed fixture, Just (A.String k) <- [KM.lookup (K.fromString "event") o]]
+      ( "the drive fixture has a line of every kind IDM.Navigator.Schedule.Log writes, and of no other",
+        let written = [T.unpack k | Just (A.Object o) <- map parsed fixture, Just (A.String k) <- [KM.lookup (K.fromString "event") o]]
+         in do
+              mapM_ (\k -> that ("a line of the kind " <> show k <> ", which the log does not write") (k `elem` kinds)) written
+              mapM_ (\k -> that ("no line of the kind " <> show k) (k `elem` written)) kinds
       )
     ]
   where

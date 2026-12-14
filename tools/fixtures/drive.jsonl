@@ -23,12 +23,14 @@
 {"time": "2026-11-10T12:00:31.400+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 4122, "status": "error", "exception": null, "raw": null, "value": null}
 {"time": "2026-11-10T12:00:31.500+01:00", "event": "skip", "address": 74, "why": "no-draw"}
 {"time": "2026-11-10T12:00:35.000+01:00", "event": "steer", "text": "phase = [{surplus = 1.0}]\n", "outcome": "refused", "detail": "a phase needs one end: until, after-start or for in phase[0]"}
-{"time": "2026-11-10T12:00:41.000+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 74, "status": "ok", "exception": null, "raw": "0000bf00", "value": -0.5}
-{"time": "2026-11-10T12:00:41.200+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 1100, "status": "ok", "exception": null, "raw": "0001", "value": 1}
-{"time": "2026-11-10T12:00:41.400+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 4122, "status": "ok", "exception": null, "raw": "cccd400c", "value": 2.200000047683716}
-{"time": "2026-11-10T12:00:41.500+01:00", "event": "export", "pv": 2.0, "draw": 2.2, "export": -0.2, "written": -0.1}
-{"time": "2026-11-10T12:00:41.600+01:00", "event": "write", "address": 74, "value": -0.1, "outcome": "failed", "detail": "Ended NoAnswer; the request went out and may have taken effect"}
-{"time": "2026-11-10T12:00:46.600+01:00", "event": "lost", "why": "no answer in time"}
+{"time": "2026-11-10T12:00:41.500+01:00", "event": "retired", "idle": 10.05}
+{"time": "2026-11-10T12:00:41.550+01:00", "event": "session", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "writable": true}
+{"time": "2026-11-10T12:00:41.600+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 74, "status": "ok", "exception": null, "raw": "0000bf00", "value": -0.5}
+{"time": "2026-11-10T12:00:41.700+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 1100, "status": "ok", "exception": null, "raw": "0001", "value": 1}
+{"time": "2026-11-10T12:00:41.800+01:00", "software": {"status": "ok", "exception": null, "major": 24, "minor": 2608, "patch": 0}, "address": 4122, "status": "ok", "exception": null, "raw": "cccd400c", "value": 2.200000047683716}
+{"time": "2026-11-10T12:00:41.900+01:00", "event": "export", "pv": 2.0, "draw": 2.2, "export": -0.2, "written": -0.1}
+{"time": "2026-11-10T12:00:41.950+01:00", "event": "write", "address": 74, "value": -0.1, "outcome": "failed", "detail": "Ended NoAnswer; the request went out and may have taken effect"}
+{"time": "2026-11-10T12:00:46.950+01:00", "event": "lost", "why": "no answer in time"}
 {"time": "2026-11-10T12:00:51.000+01:00", "event": "unopened", "why": "connect: does not exist (Connection refused)"}
 {"time": "2026-11-10T12:00:51.000+01:00", "software": null, "address": 74, "status": "error", "exception": null, "raw": null, "value": null}
 {"time": "2026-11-10T12:00:51.000+01:00", "software": null, "address": 1100, "status": "error", "exception": null, "raw": null, "value": null}
