@@ -482,7 +482,8 @@ Nothing has been released yet; this is the package as it stands.
   flight and the error, and the script exits 1. A capture that holds
   graphs but not the log `N2_LOG_HISTORY`, which only the installer level
   shows, draws a warning: a graph is exact only back to the controller's
-  last restart, and the capture cannot date it.
+  last restart, and the capture cannot date it. A refused PIN's greeting
+  is printed redacted, as a web session's is.
 - `tools/webprobe.py` asks the page of each heating circuit the system
   overview lists, rather than of circuits A, C and D, so a walk covers the
   circuits any controller has configured.

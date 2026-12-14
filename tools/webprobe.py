@@ -580,15 +580,26 @@ def web_version(text):
     return tuple(int(g) for g in m.groups()) if m else None
 
 
+def refusal(hello):
+    """Why the controller's greeting lets no walk start, the greeting redacted, or None."""
+    if hello is None:
+        return "the controller did not authorize us: it sent no greeting"
+    greeting = json.loads(hello)
+    if greeting.get("authorized"):
+        return None
+    shown = json.dumps(redact(greeting), ensure_ascii=False, separators=(",", ":"))
+    return f"the controller did not authorize us: {shown}"
+
+
 def main(host, pin):
     ws = WebSocket(host, PORT, f"/?auth_code={pin}")
     session = Session(ws)
     software = None
     incomplete = None
     try:
-        hello = ws.recv_text(time.monotonic() + 10.0)
-        if hello is None or not json.loads(hello).get("authorized"):
-            raise SystemExit(f"the controller did not authorize us: {hello}")
+        refused = refusal(ws.recv_text(time.monotonic() + 10.0))
+        if refused:
+            raise SystemExit(refused)
         software = read_software(session)
         if not isinstance(software, str) or web_version(software) != described():
             print(
