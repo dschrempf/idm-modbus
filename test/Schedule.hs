@@ -1,3 +1,6 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE GADTs #-}
+
 -- |
 -- Module      :  Schedule
 -- Description :  Checks of a schedule: its parser, its step and the files of @schedules/@
@@ -15,8 +18,8 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import Data.Time (NominalDiffTime)
-import IDM.Modbus.TCP.Internal (Address (..))
-import IDM.Navigator.Drive (Command)
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..))
+import IDM.Navigator.Drive (Command (..), SkipReason (..), WrittenOn (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Control (PathTaken, Reply (..), messageLimit, phaseDocument, steerControl, withControl)
@@ -25,6 +28,8 @@ import IDM.Navigator.Schedule.Parse (parseSchedule, parseSteer)
 import IDM.Navigator.Schedule.Step
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
+import IDM.Navigator.Write (Confirmation (..), Outcome (Failed, Sent))
+import qualified IDM.Navigator.Write as Write
 import Support (decodeRaw, limitOf, rendered, surplusOf, targetOf)
 import System.Directory (getTemporaryDirectory, listDirectory, removeDirectoryRecursive)
 import System.FilePath (takeExtension, (</>))
@@ -91,6 +96,22 @@ stepChecks =
             expect (map snd skipped) [Right [targetOf 0.5], Right [surplusOf 0.5], Right [surplusOf 0.5]]
             expect (map (elem (NoDraw PvSurplus) . fst) skipped) [True, False, False]
             expect (map snd written) [Right [targetOf 0.5, surplusOf 0.5], Right [surplusOf 0.5]]
+    ),
+    ( "88 goes again until a write of it went out, and 74 with 4108 until one of 74 did, whatever ended the write",
+      let ps = [["surplus = 1.0", "target = 0.5", "limit = 1.0", "every = 30", "until = \"stop\""]]
+          lost c = case c of
+            Command PvTarget _ -> Right (Failed (Ended NoAnswer))
+            _ -> Left NoSession
+          standing c = case c of
+            Command PvTarget _ -> Right (Write.Refused (NotFinite 0))
+            Command PvSurplus _ -> Right (Failed (DeviceException ServerDeviceFailure))
+            _ -> Right (Sent Confirmed)
+          sticking c = case c of
+            Command PvTarget _ -> Right (Sent (DidNotStick (B.pack [0, 0, 0, 0])))
+            _ -> Right (Sent Confirmed)
+          rs = settling ps [(drawing t (Just 1.0), came) | (t, came) <- [(0, lost), (10, standing), (20, sticking), (30, sticking), (50, sticking)]]
+          all' = [targetOf 0.5, limitOf 1, surplusOf 1]
+       in expect (map snd rs) [Right all', Right all', Right all', Right [], Right [limitOf 1, surplusOf 1]]
     ),
     ( "4108 goes before each 74, and not with a skipped one",
       expect
@@ -336,14 +357,31 @@ steering = steeringFrom notBegun
 steeringTwice :: [[String]] -> [[String]] -> [[String]] -> [Observation] -> [([Event], Either Done [Command])]
 steeringTwice ps a b os = steeringFrom (steer (phasesOf b) (steer (phasesOf a) notBegun)) ps [(o, Nothing) | o <- os]
 
+-- | As 'steering', from the progress given, every command sent and
+-- confirmed.
 steeringFrom :: Progress -> [[String]] -> [(Observation, Maybe [[String]])] -> [([Event], Either Done [Command])]
-steeringFrom p0 ps = go p0
+steeringFrom p0 ps rs = settlingFrom p0 ps [(o, steered, const confirmed) | (o, steered) <- rs]
+  where
+    confirmed = Right (Sent Confirmed)
+
+-- | What each round of a schedule of these phases did, up to its end, where
+-- each round's commands come to what the function given says.
+settling :: [[String]] -> [(Observation, Command -> Either (SkipReason ()) (Outcome 'Free))] -> [([Event], Either Done [Command])]
+settling ps rs = settlingFrom notBegun ps [(o, Nothing, came) | (o, came) <- rs]
+
+settlingFrom ::
+  Progress ->
+  [[String]] ->
+  [(Observation, Maybe [[String]], Command -> Either (SkipReason ()) (Outcome 'Free))] ->
+  [([Event], Either Done [Command])]
+settlingFrom p0 ps = go p0
   where
     s = schedule ps
     go _ [] = []
-    go p ((o, steered) : os) =
+    go p ((o, steered, came) : os) =
       let (p', es, r) = step s (maybe id (steer . phasesOf) steered p) o
-       in (es, r) : either (const []) (const (go p' os)) r
+          written = [Written c (came c) | c <- either (const []) id r]
+       in (es, r) : either (const []) (const (go (settle written p') os)) r
 
 schedule :: [[String]] -> Schedule
 schedule ps = either (error . unlines) id (parseSchedule (T.pack (withPhases ps)))

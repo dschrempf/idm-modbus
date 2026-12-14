@@ -9,8 +9,9 @@
 -- 'step' is pure, so the test suite runs a schedule without a machine. It
 -- sees of a round only what the schedule reads, the 'Observation', and
 -- answers with the commands to send after the round, or why the schedule
--- ended. "IDM.Navigator.Schedule.Drive" makes the observation and decides
--- which rounds are stepped.
+-- ended. What those commands came to reaches it by 'settle', before the
+-- next round is stepped. "IDM.Navigator.Schedule.Drive" makes the
+-- observation, settles the commands and decides which rounds are stepped.
 module IDM.Navigator.Schedule.Step
   ( -- * A round as the schedule sees it
     Observation (..),
@@ -22,6 +23,7 @@ module IDM.Navigator.Schedule.Step
     -- * The step
     Progress,
     notBegun,
+    settle,
     step,
     steer,
     finalCommands,
@@ -35,10 +37,11 @@ import Data.Bifunctor (first)
 import qualified Data.List.NonEmpty as NE
 import Data.Maybe (fromMaybe, isJust)
 import Data.Time (NominalDiffTime)
-import IDM.Navigator.Drive (Command (..))
+import IDM.Navigator.Drive (Command (..), WrittenOn (..))
 import IDM.Navigator.Register (Cost (..), Reading (..), Value (..))
 import IDM.Navigator.Schedule
 import IDM.Navigator.Target (Target (..))
+import IDM.Navigator.Write (Outcome (..))
 
 -- | What a round read of the two registers the schedule follows.
 data Observation = Observation
@@ -78,6 +81,8 @@ data Progress = Progress
     progressStart :: Maybe Instant,
     -- | Nothing before the first round
     progressPhase :: Maybe Current,
+    -- | the last round stepped, whose commands 'settle' is handed
+    progressLast :: Maybe Instant,
     -- | the phases a person gave while the schedule ran, which the next
     -- round begins in place of the current phase and the later ones
     progressSteered :: Maybe (NE.NonEmpty Phase)
@@ -90,16 +95,38 @@ data Current = Current
     currentLater :: [Phase],
     -- | the phase's first round
     currentBegan :: Instant,
-    -- | the last round that wrote 74 in this phase
+    -- | whether a write of the phase's 88 went out
+    currentTargetSent :: Bool,
+    -- | the last round whose 74 went out in this phase
     currentWrote :: Maybe Instant
   }
 
 -- | Before the first round.
 notBegun :: Progress
-notBegun = Progress Nothing Nothing Nothing
+notBegun = Progress Nothing Nothing Nothing Nothing
+
+-- | What the commands of the last round stepped came to, before the next
+-- round is stepped: a phase's 88 is sent until a write of it went out, and
+-- its 74 stays due until one went out. A write went out where the
+-- controller acknowledged it, 'Sent', whatever its read back showed; one
+-- that failed, was refused or was skipped goes again in the next round
+-- stepped, with the 4108 before it.
+--
+-- The commands are those of the last round stepped and only those, each
+-- with what came of it, in any order; settling the same ones twice, or
+-- none, changes nothing.
+settle :: [WrittenOn v] -> Progress -> Progress
+settle ws p = p {progressPhase = settled <$> progressPhase p}
+  where
+    went = [t | Written (Command t _) (Right (Sent _)) <- ws]
+    settled c =
+      c
+        { currentTargetSent = currentTargetSent c || PvTarget `elem` went,
+          currentWrote = if PvSurplus `elem` went then progressLast p else currentWrote c
+        }
 
 -- | Replace the current phase and every later one with these, from the next
--- round: it begins the first of them, numbered on from the current phase,
+-- round stepped: it begins the first of them, numbered on from the current phase,
 -- and checks its end as any phase's. A second call before that round
 -- replaces the first one's phases.
 --
@@ -150,9 +177,10 @@ data Done = ScheduleDone | Stopped
 --    where it is reached, the next phase begins and is checked in turn, so
 --    several can end in one round. The end of the last ends the schedule.
 --    The first phase begins in the first round.
--- 4. The current phase's commands: 88 in its first round, then, where 74
---    is due, 4108 and 74, or a 'NoDraw' where a @pv@ phase has no draw. A
---    phase writes 74 in its first round; a 74 not written stays due.
+-- 4. The current phase's commands: 88 until a write of it went out, then,
+--    where 74 is due, 4108 and 74, or a 'NoDraw' where a @pv@ phase has no
+--    draw. A phase writes 74 in its first round; a 74 that did not go out,
+--    by 'settle', stays due.
 --
 -- A span, @every@, @for@ or @after-start@, passes at the first round at or
 -- after its end, so it rounds up to whole periods. The rounds do not come
@@ -171,18 +199,17 @@ step s p o = case (progressStart p, observedCompressor o) of
     now = observedAt o
     prepend e (p', es, r) = (p', e : es, r)
     phases start =
-      let beginning i ps = ([BeganPhase i (NE.head ps)], Current i (NE.head ps) (NE.tail ps) now Nothing)
+      let beginning i ps = ([BeganPhase i (NE.head ps)], Current i (NE.head ps) (NE.tail ps) now False Nothing)
           (begun, c0) = case (progressSteered p, progressPhase p) of
             (Just ps, c) -> beginning (maybe 0 ((+ 1) . currentIndex) c) ps
             (Nothing, Just c) -> ([], c)
             (Nothing, Nothing) -> beginning 0 (schedulePhases s)
           (advanced, current) = advance (scheduleRound s) start now c0
        in case current of
-            Nothing -> (Progress start Nothing Nothing, begun <> advanced, Left ScheduleDone)
+            Nothing -> (Progress start Nothing (Just now) Nothing, begun <> advanced, Left ScheduleDone)
             Just c ->
-              let fresh = maybe True ((/= currentIndex c) . currentIndex) (progressPhase p)
-                  (c', es, cs) = commands (scheduleRound s) o fresh c
-               in (Progress start (Just c') Nothing, begun <> advanced <> es, Right cs)
+              let (es, cs) = commands (scheduleRound s) o c
+               in (Progress start (Just c) (Just now) Nothing, begun <> advanced <> es, Right cs)
 
 -- | Ends phases until one runs on; Nothing where the last ended.
 advance :: Seconds -> Maybe Instant -> Instant -> Current -> ([Event], Maybe Current)
@@ -190,7 +217,7 @@ advance r start now c
   | ended = case currentLater c of
       next : later ->
         let i = currentIndex c + 1
-         in first (BeganPhase i next :) (advance r start now (Current i next later now Nothing))
+         in first (BeganPhase i next :) (advance r start now (Current i next later now False Nothing))
       [] -> ([], Nothing)
   | otherwise = ([], Just c)
   where
@@ -201,25 +228,24 @@ advance r start now c
       For span' -> passed r span' (currentBegan c) now
 
 -- | The current phase's commands, in the order they go out.
-commands :: Seconds -> Observation -> Bool -> Current -> (Current, [Event], [Command])
-commands r o fresh c = (c', es, target <> surplus)
+commands :: Seconds -> Observation -> Current -> ([Event], [Command])
+commands r o c = (es, target <> surplus)
   where
     ph = currentPhase c
     now = observedAt o
-    target = [Command PvTarget (Real t) | fresh, Just t <- [phaseTarget ph]]
+    target = [Command PvTarget (Real t) | not (currentTargetSent c), Just t <- [phaseTarget ph]]
     limit = [Command HeatPumpPowerLimit (Real l) | Just l <- [phaseLimit ph]]
     every = fromMaybe r (phaseEvery ph)
     due = maybe True (\t -> passed r every t now) (currentWrote c)
-    wrote = c {currentWrote = Just now}
-    (c', es, surplus)
-      | not due = (c, [], [])
+    (es, surplus)
+      | not due = ([], [])
       | otherwise = case phaseSurplus ph of
-          Constant x -> (wrote, [], limit <> [Command PvSurplus (Real x)])
+          Constant x -> ([], limit <> [Command PvSurplus (Real x)])
           Export pv bounds -> case observedDraw o of
-            Nothing -> (c, [NoDraw PvSurplus], [])
+            Nothing -> ([NoDraw PvSurplus], [])
             Just d ->
               let w = bounded bounds (hundredths (pv - d))
-               in (wrote, [Exported (Computation pv d (pv - d) w)], limit <> [Command PvSurplus (Real w)])
+               in ([Exported (Computation pv d (pv - d) w)], limit <> [Command PvSurplus (Real w)])
 
 -- | The finals, in the order they go out: 88, then 4108, then 74.
 --

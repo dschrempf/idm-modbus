@@ -78,10 +78,14 @@ data Standing = Running Progress | Over
 --
 -- A round is stepped only where its session runs the software the table
 -- describes, so that its commands can go out. A round that cannot write is
--- not stepped, and the schedule waits for one that can: a phase's 88, which
--- goes in its first round only, is not lost to it. The schedule is fixed
--- before the run, or changed by a person through the 'Steering', so what
--- its writes came to does not steer it.
+-- not stepped, and the schedule waits for one that can. Every round settles
+-- what the commands of the round before came to
+-- ('IDM.Navigator.Schedule.Step.settle'), stepped or not, so that a
+-- phase's 88 goes again until a write of it went out, and a 74 that did not
+-- go out stays due: a write that failed, was refused or was skipped waits
+-- for the next round stepped, not for the next phase or a whole @every@.
+-- Beyond that, what the writes came to does not steer the schedule: it is
+-- fixed before the run, or changed by a person through the 'Steering'.
 scheduleDrive ::
   -- | whether a session runs the software the table describes
   (v -> Bool) ->
@@ -94,19 +98,22 @@ scheduleDrive ::
 scheduleDrive writable clock report s = do
   begun <- clock
   standing <- newMVar (Running notBegun)
-  let stepping _ r
+  let settling previous = modifyMVar_ standing $ \st -> pure $ case st of
+        Running p -> Running (settle previous p)
+        Over -> Over
+      stepping previous r
         | Just session <- roundSession r,
           writable session = do
             o <- observation clock begun r
             stepped <- modifyMVar standing $ \st -> pure $ case st of
               Over -> (Over, Nothing)
               Running p ->
-                let (p', es, result) = step s p o
+                let (p', es, result) = step s (settle previous p) o
                  in (either (const Over) (const (Running p')) result, Just (es, result))
             case stepped of
               Nothing -> pure (Right [])
               Just (es, result) -> report (Stepped r o es) >> pure result
-        | otherwise = pure (Right [])
+        | otherwise = settling previous >> pure (Right [])
       steering ps = modifyMVar standing $ \st -> pure $ case st of
         Running p -> (Running (steer ps p), Accepted)
         Over -> (Over, Ending)

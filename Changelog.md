@@ -454,7 +454,10 @@ Nothing has been released yet; this is the package as it stands.
   `schedules/` on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
   read every round, its writes of 74, 88 and 4108, 74 computed from 4122
   where a phase states its PV, and the finals to 88, 4108 and 74 on every
-  exit, SIGINT, SIGTERM and SIGHUP included. It prints one JSONL stream,
+  exit, SIGINT, SIGTERM and SIGHUP included. A phase's 88 goes once, and
+  its 74 every round or every `every`; a write the controller did not
+  acknowledge, failed, refused or skipped, goes again in the next round
+  that steps, a 74 with the 4108 before it. It prints one JSONL stream,
   the reads as `idm-dump --watch` prints them and a line per event, `begin`
   with the pid, the control socket and the schedule's text first and `end`
   with why last. On

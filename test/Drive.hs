@@ -19,7 +19,7 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import Data.Word (Word16)
 import FakeController (Controller (..), FakeSession (..), RoundRequest (..), Seen (..), endedWith, endingOf, fakeLink, fakeLocalClock, fakeMonotonicClock, requested, requestsOf, saw, seenOf, seenRound)
-import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), Failure (..))
+import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..))
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import IDM.Navigator.Client (OpenFailure)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
@@ -106,6 +106,15 @@ driveChecks = do
       after <- steerWith steering (NE.singleton (Phase (Constant 4) Nothing Nothing Nothing AtStop))
       pure (finish, after)
   steeredBefore <- readIORef steers
+  let targeted = either (error . unlines) id . parseSchedule . T.pack $ withPhases [["target = 1.0", "surplus = 1.0", "until = \"stop\""]]
+      againAfter outcomes =
+        rig (Rigged (const False) (map Right outcomes) [] []) [s1, s2] [] [ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+          (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (const (pure ())) targeted
+          driveWith rq report (roundPeriod targeted) [] d
+  -- 88's write ends the session, and 74 is skipped
+  (_, c23) <- againAfter [Failed (Ended NoAnswer)]
+  -- 88 is refused, and 74 fails, with the session standing
+  (_, c24) <- againAfter [Refused (NotFinite 1), Failed (DeviceException ServerDeviceFailure)]
   -- every report queued behind a print that never returns, and a signal in
   -- the second round
   signalSteps <- newIORef [pure (Right [surplusOf 1]), throwIO Signalled]
@@ -252,6 +261,12 @@ driveChecks = do
           expect steeredBefore [Accepted]
           expect (either (const Nothing) (Just . snd) steeredAfter) (Just Ending)
           expect (writesOf c21) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 74, Real 3)] <> finalsOn s1)
+      ),
+      ( "a schedule's 88 that did not go out goes again in the next round, and its 74 with it, whether the session was lost or stands",
+        do
+          expect (writesOf c23) ([(s1, 88, Real 1), (s2, 88, Real 1), (s2, 74, Real 1)] <> finalsOn s2)
+          expect (skipped c23) [(PvSurplus, NoSession)]
+          expect (writesOf c24) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real 1), (s1, 74, Real 1)] <> finalsOn s1)
       ),
       ( "a print that never returns, behind which every report queues, holds back neither the rounds nor a signal's finals",
         case queued of

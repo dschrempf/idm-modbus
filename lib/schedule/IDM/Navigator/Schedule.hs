@@ -92,8 +92,8 @@ data Phase = Phase
     phaseSurplus :: Surplus,
     -- | the time between writes of 74; the round's where absent
     phaseEvery :: Maybe Seconds,
-    -- | to 88 once, in the phase's first round, in kW; absent, 88 is left as
-    -- it stands
+    -- | to 88 in the phase's first round, and again in each after it until
+    -- a write of it went out, in kW; absent, 88 is left as it stands
     phaseTarget :: Maybe Double,
     -- | to 4108 before every write of 74, in kW; absent, 4108 is not written
     phaseLimit :: Maybe Double,
