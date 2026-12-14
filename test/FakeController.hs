@@ -76,6 +76,8 @@ data Seen
   | SawWrote Command (Outcome 'Free)
   | SawSkipped Command (SkipReason FakeSession)
   | SawFinals
+  | -- | a round the step was not called for, and its mark
+    SawUnstepped Outage
   | -- | what the step was handed of the commands before
     SawHanded [WrittenOn FakeSession]
   deriving (Show, Eq)

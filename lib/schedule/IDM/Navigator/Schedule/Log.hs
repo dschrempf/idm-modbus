@@ -29,6 +29,13 @@
 -- not see the compressor's stop and runs until a signal; an update restarts
 -- the controller, which resets 74 and 4108.
 --
+-- An @unstepped@ line follows the reads of a round the drive did not step
+-- for its mark ('IDM.Navigator.Drive.Unstepped'): @outage@ where an alarm
+-- code read 20101, the display's notice that it has lost the central unit,
+-- and @unknown@ where one was not read on a session that stands. Every
+-- other round is marked none, or unknown after its @lost@ or @unopened@
+-- line, and leaves no line for it.
+--
 -- A @steer@ line is written as a change of phases comes, and the @phase@
 -- lines of the round that begins them follow it: none where that round
 -- does not come, as on other software or where the drive ends first.
@@ -63,7 +70,7 @@ import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..))
-import IDM.Navigator.Rounds (RoundEventOn (..))
+import IDM.Navigator.Rounds (Outage (..), RoundEventOn (..))
 import IDM.Navigator.Schedule (Bounds (..), End (..), Phase (..), Seconds (..), Surplus (..))
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
@@ -129,8 +136,13 @@ driveEntry softwareOf writableOn e = case e of
     Right (Entry "write" ([("address", address t), ("value", value v)] <> outcomeFields o))
   Skipped (Command t _) why ->
     Right (Entry "skip" [("address", address t), ("why", E.text (skipText why))])
+  Unstepped o -> Right (Entry "unstepped" [("outage", E.text (outageText o))])
   Finals -> Right (Entry "final" [])
   where
+    outageText o = case o of
+      NoOutage -> "none"
+      InOutage -> "outage"
+      OutageUnknown -> "unknown"
     skipText why = case why of
       NoSession -> "no-session"
       NotWritableOn _ -> "not-writable"

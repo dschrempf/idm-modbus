@@ -310,7 +310,7 @@ logChecks = do
       escaped = "a\"b\\c\n\t\r\x01\x7f é ∑ 😀"
       -- every kind Log writes, by hand, since nothing enumerates the events'
       -- constructors; the last check asks the fixture for a line of each
-      kinds = ["begin", "session", "unopened", "lost", "retired", "phase", "start", "stop", "export", "skip", "write", "steer", "signal", "final", "end"]
+      kinds = ["begin", "session", "unopened", "lost", "retired", "phase", "start", "stop", "export", "skip", "write", "unstepped", "steer", "signal", "final", "end"]
       unended = "phase = [{surplus = 1.0}]\n"
   pure
     [ ( "idm-drive's begin, session, unopened, lost and retired lines are the fixture's",
@@ -335,7 +335,7 @@ logChecks = do
           exactly (t' "00:01.450") (Log.stepEntry (BeganPhase 0 phase0))
           exactly (t' "00:11.500") (Log.stepEntry (BeganPhase 1 phase1))
           exactly (t' "00:11.200") (Log.stepEntry CompressorStarted)
-          exactly (t' "01:01.200") (Log.stepEntry CompressorStopped)
+          exactly (t' "01:11.200") (Log.stepEntry CompressorStopped)
           exactly (t' "00:11.500") (Log.stepEntry (Exported (Computation 2.0 1.85 0.15 0.1)))
           asJSON (t' "00:21.500") (Log.stepEntry (Exported (Computation 2.0 2.03 (-0.03) (-0.03))))
           exactly (t' "00:31.500") (Log.stepEntry (NoDraw PvSurplus))
@@ -346,8 +346,8 @@ logChecks = do
           writeOf (surplusOf 2) (Sent Confirmed) >>= exactly (t' "00:01.600")
           writeOf (surplusOf (-0.03)) (Sent (DidNotStick (B.pack [0, 0, 0xbf, 0]))) >>= asJSON (t' "00:21.600")
           writeOf (surplusOf (-0.1)) (Failed (Ended NoAnswer)) >>= exactly (t' "00:41.950")
-          writeOf (limitOf (-1)) (Sent Confirmed) >>= exactly (t' "01:01.700")
-          writeOf (surplusOf (-0.5)) (Sent (ReadBackFailed (DeviceException ServerDeviceFailure))) >>= exactly (t' "01:01.800")
+          writeOf (limitOf (-1)) (Sent Confirmed) >>= exactly (t' "01:11.700")
+          writeOf (surplusOf (-0.5)) (Sent (ReadBackFailed (DeviceException ServerDeviceFailure))) >>= exactly (t' "01:11.800")
       ),
       ( "idm-drive's write lines of the outcomes the fixture lacks have its fields, and the outcomes tools/runtable.py reads",
         do
@@ -365,6 +365,11 @@ logChecks = do
         do
           expect (event (Skipped (surplusOf 1) NoSession)) (Right (entryOf "skip" [("address", "74"), ("why", "\"no-session\"")]))
           expect (event (Skipped (limitOf 1) (NotWritableOn (FakeSession 1)))) (Right (entryOf "skip" [("address", "4108"), ("why", "\"not-writable\"")]))
+      ),
+      ( "idm-drive's unstepped line of an outage is the fixture's, and one of an unknown mark has its field",
+        do
+          event (Drive.Unstepped InOutage) >>= exactly (t' "01:01.450")
+          expect (event (Drive.Unstepped OutageUnknown)) (Right (entryOf "unstepped" [("outage", "\"unknown\"")]))
       ),
       ( "idm-drive's steer line of a refusal is the fixture's, and one of an acceptance, of an ending drive or of phases that would end on arrival has its fields",
         do
@@ -386,9 +391,9 @@ logChecks = do
       ),
       ( "idm-drive's signal, final and end lines are the fixture's, and an end names a signal or an error",
         do
-          exactly (t' "01:01.450") (Log.signalEntry "SIGTERM")
-          event Drive.Finals >>= exactly (t' "01:01.500")
-          exactly (t' "01:01.900") (Log.endEntry (Finished Stopped))
+          exactly (t' "01:11.450") (Log.signalEntry "SIGTERM")
+          event Drive.Finals >>= exactly (t' "01:11.500")
+          exactly (t' "01:11.900") (Log.endEntry (Finished Stopped))
           expect (Log.endEntry (Finished ScheduleDone)) (entryOf "end" [("why", "\"schedule\""), ("detail", "null")])
           expect (Log.endEntry (Interrupted (toException (Interruption 15)))) (entryOf "end" [("why", "\"signal\""), ("detail", "null")])
           expect (Log.endEntry (Interrupted (toException (userError "step")))) (entryOf "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])

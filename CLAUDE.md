@@ -205,7 +205,11 @@ The modules stack, each refusing to know the next one's business:
   they began stops; `release` writes them alone, for a program's own exit.
   The step, handed its reads and what its last commands came to, is where
   a strategy goes, so the module holds none, and it installs no signal
-  handler.
+  handler. After a round marked `InOutage`, or `OutageUnknown` on a session
+  that stands, it calls no step and sends nothing, an `Unstepped` event,
+  and hands the next step it calls what the commands before came to; an
+  `OutageUnknown` round that found no session or lost it is stepped and
+  its commands skipped, as before.
 - `IDM.Navigator.Signals` — what a program that writes calls once, so that
   the first SIGINT, SIGTERM or SIGHUP interrupts the thread whose exit
   writes the finals, as an `Interruption`, and all three are ignored from

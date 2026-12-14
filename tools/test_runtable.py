@@ -58,7 +58,8 @@ class Drive(unittest.TestCase):
         # The read of 4122 failed at 12:00:31, and every read at 12:00:51,
         # where the session did not open. The round of 12:00:41 came late,
         # so the link retired its idle session for a new one; its export was
-        # clamped, and its write failed, so the mean does not take it.
+        # clamped, and its write failed, so the mean does not take it. The
+        # round of 12:01:01 was read in an outage, and not stepped.
         code, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10")
         self.assertEqual(code, 0)
         self.assertEqual(
@@ -73,6 +74,7 @@ class Drive(unittest.TestCase):
                 12:00:41  -0.50  1     2.20  -0.03   -0.20   -0.10
                 12:00:51  error  error error -0.03   -       -
                 12:01:01  0.10   0     0.00  -0.03   -       -
+                12:01:11  0.10   0     0.00  -0.03   -       -
                 """
             ),
         )
@@ -104,7 +106,7 @@ class Drive(unittest.TestCase):
 
     def test_last(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--last")
-        self.assertEqual(out.splitlines()[1:], ["12:01:01\t0.10\t0\t0.00\t-0.03\t-\t-"])
+        self.assertEqual(out.splitlines()[1:], ["12:01:11\t0.10\t0\t0.00\t-0.03\t-\t-"])
 
     def test_range(self):
         _, out, _ = run(FIXTURES / "drive.jsonl", "--mean", "10", "--from", "12:00:11", "--to", "12:00:21")

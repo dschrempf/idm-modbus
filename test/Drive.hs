@@ -61,6 +61,16 @@ driveChecks = do
   (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   (_, c13) <- driveAgainst [s1, s2] [] ein [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
   (readNothing, c18) <- driveAgainst [s1] [] [] [] [] [pure (Right [surplusOf 1]), pure (Left "done")] exampleFinals
+  let zero = Right (B.pack [0, 0])
+      lost20101 = Right (B.pack [0x4e, 0x85])
+      fourWords = replicate 4 (Right (B.pack [0, 1]))
+      outageSteps = [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")]
+  -- the second round's 1952 reads 20101
+  (inOutage, c26) <- driveRigged (Rigged (replicate 5 zero <> [zero, lost20101]) (const False) [] [] []) [s1] [] fourWords [register 1100] outageSteps exampleFinals
+  -- the first round's 1950 is refused, on a session that stands
+  (refusedAlarm, c27) <- driveRigged (Rigged [Left (DeviceException ServerDeviceFailure)] (const False) [] [] []) [s1] [] fourWords [register 1100] outageSteps exampleFinals
+  -- the first round's 1950 loses the session
+  (_, c28) <- driveRigged (Rigged [Left (Ended NoAnswer)] (const False) [] [] []) [s1, s2] [] fourWords [register 1100] outageSteps exampleFinals
   (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged [] (const False) [] [] []) [] (replicate 5 (Left refusedConnect)) [] [register 1100] [pure (Right [])] exampleFinals
   (released, c15) <- rig (Rigged [] (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   counted <- newIORef (0 :: Int)
@@ -239,6 +249,22 @@ driveChecks = do
           expect [h | SawHanded h <- seenOf c2] [[], [Written (surplusOf 1) (Left NoSession)]]
           expect [h | SawHanded h <- seenOf c3] [[], [Written (surplusOf 1) (Left (NotWritableOn s1))]]
       ),
+      ( "after a round marked InOutage the step is not called and nothing is sent; the next round steps, handed what the last commands came to, and the finals go out as ever",
+        do
+          expect (either (const Nothing) reason inOutage) (Just "done")
+          expect [e | e <- seenOf c26, isStepOrUnstep e] [SawHanded [], SawUnstepped InOutage, SawHanded [Written (surplusOf 1) (Right (Sent Confirmed))], SawHanded [Written (surplusOf 2) (Right (Sent Confirmed))]]
+          expect (writesOf c26) ([(s1, 74, Real 1), (s1, 74, Real 2)] <> finalsOn s1)
+          expect (skipped c26) []
+      ),
+      ( "a round marked OutageUnknown on a standing session is not stepped either, and one whose alarm codes lost the session is stepped and its commands skipped",
+        do
+          expect (either (const Nothing) reason refusedAlarm) (Just "done")
+          expect [e | e <- seenOf c27, isStepOrUnstep e] [SawUnstepped OutageUnknown, SawHanded [], SawHanded [Written (surplusOf 1) (Right (Sent Confirmed))], SawHanded [Written (surplusOf 2) (Right (Sent Confirmed))]]
+          expect (writesOf c27) ([(s1, 74, Real 1), (s1, 74, Real 2)] <> finalsOn s1)
+          expect [o | SawUnstepped o <- seenOf c28] []
+          expect (skipped c28) [(PvSurplus, NoSession)]
+          expect (writesOf c28) ((s2, 74, Real 2) : finalsOn s2)
+      ),
       ( "a drive reads a need in the rounds it is due in, and the step's registers in every round",
         expect [a | ReadOn _ (Address a) <- requestedBesideAlarms c17] [4108, 1100, 1100, 4108, 1100]
       ),
@@ -340,6 +366,10 @@ driveChecks = do
       Right (Interrupted e) -> expect (fromException e) (Just Signalled)
       _ -> Left ("expected Interrupted by Signalled\n      got " <> show r)
     skipped c = [(t, why) | SawSkipped (Command t _) why <- seenOf c]
+    isStepOrUnstep e = case e of
+      SawHanded _ -> True
+      SawUnstepped _ -> True
+      _ -> False
     lastOf n xs = drop (length xs - n) xs
 
 -- | A drive against the fake controller, at a period of 10 s, with no need
@@ -462,6 +492,7 @@ rig rigged writables openings answers act = do
               RoundEvent r -> seenRound r
               Wrote c o -> SawWrote c o
               Skipped c why -> SawSkipped c why
+              Drive.Unstepped o -> SawUnstepped o
               Drive.Finals -> SawFinals
         run (saw seen)
         when (riggedReport rigged seen) (throwIO (userError "report"))

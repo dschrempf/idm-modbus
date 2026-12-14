@@ -107,7 +107,8 @@ beside it: 1952 named the one outage read there
 ([2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice](verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md)).
 Every Modbus round of `IDM.Navigator.Rounds` reads them first and is
 marked by them: an outage where one reads 20101, unknown where one was
-not read. The mark lags the outage's start by the 20 s 1952 lagged the
+not read, and `IDM.Navigator.Drive`, `idm-drive` with it, steps and
+writes nothing after a round marked an outage. The mark lags the outage's start by the 20 s 1952 lagged the
 floats, one or two rounds at 10 s; a check that every float repeats the
 round before would close that gap, and is not made.
 Every float of a Modbus round repeating the round before raw for raw is

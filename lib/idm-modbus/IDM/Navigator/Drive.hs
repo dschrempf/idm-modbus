@@ -20,6 +20,12 @@
 -- and calls them on its way out, as from its own
 -- 'Control.Exception.bracket'.
 --
+-- After a round read while the display had lost the central unit, or one
+-- whose alarm codes were not all read on a session that stands, the step
+-- is not called and nothing is sent: the round's values may be those of
+-- an outage's start ('IDM.Navigator.Rounds.Outage'). The first round or
+-- two of an outage are not marked, and their step is called as any other.
+--
 -- A command goes to a free target only, so a loop that renews its values
 -- cannot wear out an EEPROM register. It is skipped, and nothing sent,
 -- after a round whose read found no session or lost it, and where the
@@ -96,9 +102,10 @@ data DriveOn v r = Drive
     driveRegisters :: [Register],
     -- | what to write after a round, handed what the commands of the round
     -- before came to, in their order, and the reads of 'driveRegisters'
-    -- only; 'Left' ends the drive, for the step's own reason. The first
-    -- round's step, and one after a step that answered none, is handed
-    -- none.
+    -- only, and the round's mark; 'Left' ends the drive, for the step's own
+    -- reason. The first round's step, and one after a step that answered
+    -- none, is handed none; one after rounds it was not called for
+    -- ('Unstepped'), what the commands of the last step called came to.
     driveStep :: [WrittenOn v] -> RoundOn v -> IO (Either r [Command]),
     -- | written in this order on every exit
     driveFinal :: [Command],
@@ -116,6 +123,12 @@ data DriveEventOn v
   | -- | nothing was sent: no session, as after a write that ended the one
     -- there was, or one that runs other software than the table describes
     Skipped Command (SkipReason v)
+  | -- | the step was not called after the round, and nothing sent, for
+    -- the round's mark: 'InOutage', or 'OutageUnknown' where the round's
+    -- session stands, as after an alarm code's refusal. After an
+    -- 'OutageUnknown' whose round found no session or lost it, the step is
+    -- called and its commands are 'Skipped', as after any such round.
+    Unstepped Outage
   | -- | the finals begin; their writes follow as 'Wrote' or 'Skipped'
     Finals
 
@@ -175,8 +188,10 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 -- the order it answers. The first round begins at once; a round that
 -- overran its period starts the next at once.
 --
--- The commands of a round whose read found no session, or lost it, are
--- skipped. A write whose failure
+-- After a round marked 'InOutage', or 'OutageUnknown' on a session that
+-- stands, the step is not called, which an 'Unstepped' reports, and the
+-- drive goes on with the next round. The commands of a round whose read
+-- found no session, or lost it, are skipped. A write whose failure
 -- ended the connection skips the commands after it, and the next round's
 -- first read opens a new session. The step of the next round is handed
 -- what each command came to.
@@ -203,10 +218,13 @@ driveWith rq report period needs d = do
         let ns = dueAt n needs
         r <- readRound rr roundReport (needed (ns <> [need (driveRegisters d) (const (pure ()))]))
         mapM_ (handOver r) ns
-        stepped <- driveStep d previous (restrict (driveRegisters d) r)
-        case stepped of
-          Left why -> pure (Left why)
-          Right cs -> Right <$> if lost r then mapM (skip NoSession) cs else sending cs
+        case unstepped r of
+          Just o -> Right previous <$ report (Unstepped o)
+          Nothing -> do
+            stepped <- driveStep d previous (restrict (driveRegisters d) r)
+            case stepped of
+              Left why -> pure (Left why)
+              Right cs -> Right <$> if lost r then mapM (skip NoSession) cs else sending cs
       sending [] = pure []
       sending (c@(Command t v) : cs) = do
         replied <- writeTo link t v
@@ -229,6 +247,10 @@ driveWith rq report period needs d = do
   where
     link = driveLink rq
     lost r = isNothing (roundSession r)
+    unstepped r = case roundOutage r of
+      InOutage -> Just InOutage
+      OutageUnknown | not (lost r) -> Just OutageUnknown
+      _ -> Nothing
     rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq) (sleepFor rq)
 
 -- | What the finals came to, on sessions viewed as @v@.
