@@ -306,7 +306,7 @@ holdLoop rq report claim h0 = holdClock rq >>= go h0
         Nothing -> pure ()
         Just h' -> do
           after <- holdClock rq
-          go h' (max after (nextDue (due + holdPeriod) h'))
+          go h' (max after (nextDue due (due + holdPeriod) h'))
 
 -- | Read the level and act on it, where the hold stands at instants on the
 -- monotonic clock, and keep the 'Claim' for the leave on exit. 'Nothing'

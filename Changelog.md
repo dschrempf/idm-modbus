@@ -384,7 +384,9 @@ Nothing has been released yet; this is the package as it stands.
   by an entry at installer level, `renewInstaller`, enters again where it fell
   back, and reads on at customer level after three entries in a row that did
   not take. It reads the level every `holdPeriod`, 30 s, and when a renewal or
-  a try is due. A hold that throws interrupts the action. On every exit it
+  a try comes due; where a round could not act on one, without a session or at
+  a level not its own, the next decides again a period later. A hold that
+  throws interrupts the action. On every exit it
   ends the hold's thread first, then leaves the level where an entry of its
   own may stand, on a new session where the link's fails, and after an entry
   it did not see take, reads customer level again a second later before it

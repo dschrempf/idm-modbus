@@ -42,6 +42,17 @@ holdChecks =
         that "a period a second shorter than the margin does not fit" (periodFits (renewalMargin - 1))
         that "a period of the margin fits" (not (periodFits renewalMargin))
     ),
+    ( "the hold's next round is due at a renewal or a try after the round, and a period on where that instant has passed",
+      let next began since = nextDue began (began + 30) (Holding (Tries 0) since)
+       in do
+            expect (next 0 (Paused 0)) 30
+            expect (next 10 (Tried 0)) 30
+            expect (next 3290 (Entered 0)) 3300
+            expect (next 100 (Entered 0)) 130
+            expect (next 0 Unentered) 30
+            -- due by the round's instant: the round decided on it
+            mapM_ (\(began, since) -> inCase (show since) (expect (next began since) (began + 30))) [(30, Paused 0), (60, Tried 0), (3300, Entered 0), (3600, Entered 0)]
+    ),
     ( "a level that fell back is entered again at the next round",
       do
         expect (decide CanWrite (Just Customer) (Holding (Tries 0) (Entered 600))) FellBack

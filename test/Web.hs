@@ -146,6 +146,8 @@ webLinkChecks = do
           refusedAtOtherSoftware,
           cancelledInRequest,
           failedBeforeTheSave,
+          pastDuePaused,
+          pastDueUnread,
           holdDies
         ]
   backend <- backendChecks
@@ -674,6 +676,58 @@ failedBeforeTheSave = do
         expect r (Right ())
         expect asked ["enter"]
         expect (map snd cs) [LevelFailed (FailedWith (Ended NoAnswer))]
+    )
+
+-- | When the hold read the level.
+statusTimes :: Controller -> IO [NominalDiffTime]
+statusTimes c = map fst . filter ((== "status") . snd) . reverse <$> readIORef (ctlLog c)
+
+-- | Wait until the controller's clock reaches the instant given, or the
+-- hold has read the level more often than a hold at its period would by
+-- then, so that one that reads with no pause ends too.
+untilClockOrReads :: Controller -> NominalDiffTime -> IO ()
+untilClockOrReads c t = do
+  now <- readIORef (ctlClock c)
+  n <- length <$> statusTimes c
+  when (now < t && n < 2 * ceiling (t / holdPeriod) + 2) (threadDelay 200 >> untilClockOrReads c t)
+
+-- | The hold pauses as it begins, and a person enters installer level after
+-- its first round: rounds at a level not the hold's, past the instant its
+-- try was due, read the level once a period.
+pastDuePaused :: IO Check
+pastDuePaused = do
+  c <- newController Installer True
+  let rq = controllerRequests c
+      status = do
+        r <- holdStatus rq
+        n <- length <$> statusTimes c
+        r <$ when (n == 2) (writeIORef (ctlLevel c) Installer)
+  r <- withInstallerOn rq {holdStatus = status} (reportTo c) (untilClockOrReads c 200)
+  reads' <- statusTimes c
+  pure
+    ( "a hold past the instant of its try, at a level not its own, reads the level once a period",
+      do
+        expect r (Right ())
+        expect (take 6 reads') [0, 0, 30, 60, 90, 120]
+    )
+
+-- | The hold entered, and finds no session from before the renewal is due
+-- on: it tries once a period.
+pastDueUnread :: IO Check
+pastDueUnread = do
+  c <- newController Customer True
+  let rq = controllerRequests c
+      status = do
+        r <- holdStatus rq
+        now <- readIORef (ctlClock c)
+        pure (if now < 3000 then r else Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession))
+  r <- withInstallerOn rq {holdStatus = status} (reportTo c) (untilClockOrReads c 3500)
+  reads' <- filter (>= 3000) <$> statusTimes c
+  pure
+    ( "a hold past the instant of its renewal, without a session, reads the level once a period",
+      do
+        expect r (Right ())
+        expect (take 12 reads') [3000, 3030 .. 3330]
     )
 
 -- | A hold that throws interrupts the action with its exception.

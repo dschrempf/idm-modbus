@@ -129,14 +129,27 @@ decide writability level (Holding tries since)
   where
     after t = if t >= entryGap then Try else Hold
 
--- | When the next round is due, at the latest at the instant given: sooner
--- where a renewal, or a try after 'entryGap', is due before it.
-nextDue :: NominalDiffTime -> Holding NominalDiffTime -> NominalDiffTime
-nextDue latest (Holding _ since) = case since of
-  Entered t -> min latest (t + renewAfter)
-  Paused t -> min latest (t + entryGap)
-  Tried t -> min latest (t + entryGap)
+-- | When the next round is due: at the latest instant given, sooner where a
+-- renewal, or a try after 'entryGap', comes due after the round and before
+-- that instant. One due by the round's own instant the round has decided on,
+-- having read the level after it: where it could not act on it, without a
+-- session, with the level unread, or at a level not the hold's, the next
+-- round decides again at the latest, not at once.
+nextDue ::
+  -- | when the round was due
+  NominalDiffTime ->
+  -- | the latest the next round is due
+  NominalDiffTime ->
+  -- | where the hold stands after the round, at instants
+  Holding NominalDiffTime ->
+  NominalDiffTime
+nextDue began latest (Holding _ since) = case since of
+  Entered t -> sooner (t + renewAfter)
+  Paused t -> sooner (t + entryGap)
+  Tried t -> sooner (t + entryGap)
   _ -> latest
+  where
+    sooner i = if i > began then min latest i else latest
 
 -- | What a try came to.
 data Attempt
