@@ -633,10 +633,11 @@ decodeEntities t = case T.breakOn "&" t of
       pure (T.singleton (chr (fromInteger n)), more')
 
 -- | Strip a response of what identifies the machine, as @tools\/webprobe.py@
--- does: the code that opens the controller, the myIDM identifier and the MAC
--- address, in keys and values alike, and the session identifier the
--- controller stamps on every message, at any depth. The marker stays, so a
--- reader can tell a removal from an absence.
+-- does: the code that opens the controller and the mainboard's serial number,
+-- the myIDM identifier and the MAC address, in keys and values alike, and the
+-- session identifier the controller stamps on every message, at any depth. The
+-- marker stays, so a reader can tell a removal from an absence, and a redacted
+-- setting keeps its shape, so 'setting' still reads it.
 redact :: Value -> Value
 redact v = case v of
   Object o ->
@@ -649,12 +650,22 @@ redact v = case v of
     field k x
       | k == "myidmInfo" = String redacted
       | otherwise = redact x
-    -- the code appears twice: as @param@ on its own detail, and under its
-    -- translation key in the menu that lists it, where it carries no @param@
+    -- the code and the serial each appear twice: as @param@ on its own
+    -- detail, and under its translation key in the menu that lists it, where
+    -- it carries no @param@
     hide o
-      | KM.lookup "param" o == Just "SSYSLPIN" || KM.lookup "name" o == Just "N2_NETWORK_LOCAL_CODE" =
-          KM.mapWithKey (\k x -> if k `elem` ["value", "displayValue"] then String redacted else x) o
+      | any (\p -> KM.lookup "param" o == Just (String p)) ["SSYSLPIN", "SSYSHSERIAL"]
+          || any (\n -> KM.lookup "name" o == Just (String n)) ["N2_NETWORK_LOCAL_CODE", "N2_MAINBOARD_SERIAL_NUMBER"] =
+          KM.mapWithKey hideValue o
       | otherwise = o
+    hideValue k x
+      | k `elem` ["value", "displayValue"] = String redacted
+      | k == "types", Array entries <- x = Array (fmap hideChoice entries)
+      | otherwise = x
+    -- the serial's detail is a chooselist whose one entry spells the value as
+    -- its @key@ and @name@; the entry and its @idx@ stay
+    hideChoice (Object e) = Object (KM.mapWithKey (\k x -> if k `elem` ["key", "name"] then String redacted else x) e)
+    hideChoice e = e
 
 redacted :: Text
 redacted = "<redacted>"

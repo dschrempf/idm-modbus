@@ -279,9 +279,12 @@ Nothing has been released yet; this is the package as it stands.
   `n2SetDateTime`, their
   ids taken from `data/navigator-10-settings.tsv` when the library is
   compiled, which `tools/transcribe.py --webapi` checks against the
-  capture's walk of the settings tree. `redact` strips the myiDM
-  identifier and the MAC address, in either case and in keys as well as
-  values, and the session identifier at any depth, as `tools/webprobe.py`
+  capture's walk of the settings tree. `redact` strips the value of the
+  code that opens the controller and of the mainboard's serial number, in
+  their details and in the menus that list them, the serial's entry in
+  its chooselist's `types` included, so that `setting` still reads the
+  detail; the myiDM identifier and the MAC address, in either case and in
+  keys as well as values; and the session identifier at any depth, as `tools/webprobe.py`
   does: the test suite and `tools/test_webprobe.py` redact the same
   fixture, `tools/fixtures/redaction.json`. A session reads the
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`

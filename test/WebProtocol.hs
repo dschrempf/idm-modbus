@@ -243,6 +243,18 @@ protocolChecks =
         (redact (json "{\"remoteSessionId\":\"x\",\"a\":{\"param\":\"SSYSLPIN\",\"value\":\"1234\"},\"b\":\"MAC 00:1A:2B:3C:4D:5E, m42@0a1b idm\",\"myidmInfo\":{\"k\":1},\"c\":\"B32 21.5\"}"))
         (json "{\"a\":{\"param\":\"SSYSLPIN\",\"value\":\"<redacted>\"},\"b\":\"MAC <redacted>, <redacted> idm\",\"myidmInfo\":\"<redacted>\",\"c\":\"B32 21.5\"}")
     ),
+    ( "the mainboard's serial, redacted, still reads as a setting",
+      expect
+        (setting (redact (json "{\"id\":\"4866\",\"name\":\"N2_MAINBOARD_SERIAL_NUMBER\",\"param\":\"SSYSHSERIAL\",\"type\":\"chooselist\",\"value\":7654321,\"types\":[{\"idx\":1,\"key\":\"7654321\",\"name\":\"7654321\"}]}")))
+        ( Just
+            Setting
+              { settingId = SettingId (T.pack "4866"),
+                settingName = T.pack "N2_MAINBOARD_SERIAL_NUMBER",
+                settingParameter = Just (ParameterId (T.pack "SSYSHSERIAL")),
+                settingValue = SettingChoice (ChoiceKey (T.pack "<redacted>"))
+              }
+        )
+    ),
     ( "redaction reaches keys, any depth, and hex in either case",
       expect
         (redact (json "{\"a\":{\"remoteSessionId\":\"x\",\"00-1a-2b-3c-4d-5e\":\"m42@0A1B\"},\"b\":[\"ff:ee:dd:cc:bb:aa\",\"12:34\"]}"))

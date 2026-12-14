@@ -161,12 +161,16 @@ GRAPH_SPANS = (
 REDACTED = "<redacted>"
 # The capture is otherwise verbatim. These carry the code that opens the
 # controller, or name the machine, and are evidence for nothing here; the
-# marker stays so a reader can tell a removal from an absence. The code appears
-# twice: as `param` on its own detail, and under its translation key in the
-# menu that lists it, where it carries no `param`.
-REDACTED_PARAMS = {"SSYSLPIN"}
-REDACTED_NAMES = {"N2_NETWORK_LOCAL_CODE"}
+# marker stays so a reader can tell a removal from an absence. Two settings hold
+# one as their value, the code and the mainboard's serial number, and each
+# appears twice: as `param` on its own detail, and under its translation key in
+# the menu that lists it, where it carries no `param`.
+REDACTED_PARAMS = {"SSYSLPIN", "SSYSHSERIAL"}
+REDACTED_NAMES = {"N2_NETWORK_LOCAL_CODE", "N2_MAINBOARD_SERIAL_NUMBER"}
 REDACTED_VALUE_KEYS = ("value", "displayValue")
+# The serial's detail is a chooselist whose one entry in `types` spells the
+# value as its `key` and `name`; the entry and its `idx` stay.
+REDACTED_CHOICE_KEYS = ("key", "name")
 REDACTED_KEYS = {"myidmInfo"}
 # the session identifier the controller stamps on every message, dropped
 DROPPED_KEYS = {"remoteSessionId"}
@@ -191,12 +195,9 @@ GLTMON_MYIDM = re.compile(
 def redact(node):
     """The response, stripped of the machine's identity at any depth."""
     if isinstance(node, dict):
-        hidden = REDACTED_KEYS
-        if node.get("param") in REDACTED_PARAMS or node.get("name") in REDACTED_NAMES:
-            hidden = hidden | set(REDACTED_VALUE_KEYS)
         return {
-            redact_text(key): REDACTED if key in hidden else redact(value)
-            for key, value in node.items()
+            redact_text(key): REDACTED if key in REDACTED_KEYS else redact(value)
+            for key, value in hide(node).items()
             if key not in DROPPED_KEYS
         }
     if isinstance(node, list):
@@ -204,6 +205,27 @@ def redact(node):
     if isinstance(node, str):
         return redact_text(node)
     return node
+
+
+def hide(node):
+    """The object, its value hidden where it is a setting whose value is redacted."""
+    if node.get("param") not in REDACTED_PARAMS and node.get("name") not in REDACTED_NAMES:
+        return node
+    return {
+        key: REDACTED
+        if key in REDACTED_VALUE_KEYS
+        else [hide_choice(entry) for entry in value]
+        if key == "types" and isinstance(value, list)
+        else value
+        for key, value in node.items()
+    }
+
+
+def hide_choice(entry):
+    """An entry of a chooselist's `types`, what spells its value hidden."""
+    if not isinstance(entry, dict):
+        return entry
+    return {key: REDACTED if key in REDACTED_CHOICE_KEYS else value for key, value in entry.items()}
 
 
 def redact_text(text):

@@ -42,6 +42,40 @@
           "param": "FW030",
           "value": 21.5,
           "displayValue": "21.5"
+        },
+        {
+          "displayValue": 7654321,
+          "id": "4866",
+          "idx": 1,
+          "name": "N2_MAINBOARD_SERIAL_NUMBER",
+          "type": "iparam"
+        }
+      ]
+    },
+    "serial": {
+      "id": "4866",
+      "name": "N2_MAINBOARD_SERIAL_NUMBER",
+      "param": "SSYSHSERIAL",
+      "type": "chooselist",
+      "value": 7654321,
+      "types": [
+        {
+          "idx": 1,
+          "key": "7654321",
+          "name": "7654321"
+        }
+      ]
+    },
+    "language": {
+      "id": "4530",
+      "name": "N2_LANGUAGE",
+      "type": "chooselist",
+      "value": "de",
+      "types": [
+        {
+          "idx": 0,
+          "key": "de",
+          "name": "Deutsch"
         }
       ]
     },
@@ -93,6 +127,40 @@
           "param": "FW030",
           "value": 21.5,
           "displayValue": "21.5"
+        },
+        {
+          "displayValue": "<redacted>",
+          "id": "4866",
+          "idx": 1,
+          "name": "N2_MAINBOARD_SERIAL_NUMBER",
+          "type": "iparam"
+        }
+      ]
+    },
+    "serial": {
+      "id": "4866",
+      "name": "N2_MAINBOARD_SERIAL_NUMBER",
+      "param": "SSYSHSERIAL",
+      "type": "chooselist",
+      "value": "<redacted>",
+      "types": [
+        {
+          "idx": 1,
+          "key": "<redacted>",
+          "name": "<redacted>"
+        }
+      ]
+    },
+    "language": {
+      "id": "4530",
+      "name": "N2_LANGUAGE",
+      "type": "chooselist",
+      "value": "de",
+      "types": [
+        {
+          "idx": 0,
+          "key": "de",
+          "name": "Deutsch"
         }
       ]
     },
