@@ -1,4 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 -- |
 -- Module      :  Web
@@ -9,17 +10,20 @@
 -- The hold's decisions, which have no IO, are checked in "Hold".
 module Web (webLinkChecks, webRoundChecks, otherLevel) where
 
-import Check (Check, expect, that)
-import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
+import Check (Check, expect, that, timedOut)
+import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
 import Control.Concurrent.Async (ExceptionInLinkedThread (..))
-import Control.Exception (Exception, SomeException, fromException, onException, throwIO, try)
-import Control.Monad (replicateM, when)
+import Control.Exception (Exception, SomeException, bracket, finally, fromException, onException, throwIO, try)
+import Control.Monad (forever, replicateM, void, when)
 import Control.Monad.Trans.State.Strict (State, modify, runState)
 import qualified Data.Aeson as A
+import qualified Data.ByteString.Char8 as BC
+import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Text as T
 import Data.Time (LocalTime (..), NominalDiffTime, ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
+import IDM.Modbus.TCP (Host (..), Port (..))
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
@@ -29,6 +33,10 @@ import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import qualified IDM.Navigator.Web.Rounds as WR
 import IDM.Navigator.Web.Session (Ending (..), Failure (..))
+import qualified IDM.Navigator.Web.Session as Session
+import qualified Network.Socket as N
+import qualified Network.Socket.ByteString as NB
+import qualified Network.WebSockets as WS
 import Support (json)
 import System.Timeout (timeout)
 
@@ -140,9 +148,78 @@ webLinkChecks = do
           failedBeforeTheSave,
           holdDies
         ]
-  pure $ case results of
-    Just cs -> cs
-    Nothing -> [("the checks of a web link and the hold", Left "they did not end within 30 s")]
+  backend <- backendChecks
+  pure $
+    backend <> case results of
+      Just cs -> cs
+      Nothing -> [("the checks of a web link and the hold", Left "they did not end within 30 s")]
+
+-- | What a fake web backend on the loopback interface does with a
+-- connection.
+data Answer
+  = -- | reads the upgrade and answers it with the status line given, then
+    -- closes
+    Unavailable String
+  | -- | reads the upgrade and closes without an answer
+    Silent
+  | -- | takes the PIN, refuses the version read, and answers every request
+    -- after it with a status at customer level
+    Serving
+
+-- | Accept connections, each answered as the script's next 'Answer' says,
+-- 'Serving' once the script is done.
+fakeBackend :: IORef [Answer] -> N.Socket -> IO ()
+fakeBackend script lsock = forever $ do
+  (sock, _) <- N.accept lsock
+  a <- atomicModifyIORef' script (\case [] -> ([], Serving); x : xs -> (xs, x))
+  forkIO . void $ (try (answering a sock) :: IO (Either SomeException ())) `finally` N.close sock
+  where
+    answering a sock = case a of
+      Unavailable line -> do
+        _ <- NB.recv sock 4096
+        NB.sendAll sock (BC.pack ("HTTP/1.1 " <> line <> "\r\nContent-Length: 0\r\n\r\n"))
+      Silent -> void (NB.recv sock 4096)
+      Serving -> do
+        conn <- WS.acceptRequest =<< WS.makePendingConnection sock WS.defaultConnectionOptions
+        WS.sendTextData conn (BL.pack "{\"authorized\":true}")
+        _ <- WS.receiveDataMessage conn
+        WS.sendTextData conn (BL.pack "{\"setting\":{\"note\":{\"text\":\"setting item [4754] is not accessible!\"}}}")
+        forever (WS.receiveDataMessage conn >> WS.sendTextData conn (A.encode (statusMessage Customer)))
+
+-- | The checks of a web link on sessions to a fake backend on the loopback
+-- interface, which answers each connection as a script says.
+backendChecks :: IO [Check]
+backendChecks = do
+  script <- newIORef [Unavailable "503 Service Unavailable", Silent]
+  results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
+    port <- N.socketPort lsock
+    let pace = Session.defaultPace {Session.paceInterval = 0, Session.pacePatience = 2}
+        opening = Session.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Session.Pin "0000")
+    bracket (forkIO (fakeBackend script lsock)) killThread $ \_ ->
+      WL.withLink opening $ \link -> do
+        asked <- try (replicateM 3 (WL.askStatus link))
+        pure $ case asked of
+          Left (e :: SomeException) -> [Left ("a request threw: " <> show e)]
+          Right replies -> [handshakes replies]
+  pure $
+    zip
+      ["a web link fails to open where the handshake is answered 503 or not at all, throws nothing, and opens on the next request"]
+      (fromMaybe (repeat timedOut) results)
+  where
+    handshakes replies = case replies of
+      [unavailable, silent, served] -> do
+        expect (replyBefore unavailable) [SessionNotOpened (Ended (Lost "the handshake was answered 503 Service Unavailable: Wrong response status or message."))]
+        expect (either Just (const Nothing) (replyResult unavailable)) (Just NoSession)
+        expect (replyBefore silent) [SessionNotOpened (Ended (Lost "Network.WebSockets.Client.newClientConnection: no handshake response from server"))]
+        expect (either Just (const Nothing) (replyResult silent)) (Just NoSession)
+        that ("the third request opened no session: " <> show (replyBefore served)) (case replyBefore served of [SessionOpened _] -> True; _ -> False)
+        expect [statusUserLevel <$> exchangeResult x | Right x <- [replyResult served]] [Right Customer]
+      _ -> Left ("not three replies: " <> show (length replies))
+    listener = do
+      sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
+      N.bind sock (N.SockAddrInet 0 (N.tupleToHostAddress (127, 0, 0, 1)))
+      N.listen sock 4
+      pure sock
 
 -- | Several threads at once: one request at a time, each reply naming the
 -- session by its view, and one opening among them.

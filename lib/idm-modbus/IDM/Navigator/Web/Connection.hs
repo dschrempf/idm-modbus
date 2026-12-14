@@ -42,6 +42,8 @@ import Data.Aeson (Value (..), decodeStrict, encode)
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
 import Data.Maybe (fromMaybe)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
@@ -94,7 +96,8 @@ webPort = Port 61220
 
 -- | Connect and wait for the controller to accept the PIN, all within the
 -- patience. A connection that does not come up in time, or fails, is
--- 'Ended'. Each address the host resolves to is tried in turn, by
+-- 'Ended', a handshake the controller does not answer with 101 'Ended'
+-- 'Lost' too. Each address the host resolves to is tried in turn, by
 -- 'openFirst'.
 --
 -- The patience does not bound resolving a name: 'N.getAddrInfo' is a safe
@@ -252,7 +255,7 @@ guarded :: Pace -> IO (Either Failure a) -> IO (Either Failure a)
 guarded pace action = caught (fromMaybe (Left (Ended NoAnswer)) <$> timeoutAfter (pacePatience pace) action)
 
 -- | The websocket library and the socket signal a lost connection by
--- exception.
+-- exception, and so does the library a failed handshake.
 caught :: IO (Either Failure a) -> IO (Either Failure a)
 caught action =
   try action >>= \case
@@ -260,7 +263,20 @@ caught action =
     Left e
       | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Ended (Lost (show ws))))
       | Just (io :: IOException) <- fromException e -> pure (Left (Ended (Lost (show io))))
+      | Just (hs :: WS.HandshakeException) <- fromException e -> pure (Left (Ended (Lost (handshakeText hs))))
       | otherwise -> throwIO e
+
+-- | A failed handshake, without the request, whose path carries the PIN.
+handshakeText :: WS.HandshakeException -> String
+handshakeText e = case e of
+  WS.MalformedResponse r why -> answered r <> ": " <> why
+  WS.RequestRejected _ r -> answered r
+  WS.MalformedRequest _ why -> "the handshake's request: " <> why
+  WS.OtherHandshakeException why -> why
+  WS.NotSupported -> show e
+  WS.ConnectionTimeout -> show e
+  where
+    answered r = "the handshake was answered " <> show (WS.responseCode r) <> " " <> T.unpack (TE.decodeUtf8Lenient (WS.responseMessage r))
 
 andThen :: IO (Either e a) -> (a -> IO (Either e b)) -> IO (Either e b)
 andThen m k = m >>= either (pure . Left) k

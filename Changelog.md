@@ -302,7 +302,11 @@ Nothing has been released yet; this is the package as it stands.
   `Ending`: `NoAnswer`, `NotJson` with the length of the message, which is
   not kept since only JSON is redacted, `SendCut`, `Abandoned`, `Lost`
   with what the websocket or the socket said, or `Closed` where the session
-  was closed at this end before any request ended it. A refused PIN's
+  was closed at this end before any request ended it. An opening whose
+  handshake the controller answers with other than 101, or not at all, as
+  in a restart, fails `Ended` `Lost` with the status it answered, but not
+  the request, whose path holds the PIN, so that a web link opens a
+  session again for its next request. A refused PIN's
   greeting is redacted too. `close` waits at most the patience for its
   close frame to go out, and closes the socket whatever interrupts it.
   `SessionView`, from `sessionView`, is what a web link, a round and a
