@@ -46,7 +46,11 @@ capture from before is a bare list and records none.
 No capture holds the myiDM identifier, which names the machine. A read that
 takes in a register of it, 500 or 501, records `"<redacted>"` for its `raw`
 and its `value`, and a webapi capture has the same marker where a page
-prints it.
+prints it. Nor does a capture hold the mainboard's serial number, setting
+4866: a webapi capture and a webwatch record the marker for its value and
+for the entry of its `types` that spells it. The webapi captures from before
+2026-12-14 held it and were redacted in place by the fixed redaction, which
+changed nothing else in them.
 
 A read's `value` is the number its `raw` bytes spell as written, null where
 the read got none and where they spell a NaN or an infinity, which JSON
