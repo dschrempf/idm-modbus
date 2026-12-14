@@ -9,7 +9,7 @@
 module Main (main) where
 
 import Control.Concurrent (myThreadId)
-import Control.Exception (fromException, handle)
+import Control.Exception (fromException, handle, toException)
 import Data.Aeson.Encoding (Encoding, encodingToLazyByteString)
 import qualified Data.Aeson.Key as K
 import qualified Data.ByteString as B
@@ -149,10 +149,14 @@ driving control host path (text, s) output = do
   (scheduled, steering) <- scheduleDrive (isRight . viewWritable) monotonicNow (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
   let listening = maybe id (\c -> withControl c (steered emit (scheduleRound s) steering)) control
       taken (PathTaken p) = ExitFailure 1 <$ output (hPutStrLn stderr (p <> ": exists; remove it where no drive listens on it"))
-  handle taken . listening $ do
+      -- a signal before the drive began, which has written nothing yet
+      interrupted i = interruptionExitCode i <$ emit (endEntry (Interrupted (toException (i :: Interruption))))
+  -- the drive records the signal, and its finals run on its interruption;
+  -- the handlers go before the socket, so that a signal while it is set
+  -- up removes its file too
+  myThreadId >>= interruptOnSignals (emit . signalEntry . signalName)
+  handle interrupted . handle taken . listening $ do
     pid <- getProcessID
-    -- the drive records the signal, and its finals run on its interruption
-    myThreadId >>= interruptOnSignals (emit . signalEntry . signalName)
     emit (beginEntry pid path control text)
     let opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
     finish <-

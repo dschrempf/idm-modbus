@@ -23,7 +23,7 @@ module IDM.Navigator.Schedule.Control
 where
 
 import Control.Concurrent.Async (withAsync)
-import Control.Exception (Exception, IOException, SomeAsyncException, SomeException, bracket, catch, finally, fromException, throwIO, try)
+import Control.Exception (Exception, IOException, SomeAsyncException, SomeException, bracket, catch, finally, fromException, throwIO, toException, try)
 import Control.Monad (forever, when)
 import qualified Data.ByteString as B
 import Data.List.NonEmpty (NonEmpty)
@@ -31,10 +31,13 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
+import Foreign.C.Error (Errno (..), eADDRINUSE)
+import GHC.IO.Exception (IOException (..))
 import IDM.Navigator.Duration (timeoutAfter)
-import Network.Socket (Family (AF_UNIX), ShutdownCmd (ShutdownSend), SockAddr (SockAddrUnix), Socket, SocketType (Stream), accept, bind, close, connect, defaultProtocol, listen, shutdown, socket)
+import Network.Socket (Family (AF_UNIX), ShutdownCmd (ShutdownSend), SockAddr (SockAddrUnix), Socket, SocketType (Stream), accept, close, connect, defaultProtocol, listen, shutdown, socket)
+import Network.Socket.Address (bind)
 import Network.Socket.ByteString (recv, sendAll)
-import System.Posix.Files (fileExist, removeLink, setFileCreationMask)
+import System.Posix.Files (removeLink, setFileCreationMask)
 
 -- | What the handler answers a message with.
 data Reply
@@ -64,7 +67,12 @@ patience = 10
 -- socket's file has mode 0600, and is removed when the action ends. Fails
 -- before the action, by 'PathTaken', where the path exists, as after a drive killed by
 -- SIGKILL: removing the file of a socket another drive listens on would
--- take its control away.
+-- take its control away. The bind itself refuses the path, so a drive
+-- that binds it first, while another starts, makes the other fail by
+-- 'PathTaken' too. It is the bind of "Network.Socket.Address", the
+-- system's: that of "Network.Socket" connects to the socket at a path it
+-- finds taken, which a listening drive would answer as a message, and
+-- removes the file where nothing answers, a file of any kind.
 --
 -- It sets the process's file creation mask while it binds, so call it
 -- before the threads that create files.
@@ -72,13 +80,16 @@ withControl :: FilePath -> (T.Text -> IO Reply) -> IO a -> IO a
 withControl path handler action = bracket listening closing (\s -> withAsync (serve s) (const action))
   where
     listening = do
-      exists <- fileExist path
-      when exists $ throwIO (PathTaken path)
       s <- socket AF_UNIX Stream defaultProtocol
       old <- setFileCreationMask 0o177
-      (bind s (SockAddrUnix path) `finally` setFileCreationMask old) `catchIO` (\e -> close s >> throwIO e)
+      (bind s (SockAddrUnix path) `finally` setFileCreationMask old) `catchIO` (\e -> close s >> throwIO (taken e))
       listen s 4
       pure s
+    -- the system's bind of a Unix socket fails so wherever the path
+    -- exists, as a file of any kind or a dangling link
+    taken e
+      | fmap Errno (ioe_errno e) == Just eADDRINUSE = toException (PathTaken path)
+      | otherwise = toException e
     closing s = close s `finally` (removeLink path `catchIO` const (pure ()))
     serve s = forever $ do
       (c, _) <- accept s

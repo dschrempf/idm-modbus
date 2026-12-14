@@ -318,6 +318,10 @@ controlChecks = do
         stale <- try (withControl path handler (pure ()))
         pure (mode, took, refused, long, stale :: Either PathTaken ())
   gone <- not <$> fileExist path
+  let file = dir </> "file"
+  writeFile file ""
+  fileTaken <- timeout 10000000 (try (withControl file handler (pure ())))
+  fileKept <- fileExist file
   removeDirectoryRecursive dir
   messages <- reverse <$> readIORef heard
   pure
@@ -333,6 +337,13 @@ controlChecks = do
             expect messages [document, T.pack "phase = [{surplus = 1.0}]"]
             that "a second socket on the path was not refused" (either (const True) (const False) stale)
             that "the socket's file stayed after the drive" gone
+      ),
+      ( "the drive's socket refuses a path a file holds, by PathTaken, and leaves the file",
+        case fileTaken of
+          Nothing -> timedOut
+          Just taken -> do
+            that ("not refused by PathTaken: " <> either show (const "listened") taken) (either (const True) (const False) (taken :: Either PathTaken ()))
+            that "the file was removed" fileKept
       ),
       ( "a phase document of the client parses to the phases its arguments state",
         expect
