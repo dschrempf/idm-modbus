@@ -21,7 +21,7 @@ import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finis
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..))
-import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, roundRequestsOn)
+import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, restrict, roundRequestsOn)
 import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..))
 import IDM.Navigator.Table (navigator10, navigator10Software)
 import IDM.Navigator.Target (Target (..))
@@ -176,13 +176,13 @@ sentAfterWait = do
   done <- sortOn doneStart <$> readIORef (fakeDone f)
   pure
     ( "a read through a link is stamped when the link sent it, after another thread's request, on both clocks",
-      case (roundReads r, done) of
-        ([a], [d, _]) -> do
+      case (roundReads (restrict [register1100] r), done) of
+        ([a], d : _ : _) -> do
           that "the read is stamped before the other request ended" (sentMonotonic (askedTime a) >= doneEnd d)
           let waited = sentMonotonic (askedTime a) - asked
               stamped = diffUTCTime (zonedTimeToUTC (sentLocal (askedTime a))) (zonedTimeToUTC askedLocal)
           that ("the local stamp is " <> show stamped <> " after the ask, the monotonic one " <> show waited) (abs (stamped - waited) < 0.05)
-        _ -> Left ("not one read in the round, and two at the fake\n      got " <> show r)
+        _ -> Left ("not one read of 1100 in the round, and two reads or more at the fake\n      got " <> show r)
     )
 
 -- | Requests from two threads never overlap at the fake.
@@ -283,10 +283,10 @@ blockedReport = do
   link <- newLink (fakeRequests f 0 (answering 0))
   release <- newEmptyMVar
   reported <- newEmptyMVar
-  blocked <- concurrently $ readRound (roundRequestsOn link) (\_ -> putMVar reported () >> takeMVar release) [register1100]
+  -- the round's first report blocks, and the others go through
+  blocked <- concurrently $ readRound (roundRequestsOn link) (\_ -> tryPutMVar reported () >>= \first -> when first (takeMVar release)) [register1100]
   takeMVar reported
   other <- timeout 1000000 (readAt link register1100)
-  putMVar release ()
   putMVar release ()
   _ <- blocked
   pure
@@ -300,7 +300,7 @@ finalsBehindRequest :: IO Check
 finalsBehindRequest = do
   f <- newFake
   entered <- newEmptyMVar
-  let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >> threadDelay 300000 >> pure (Right (B.pack [0, 1]))}
+  let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 300000) >> pure (Right (B.pack [0, 1]))}
       finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
   link <- newLink (fakeRequests f 0 answers)
   events <- newIORef []

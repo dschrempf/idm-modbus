@@ -196,7 +196,16 @@ Nothing has been released yet; this is the package as it stands.
   register once, and hands each need a `Round` of the reads it named. A
   need of `need` is due in every round, one of `needEvery (Every n)` in
   every n-th, the first included, so `Every 6` at a period of 10 s reads
-  every 60 s; `dueAt` says which are due in a round. A read is stamped with the time the link sent it, and one
+  every 60 s; `dueAt` says which are due in a round. Every round reads
+  `alarmCodes`, 1950 to 1958, first, besides the needs, and its
+  `roundOutage` says what they say of its values: `InOutage` where one
+  read 20101, the display's notice that it has lost the central unit,
+  while it serves the values of the moment it did with status `ok`;
+  `OutageUnknown` where none read 20101 and one was not read, as after a
+  lost session or a refusal; `NoOutage` where all read and none 20101. The
+  mark lags an outage's start by a round or two at a period of 10 s, in
+  the one outage read. A need is handed the mark, and the alarm codes'
+  reads only where it names them. A read is stamped with the time the link sent it, and one
   it did not send with the time it was asked, its `askedTime`, a `SentAt`;
   its `askedSent` holds the session's view and the `Sample` together, or
   `Nothing` where nothing was sent. A web round's `AskedOn` has the same
@@ -229,8 +238,7 @@ Nothing has been released yet; this is the package as it stands.
   and what the last round's commands came to, each a `Written`, and writes
   the `Command`s it answers with, each to a `Target 'Free`, through the
   same link, unless the round's read found no session or lost it, and only
-  where its software is the table's; after a round that read nothing, the
-  link opens a session for them. A command it cannot send is `Skipped`. On every
+  where its software is the table's. A command it cannot send is `Skipped`. On every
   exit, the step's own end or an exception, a signal's included, it writes
   the final values in their order, letting the link open a session for
   them where none is, as often and as far apart as the drive's `Reopening`
@@ -413,7 +421,8 @@ Nothing has been released yet; this is the package as it stands.
   addresses once, in the same table, `--json` writes a scan capture,
   `--widths ADDRESS...` measures how many registers wide a value is, and
   `--watch SECONDS ADDRESS...` reads a few registers round after round, a
-  line per read. A read that takes in the myiDM identifier, 500 or 501,
+  line per read, each round after the alarm codes 1950 to 1958, whose
+  lines say whether the display had lost the central unit. A read that takes in the myiDM identifier, 500 or 501,
   shows `<redacted>` for its bytes and its number. `NoValueOr` prints as
   `-- or -1.00`. The summary of the table counts a read that got
   no answer apart by why: absent, the `IllegalDataAddress` of hardware not

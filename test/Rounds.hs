@@ -10,12 +10,12 @@ module Rounds (roundsChecks) where
 import Check (Check, expect, timedOut)
 import Control.Concurrent (forkIO, killThread)
 import Control.Exception (bracket, finally, throwIO, try)
-import Control.Monad (forever, when)
+import Control.Monad (forever, unless, when)
 import qualified Data.ByteString as B
 import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
-import FakeController (FakeSession (..), RoundRequest (..), Seen (..), requestsOf, roundsAgainst, roundsIdle, seenOf)
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), Failure (..), Host (..), Port (..), defaultPatience)
+import FakeController (FakeSession (..), RoundRequest (..), Seen (..), besideAlarms, isAlarmCode, requestedBesideAlarms, requestsOf, roundsAgainst, roundsAlarmed, roundsIdle, seenOf)
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..), Port (..), defaultPatience, quantityCount)
 import IDM.Navigator.Client (Poll (..), ReadFailure (..), Sample (..), defaultPoll, sampleOf)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Duration (delayFor)
@@ -35,7 +35,8 @@ roundsChecks :: IO [Check]
 roundsChecks = do
   cadences <- cadenceChecks
   idles <- idleChecks
-  pure (roundChecks <> cadences <> idles)
+  handed <- handedChecks
+  pure (roundChecks <> outageChecks <> handed <> cadences <> idles)
 
 -- | The checks of rounds against the fake controller.
 roundChecks :: [Check]
@@ -45,18 +46,19 @@ roundChecks =
           s0 = Just (FakeSession 0)
        in do
             expect
-              (seenOf c)
+              (besideAlarms (seenOf c))
               [ SawRead (Address 74) s0 (Just (Right (B.pack [0, 0, 0xbf, 0]))),
                 SawRead (Address 88) s0 (Just (Left (ReadFailed (Ended NoAnswer)))),
                 SawDropped NoAnswer,
                 SawRead (Address 4108) Nothing Nothing
               ]
-            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 74), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
+            expect (requestedBesideAlarms c) [ReadOn (FakeSession 0) (Address 74), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
             expect (map roundSession rs) [Nothing]
-            -- one clock, a quarter on at every look: 74 asked at 0 and sent
-            -- at 0.25, answered at 0.5; 88 asked at 0.75, paced at 1 and
-            -- sent at 1.25, answered at 1.5; 4108 asked at 1.75, unsent
-            expect (map (map (ML.sentMonotonic . askedTime) . roundReads) rs) [[0.25, 1.25, 1.75]]
+            -- one clock, a quarter on at every look: the five alarm codes
+            -- take a second each; 74 asked at 5 and sent at 5.25, answered
+            -- at 5.5; 88 asked at 5.75, paced at 6 and sent at 6.25,
+            -- answered at 6.5; 4108 asked at 6.75, unsent
+            expect (map (map (ML.sentMonotonic . askedTime) . roundReads . restrict [register 74, register 88, register 4108]) rs) [[5.25, 6.25, 6.75]]
             expect
               [sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
               [Just (Left (ReadFailed (Ended NoAnswer))), Nothing]
@@ -65,50 +67,50 @@ roundChecks =
       let (_, c) = roundsAgainst [] [Left (Unsent ConnectionClosed)] (Just (FakeSession 0)) [[register 74, register 88]]
        in do
             expect
-              (seenOf c)
+              (besideAlarms (seenOf c))
               [ SawRead (Address 74) (Just (FakeSession 0)) (Just (Left (ReadFailed (Unsent ConnectionClosed)))),
                 SawDropped ConnectionClosed,
                 SawRead (Address 88) Nothing Nothing
               ]
-            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 74), Closing (FakeSession 0)]
+            expect (requestedBesideAlarms c) [ReadOn (FakeSession 0) (Address 74), Closing (FakeSession 0)]
     ),
     ( "the round after a loss opens a session anew, reports it, and reads on it",
       let (rs, c) = roundsAgainst [] [Left (Ended NoAnswer), Right (B.pack [0, 1])] (Just (FakeSession 0)) [[register 1100], [register 1100]]
        in do
             expect
-              (seenOf c)
+              (besideAlarms (seenOf c))
               [ SawRead (Address 1100) (Just (FakeSession 0)) (Just (Left (ReadFailed (Ended NoAnswer)))),
                 SawDropped NoAnswer,
                 SawOpened (FakeSession 1),
                 SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
               ]
-            expect (requestsOf c) [ReadOn (FakeSession 0) (Address 1100), Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100)]
+            expect (requestedBesideAlarms c) [ReadOn (FakeSession 0) (Address 1100), Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100)]
             expect (map roundSession rs) [Nothing, Just (FakeSession 1)]
     ),
     ( "a held session idle past its limit is closed before it is asked anything, and the round reads on a new one",
       let (rs, c) = roundsIdle [FakeSession 0] [] [Right (B.pack [0, 1])] (Just (FakeSession 0)) [[register 1100]]
        in do
             expect
-              (seenOf c)
+              (besideAlarms (seenOf c))
               [ SawRetired (FakeSession 0) 11,
                 SawOpened (FakeSession 1),
                 SawRead (Address 1100) (Just (FakeSession 1)) (Just (Right (B.pack [0, 1])))
               ]
-            expect (requestsOf c) [Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100)]
+            expect (requestedBesideAlarms c) [Closing (FakeSession 0), Opening, ReadOn (FakeSession 1) (Address 1100)]
             expect (map roundSession rs) [Just (FakeSession 1)]
     ),
     ( "a session that does not open asks nothing, and the next round tries again",
       let (rs, c) = roundsAgainst [Left refusedConnect] [Right (B.pack [0, 0, 0xbf, 0])] Nothing [[register 74, register 88], [register 74]]
        in do
             expect
-              (seenOf c)
+              (besideAlarms (seenOf c))
               [ SawNotOpened refusedConnect,
                 SawRead (Address 74) Nothing Nothing,
                 SawRead (Address 88) Nothing Nothing,
                 SawOpened (FakeSession 1),
                 SawRead (Address 74) (Just (FakeSession 1)) (Just (Right (B.pack [0, 0, 0xbf, 0])))
               ]
-            expect (requestsOf c) [Opening, Opening, ReadOn (FakeSession 1) (Address 74)]
+            expect (requestedBesideAlarms c) [Opening, Opening, ReadOn (FakeSession 1) (Address 74)]
             expect (map roundSession rs) [Nothing, Just (FakeSession 1)]
     ),
     ( "a round reads what every need names, each register once, in the order of first mention",
@@ -126,6 +128,59 @@ roundChecks =
     )
   ]
 
+-- | The checks of a round's mark, against the fake controller.
+outageChecks :: [Check]
+outageChecks =
+  [ ( "a round reads the alarm codes 1950 to 1958 first, each once where it names one, and is marked NoOutage where all read and none 20101",
+      let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0])] (Just s0) [[register 1952, register 74]]
+       in do
+            expect (map registerAddress alarmCodes) (map Address [1950, 1952 .. 1958])
+            expect [a | ReadOn _ (Address a) <- requestsOf c] [1950, 1952, 1954, 1956, 1958, 74]
+            expect (map roundOutage rs) [NoOutage]
+    ),
+    ( "an alarm code that reads 20101 marks the round InOutage, beside a failed one too, and its values are kept",
+      let (rs, _) = roundsAlarmed [zero, lost20101, zero, zero, zero, Left busy, lost20101] [] [Right (B.pack [0, 0, 0xbf, 0]), Right (B.pack [0, 0, 0xbf, 0])] (Just s0) [[register 74], [register 74]]
+       in do
+            expect (map roundOutage rs) [InOutage, InOutage]
+            expect (map (fmap sampleResult . (`roundSample` Address 74)) rs) (replicate 2 (Just (Right (answered 74 [0, 0, 0xbf, 0]))))
+    ),
+    ( "a round is marked OutageUnknown where an alarm code failed on a standing session, where the session was lost in them, and where none opened",
+      let (failed, _) = roundsAlarmed [zero, Left busy] [] [Right (B.pack [0, 1])] (Just s0) [[register 1100]]
+          (lost, cLost) = roundsAlarmed [Left (Ended NoAnswer)] [] [] (Just s0) [[register 1100]]
+          (unopened, _) = roundsAgainst [Left refusedConnect] [] Nothing [[register 1100]]
+       in do
+            expect (map (\r -> (roundOutage r, roundSession r)) failed) [(OutageUnknown, Just s0)]
+            expect (map (\r -> (roundOutage r, roundSession r)) lost) [(OutageUnknown, Nothing)]
+            expect [a | ReadOn _ (Address a) <- requestsOf cLost] [1950]
+            expect (map (\r -> (roundOutage r, roundSession r)) unopened) [(OutageUnknown, Nothing)]
+    )
+  ]
+  where
+    s0 = FakeSession 0
+    zero = Right (B.pack [0, 0])
+    lost20101 = Right (B.pack [0x4e, 0x85])
+    busy = DeviceException ServerDeviceFailure
+    answered a bytes = case sampleResult (sampleOf tableView (register a) (Right (B.pack bytes))) of
+      Right x -> x
+      Left e -> error (show e)
+
+-- | The checks of what a round hands a need: the reads it named and the
+-- round's mark.
+handedChecks :: IO [Check]
+handedChecks = do
+  let (rs, _) = roundsAlarmed [Right (B.pack [0x4e, 0x85])] [] [Right (B.pack [0, 1])] (Just (FakeSession 0)) [[register 1100]]
+  handed <- newIORef []
+  let keep r = atomicModifyIORef' handed (\hs -> (r : hs, ()))
+  mapM_ (\r -> mapM_ (handOver r) [need [register 1100] keep, need [register 1950] keep]) rs
+  got <- reverse <$> readIORef handed
+  pure
+    [ ( "a need is handed the round's mark, and the reads of the alarm codes only where it names them",
+        expect
+          [(map (registerAddress . askedRegister) (roundReads r), roundOutage r) | r <- got]
+          [([Address 1100], InOutage), ([Address 1950], InOutage)]
+      )
+    ]
+
 -- | The checks of the cadence of rounds, on a fake clock that a read and a
 -- sleep advance, and nothing else.
 cadenceChecks :: IO [Check]
@@ -138,11 +193,13 @@ cadenceChecks = do
   let note x = atomicModifyIORef' seen (\xs -> (x : xs, ()))
       advance t = atomicModifyIORef' clock (\c -> (c + t, ()))
       local = zoned "2026-11-10T12:00:00.000+01:00"
+      -- an alarm code's read takes no time, and is left out of the events
       answering r = do
         t <- readIORef clock
-        note (Left (registerAddress r, t))
-        atomicModifyIORef' costs (\cs -> (drop 1 cs, take 1 cs)) >>= mapM_ advance
-        let sample = sampleOf tableView r (Right (B.pack [0, 0, 0, 0]))
+        unless (isAlarmCode (registerAddress r)) $ do
+          note (Left (registerAddress r, t))
+          atomicModifyIORef' costs (\cs -> (drop 1 cs, take 1 cs)) >>= mapM_ advance
+        let sample = sampleOf tableView r (Right (B.replicate (2 * fromIntegral (quantityCount (registerWidth (registerDatatype r)))) 0))
         pure (ML.Reply [] (Right (ML.Exchange (FakeSession 1) (ML.SentAt local t) sample Nothing)))
       requests = RoundRequests answering (pure local) (readIORef clock) (\t -> note (Right t) >> advance t)
       -- the fourth round ends the rounds, once it has read
@@ -193,9 +250,10 @@ idleChecks = do
           closeLink link
           (,) r . reverse <$> readIORef seen
         events = map (\e -> case e of ReadDone _ -> "read"; LinkDid (SessionOpened _) -> "opened"; LinkDid (SessionNotOpened _) -> "unopened"; LinkDid (SessionOpeningThrew _) -> "threw"; LinkDid (SessionDropped _) -> "dropped"; LinkDid (SessionRetired _ _) -> "retired")
+        -- the alarm codes, then 1100
         answered r = case [sampleResult . snd <$> askedSent a | a <- roundReads r] of
-          [Just (Right _)] -> Right ()
-          _ -> Left ("expected one read, answered\n      got " <> show r)
+          rs | length rs == 6, all (maybe False (either (const False) (const True))) rs -> Right ()
+          _ -> Left ("expected six reads, answered\n      got " <> show r)
     bracket (forkIO (answering lsock)) killThread $ \_ -> do
       (rKept, eKept) <- pausing 0.2 0
       (rLost, eLost) <- pausing 10 0.5
@@ -203,13 +261,13 @@ idleChecks = do
       pure
         ( do
             answered rKept
-            expect (events eKept) ["read"],
+            expect (events eKept) (replicate 6 "read"),
           do
-            expect (map (fmap (sampleResult . snd) . askedSent) (roundReads rLost)) [Just (Left (ReadFailed (Ended ConnectionClosed)))]
-            expect (events eLost) ["read", "dropped"],
+            expect (map (fmap (sampleResult . snd) . askedSent) (roundReads rLost)) (Just (Left (ReadFailed (Ended ConnectionClosed))) : replicate 5 Nothing)
+            expect (events eLost) (["read", "dropped"] <> replicate 5 "read"),
           do
             answered rRetired
-            expect (events eRetired) ["retired", "opened", "read"]
+            expect (events eRetired) (["retired", "opened"] <> replicate 6 "read")
         )
   pure
     [ ( "a session asked within its idle limit is kept",

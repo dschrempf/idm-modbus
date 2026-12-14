@@ -19,6 +19,16 @@
 -- round whose read found none, or lost it, asks nothing more, and the next
 -- round's first read opens a new one, which reads the software anew.
 --
+-- Every round reads the alarm codes 1950 to 1958 first, besides the needs,
+-- and says by its 'Outage' whether one of them read 20101, the display's
+-- notice that it has lost the central unit. While that notice stands, the
+-- display answers every read with what it last had of the central unit,
+-- status @ok@, for 270 to 280 s
+-- (@doc\/verification\/2026-12-10-in-a-20101-the-display-serves-its-last-values-for-270-s.md@),
+-- so a round's values are not the moment's, and only the alarm codes say
+-- so. A need is handed the mark, and the alarm codes' reads only where it
+-- names them.
+--
 -- Nothing here prints. What a round does as it goes, a read, and what the
 -- link did with its session, an opening, a loss, is a 'RoundEvent', handed
 -- to a callback as it happens.
@@ -33,6 +43,8 @@ module IDM.Navigator.Rounds
     Asked,
     RoundOn (..),
     Round,
+    Outage (..),
+    alarmCodes,
     roundSample,
     restrict,
     RoundEventOn (..),
@@ -58,15 +70,18 @@ module IDM.Navigator.Rounds
   )
 where
 
-import Data.List (find)
+import Data.Function (on)
+import Data.List (find, nubBy)
+import Data.Maybe (isJust)
 import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Address, Ending)
-import IDM.Navigator.Client (OpenFailure, Sample (..), SessionView)
+import IDM.Navigator.Client (Answer (..), OpenFailure, Sample (..), SessionView)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
-import IDM.Navigator.Register (Register (..))
+import IDM.Navigator.Register (Register (..), Value (..))
 import IDM.Navigator.Rounds.Core (Every (..), Period (..))
 import qualified IDM.Navigator.Rounds.Core as Core
+import qualified IDM.Navigator.Table as Table
 
 -- | One read of a round: what was asked, when, on which session, and what
 -- came back. A session is seen as its view, of type @v@, a parameter so that
@@ -87,23 +102,70 @@ data AskedOn v = Asked
 type Asked = AskedOn SessionView
 
 data RoundOn v = Round
-  { -- | every register asked, each once, in the order given
+  { -- | every register asked, each once: the 'alarmCodes', then the
+    -- registers given in their order
     roundReads :: [AskedOn v],
     -- | the session the round's last read went out on, where that read did
-    -- not end it; 'Nothing' if it was lost or none could be opened, and
-    -- where the round asked nothing
-    roundSession :: Maybe v
+    -- not end it; 'Nothing' if it was lost or none could be opened
+    roundSession :: Maybe v,
+    -- | what the round's reads of the 'alarmCodes' say of its values
+    roundOutage :: Outage
   }
   deriving (Show, Eq)
 
 type Round = RoundOn SessionView
+
+-- | Whether a round was read while the display had lost the central unit,
+-- notice 20101 @N2_ZENOTCONN@, by the round's reads of the 'alarmCodes'.
+--
+-- The mark lags the outage: in the one outage read, 1952 read 20101 from
+-- 20 s after the values froze, so at a period of 10 s the first one or two
+-- rounds of an outage are marked 'NoOutage'
+-- (@doc\/verification\/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md@).
+-- A round reads the alarm codes first, so that where an outage ends between
+-- them and its other reads, the round is marked with its values fresh,
+-- rather than unmarked with them frozen.
+-- Whether every outage lands in one of the alarm codes is open: that one
+-- outage put it in 1952, beside a notice in 1950.
+data Outage
+  = -- | every alarm code answered, and none with 20101
+    NoOutage
+  | -- | an alarm code answered 20101: the display has lost the central
+    -- unit, and the round's values are those of the moment it did
+    InOutage
+  | -- | none answered 20101, and one did not answer: it was not sent, as
+    -- where no session opened or one was lost before it, or it failed
+    OutageUnknown
+  deriving (Show, Eq)
+
+-- | The registers every round reads besides the needs: 1950 to 1958,
+-- \"Alarm Code 1\" to \"5\", which hold the numbers of the notices that
+-- stand, the web backend's @N2_…@, and 0 where a slot holds none.
+alarmCodes :: [Register]
+alarmCodes = [r | Right r <- map Table.readableAt [1950, 1952 .. 1958]]
+
+-- | The notice of a display that has lost the central unit.
+centralUnitLost :: Int
+centralUnitLost = 20101
+
+-- | The mark of a round of the reads given.
+outageOf :: [AskedOn v] -> Outage
+outageOf asked
+  | Just centralUnitLost `elem` codes = InOutage
+  | all isJust codes = NoOutage
+  | otherwise = OutageUnknown
+  where
+    codes = map codeAt alarmCodes
+    codeAt r = case find ((== registerAddress r) . registerAddress . askedRegister) asked >>= askedSent of
+      Just (_, sample) | Right a <- sampleResult sample, Count n <- answerWritten a -> Just n
+      _ -> Nothing
 
 -- | The sample of an address, where the round asked it on a session: an
 -- answer or a failure.
 roundSample :: RoundOn v -> Address -> Maybe Sample
 roundSample r a = snd <$> (find ((== a) . registerAddress . askedRegister) (roundReads r) >>= askedSent)
 
--- | The round with the reads of the registers given only.
+-- | The round with the reads of the registers given only, and its mark.
 restrict :: [Register] -> RoundOn v -> RoundOn v
 restrict named r =
   r {roundReads = filter ((`elem` map registerAddress named) . registerAddress . askedRegister) (roundReads r)}
@@ -136,16 +198,17 @@ data RoundRequests m v = RoundRequests
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
 roundRequestsOn link = RoundRequests (readAt link) getZonedTime monotonicNow delayFor
 
--- | One round: read every register given in order through the link, and
--- report each read as it is made, after what the link did before it, and
--- before a loss it caused.
+-- | One round: read the 'alarmCodes', then every register given in order,
+-- each once, through the link, report each read as it is made, after what
+-- the link did before it, and before a loss it caused, and mark the round
+-- by the alarm codes' reads.
 --
 -- A read that found no session, or whose failure ended the connection,
 -- leaves the reads after it unasked.
 readRound :: (Monad m) => RoundRequests m v -> (RoundEventOn v -> m ()) -> [Register] -> m (RoundOn v)
-readRound requests report = go True Nothing []
+readRound requests report = go True Nothing [] . nubBy ((==) `on` registerAddress) . (alarmCodes <>)
   where
-    go _ held done [] = pure (Round (reverse done) held)
+    go _ held done [] = let asked = reverse done in pure (Round asked held (outageOf asked))
     go False _ done (r : rs) = do
       a <- now >>= \t -> reported (Asked r t Nothing)
       go False Nothing (a : done) rs
@@ -172,7 +235,7 @@ type NeedOn v = Core.NeedOver Register (RoundOn v)
 type Need = NeedOn SessionView
 
 -- | A need of the registers given, due in every round, which a round hands
--- the reads of those registers, and of no others.
+-- the reads of those registers, and of no others, and the round's mark.
 need :: [Register] -> (RoundOn v -> IO ()) -> NeedOn v
 need = needEvery (Every 1)
 

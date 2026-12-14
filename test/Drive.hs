@@ -18,7 +18,7 @@ import Data.List (isInfixOf)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import Data.Word (Word16)
-import FakeController (Controller (..), FakeSession (..), RoundRequest (..), Seen (..), endedWith, endingOf, fakeLink, fakeLocalClock, fakeMonotonicClock, requested, requestsOf, saw, seenOf, seenRound)
+import FakeController (Controller (..), FakeSession (..), RoundRequest (..), Seen (..), endedWith, endingOf, fakeLink, fakeLocalClock, fakeMonotonicClock, requested, requestedBesideAlarms, requestsOf, saw, seenOf, seenRound)
 import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..))
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import IDM.Navigator.Client (OpenFailure)
@@ -48,29 +48,29 @@ driveChecks = do
   (_, c4) <- driveAgainst [s1, s2] [] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   let firstFinal = SawWrote (Command PvTarget (Real 0)) (Sent Confirmed)
       signalled = toException Signalled
-      throwing = Rigged (const False) [Left signalled] [Nothing, Just signalled, Just signalled] []
+      throwing = Rigged [] (const False) [Left signalled] [Nothing, Just signalled, Just signalled] []
       done = [pure (Left "done")]
-  (reported, c5) <- driveRigged (Rigged (\e -> e == SawFinals || e == firstFinal) [] [] []) [s1] [] ein [register 1100] done exampleFinals
-  (interrupted, c6) <- driveRigged (Rigged (const False) [Left signalled] [] []) [s1, s2] [] ein [register 1100] done exampleFinals
+  (reported, c5) <- driveRigged (Rigged [] (\e -> e == SawFinals || e == firstFinal) [] [] []) [s1] [] ein [register 1100] done exampleFinals
+  (interrupted, c6) <- driveRigged (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] ein [register 1100] done exampleFinals
   (reopened, c7) <- driveRigged throwing [s1, s2] [] ein [register 1100] done exampleFinals
   (_, c8) <- driveRigged throwing {riggedOpenings = Nothing : replicate 3 (Just signalled)} [s1] [] ein [register 1100] done exampleFinals
-  (idled, c9) <- driveRigged (Rigged (const False) [] [] [s1]) [s1, s2] [] ein [register 1100] done exampleFinals
+  (idled, c9) <- driveRigged (Rigged [] (const False) [] [] [s1]) [s1, s2] [] ein [register 1100] done exampleFinals
   let twoRounds = [pure (Right []), pure (Right [])]
-  (_, c11) <- driveRigged (Rigged (== SawRetired s1 11) [] [] [s1]) [s1, s2] [] ein [register 1100] twoRounds exampleFinals
-  (_, c12) <- driveRigged (Rigged (== SawDropped NoAnswer) [] [] []) [s1, s2] [] [Left (Ended NoAnswer)] [register 1100] twoRounds exampleFinals
+  (_, c11) <- driveRigged (Rigged [] (== SawRetired s1 11) [] [] [s1]) [s1, s2] [] ein [register 1100] twoRounds exampleFinals
+  (_, c12) <- driveRigged (Rigged [] (== SawDropped NoAnswer) [] [] []) [s1, s2] [] [Left (Ended NoAnswer)] [register 1100] twoRounds exampleFinals
   (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   (_, c13) <- driveAgainst [s1, s2] [] ein [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
   (readNothing, c18) <- driveAgainst [s1] [] [] [] [] [pure (Right [surplusOf 1]), pure (Left "done")] exampleFinals
-  (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged (const False) [] [] []) [] (replicate 5 (Left refusedConnect)) [] [register 1100] [pure (Right [])] exampleFinals
-  (released, c15) <- rig (Rigged (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
+  (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged [] (const False) [] [] []) [] (replicate 5 (Left refusedConnect)) [] [register 1100] [pure (Right [])] exampleFinals
+  (released, c15) <- rig (Rigged [] (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   counted <- newIORef (0 :: Int)
   let threeRounds _ _ = atomicModifyIORef' counted (\k -> (k + 1, if k >= 2 then Left "done" else Right []))
       float = Right (B.pack [0, 0, 0, 0])
       word = Right (B.pack [0, 1])
   (_, c17) <-
-    rig (Rigged (const False) [] [] []) [s1] [] [float, word, word, float, word] $ \_ rq report ->
+    rig (Rigged [] (const False) [] [] []) [s1] [] [float, word, word, float, word] $ \_ rq report ->
       driveWith rq report (Period 10) [needEvery (Every 2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
-  (releasedThrowing, c16) <- rig (Rigged (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
+  (releasedThrowing, c16) <- rig (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   let twoPhases =
         either (error . unlines) id . parseSchedule . T.pack $
           withPhases [["target = 1.0", "surplus = 1.0", "until = \"start\""], ["target = -0.5", "surplus = 2.0", "until = \"stop\""]]
@@ -80,7 +80,7 @@ driveChecks = do
   steps <- newIORef []
   -- the second round reads Ein, then loses the session on 4122
   (scheduled, c19) <-
-    rig (Rigged (const False) [] [] []) [s1, s2] [] [aus, drawn, ein1, Left (Ended NoAnswer), ein1, drawn, aus, drawn] $ \run rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1, s2] [] [aus, drawn, ein1, Left (Ended NoAnswer), ein1, drawn, aus, drawn] $ \run rq report -> do
       begun <- run (gets controllerClock)
       (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
       (,) begun <$> driveWith rq report (roundPeriod twoPhases) [] d
@@ -88,14 +88,14 @@ driveChecks = do
   othersSteps <- newIORef []
   -- on other software, until the report of a second session stops the drive
   (_, c20) <-
-    rig (Rigged (== SawOpened s2) [] [] []) [] [] [aus, drawn, ein1, drawn] $ \_ rq report -> do
+    rig (Rigged [] (== SawOpened s2) [] [] []) [] [] [aus, drawn, ein1, drawn] $ \_ rq report -> do
       (d, _) <- scheduleDrive (const False) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
       driveWith rq report (roundPeriod twoPhases) [] d
   steppedOnOthers <- readIORef othersSteps
   steers <- newIORef []
   -- the report of the first round steers in a phase, the next round begins it
   (steeredAfter, c21) <-
-    rig (Rigged (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
       rec' <- newIORef Nothing
       let steerOnce st = do
             when (BeganPhase 0 (NE.head (schedulePhases twoPhases)) `elem` steppedEvents st) $
@@ -110,7 +110,7 @@ driveChecks = do
   -- that would end on arrival
   refusals <- newIORef []
   (_, c25) <-
-    rig (Rigged (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
       rec' <- newIORef Nothing
       let steerAtStart st =
             when (CompressorStarted `elem` steppedEvents st) $
@@ -135,7 +135,7 @@ driveChecks = do
   recorded <- reverse <$> readIORef records
   let targeted = either (error . unlines) id . parseSchedule . T.pack $ withPhases [["target = 1.0", "surplus = 1.0", "until = \"stop\""]]
       againAfter outcomes =
-        rig (Rigged (const False) (map Right outcomes) [] []) [s1, s2] [] [ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+        rig (Rigged [] (const False) (map Right outcomes) [] []) [s1, s2] [] [ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
           (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (const (pure ())) targeted
           driveWith rq report (roundPeriod targeted) [] d
   -- 88's write ends the session, and 74 is skipped
@@ -148,7 +148,7 @@ driveChecks = do
   let signalStep _ _ = join (atomicModifyIORef' signalSteps (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
   queued <-
     timeoutAfter 5 . withOutput 0.1 $ \output ->
-      rig (Rigged (const False) [] [] []) [s1] [] ein $ \_ rq _ ->
+      rig (Rigged [] (const False) [] [] []) [s1] [] ein $ \_ rq _ ->
         driveWith rq (const (output (delayFor 10))) (Period 10) [] (Drive [register 1100] signalStep exampleFinals defaultReopening)
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
@@ -176,7 +176,7 @@ driveChecks = do
           expect (skipped c3) ((PvSurplus, NotWritableOn s1) : [(t, NotWritableOn s1) | Command t _ <- exampleFinals])
           expect (lastOf 1 (requestsOf c3)) [Closing s1]
       ),
-      ( "a drive whose rounds read nothing writes, on a session the link opens for the write",
+      ( "a drive whose step and needs name no register reads the alarm codes, and writes on their session",
         do
           expect (reason readNothing) (Just "done")
           expect (writesOf c18) ((s1, 74, Real 1) : finalsOn s1)
@@ -240,7 +240,7 @@ driveChecks = do
           expect [h | SawHanded h <- seenOf c3] [[], [Written (surplusOf 1) (Left (NotWritableOn s1))]]
       ),
       ( "a drive reads a need in the rounds it is due in, and the step's registers in every round",
-        expect [a | ReadOn _ (Address a) <- requestsOf c17] [4108, 1100, 1100, 4108, 1100]
+        expect [a | ReadOn _ (Address a) <- requestedBesideAlarms c17] [4108, 1100, 1100, 4108, 1100]
       ),
       ( "the finals open as many sessions as the drive's reopening says, as far apart",
         do
@@ -298,7 +298,9 @@ driveChecks = do
       ( "a schedule refuses phases steered in that would end on arrival, and runs on with its own",
         do
           expect refused [EndsOnArrival AtStart]
-          expect (writesOf c25) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real (-0.5)), (s1, 74, Real 2)] <> finalsOn s1)
+          -- the round after the start comes more than half a period after
+          -- it on the fake's clock, so the second phase's 74 goes again
+          expect (writesOf c25) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real (-0.5)), (s1, 74, Real 2), (s1, 74, Real 2)] <> finalsOn s1)
       ),
       ( "a change of phases is recorded with its outcome before the steering answers, under the lock a round steps under",
         case recordedSteer of
@@ -355,12 +357,14 @@ driveAgainst ::
   [Command] ->
   IO (Finish String, Controller)
 driveAgainst writables openings answers outcomes regs steps finals = do
-  (r, c) <- driveRigged (Rigged (const False) (map Right outcomes) [] []) writables openings answers regs steps finals
+  (r, c) <- driveRigged (Rigged [] (const False) (map Right outcomes) [] []) writables openings answers regs steps finals
   either throwIO (\f -> pure (f, c)) r
 
 -- | What throws in a rigged drive.
 data Rigged = Rigged
-  { -- | the reports that throw, once seen
+  { -- | the alarm codes' answers, in order; 0 once they run out
+    riggedAlarms :: [Either (Failure 'Reading) B.ByteString],
+    -- | the reports that throw, once seen
     riggedReport :: Seen -> Bool,
     -- | the writes, in order: an outcome, or what the write throws once
     -- asked; confirmed once they run out
@@ -412,7 +416,7 @@ rig ::
   ((forall b. State Controller b -> IO b) -> DriveRequests FakeSession FakeSession -> (DriveEventOn FakeSession -> IO ()) -> IO a) ->
   IO (Either SomeException a, Controller)
 rig rigged writables openings answers act = do
-  controller <- newIORef (Controller openings answers 0 (riggedIdle rigged) 0 [] [] [])
+  controller <- newIORef (Controller (riggedAlarms rigged) openings answers 0 (riggedIdle rigged) 0 [] [] [])
   written <- newIORef (riggedWrites rigged)
   opened <- newIORef (riggedOpenings rigged)
   let run :: State Controller b -> IO b

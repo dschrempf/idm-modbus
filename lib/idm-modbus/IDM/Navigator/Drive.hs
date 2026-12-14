@@ -21,10 +21,9 @@
 -- 'Control.Exception.bracket'.
 --
 -- A command goes to a free target only, so a loop that renews its values
--- cannot wear out an EEPROM register. After a round that read nothing,
--- the link opens a session for it where it holds none. It is skipped, and
--- nothing sent, after a round whose read found no session or lost it, and
--- where the link's session runs other software than the table describes.
+-- cannot wear out an EEPROM register. It is skipped, and nothing sent,
+-- after a round whose read found no session or lost it, and where the
+-- link's session runs other software than the table describes.
 -- Other software comes with an update, which restarts the controller and
 -- resets 74 to 0 and 4108 to -1
 -- (@doc\/verification\/2026-11-07-restart.md@).
@@ -177,7 +176,7 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 -- overran its period starts the next at once.
 --
 -- The commands of a round whose read found no session, or lost it, are
--- skipped; those of a round that read nothing go out. A write whose failure
+-- skipped. A write whose failure
 -- ended the connection skips the commands after it, and the next round's
 -- first read opens a new session. The step of the next round is handed
 -- what each command came to.
@@ -229,8 +228,7 @@ driveWith rq report period needs d = do
       (Right r, Nothing) -> Finished r
   where
     link = driveLink rq
-    -- a round that read nothing holds no session either
-    lost r = not (null (roundReads r)) && isNothing (roundSession r)
+    lost r = isNothing (roundSession r)
     rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq) (sleepFor rq)
 
 -- | What the finals came to, on sessions viewed as @v@.

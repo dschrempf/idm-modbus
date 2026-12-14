@@ -74,7 +74,9 @@ each. Options:
   further interpretation.
 - `--watch SECONDS ADDRESS...` reads the given addresses every `SECONDS`
   seconds until you stop it, and prints one line per read in the same format,
-  with a local timestamp.
+  with a local timestamp. Each round reads the alarm codes 1950 to 1958
+  first, which say whether the display has lost the central unit and
+  serves stale values (`doc/controller.md`).
 - `--widths ADDRESS...` measures how many registers the value at each address
   takes up.
 
