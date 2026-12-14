@@ -706,20 +706,31 @@ def width(reads, a):
 
     Two registers answer when asked for two, and the address inside them
     refuses on its own. One register refuses to be read as two, unless another
-    follows it; that one then answers on its own.
+    follows it; that one then answers on its own. A read that failed, the
+    status `error`, says nothing about the address, so it neither answers nor
+    refuses, and a width that would rest on it is not measured.
     """
-    def ok(at, q):
+    def status(at, q):
         r = reads.get((at, q))
-        return r is not None and r["status"] == "ok"
+        return r and r["status"]
 
-    def refused(at, q):
-        return (at, q) in reads and not ok(at, q)
-
-    if ok(a, 2) and refused(a + 1, 1):
+    if status(a, 2) == "ok" and status(a + 1, 1) == "exception":
         return 2
-    if ok(a, 1) and (refused(a, 2) or ok(a + 1, 1)):
+    if status(a, 1) == "ok" and (
+        status(a, 2) == "exception" or status(a + 1, 1) == "ok"
+    ):
         return 1
     return None
+
+
+def failed_width_reads(reads, a):
+    """The reads `width` asks of an address that failed, as quantity at
+    address."""
+    return [
+        f"{q} at {at}"
+        for at, q in ((a, 1), (a, 2), (a + 1, 1))
+        if reads.get((at, q), {}).get("status") == "error"
+    ]
 
 
 # how many registers a datatype spans
@@ -776,7 +787,15 @@ def gltmon_rows(page, reads, manual):
     out = {}
     for addr, name, access, value, _ in GLT_ROW.findall(page):
         a = int(addr)
-        if prefer_manual(a, width(reads, a), manual):
+        measured = width(reads, a)
+        failed = failed_width_reads(reads, a)
+        if measured is None and failed:
+            print(
+                f"{a}: its width is not measured, since reads of it failed: "
+                f"{', '.join(failed)}",
+                file=sys.stderr,
+            )
+        if prefer_manual(a, measured, manual):
             continue
         manual.pop(a, None)
         m = GLT_NAME.match(html.unescape(name))
@@ -787,7 +806,7 @@ def gltmon_rows(page, reads, manual):
             else "its value is not a number" if not read
             else None
         )
-        w = None if why else width(reads, a)
+        w = None if why else measured
         if not why and w is None:
             why = "its width was not measured, or the reads cannot tell"
         if why:

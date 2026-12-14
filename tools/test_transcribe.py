@@ -8,8 +8,8 @@ and `idm-dump --widths` write for a handful of reads; the test suite checks
 that they are, against `scanCapture` and `widthsCapture`. The scan holds a
 value, a code, the redacted myiDM identifier, a refusal, a NaN and an error,
 on the software it records; the widths capture a value two registers wide,
-one one register wide, and the myiDM identifier, on a software that was not
-read.
+one one register wide, and the myiDM identifier, whose width a read that
+failed leaves unmeasured, on a software that was not read.
 """
 
 import json
@@ -61,7 +61,20 @@ class Widths(unittest.TestCase):
     def test_width(self):
         _, widths = load("widths.json")
         reads = transcribe.reads_of(widths["entries"])
-        self.assertEqual({a: transcribe.width(reads, a) for a in (1000, 1074, 500)}, {1000: 2, 1074: 1, 500: 2})
+        self.assertEqual({a: transcribe.width(reads, a) for a in (1000, 1074, 500)}, {1000: 2, 1074: 1, 500: None})
+        self.assertEqual(transcribe.failed_width_reads(reads, 500), ["1 at 501"])
+
+    def test_failed_read(self):
+        """A read that failed neither answers nor refuses, wherever it is."""
+        def reads(**status):
+            at = {"one": (10, 1), "two": (10, 2), "next": (11, 1)}
+            return {at[k]: {"status": v} for k, v in status.items()}
+
+        self.assertEqual(transcribe.width(reads(one="exception", two="ok", next="error"), 10), None)
+        self.assertEqual(transcribe.width(reads(one="ok", two="error", next="exception"), 10), None)
+        # where the others decide, a failed read does not hide the width
+        self.assertEqual(transcribe.width(reads(one="error", two="ok", next="exception"), 10), 2)
+        self.assertEqual(transcribe.width(reads(one="ok", two="error", next="ok"), 10), 1)
 
 
 if __name__ == "__main__":

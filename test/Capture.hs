@@ -202,7 +202,8 @@ scanReads =
     at a = sampleOf (SessionView (Right fixtureVersion)) (register a)
 
 -- | The reads of @tools/fixtures/widths.json@: 1000 two registers wide, 1074
--- one, and 500, the myiDM identifier, two by a read that failed after it.
+-- one, and 500, the myiDM identifier, of a width a read that failed after it
+-- leaves unmeasured.
 widthReads :: [WidthRead]
 widthReads =
   [ WidthRead (Address 1000) singleRegister (Left (DeviceException IllegalDataAddress)),
