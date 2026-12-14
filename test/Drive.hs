@@ -99,13 +99,27 @@ driveChecks = do
       rec' <- newIORef Nothing
       let steerOnce st = do
             when (BeganPhase 0 (NE.head (schedulePhases twoPhases)) `elem` steppedEvents st) $
-              readIORef rec' >>= mapM_ (\steering -> steerWith steering (NE.singleton (Phase (Constant 3) Nothing Nothing Nothing AtStop)) >>= \r -> atomicModifyIORef' steers (\rs -> (r : rs, ())))
+              readIORef rec' >>= mapM_ (\steering -> steerWith steering (NE.singleton (Phase (Constant 3) Nothing Nothing Nothing AtStop)) (const (pure ())) >>= \r -> atomicModifyIORef' steers (\rs -> (r : rs, ())))
       (d, steering) <- scheduleDrive (const True) (driveMonotonicClock rq) steerOnce twoPhases
       atomicModifyIORef' rec' (const (Just steering, ()))
       finish <- driveWith rq report (roundPeriod twoPhases) [] d
-      after <- steerWith steering (NE.singleton (Phase (Constant 4) Nothing Nothing Nothing AtStop))
+      after <- steerWith steering (NE.singleton (Phase (Constant 4) Nothing Nothing Nothing AtStop)) (const (pure ()))
       pure (finish, after)
   steeredBefore <- readIORef steers
+  -- the record of a change tries to close the steering, which takes the
+  -- lock a round steps under
+  (_, recording) <- scheduleDrive (const True) (pure 0) (const (pure ())) twoPhases
+  records <- newIORef []
+  let recordTrying r = do
+        closed <- timeoutAfter 0.2 (closeSteering recording)
+        atomicModifyIORef' records (\rs -> ((r, closed) : rs, ()))
+      phase3 = NE.singleton (Phase (Constant 3) Nothing Nothing Nothing AtStop)
+  recordedSteer <- timeoutAfter 5 $ do
+    accepted <- steerWith recording phase3 recordTrying
+    closeSteering recording
+    ending <- steerWith recording phase3 (\r -> atomicModifyIORef' records (\rs -> ((r, Just ()) : rs, ())))
+    pure (accepted, ending)
+  recorded <- reverse <$> readIORef records
   let targeted = either (error . unlines) id . parseSchedule . T.pack $ withPhases [["target = 1.0", "surplus = 1.0", "until = \"stop\""]]
       againAfter outcomes =
         rig (Rigged (const False) (map Right outcomes) [] []) [s1, s2] [] [ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
@@ -267,6 +281,13 @@ driveChecks = do
           expect (writesOf c23) ([(s1, 88, Real 1), (s2, 88, Real 1), (s2, 74, Real 1)] <> finalsOn s2)
           expect (skipped c23) [(PvSurplus, NoSession)]
           expect (writesOf c24) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real 1), (s1, 74, Real 1)] <> finalsOn s1)
+      ),
+      ( "a change of phases is recorded with its outcome before the steering answers, under the lock a round steps under",
+        case recordedSteer of
+          Nothing -> timedOut
+          Just steered' -> do
+            expect steered' (Accepted, Ending)
+            expect recorded [(Accepted, Nothing), (Ending, Just ())]
       ),
       ( "a print that never returns, behind which every report queues, holds back neither the rounds nor a signal's finals",
         case queued of

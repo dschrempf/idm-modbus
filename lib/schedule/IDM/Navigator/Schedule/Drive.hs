@@ -55,8 +55,14 @@ compressorSent r = askedTime <$> find ((== Address 1100) . registerAddress . ask
 -- | Changing the phases of a running schedule, from any thread.
 data Steering = Steering
   { -- | the phases replace the current phase and every later one from the
-    -- next round that steps, as 'IDM.Navigator.Schedule.Step.steer' says
-    steerWith :: NonEmpty Phase -> IO Steered,
+    -- next round that steps, as 'IDM.Navigator.Schedule.Step.steer' says.
+    -- The action is handed what came of them, and runs before any round
+    -- can step on them, and before a round's report of that step: a
+    -- program records the change there, so that the lines of the round
+    -- that begins the phases follow its record. It runs under the lock a
+    -- round steps under, so it should return soon, and it must not steer
+    -- again or close the steering.
+    steerWith :: NonEmpty Phase -> (Steered -> IO ()) -> IO Steered,
     -- | the schedule takes no more phases: its finals begin
     closeSteering :: IO ()
   }
@@ -114,9 +120,13 @@ scheduleDrive writable clock report s = do
               Nothing -> pure (Right [])
               Just (es, result) -> report (Stepped r o es) >> pure result
         | otherwise = settling previous >> pure (Right [])
-      steering ps = modifyMVar standing $ \st -> pure $ case st of
-        Running p -> (Running (steer ps p), Accepted)
-        Over -> (Over, Ending)
+      steering :: NonEmpty Phase -> (Steered -> IO ()) -> IO Steered
+      steering ps recorded = modifyMVar standing $ \st -> do
+        let (st', r) = case st of
+              Running p -> (Running (steer ps p), Accepted)
+              Over -> (Over, Ending)
+        recorded r
+        pure (st', r)
       drive' = Drive observedRegisters stepping (finalCommands (scheduleFinal s)) defaultReopening
   pure (drive', Steering steering (modifyMVar_ standing (const (pure Over))))
 

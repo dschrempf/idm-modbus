@@ -163,15 +163,16 @@ driving control host path (text, s) output = do
     pure (exitCode finish)
 
 -- | A change of phases from the socket: refused where its text states no
--- phases, handed to the schedule where it does, and recorded either way.
+-- phases, handed to the schedule where it does, and recorded either way;
+-- where it is handed over, before any round can step on it.
 steered :: (Entry -> IO ()) -> Seconds -> Steering -> T.Text -> IO Reply
-steered emit r steering text = do
-  result <- traverse (\ps -> (,) ps <$> steerWith steering ps) (parseSteer r text)
-  emit (steerEntry text (snd <$> result))
-  pure $ case result of
-    Right (ps, Accepted) -> Took (T.pack (unlines (map phaseText (NE.toList ps))))
-    Right (_, Ending) -> Refused (T.pack "the drive is ending\n")
-    Left why -> Refused (T.pack (unlines why))
+steered emit r steering text = case parseSteer r text of
+  Left why -> Refused (T.pack (unlines why)) <$ emit (steerEntry text (Left why))
+  Right ps -> do
+    result <- steerWith steering ps (emit . steerEntry text . Right)
+    pure $ case result of
+      Accepted -> Took (T.pack (unlines (map phaseText (NE.toList ps))))
+      Ending -> Refused (T.pack "the drive is ending\n")
 
 -- | 0 where the schedule or the compressor ended the drive, the shell's
 -- status of the signal where one did, and 1 for an error.
