@@ -1,0 +1,24 @@
+# A PV hot water charge with PV002 at Yes and PV005 raised: 74 as the
+# export of a simulated PV of 2.25 kW, clamped to +0.15 to +0.35 kW around
+# the +0.25 the controller holds 74 at, so that the draw settles near
+# 2.0 kW. The phase's time is a bound only: a compressor stop ends every
+# schedule.
+round = 10
+watch = [74, 88, 4108, 1008, 1012, 1014, 1032, 1066, 1070, 1090, 1091, 1100, 1074, 4122, 1004, 1098]
+
+[final]
+surplus = -0.5
+target = 0.0
+limit = -1.0
+
+[[phase]]
+surplus = 2.25
+target = 0.0
+limit = -1.0
+until = "start"
+
+[[phase]]
+pv = 2.25
+min = 0.15
+max = 0.35
+for = 14400

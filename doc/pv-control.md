@@ -3,7 +3,8 @@
 What the controller does with a PV surplus written to 74, and with the two
 registers beside it that bear on a PV run, the target at 88 and the power
 limit at 4108. Every claim cites the run that measured it; a claim of a
-source alone says so. All runs so far charged the heating store, on software
+source alone says so. All runs but one charged the heating store, that
+one the hot water tank ([below](#a-pv-hot-water-charge)), on software
 20.24-2608.
 
 ## The path
@@ -16,20 +17,25 @@ ist als die Aufnahmeleistung". It takes, besides Modbus TCP, `PV008` at
 ([sources.md](sources.md#the-supporting-documents)). The settings that
 matter here:
 
-| Setting                            | What it is                                                   | Here                              |
-| ---------------------------------- | ------------------------------------------------------------ | --------------------------------- |
-| `PV006`                            | the heating store's maximum for a PV charge                  | 32 to 40 °C                       |
-| `PV031` 13300                      | a charge is allowed once the store is this far below `PV006` | 2 to 6 K                          |
-| `PV011` 10389                      | the interval 74 is averaged over                             | 2.0 min; 0.1 min since 2026-11-10 |
-| `PV015` 10396                      | a shift of the forecast draw                                 | 0                                 |
-| `IV017` to `IV019`, 10403 to 10417 | the gains, P, I and D                                        | 5.0, 10.0, 0.0                    |
+| Setting                            | What it is                                                   | Here                                         |
+| ---------------------------------- | ------------------------------------------------------------ | -------------------------------------------- |
+| `PV001` 10326                      | PV charges the heating store                                 | Yes                                          |
+| `PV002` 10312                      | PV charges the hot water tank                                | No; Yes since 2026-12-14                     |
+| `PV005`                            | the tank's maximum for a PV charge                           | 60 °C since 2026-12-14                       |
+| `PV006`                            | the heating store's maximum for a PV charge                  | 32 to 40 °C                                  |
+| `PV031` 13300                      | a charge is allowed once the store is this far below `PV006` | 2 to 6 K                                     |
+| `PV011` 10389                      | the interval 74 is averaged over                             | 2.0 min; 0.1 min since 2026-11-10            |
+| `PV015` 10396                      | a shift of the forecast draw                                 | 0                                            |
+| `IV017` to `IV019`, 10403 to 10417 | the gains, P, I and D                                        | 5.0, 10.0, 0.0; `IV017` 2.0 since 2026-12-14 |
 
 The compressor's minimum runtime, 5412, and minimum standstill, 5419, are
 in [heat-pump.md](heat-pump.md#a-start-and-a-stop).
 
 The PV page, 10263 `N2_PV_POWER`, prints 74 as `Überschuss` and the forecast
 the surplus is weighed against as `mom./prog. Leistung Heizen`, 0.7 to 0.8
-kW at rest. 4122 reads 0.0 at standstill; the forecast is on the page alone
+kW at rest, and for hot water as `mom./prog. Leistung Vorrang`, 1.9 kW
+([2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005](verification/2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005.md)).
+4122 reads 0.0 at standstill; the forecast is on the page alone
 ([2026-11-05-pv-surplus](verification/2026-11-05-pv-surplus.md)). While a PV
 run stands the request reason reads `RD_REQ_PV`
 ([web-backend.md](web-backend.md#the-request-reason)).
@@ -273,6 +279,26 @@ a Navigator 2.0 the controller kept acting overnight on the last value
 written, by an evcc user's report. What `SSYSPV030`'s five hours do to it is
 not measured.
 
+## A PV hot water charge
+
+One run, with `PV001` and `PV002` at Yes and 74 the export of a
+simulated 2.25 kW clamped to +0.15 to +0.35
+([2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005](verification/2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005.md)):
+
+- **A surplus above the forecast for hot water starts a hot water
+  charge.** The request began in heating, and the compressor started in
+  hot water 50 s later, with no store charge before it, as 812184 §2.3
+  says: a start in heating that goes over once the surplus exceeds the
+  forecast for hot water. What a surplus between the two forecasts
+  starts is not measured.
+- **The PV loop does not set its speed.** Past the start program the
+  speed went to 72.1 rps, 60 %, and held it to the end, unmoved by 74 at
+  +0.15; the draw rose with the flow from 2.2 to 2.5 kW, above the
+  forecast of 1.9.
+- **It ended after 14 min 30 s, for no reason on the PV side**: 74
+  positive, the tank 11 to 16 K below `PV005`, no alarm, and the PV
+  request standing on in heating after the stop. What ended it is open.
+
 ## Sources
 
 - **812170 rev. 12, §4.3.10**, which 812663 prints word for word, and **812184
@@ -333,15 +359,12 @@ not measured.
   start, and what 4108 does outside a PV run.
 - **What `SSYSPV030`'s five hours do** to a 74 no one renews: the run
   that tried one ended after three.
-- **A PV hot water charge on 74**, of which 812184 says two things: its
-  `PV Leistung` text excepts hot water from the stop at the minimum
-  runtime, so the charge would run to its end however far the surplus
-  falls, and its `PV002` text ends the charge as any other, the PV below
-  the requested power past the minimum runtime. On this path it starts
-  the pump in heating and goes over to hot water once the surplus exceeds
-  the forecast draw for hot water, which needs at least the nominal speed
-  (§2.3); `PV005`'s help text raises the tank past its usual switch-off
-  temperature, to 52 °C as recommended
+- **A PV hot water charge** ([above](#a-pv-hot-water-charge)): what
+  ended the one run after 14 min 30 s, short of `PV005`; which of
+  812184's stop rules holds, its `PV Leistung` text excepting hot water
+  from the stop at the minimum runtime, its `PV002` text ending the
+  charge as any other; whether a store charge follows it; and whether the
+  tank reaches `PV005`
   (`pv-hot-water-charge-on-74-untested`).
 - **What holds a PV start off for 30 or 60 minutes**, and whether the
   request reason shows a start that waits.
