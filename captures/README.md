@@ -117,7 +117,11 @@ A `dump` capture is what `tools/capture-dump` printed: each part after a
 line `# COMMAND, TIME` naming it, `HOST` for the address. A part that failed
 is followed by a line `# COMMAND exited N`, and the parts after it ran all
 the same; a setting the user level does not reach reads `not accessible at
-user level`.
+user level`. It records the software twice: the web parts' `software` line,
+which names it, and the `idm-dump` part's rows 522, 524 and 526, the major,
+minor and patch number Modbus reads. Where neither web part printed the
+software, its name has `unknown` for `SOFTWARE`; before 2026-12-14 such a
+capture was left at a hidden `captures/.capture-dump-*`.
 
 A `show` capture is what `idm-web --show` printed, after the laptop's
 time: the settings as they stood before, during and after an experiment that
