@@ -47,3 +47,10 @@ computer's network cable out for a day, and the cable and the building's
 network after, each a week of the display's log. The heat pump's operation
 is ruled out since 2026-12-14. It runs beside the rest, and a PV run that
 meets an outage is void either way.
+
+## 5. Faster, narrower reads of the web
+
+`read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`:
+its first step, the notices' history in `idm-web`, serves track 4, whose
+outage count is a 12-minute walk at installer level for one request. It
+goes before the next weekly walk where nothing on the machine competes.
