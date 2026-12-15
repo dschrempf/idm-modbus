@@ -23,6 +23,7 @@ The kind of capture is in the name:
     navigator-10-write-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-write HOST ADDRESS VALUE, or tools/drivepv.py
     navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-drive [--control SOCKET] HOST SCHEDULE
     host-boots-YYYY-MM-DD-HHMM.json                       journalctl --list-boots -o json, on a computer on the building's network
+    display-traffic-YYYY-MM-DD-HHMM.pcap                  tcpdump -w, of every frame to and from the display, on a computer it reaches the network through
 
 The time is the local minute the capture started. `SOFTWARE` is the
 controller's software as `doc/software-versions.md` spells it, `20.24-2608`.
@@ -143,6 +144,12 @@ A `host-boots` capture is not the controller's: it is the boot list of a
 computer on the building's network, read on that computer, which dates
 when it was on. Each boot has `first_entry` and `last_entry`, its
 journal's first and last entry in microseconds since 1970, UTC.
+
+A `display-traffic` capture is not the controller's either: tcpdump's
+record of every frame to and from the display, taken on a computer that
+bridges the display to the building's network, filtered by the display's
+MAC. It likely holds the PIN of the tools' sessions, in the websocket's
+URL, so it stays here, is never cited by content, and is deleted once read.
 
 A `webui` capture is a directory of the web interface's own files, as the
 controller serves them over HTTP on port 80, each at its path on the server
