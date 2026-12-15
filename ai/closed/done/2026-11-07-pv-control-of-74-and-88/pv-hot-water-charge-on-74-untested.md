@@ -1,5 +1,21 @@
 # A PV hot water charge on 74 is untested
 
+## Outcome
+
+Tested 2026-12-15, the run below in "The next run, step by step", and
+steered by hand to +0.15 after 73 minutes at 3.0
+(`doc/verification/2026-12-15-a-pv-hot-water-charge-ends-ten-minutes-after-74-falls-below-0-25.md`).
+What ended the run of 2026-12-14 was 74 below +0.25 for ten minutes: +0.15
+ended this one 10 min 10 s to 10 min 19 s after it was written, the
+first having stood below +0.25 for the same time. At 3.0 the charge ran
+73 minutes with no time limit and past 1034's 45 °C on both sensors; the
+controller throttled its speed from a condensation temperature of 59 °C
+to 39.9 rps, as in its own charges. Dominik's guess that 1033 and 1034
+bound a PV charge does not hold. `doc/pv-control.md`, "A PV hot water
+charge", says what is settled; what is left, the line between +0.24 and
+3.0, a reset, a negative 74, `WP010`, `PV005` and a following store
+charge, is `pv-hot-water-charge-where-its-stop-line-lies-and-whether-it-reaches-pv005`.
+
 ## Where it stands
 
 Run once on 2026-12-14, with `PV005` at 60 °C and `IV017` at 2.0, 74
