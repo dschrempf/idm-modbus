@@ -1,0 +1,21 @@
+# A PV hot water charge with PV002 at Yes and PV005 raised, 74 held at a
+# constant 3.0 kW, unclamped, so that nothing on the PV side moves during
+# the charge: whatever ends it is the hot water side's. The second phase's
+# time is a bound only: a compressor stop ends every schedule.
+round = 10
+watch = [74, 88, 4108, 1008, 1012, 1014, 1032, 1033, 1034, 1066, 1070, 1090, 1091, 1100, 1074, 4122, 1004, 1098]
+
+[final]
+surplus = -0.5
+target = 0.0
+limit = -1.0
+
+[[phase]]
+surplus = 3.0
+target = 0.0
+limit = -1.0
+until = "start"
+
+[[phase]]
+surplus = 3.0
+for = 14400
