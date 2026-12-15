@@ -39,8 +39,8 @@ Writing is supported for three targets, each tried on the machine:
   controller adjusts the compressor's speed to hold the value at +0.25 kW.
   So a value between 0 and +0.25 keeps a charge at the lowest speed, about
   0.7 kW, until the store is full. A charge of the hot water tank, where
-  the controller is set to make one on PV, runs at a speed of its own and
-  ends ten minutes after the value falls below +0.25.
+  the controller is set to make one on PV, draws what it needs, whatever
+  the value, and ends ten minutes after the value falls below +0.25.
   The value stays until it is written again, and the controller keeps
   acting on it: it starts a charge again 60 minutes after each stop at the
   store's maximum. A consumer that stops writing therefore has to write a
