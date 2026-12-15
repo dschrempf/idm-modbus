@@ -10,7 +10,7 @@ Where two compete, the PV control comes first.
 
 `pv-control-of-74-and-88`: the PV hot water charge, run once on
 2026-12-14 and ended after 14 minutes for a reason not yet known; a
-second run is to tell it. The meter-fed 74 without the clamp ran on
+second run is to tell it, its steps ready in the note since 2026-12-15. The meter-fed 74 without the clamp ran on
 2026-12-13. The overnight test of a 74 no one renews is done, which
 idm-manager's first version waited for: the controller acts on it.
 

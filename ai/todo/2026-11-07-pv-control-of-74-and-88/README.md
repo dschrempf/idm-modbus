@@ -10,7 +10,8 @@ of the runs left: they serve a consumer fed by a meter, and hot water on 74.
 
 1. **A PV hot water charge**, `pv-hot-water-charge-on-74-untested.md`:
    run once on 2026-12-14; it ended after 14 min 30 s for a reason not
-   yet known, and a second run is to tell it.
+   yet known, and a second run is to tell it; its steps and schedule
+   are ready, in the note's "The next run, step by step".
 
 The todo closes once it has run. The meter-fed 74 without the clamp ran
 on 2026-12-13: it settles at a steady PV, and a step of the PV below the

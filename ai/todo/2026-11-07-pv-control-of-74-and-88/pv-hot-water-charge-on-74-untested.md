@@ -22,9 +22,53 @@ switch-off 45 °C (1033, 1034), bound a PV charge too; no sensor crossed
 45 °C during the charge, so not by a crossing.
 
 Next, a run that tells what ended it: a constant surplus of 3.0 kW,
-unclamped, until the stop, a time apart from the 15 minutes, with the
-hot water menu read at installer level for a maximum loading time
-first, and `PV005` 10319 and `PV030` 13299 in its web watch.
+unclamped, until the stop. A stop again about 14 min 30 s after the
+start, with 74 unmoved, points to a time limit; a stop at another time
+or at a sensor's crossing points elsewhere.
+
+## The next run, step by step
+
+Prepared 2026-12-15 and not run, as no one was home. The schedule is
+`schedules/pv-hot-water-constant-3-0.toml`: 74 at 3.0 until the start,
+then 3.0 for at most 4 h, which the stop ends; it watches 1033 and 1034
+too. `idm-drive --check` takes it.
+
+Already read, so not to repeat: the walk at installer level
+`captures/navigator-10-webapi-20.24-2608-2026-12-15-0820.json` holds the
+whole hot water menu, 9941 `N2_HOTWATER_CHARGE` (`FW021` to `FW028`), and
+no maximum loading time; the time limit is still a candidate, unread.
+It read `PV001` and `PV002` at Yes, `PV005` 60, `PV030` 4, `CF025`
+`N2_HOTWATER_CHARGE_2_SENSORS` 5013 at Yes (a charge on two sensors, so
+B41's part in the stop is a candidate), `WP002`
+`N2_MAX_HP_FLOW_TEMP_PRIORITY` 5664 at 72 °C (not what ended a charge at
+a 54 °C flow), `IV022` 70 %, `IV023` 40 %, `IV002` 80 %, `WP010` 10 min.
+The hot water time program `FW025` 9997 is 13:00 to 15:00 daily, so a
+run outside it shows the PV charge alone.
+
+1. Check the state, the "Before each run" list of `README.md`:
+
+       cabal run idm-dump -- HOST 1090 1100 1008 1012 1014 1032 1033 1034 88 74 4108 4122 1004 1098 1950 1952 1000
+
+   Standby, 1100 `Aus`, 88 0.0, B41 1012 below 56 °C, no alarm code, the
+   last PV stop more than 60 min back. On 2026-12-15 16:30 it read B38
+   25.8, B41 46.5 and B48 48.8 °C, outside 7.8 °C.
+2. Start the web watch, then the drive, each to its capture, in the
+   background:
+
+       IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 6245 10263 10312 10326 10319 13299 10403 10410 10417 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
+       cabal run idm-drive -- --control "$XDG_RUNTIME_DIR/idm-drive.sock" HOST schedules/pv-hot-water-constant-3-0.toml > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
+
+   Check the first lines of both: the software, the installer level, the
+   first write of 74.
+3. Follow it with `tools/runtable.py DRIVE --web WEBWATCH --last`: the
+   request in heating, then 1090 at 4 and 1100 `Ein`. Note the times of
+   the start and of the stop, B41 and B48, B45 1066, the speed and the
+   request reason at the stop.
+4. The drive ends at the stop and writes its finals. Check 88 reads
+   0.0, then stop the web watch with SIGTERM, which leaves the installer
+   level. Nothing was set at the display, so nothing to set back.
+5. Record it in `doc/verification/`, and what it settles in
+   `doc/pv-control.md`, "A PV hot water charge".
 
 ## The question
 
