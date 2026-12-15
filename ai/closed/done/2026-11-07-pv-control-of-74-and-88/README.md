@@ -6,17 +6,15 @@ settled, and the open questions, are in `doc/pv-control.md`. idm-manager's
 first version, which writes a surplus of its own choosing, waits on none
 of the runs left: they serve a consumer fed by a meter, and hot water on 74.
 
-## Next
+## Outcome
 
-1. **A PV hot water charge**, `pv-hot-water-charge-on-74-untested.md`:
-   run once on 2026-12-14; it ended after 14 min 30 s for a reason not
-   yet known, and a second run is to tell it; its steps and schedule
-   are ready, in the note's "The next run, step by step".
-
-The todo closes once it has run. The meter-fed 74 without the clamp ran
-on 2026-12-13: it settles at a steady PV, and a step of the PV below the
-draw ends the run (`doc/pv-control.md`, "What sets the speed"); whether it
-follows a smaller step is an idea now.
+Done 2026-12-15, with the second PV hot water run, as planned: "the todo
+closes once it has run". Every run it held is recorded in
+`doc/verification/` and what they settle in `doc/pv-control.md`. What
+is left went to ideas: the hot water charge's to
+`pv-hot-water-charge-where-its-stop-line-lies-and-whether-it-reaches-pv005`,
+the rest to those under "Outside this folder". idm-manager's first version
+waits on none of them.
 
 ## Before each run
 
@@ -48,14 +46,15 @@ can change. A run that changes a setting of the PV menu watches it too.
 
 ## Files
 
-- `pv-hot-water-charge-on-74-untested.md`: the step left.
+- `pv-hot-water-charge-on-74-untested.md`: the hot water charge, tested
+  on 2026-12-14 and 2026-12-15.
 
 ## Outside this folder
 
 - `todo/README.md`: where this folder stands among the other todos.
-- `idm-drive-takes-a-new-value-without-ending-the-run`, a todo: a run
-  steered by hand without a drive per step, and a run held at a chosen
-  power once its question is answered; no step here needs it.
+- `idm-drive-takes-a-new-value-without-ending-the-run`, done
+  2026-12-15: a run steered by hand without a drive per step, first used
+  in the hot water run of that day.
 - `controller-behavior-when-glt-values-stop-unknown`, an idea: the question
   of the overnight test for every register a building management system writes.
 - `what-a-power-cycle-does-to-74-and-the-controller`, an idea: open for a

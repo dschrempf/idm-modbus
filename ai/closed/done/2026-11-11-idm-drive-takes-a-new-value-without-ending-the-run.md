@@ -91,3 +91,14 @@ then close this note. A
 - **The finals.** Unchanged on every exit, or settable too.
 - **`idm-drive-reads-the-web-watch-too`.** Both aim at one process and one
   capture per run; one design or two.
+
+## Outcome
+
+Done 2026-12-15. Its first use on the machine: the PV hot water run of
+that evening (`captures/navigator-10-drive-20.24-2608-2026-12-15-2055.jsonl`)
+took `surplus = 0.15, until = "stop"` through `--steer` 73 minutes into a
+charge, while the drive ran on its one session. The `steer` line came at
+22:10:55, accepted, the `phase` line it caused 1.7 s later, the first
+write of 0.15 0.3 s after that, confirmed, and the run ended on the stop it
+was steered to, with the file's finals. No `steer` mark in
+`tools/runtable.py` was missed: the 74 column shows the change.
