@@ -9,14 +9,14 @@
 --
 -- The writes of the user level, which with the one of
 -- "IDM.Navigator.Web.Clock" are the only writes this library sends: the two
--- the web interface itself sends to change the user level, and the entry
--- sent again at installer level to renew it. They change no setting of the
--- machine, but they do change what the controller shows, on its display as
--- well as here, and the level is the controller's, not the connection's: it
--- holds until it is closed again or the controller ends it, sixty minutes
--- from the last entry, however often it was read meanwhile
--- (@doc/verification/2026-11-09-heating-run-as-on-1574.md@). An entry sent at
--- installer level restarts the sixty minutes
+-- the web interface itself sends to change the user level, entering and
+-- leaving, and the renewal, the code sent again at installer level. They
+-- change no setting of the machine, but they do change what the controller
+-- shows, on its display as well as here, and the level is the controller's,
+-- not the connection's: it holds until it is left or the controller ends it,
+-- sixty minutes from the last entry or renewal, however often it was read
+-- meanwhile (@doc/verification/2026-11-09-heating-run-as-on-1574.md@). A
+-- renewal never leaves the level, and restarts the sixty minutes
 -- (@doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@):
 -- 'enterInstaller' sends the code from customer level only, 'renewInstaller'
 -- from installer level only.
@@ -36,7 +36,8 @@ module IDM.Navigator.Web.Level
   ( installerCode,
     Entry (..),
     Renewal (..),
-    Exit (..),
+    Leave (..),
+    Unleavable (..),
     LevelSent (..),
     enterInstaller,
     renewInstaller,
@@ -59,7 +60,7 @@ import IDM.Navigator.Web.Connection (Failure (..), andThen, drain, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
-import IDM.Navigator.Web.Types (Entry (..), Exit (..), LevelSent (..), Renewal (..))
+import IDM.Navigator.Web.Types (Entry (..), Leave (..), LevelSent (..), Renewal (..), Unleavable (..))
 
 -- | The code of the installer level, from the controller's clock: the last
 -- digit of the hour, the first digit of the hour, and the last digits of the
@@ -79,9 +80,9 @@ installerCode t = foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 
 enterInstaller :: Writable -> IO (Either Failure Entry)
 enterInstaller w = waitingForTheHour (enterOnce w) (enterAfterTheHour w)
 
--- | Send the code of the controller's clock again at installer level, from
--- installer level only, which restarts the sixty minutes as an entry from
--- customer level does. Near the hour it waits as 'enterInstaller' does.
+-- | Renew the installer level: send the code of the controller's clock again,
+-- from installer level only. The level is never left, and the sixty minutes
+-- restart as after an entry. Near the hour it waits as 'enterInstaller' does.
 renewInstaller :: Writable -> IO (Either Failure Renewal)
 renewInstaller w = waitingForTheHour (renewOnce w) (renewAfterTheHour w)
 
@@ -122,7 +123,7 @@ codeAfterTheHour at w = andThen (askStatus s) (at s)
 enterAt :: Session -> Status -> IO (Either Failure Entry)
 enterAt s before =
   case statusUserLevel before of
-    Installer -> pure (Right AlreadyInstaller)
+    Installer -> pure (Right EntryAtInstaller)
     OtherLevel o -> pure (Right (EntryDeclined o))
     Customer -> fmap EntrySent <$> sendCode s before
 
@@ -152,16 +153,16 @@ sendCode s before =
 -- | Leave the installer level by acknowledging its notice, as the notices page
 -- does, from installer level only. Only that notice: acknowledging all of
 -- them would also acknowledge a fault.
-leaveInstaller :: Writable -> IO (Either Failure Exit)
+leaveInstaller :: Writable -> IO (Either Failure Leave)
 leaveInstaller w = andThen (askStatus s) $ \before ->
   case statusUserLevel before of
-    Customer -> pure (Right AlreadyCustomer)
-    OtherLevel o -> pure (Right (ExitDeclined o))
+    Customer -> pure (Right LeaveAtCustomer)
+    OtherLevel o -> pure (Right (LeaveDeclined (UnleavableAt o)))
     Installer -> andThen (askNotifications s) $ \standing ->
       case find ((== userLevelNotice) . notificationText) standing of
-        Nothing -> pure (Right NoNotice)
+        Nothing -> pure (Right (LeaveDeclined NoNotice))
         Just notice ->
-          fmap ExitSent
+          fmap LeaveSent
             <$> change
               s
               Installer

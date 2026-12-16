@@ -91,7 +91,12 @@ millisecond and an `error`, null unless nothing came back, in words; before
 2026-12-07 it is what Haskell's `show` printed. Its requests are
 `setting` `detail`s, and with `--reason` the `system` `overview` first in
 every round, whose `heatpump` holds `operationMode` and, while a request
-stands, `info`.
+stands, `info`. With `--installer`, a change of level is a line of its own,
+with `level` and `userLevel` and no `request`: its `level` is `entered`,
+`renewed`, the code sent again at installer level, which never leaves the
+level, `fell-back`, `failed`, `gave-up`, `not-writable` or `left`. Before
+2026-12-10 the hold left the level and entered it again in place of a
+renewal: a line `leaving`, and the entry after it `renewed`.
 
 A `level` log is what `idm-web` printed when it changed the user level
 during a watch, each change after the laptop's time. It says which stretch of

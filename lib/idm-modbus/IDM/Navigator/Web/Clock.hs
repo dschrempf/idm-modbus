@@ -27,7 +27,7 @@
 -- The code of the installer level is spelled from the controller's clock,
 -- so a write that moves it across the hour would make the code that
 -- another program just spelled the previous hour's: the write waits where
--- the hour turns too soon on either clock, as an entry does
+-- the hour turns too soon on either clock, as an entry or a renewal does
 -- ('hourWait').
 --
 -- A 'Left' says that nothing was sent. Once the write is tried, the result
@@ -195,7 +195,7 @@ judged Judged o
   | otherwise = Just (ClockWithin o)
 
 -- | How long to wait for the hour before a write the read decides, given
--- the margin a request may take, the one an entry keeps, if
+-- the margin a request may take, the one an entry or a renewal keeps, if
 -- it must wait. Within 'clockBound' the write waits where the two clocks
 -- stand in different hours or either is within the margin of the next,
 -- until the one behind has turned it. Past the bound, where only

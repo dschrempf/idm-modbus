@@ -151,7 +151,7 @@ levelText l = case l of
     number = show (userLevelNumber l)
     named n = n <> " (" <> number <> ")"
 
--- | Why an entry was not sent at the level given.
+-- | Why an entry or a renewal was not sent at the level given.
 declined :: OtherLevel -> String
 declined level = "user level " <> levelText (OtherLevel level) <> ": the code is sent from " <> levelText Customer <> " only"
 

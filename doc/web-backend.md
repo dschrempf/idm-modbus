@@ -42,8 +42,8 @@ leaves no notice, no line in the log and no mark in a graph
 names, at customer or installer level, where a status read bounds the offset
 past `clockThreshold` and within `clockBound`, unless forced. Since the code
 of the installer level is spelled from the controller's clock, it does not
-write where either clock is as close to the hour as an entry would not send
-its code, or where the two stand in different hours, so that a write cannot
+write where either clock is as close to the hour as an entry or a renewal
+would not send its code, or where the two stand in different hours, so that a write cannot
 move the controller's hour while another program's code is on its way; it
 waits for the hour instead.
 
@@ -87,17 +87,17 @@ only. The display
 switches with it: the level is the controller's, not the connection's. A
 restart returns it to customer level.
 
-The controller ends the level sixty minutes after the last entry, however
+The controller ends the level sixty minutes after the entry, however
 often it was read meanwhile
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
 [2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)),
 60 to 61 minutes on a count of its own: set three minutes ahead, the clock
 did not move the end
 ([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
-An entry sent at installer level restarts the sixty minutes: it
-answers as one from customer level does, the level stays at installer level,
-and the notice `N2_USERLEVELACTIVE` keeps the time of the entry from customer
-level
+The code sent again at installer level, a renewal, never leaves the level
+and restarts the sixty minutes: it answers as an entry does, the level stays
+at installer level, and the notice `N2_USERLEVELACTIVE` keeps the time of the
+entry
 ([2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes](verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md)).
 Anyone else can change the level in the meantime: a person at the display or a
 remote session. The fallbacks after 8 and 10 minutes on 2026-11-05
@@ -110,20 +110,21 @@ customer level; sent again 20 s to 1.5 min later it takes
 `withInstaller` of `IDM.Navigator.Web.Installer`, and `idm-web --watch
 --installer` on it, hold the level beside a program's reads: in a thread of
 its own, through the program's web link, the hold reads the level every
-30 s, enters it, renews it 55 minutes from each entry by sending the code
-again at installer level, which never leaves it, and enters it again where it
-fell back. An installer level it finds open without an entry of its own that
+30 s, enters it, renews it 55 minutes from each entry or renewal, which
+never leaves the level, and enters it again where it fell back. An
+installer level it finds open without an entry or a renewal of its own that
 took, whoever entered it, it renews at once, so that it knows when the sixty
-minutes began: whether an entry at installer level restarts a level someone
-else entered is open. Since a leave ends the level for every session, the
+minutes began: whether a renewal restarts a level someone else entered is
+open. Since a leave ends the level for every session, the
 holders on a host share a lock, one file per controller in
 `$XDG_RUNTIME_DIR`: each holds it shared, and on exit leaves the level only
 where it takes the lock exclusive, being the last; one that begins while
 another leaves waits for the leave. A program on another host or under another
 user, and a person at the display, are not held back by it. Before 2026-12-10
-the hold renewed by leaving the level and entering again 30 s later; a
-70-minute watch on 2026-11-11 held it so, the renewal took, and in the
-pause 5888 and 6245 answered "not accessible" at once
+the hold left the level and entered it again 30 s later in place of a
+renewal, which its webwatch captures name as `captures/README.md` says; a
+70-minute watch on 2026-11-11 held it so, the entry took, and in
+the pause 5888 and 6245 answered "not accessible" at once
 ([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
 No run has yet held the level through a renewal by an entry at installer level.
 
@@ -233,8 +234,8 @@ heat does not, and it books a day without runtime
   to 12:17:36, with `PV006` changed at the display meanwhile, and what
   returned it to customer level after 8 and 10 minutes on 2026-11-05
   ([2026-11-05-software-update](verification/2026-11-05-software-update.md)).
-  An entry at installer level restarts the sixty minutes; whether one at the
-  display does is open.
+  A renewal restarts the sixty minutes; whether an entry at the display does
+  is open.
 - **Why a second circuit's request never shows**: either a circuit does not
   request while the heat pump runs, or `info` holds only the request that
   started it.

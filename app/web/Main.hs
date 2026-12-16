@@ -80,10 +80,12 @@ usage = do
   hPutStrLn stderr "  its heatpump holds the mode and the request's reason."
   hPutStrLn stderr $ "  --installer holds the installer level beside the rounds: it reads"
   hPutStrLn stderr $ "  the user level every " <> show (round holdPeriod :: Int) <> " s, whatever SECONDS, enters the level, renews"
-  hPutStrLn stderr $ "  it " <> show (round (renewAfter / 60) :: Int) <> " minutes from each entry, and leaves it on every exit"
-  hPutStrLn stderr "  where no other holder on this host holds it still; a line records"
-  hPutStrLn stderr "  each change of level. A level it finds open it renews at once. It"
-  hPutStrLn stderr $ "  gives up after " <> show tries <> " entries in a row that did not take, and reads on."
+  hPutStrLn stderr $ "  it " <> show (round (renewAfter / 60) :: Int) <> " minutes from each entry or renewal, and leaves it on every"
+  hPutStrLn stderr "  exit where no other holder on this host holds it still; a line"
+  hPutStrLn stderr "  records each change of level. A renewal sends the code again at"
+  hPutStrLn stderr "  installer level, which never leaves the level. A level it finds open"
+  hPutStrLn stderr $ "  it renews at once. It gives up after " <> show tries <> " tries in a row that did not take,"
+  hPutStrLn stderr "  and reads on."
   hPutStrLn stderr "  The holders on this host share a lock in $XDG_RUNTIME_DIR, which must"
   hPutStrLn stderr "  be set."
   hPutStrLn stderr "  --enter-installer sends the code of the controller's clock, from"
@@ -91,7 +93,7 @@ usage = do
   hPutStrLn stderr "  level raises, from installer level only, and refuses where a holder"
   hPutStrLn stderr "  on this host holds the lock, unless --force. The level holds, for"
   hPutStrLn stderr "  the display as well, until it is left or the controller ends it,"
-  hPutStrLn stderr "  sixty minutes from the last entry."
+  hPutStrLn stderr "  sixty minutes from the last entry or renewal."
   hPutStrLn stderr "  --set-clock sets the controller's clock to the host's local time, at"
   hPutStrLn stderr $ "  customer or installer level, where it is surely more than " <> seconds clockThreshold <> " off and less"
   hPutStrLn stderr $ "  than " <> minutes clockBound <> "; --force writes it whatever the offset. Where the hour"
@@ -141,7 +143,7 @@ run host pin mode = case mode of
           refused <- concat <$> traverse (showSetting s) ids
           if null refused then pure () else exitFailure
         Enter -> writableOrDie s >>= enterInstaller >>= either (die . nothingSent) pure >>= reportEntry
-        Leave _ -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportExit
+        Leave _ -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportLeave
         SetClock force -> writableOrDie s >>= settingClock force >>= reportClock
         Watch {} -> pure ()
     codeText (NotificationCode c) = c
@@ -180,22 +182,20 @@ writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . 
 
 reportEntry :: Entry -> IO ()
 reportEntry e = case e of
-  AlreadyInstaller -> reportLevel Installer
+  EntryAtInstaller -> reportLevel Installer
   EntryDeclined o -> die (declined o)
   EntrySent sent -> reportSent Installer sent
 
-reportExit :: Exit -> IO ()
-reportExit x = case x of
-  AlreadyCustomer -> reportLevel Customer
-  ExitDeclined o -> die (exitDeclined o)
-  NoNotice -> die noNotice
-  ExitSent sent -> reportSent Customer sent
+reportLeave :: Leave -> IO ()
+reportLeave x = case x of
+  LeaveAtCustomer -> reportLevel Customer
+  LeaveDeclined u -> die (unleavableText u)
+  LeaveSent sent -> reportSent Customer sent
 
-exitDeclined :: OtherLevel -> String
-exitDeclined o = "user level " <> levelText (OtherLevel o) <> ": only " <> levelText Installer <> " is left"
-
-noNotice :: String
-noNotice = "user level " <> levelText Installer <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
+unleavableText :: Unleavable -> String
+unleavableText u = case u of
+  UnleavableAt o -> "user level " <> levelText (OtherLevel o) <> ": only " <> levelText Installer <> " is left"
+  NoNotice -> "user level " <> levelText Installer <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
 
 -- | Nothing was sent.
 reportLevel :: UserLevel -> IO ()
@@ -366,9 +366,8 @@ notRenewedText n = case n of
 notLeftText :: NotLeft SessionView -> String
 notLeftText n = case n of
   LeaveToOthers -> heldByOthers
-  LeaveUnsent why -> skipText why
-  LeaveDeclined o -> exitDeclined o
-  LeaveWithoutNotice -> noNotice
+  LeaveSkipped why -> skipText why
+  Unleavable u -> unleavableText u
   LeaveFailed failure -> nothingSent failure
   LeaveUnreadAfter failure -> unreadAfter failure
   LeaveUnchanged level -> "user level " <> levelText level <> ", the level did not change"
@@ -380,11 +379,11 @@ skipText why = case why of
 
 notHeldText :: NotHeld SessionView -> String
 notHeldText n = case n of
-  HeldNotOpened failure -> "no session: " <> failureText failure
-  HeldNoSession -> "no session"
-  HeldUnread failure -> failureText failure
-  HeldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
-  HeldAt o -> declined o
+  UnheldNotOpened failure -> "no session: " <> failureText failure
+  UnheldNoSession -> "no session"
+  UnheldUnread failure -> failureText failure
+  UnheldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
+  UnheldAt o -> declined o
 
 -- | Print 'Capture.levelLine', stamped now.
 levelLine :: Maybe SessionView -> Change -> Maybe UserLevel -> IO ()

@@ -8,7 +8,7 @@
 -- the hold of the installer level, "IDM.Navigator.Web.Installer.Core", need
 -- no connection. Each is exported where it belongs: 'SettingId', 'UserLevel'
 -- and 'OtherLevel', its constructor hidden, by "IDM.Navigator.Web", 'Failure' and 'Ending' by
--- "IDM.Navigator.Web.Session", and 'Entry', 'Renewal', 'Exit' and 'LevelSent' by
+-- "IDM.Navigator.Web.Session", and 'Entry', 'Renewal', 'Leave', 'Unleavable' and 'LevelSent' by
 -- "IDM.Navigator.Web.Level".
 module IDM.Navigator.Web.Types
   ( SettingId (..),
@@ -19,7 +19,8 @@ module IDM.Navigator.Web.Types
     Ending (..),
     Entry (..),
     Renewal (..),
-    Exit (..),
+    Leave (..),
+    Unleavable (..),
     LevelSent (..),
   )
 where
@@ -97,15 +98,16 @@ data Ending
 
 -- | What 'IDM.Navigator.Web.Level.enterInstaller' came to.
 data Entry
-  = -- | nothing was sent
-    AlreadyInstaller
+  = -- | nothing was sent: the level is Installer already
+    EntryAtInstaller
   | -- | a level neither customer nor installer. Nothing was sent: what the code
     -- does there is unknown.
     EntryDeclined OtherLevel
   | EntrySent LevelSent
   deriving (Show, Eq)
 
--- | What 'IDM.Navigator.Web.Level.renewInstaller' came to.
+-- | What 'IDM.Navigator.Web.Level.renewInstaller' came to: the code sent
+-- again at installer level, which never leaves the level.
 data Renewal
   = -- | nothing was sent: the level fell back before the renewal
     RenewalAtCustomer
@@ -116,15 +118,21 @@ data Renewal
   deriving (Show, Eq)
 
 -- | What 'IDM.Navigator.Web.Level.leaveInstaller' came to.
-data Exit
-  = -- | nothing was sent
-    AlreadyCustomer
-  | -- | a level neither customer nor installer. Nothing was sent: what
-    -- acknowledging the notice does there is unknown.
-    ExitDeclined OtherLevel
-  | -- | Installer without the notice that would close it. Nothing was sent.
+data Leave
+  = -- | nothing was sent: the level is Customer already
+    LeaveAtCustomer
+  | -- | nothing was sent
+    LeaveDeclined Unleavable
+  | LeaveSent LevelSent
+  deriving (Show, Eq)
+
+-- | Why a leave sent nothing at a level other than Customer.
+data Unleavable
+  = -- | a level neither customer nor installer: what acknowledging the
+    -- notice does there is unknown
+    UnleavableAt OtherLevel
+  | -- | Installer without the notice that would close it
     NoNotice
-  | ExitSent LevelSent
   deriving (Show, Eq)
 
 -- | A request to change the level that went out, or may have, with the

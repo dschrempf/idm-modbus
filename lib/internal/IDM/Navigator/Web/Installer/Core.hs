@@ -8,8 +8,10 @@
 --
 -- The decisions of "IDM.Navigator.Web.Installer": what a round does after it
 -- read the level, what a try came to, where the hold stands after it, and
--- whether an entry of the hold may still take, which the leave on exit waits
--- for.
+-- whether a code of the hold may still take, which the leave on exit waits
+-- for. A try sends the code of the installer level: an entry, from customer
+-- level, or a renewal, at installer level, which never leaves the level.
+-- Either starts the sixty minutes anew where it takes.
 -- They have no IO, so that the test suite reaches them. The package
 -- re-exports 'Untaken', which a change of level carries, 'Tries' and the
 -- hold's timings but 'periodFits', and nothing else of them.
@@ -39,7 +41,7 @@ module IDM.Navigator.Web.Installer.Core
     renewAfter,
     renewalMargin,
     periodFits,
-    entryGap,
+    tryGap,
     maxTries,
   )
 where
@@ -53,17 +55,18 @@ import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel,
 data Writability = CanWrite | CannotWrite
   deriving (Show, Eq)
 
--- | Tries in a row that did not take. An entry that takes resets them.
+-- | Tries in a row that did not take. A try that takes resets them.
 newtype Tries = Tries Int
   deriving (Show, Eq, Ord)
 
 -- | What the hold last did about the level, and when.
 data Since t
-  = -- | nothing yet, the level fell back, or a try sent nothing: an entry
-    -- is due, or at installer level a renewal, whoever entered it
-    Unentered
-  | -- | an entry took
-    Entered t
+  = -- | when the level's sixty minutes began is not known: nothing yet,
+    -- the level fell back, or a try sent nothing. An entry is due, or at
+    -- installer level, whoever entered it, a renewal.
+    Unknown
+  | -- | a try took, and the sixty minutes began
+    Taken t
   | -- | a try went out, or may have, and did not take
     Tried t
   deriving (Show, Eq, Functor)
@@ -83,7 +86,7 @@ data Holding t = Holding
     holdingSince :: Since t,
     -- | kept beside what the hold did last, so that a session that gives no
     -- 'IDM.Navigator.Web.Session.Writable' for a while costs the hold none
-    -- of what it knows of its own entry
+    -- of what it knows of its own code
     holdingBar :: Bar
   }
   deriving (Show, Eq, Functor)
@@ -99,15 +102,15 @@ lifted writability h = case writability of
 -- | What the hold does in a round, after reading the level.
 data Decision
   = -- | send nothing
-    Hold
+    Wait
   | -- | try an entry
-    Try
-  | -- | send the code again at installer level, which restarts the sixty
-    -- minutes: 'renewAfter' from the hold's entry, and at once at an
-    -- installer level the hold did not see its entry take to, whoever
-    -- entered it, so that it knows when the sixty minutes began
+    Enter
+  | -- | try a renewal, which never leaves the level and restarts the sixty
+    -- minutes: 'renewAfter' from the hold's last try that took, and at once
+    -- at an installer level the hold did not see a try of its own take to,
+    -- whoever entered it, so that it knows when the sixty minutes began
     Renew
-  | -- | the level is not Installer where an entry took; the next round tries
+  | -- | the level is not Installer where a try took; the next round tries
     FellBack
   | -- | 'maxTries' tries in a row did not take; try no more
     GiveUp
@@ -119,7 +122,7 @@ data Decision
 -- | The decision for a round. From 'maxTries' tries on, it is 'GiveUp'
 -- whatever else holds, so a hold that has given up tries nothing again.
 -- Without a 'IDM.Navigator.Web.Session.Writable' it sends nothing, but it
--- sees its entry fall back, which needs no write.
+-- sees its level fall back, which needs no write.
 decide ::
   Writability ->
   -- | the level the round read, if it did
@@ -130,26 +133,26 @@ decide ::
 decide writability level (Holding tries since bar)
   | tries >= maxTries = GiveUp
   | otherwise = case (writability, level, since) of
-      (_, Just l, Entered _) | l /= Installer -> FellBack
+      (_, Just l, Taken _) | l /= Installer -> FellBack
       (CannotWrite, _, _)
-        | bar == Barred -> Hold
+        | bar == Barred -> Wait
         | otherwise -> Unwritable
       (CanWrite, l, s) -> writing l s
   where
     writing l s = case (l, s) of
-      (Nothing, _) -> Hold
-      (Just Installer, Entered t)
+      (Nothing, _) -> Wait
+      (Just Installer, Taken t)
         | t >= renewAfter -> Renew
-        | otherwise -> Hold
+        | otherwise -> Wait
       -- when the sixty minutes began is not known
       (Just Installer, _) -> Renew
-      (Just _, Entered _) -> FellBack
+      (Just _, Taken _) -> FellBack
       (Just _, Tried t) -> after t
-      (Just _, Unentered) -> Try
-    after t = if t >= entryGap then Try else Hold
+      (Just _, Unknown) -> Enter
+    after t = if t >= tryGap then Enter else Wait
 
 -- | When the next round is due: at the latest instant given, sooner where a
--- renewal, or a try after 'entryGap', comes due after the round and before
+-- renewal, or a try after 'tryGap', comes due after the round and before
 -- that instant. One due by the round's own instant the round has decided on,
 -- having read the level after it: where it could not act on it, without a
 -- session, with the level unread, or on a session that gives no
@@ -163,9 +166,9 @@ nextDue ::
   Holding NominalDiffTime ->
   NominalDiffTime
 nextDue began latest (Holding _ since _) = case since of
-  Entered t -> sooner (t + renewAfter)
-  Tried t -> sooner (t + entryGap)
-  Unentered -> latest
+  Taken t -> sooner (t + renewAfter)
+  Tried t -> sooner (t + tryGap)
+  Unknown -> latest
   where
     sooner i = if i > began then min latest i else latest
 
@@ -177,18 +180,18 @@ data Attempt
   | -- | Installer already, though the round read another level; nothing was
     -- sent. An earlier try that went out, or may have, took late, or someone
     -- else entered the level; the next round renews it.
-    Preempted
+    FoundInstaller
   deriving (Show, Eq)
 
 -- | Why a try did not take.
 data Untaken
-  = -- | the entry answered, and the controller reported this level after it
+  = -- | the code answered, and the controller reported this level after it
     AnsweredAt UserLevel
   | -- | a level neither customer nor installer; nothing was sent
     Declined OtherLevel
-  | -- | nothing was sent: the level could not be read before the entry
+  | -- | nothing was sent: the level could not be read before the code
     FailedWith Failure
-  | -- | the entry went out, or may have, and the level could not be read
+  | -- | the code went out, or may have, and the level could not be read
     -- after it
     UnreadAfter Failure
   deriving (Show, Eq)
@@ -198,7 +201,7 @@ attempt :: Either Failure Entry -> Attempt
 attempt r = case r of
   Right (EntrySent sent) -> sentAttempt sent
   Right (EntryDeclined o) -> Untaken (Declined o)
-  Right AlreadyInstaller -> Preempted
+  Right EntryAtInstaller -> FoundInstaller
   Left e -> Untaken (FailedWith e)
 
 -- | What a code that went out, or may have, came to.
@@ -210,7 +213,7 @@ sentAttempt sent = case sentAfter sent of
 
 -- | What a renewal came to.
 data RenewalAttempt
-  = -- | a try, as an entry is one: it took, or did not
+  = -- | what came of it, as of an entry: it took, or did not
     RenewalTried Attempt
   | -- | the level fell back before the renewal; nothing was sent
     RenewalFoundCustomer
@@ -228,9 +231,9 @@ renewalAttempt r = case r of
   Left e -> RenewalUnsent e
 
 -- | Where the hold stands after a try. A try that sent nothing counts, but
--- leaves no entry that may take late. One that found the level at installer
+-- leaves no code that may take late. One that found the level at installer
 -- level leaves the hold as it stood after a try that may still take, and
--- 'Unentered' otherwise; the next round renews the level either way.
+-- 'Unknown' otherwise; the next round renews the level either way.
 afterTry ::
   -- | when the try began
   t ->
@@ -239,33 +242,33 @@ afterTry ::
   Attempt ->
   Holding t
 afterTry t h@(Holding (Tries n) since _) a = case a of
-  Took -> h {holdingTries = Tries 0, holdingSince = Entered t}
-  Untaken (FailedWith _) -> failed Unentered
-  Untaken (Declined _) -> failed Unentered
+  Took -> h {holdingTries = Tries 0, holdingSince = Taken t}
+  Untaken (FailedWith _) -> failed Unknown
+  Untaken (Declined _) -> failed Unknown
   Untaken _ -> failed (Tried t)
-  Preempted -> case since of
+  FoundInstaller -> case since of
     Tried _ -> h
-    _ -> h {holdingSince = Unentered}
+    _ -> h {holdingSince = Unknown}
   where
     failed s = h {holdingTries = Tries (n + 1), holdingSince = s}
 
--- | Whether an entry of the hold may still take, so that the leave on exit,
+-- | Whether a code of the hold may still take, so that the leave on exit,
 -- finding customer level, reads the level again before it gives up.
 data Pending
-  = -- | none: the hold sent none, its entry took, or it saw the level fall
+  = -- | none: the hold sent none, its last code took, or it saw the level fall
     -- back since
     NonePending
-  | -- | an entry of the hold went out, or may have, and the level did not
+  | -- | a code of the hold went out, or may have, and the level did not
     -- read at installer level after it. The hold counts an entry as one from
     -- before it is sent.
-    EntryPending
+    CodePending
   deriving (Show, Eq)
 
--- | Whether an entry may still take after a try. An entry that answered but
+-- | Whether a code may still take after a try. A code that answered but
 -- left the level at customer level may still take, and one whose level was
--- not read after it may have gone out. An entry that failed before it was
+-- not read after it may have gone out. A try that failed before it was
 -- sent leaves none: the round's read found the level not at installer level,
--- 'entryGap' or more after the hold's last entry. One that found the level at
+-- 'tryGap' or more after the hold's last try. One that found the level at
 -- installer level leaves it as it was.
 pendingAfter ::
   -- | before the try
@@ -274,14 +277,14 @@ pendingAfter ::
   Pending
 pendingAfter before a = case a of
   Took -> NonePending
-  Untaken (AnsweredAt _) -> EntryPending
-  Untaken (UnreadAfter _) -> EntryPending
+  Untaken (AnsweredAt _) -> CodePending
+  Untaken (UnreadAfter _) -> CodePending
   -- nothing was sent
   Untaken (FailedWith _) -> NonePending
   Untaken (Declined _) -> NonePending
-  Preempted -> before
+  FoundInstaller -> before
 
--- | The time from an entry, or a renewal, to the next renewal,
+-- | The time from a try that took, an entry or a renewal, to the next renewal,
 -- 'renewalMargin' short of the sixty minutes the controller grants from
 -- either (@doc/verification/2026-11-09-heating-run-as-on-1574.md@,
 -- @doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@).
@@ -290,12 +293,12 @@ renewAfter = 60 * 60 - renewalMargin
 
 -- | The time from a renewal's due time to the end of the level: room for a
 -- round's period, the renewal's own wait for the hour to turn, and a try
--- that did not take, 'entryGap' before the next.
+-- that did not take, 'tryGap' before the next.
 renewalMargin :: NominalDiffTime
 renewalMargin = 5 * 60
 
 -- | Whether a hold whose rounds start the time given apart renews in
--- time: the round that leaves the level must fall within 'renewalMargin'.
+-- time: a round must fall within 'renewalMargin' of the level's end.
 -- With a longer period the level ends before the hold renews it, and the
 -- pages of the installer level are refused until a round enters it again.
 -- 'IDM.Navigator.Web.Installer.holdPeriod' fits.
@@ -307,12 +310,12 @@ periodFits period = period < renewalMargin
 -- left the level at customer level; sent again 20 s later it took
 -- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@). 30 s
 -- leave a margin.
-entryGap :: NominalDiffTime
-entryGap = 30
+tryGap :: NominalDiffTime
+tryGap = 30
 
--- | Tries in a row before the hold gives up. Repeated wrong entries block
+-- | Tries in a row before the hold gives up. Repeated wrong codes block
 -- the code input for a while, @N2_USERLEVELINPUTBLOCKED@, as
--- Xerolux/idm-heatpump-hass reports, untested here; an entry that did not
+-- Xerolux/idm-heatpump-hass reports, untested here; a try that did not
 -- take may count as one. On 2026-11-10 the second try took
 -- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@), so three
 -- leave one spare.

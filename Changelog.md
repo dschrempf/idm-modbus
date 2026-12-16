@@ -357,21 +357,23 @@ Nothing has been released yet; this is the package as it stands.
   web interface sends them: `enterInstaller`, with the code spelled from the
   controller's clock, from customer level only and never so close to the hour
   that it could arrive in the next one; `renewInstaller`, the same code from
-  installer level only, which restarts the controller's sixty minutes; and
+  installer level only, which never leaves the level and restarts the
+  controller's sixty minutes; and
   `leaveInstaller`, which acknowledges the notice `N2_USERLEVELACTIVE`, from
   installer level only. `enterOnce` and `renewOnce` are the entry and the
   renewal without their wait for the hour, `HourTurnsIn` of an `HourStep`
   where it would be due, and `enterAfterTheHour` and `renewAfterTheHour` the
   two once the hour has turned. At a level neither customer nor installer each
-  sends nothing, `EntryDeclined`, `RenewalDeclined` and `ExitDeclined` with
-  the `OtherLevel`; where the level is not the one it goes from, each sends
-  nothing either, `AlreadyInstaller`, `RenewalAtCustomer` and
-  `AlreadyCustomer`. A `Left` says that nothing was sent; once the request is
+  sends nothing, `EntryDeclined` and `RenewalDeclined` with the
+  `OtherLevel`, and `LeaveDeclined` with an `Unleavable`, `UnleavableAt`,
+  which a leave at installer level without the notice is too, `NoNotice`;
+  where the level is not the one it goes from, each sends nothing either,
+  `EntryAtInstaller`, `RenewalAtCustomer` and `LeaveAtCustomer`. A `Left` says that nothing was sent; once the request is
   tried, the result is a `LevelSent`, whose `sentAfter` is the level read
   after it or why it was not, and whose `sentResponses` are what arrived or
   the failure that ended the session. `settleTime` is how long each listens
   before it reads the level again. The controller ends the level sixty minutes
-  after the last entry.
+  after the last entry or renewal.
 - `IDM.Navigator.Web.Clock`, setting the controller's clock to the host's
   local time, with the `setting`/`save` of `N2_SETDATETIME` the web
   interface sends, the local time with a literal `Z`, sent at the whole
@@ -381,11 +383,11 @@ Nothing has been released yet; this is the package as it stands.
   otherwise sends nothing, `ClockWithin` or `ClockBeyond` with the
   `Offset`; `Forced` writes whatever the offset. At a level neither customer
   nor installer level it sends nothing, `ClockDeclined`. It does not write where
-  either clock is within the margin of the hour an entry keeps, or where
+  either clock is within the margin of the hour an entry or a renewal keeps, or where
   the two stand in different hours, since the code of the installer level
   is spelled from the controller's clock: it waits for the hour instead,
   `hourWait`, and `setClockOnce` and `setClockAfterTheHour` are its two
-  steps, as for an entry. A `Left` says that nothing was sent; once the
+  steps, as for an entry or a renewal. A `Left` says that nothing was sent; once the
   write is tried, the result is a `ClockSent`, with the offset before, the
   time sent, the answer, and the offset read after or why it was not.
   `readOffset` reads the offset alone, on any session, as a `ClockRead`,
@@ -394,11 +396,11 @@ Nothing has been released yet; this is the package as it stands.
   reads. `withInstaller LOCK LINK REPORT ACTION` takes the host's lock of
   the installer level shared, waiting while another holder leaves the level
   (`WaitingForLeave`), reads the level, and runs the action while a thread of
-  its own holds the level through the web link: it enters it, renews it, by
-  an entry at installer level, `renewInstaller`, which never leaves it, 55
-  minutes from each entry and at once where it finds the level open without
-  an entry of its own that took, whoever entered it, enters again where it
-  fell back, and reads on at customer level after three entries in a row that
+  its own holds the level through the web link: it enters it, renews it,
+  `renewInstaller`, which never leaves it, 55 minutes from each entry or
+  renewal and at once where it finds the level open without an entry or a
+  renewal of its own that took, whoever entered it, enters again where it
+  fell back, and reads on at customer level after three tries in a row that
   did not take. It reads the level every `holdPeriod`, 30 s, and when a
   renewal or a try comes due; where a round could not act on one, without a
   session or without a `Writable`, the next decides again a period later. A
@@ -407,19 +409,22 @@ Nothing has been released yet; this is the package as it stands.
   waiting: where another holder on the host holds it, it sends nothing and
   says so, `ExitNotLeft LeaveToOthers`; otherwise it leaves the level, holding
   the lock until it is done, on a new session where the link's fails, and
-  after an entry it did not see take, reads customer level again a second
-  later before it gives up the leave. On a session that gives no `Writable`
-  it sends nothing and says so once, and renews its entry once a session
-  gives one again. Where it cannot begin, at another level, on other
+  after an entry or a renewal it did not see take, reads customer level again
+  a second later before it gives up the leave. On a session that gives no
+  `Writable` it sends nothing and says so once, and renews the level once a
+  session gives one again. Where it cannot begin, at another level, on other
   software, or without a session, it runs nothing, and `NotHeld` says why,
-  `HeldAt` with the `OtherLevel` at another level, `HeldNotOpened` with the
-  link's failure where no session opened. What it does is a `HoldEvent` handed
+  `UnheldAt` with the `OtherLevel` at another level, `UnheldNotOpened` with the
+  link's failure where no session opened. A leave on exit that left nothing
+  says why, a `NotLeft`: `LeaveSkipped` without a session on the table's
+  software, as `RenewalSkipped` for a renewal, and `Unleavable` where the
+  leave declined. What it does is a `HoldEvent` handed
   to a callback, a `LevelChanged`, with the view of the session the change
   went out on, for each line of a webwatch, and a try that did not take says
   why, an `Untaken`; what the link did with its session for the hold is a
   `LinkDid`, as in a round; a renewal that sent nothing is a `RenewalNotSent`,
   which says why, and the next round decides again. Its timings are exported:
-  `renewAfter`, `renewalMargin`, `entryGap` and `maxTries`. Its decisions have
+  `renewAfter`, `renewalMargin`, `tryGap` and `maxTries`. Its decisions have
   no IO and are in a private sublibrary, which the test suite reaches, and
   `withInstallerOn` runs it on any `HoldRequests`, the lock's two requests a
   `HoldLock` among them, for the test suite.
@@ -463,13 +468,14 @@ Nothing has been released yet; this is the package as it stands.
   the settings. `--reason` asks the
   `system` overview first in every round. `--installer` holds the level for
   the watch with `withInstaller`, on the watch's web link: it reads the level
-  every 30 s, whatever the period, enters it, renews it 55 minutes from each entry by an
-  entry at installer level, and at once where it finds it open, enters again
-  where it fell back, reads on at customer level after three entries in a
-  row that did not take, and leaves it on every exit, SIGINT, SIGTERM and
+  every 30 s, whatever the period, enters it, renews it 55 minutes from each
+  entry or renewal by sending the code again at installer level, which never
+  leaves the level, and at once where it finds it open, enters again where it
+  fell back, reads on at customer level after three tries in a row that did
+  not take, and leaves it on every exit, SIGINT, SIGTERM and
   SIGHUP included, where no other holder on the host holds the lock of the
-  installer level, which needs `$XDG_RUNTIME_DIR`. After an entry it did
-  not see take, it reads customer level again a second later before it gives
+  installer level, which needs `$XDG_RUNTIME_DIR`. After an entry or a
+  renewal it did not see take, it reads customer level again a second later before it gives
   up the leave. Each change of level is a line of the webwatch. The watch asks
   through a web link and `IDM.Navigator.Web.Rounds`, and stamps a line with
   the time the link sent its request. A `SETTING` is a whole number, 0 or

@@ -233,9 +233,10 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   level and of the clock need.
 - `IDM.Navigator.Web.Level` — the writes: entering the installer level,
   with a code spelled from the controller's clock, from customer level only,
-  renewing it with the same code from installer level only, and leaving it. The
+  renewing it with the same code from installer level only, which never
+  leaves the level, and leaving it. The
   level is the controller's, not the connection's, and the controller ends
-  it too, sixty minutes from the last entry; anyone else, at the display or
+  it too, sixty minutes from the last entry or renewal; anyone else, at the display or
   remotely, may change it sooner (`doc/web-backend.md`).
 - `IDM.Navigator.Web.Clock` — the other write: setting the controller's
   clock to the host's local time, at customer or installer level, only where a
@@ -258,10 +259,10 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   round stops at a query that found no session, as a Modbus round does, but
   goes on after a loss.
 - `IDM.Navigator.Web.Installer` — holding the installer level while a program
-  reads: `withInstaller` enters it, renews it by an entry at installer
-  level, which never leaves it, 55 minutes from each entry and at once where
-  it finds it open, enters again where it fell back, and reads on at
-  customer level after three entries that did not take, in a thread of its own
+  reads: `withInstaller` enters it, renews it, which never leaves it, 55
+  minutes from each entry or renewal and at once where it finds it open,
+  enters again where it fell back, and reads on at customer level after
+  three tries that did not take, in a thread of its own
   through the web link, and leaves it on every exit where it is the last
   holder on the host. Its decisions have no IO and are
   `IDM.Navigator.Web.Installer.Core`, in the

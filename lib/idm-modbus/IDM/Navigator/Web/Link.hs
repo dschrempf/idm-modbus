@@ -71,7 +71,7 @@ import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web (Query (..), Status, status)
 import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
-import IDM.Navigator.Web.Level (Entry, Exit, HourStep (..), Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
+import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
@@ -95,7 +95,7 @@ data Writes m = Writes
     -- | 'Level.renewAfterTheHour'
     writeRenewalAfterTheHour :: m (Either Failure Renewal),
     -- | 'Level.leaveInstaller'
-    writeLeave :: m (Either Failure Exit),
+    writeLeave :: m (Either Failure Leave),
     -- | 'setClockOnce'
     writeClockOnce :: Force -> m (Either Failure (HourStep ClockSetting)),
     -- | 'setClockAfterTheHour'
@@ -232,7 +232,7 @@ hourCall link once afterTheHour = do
 
 -- | 'Level.leaveInstaller' through the link, where the session runs the
 -- software the table describes.
-leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Exit))
+leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Leave))
 leaveInstaller link = writeCall link writeLeave
 
 writeCall :: LinkOn s v -> (Writes IO -> IO a) -> IO (WebReply v a)

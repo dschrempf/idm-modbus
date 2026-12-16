@@ -9,10 +9,11 @@
 -- 'withInstaller' holds the installer level while an action runs, so that the
 -- pages of that level answer, and leaves it on exit where it is the last
 -- holder on the host. The controller ends the level sixty minutes from the
--- last entry, however often it was read meanwhile, and an entry sent at
--- installer level restarts them
+-- last entry or renewal, however often it was read meanwhile: a renewal sends
+-- the code again at installer level, which never leaves the level and
+-- restarts the sixty minutes
 -- (@doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@),
--- so the hold sends one before then.
+-- so the hold renews before then.
 --
 -- The level is the controller's, and a leave ends it for every session, so
 -- the holders on a host share a lock, "IDM.Navigator.Web.Lock": each holds it
@@ -52,7 +53,7 @@ module IDM.Navigator.Web.Installer
     holdPeriod,
     renewAfter,
     renewalMargin,
-    entryGap,
+    tryGap,
     Tries (..),
     maxTries,
   )
@@ -67,7 +68,7 @@ import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web (OtherLevel, Status (..), UserLevel (..))
 import IDM.Navigator.Web.Installer.Core
-import IDM.Navigator.Web.Level (Entry (..), Exit (..), LevelSent (..), Renewal, settleTime)
+import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal, Unleavable, settleTime)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), closeLink, enterInstaller, leaveInstaller, renewInstaller)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Lock (HoldLock (..), InstallerLock, SharedExclusive (..), fileLock)
@@ -82,7 +83,7 @@ data HoldRequests m v e = HoldRequests
     -- | 'Link.renewInstaller'
     holdRenew :: m (Reply v Failure e (Either Failure Renewal)),
     -- | 'Link.leaveInstaller'
-    holdLeave :: m (Reply v Failure e (Either Failure Exit)),
+    holdLeave :: m (Reply v Failure e (Either Failure Leave)),
     -- | whether the level may be changed on a session of the view
     holdWritable :: v -> Bool,
     -- | let go of the session held, so that the next request opens another
@@ -137,8 +138,9 @@ type HoldEvent = HoldEventOn SessionView Ending
 -- names it.
 data Change
   = LevelEntered
-  | -- | a renewal took: 'renewAfter' from the hold's entry, or at an
-    -- installer level the hold found standing
+  | -- | a renewal took, which never left the level: 'renewAfter' from the
+    -- hold's last entry or renewal, or at an installer level the hold found
+    -- standing
     LevelRenewed
   | -- | Customer, or another level, where Installer was entered
     LevelFellBack
@@ -168,11 +170,9 @@ data NotLeft v
     LeaveToOthers
   | -- | nothing was sent: no session, or one on other software than the
     -- table describes
-    LeaveUnsent (SkipReason v)
-  | -- | a level neither customer nor installer; nothing was sent
-    LeaveDeclined OtherLevel
-  | -- | Installer without the notice that would close it; nothing was sent
-    LeaveWithoutNotice
+    LeaveSkipped (SkipReason v)
+  | -- | nothing was sent, at a level other than Customer
+    Unleavable Unleavable
   | -- | nothing was sent: the level, or the notices, could not be read
     -- before the leave
     LeaveFailed Failure
@@ -186,19 +186,19 @@ data NotLeft v
 -- | Why 'withInstaller' did not run its action. Nothing was sent.
 data NotHeld v
   = -- | no session could be opened, and the link said why
-    HeldNotOpened Failure
+    UnheldNotOpened Failure
   | -- | no session, and the reply named no failure to open one
-    HeldNoSession
+    UnheldNoSession
   | -- | the level could not be read
-    HeldUnread Failure
+    UnheldUnread Failure
   | -- | the session runs other software than the table describes
-    HeldUnwritable v
+    UnheldUnwritable v
   | -- | a level neither customer nor installer
-    HeldAt OtherLevel
+    UnheldAt OtherLevel
   deriving (Show, Eq)
 
 -- | The time between two reads of the level, where nothing is due sooner:
--- a level that fell back is entered again within it, once 'entryGap' has
+-- a level that fell back is entered again within it, once 'tryGap' has
 -- passed.
 holdPeriod :: NominalDiffTime
 holdPeriod = 30
@@ -230,11 +230,11 @@ withInstaller lock link = withInstallerOn (holdRequestsOn (fileLock lock) (isRig
 -- by 'LeaveToOthers', and otherwise it leaves the level, holding the lock
 -- exclusive until it is done, on the link's session, or, where that fails, on
 -- a new one. Only the installer level is left: at customer level, or at
--- another level, nothing is sent. After an entry that did not read at
--- installer level, the level is read again once 'settleTime' has passed,
--- since the controller may not have applied the entry yet. Two holders that
--- exit at once may both find the other's lock and leave nothing; the
--- controller ends the level sixty minutes after its last entry. The leave
+-- another level, nothing is sent. After an entry or a renewal that did not
+-- read at installer level, the level is read again once 'settleTime' has
+-- passed, since the controller may not have applied the code yet. Two holders
+-- that exit at once may both find the other's lock and leave nothing; the
+-- controller ends the level sixty minutes after its last entry or renewal. The leave
 -- runs under the ordinary mask, as in
 -- 'Control.Exception.finally', so that the timeouts of its requests still
 -- work: a program that wants no second signal to cut it short ignores signals
@@ -251,7 +251,7 @@ withInstallerOn rq report action = mask $ \restore -> do
       pending <- newIORef NonePending
       r <-
         try . restore $
-          Async.withAsync (holdLoop rq report pending (Holding (Tries 0) Unentered Unbarred)) $ \h ->
+          Async.withAsync (holdLoop rq report pending (Holding (Tries 0) Unknown Unbarred)) $ \h ->
             Async.link h >> action
       exitHold rq report pending unshare
       either (throwIO :: SomeException -> IO b) (pure . Right) r
@@ -287,15 +287,15 @@ begin rq report = do
   reply <- holdStatus rq
   linked report reply
   case replyResult reply of
-    Left _ -> pure (Left (maybe HeldNoSession HeldNotOpened (lastFailure reply)))
+    Left _ -> pure (Left (maybe UnheldNoSession UnheldNotOpened (lastFailure reply)))
     Right x -> do
       dropped report x
       pure $ case exchangeResult x of
-        Left e -> Left (HeldUnread e)
+        Left e -> Left (UnheldUnread e)
         Right st
-          | not (holdWritable rq (exchangeSession x)) -> Left (HeldUnwritable (exchangeSession x))
+          | not (holdWritable rq (exchangeSession x)) -> Left (UnheldUnwritable (exchangeSession x))
           | otherwise -> case statusUserLevel st of
-              OtherLevel o -> Left (HeldAt o)
+              OtherLevel o -> Left (UnheldAt o)
               _ -> Right ()
 
 -- | Why the link last failed to open a session in a call, if it did.
@@ -318,7 +318,7 @@ holdLoop rq report pending h0 = holdClock rq >>= go h0
           go h' (max after (nextDue due (due + holdPeriod) h'))
 
 -- | Read the level and act on it, where the hold stands at instants on the
--- monotonic clock, and keep for the leave on exit whether an entry may still
+-- monotonic clock, and keep for the leave on exit whether a code may still
 -- take. 'Nothing' once the hold has given up.
 holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> Holding NominalDiffTime -> IO (Maybe (Holding NominalDiffTime))
 holdRound rq report pending h = do
@@ -349,18 +349,18 @@ holdAct ::
   IO (Maybe (Holding NominalDiffTime))
 holdAct rq report pending h decision noted =
   case decision of
-    Hold -> pure (Just h)
+    Wait -> pure (Just h)
     Unwritable -> Just h {holdingBar = Barred} <$ noted LevelNotWritable
     GiveUp -> Nothing <$ noted LevelGaveUp
-    FellBack -> Just h {holdingSince = Unentered} <$ (writeIORef pending NonePending >> noted LevelFellBack)
-    Try -> Just <$> entry
+    FellBack -> Just h {holdingSince = Unknown} <$ (writeIORef pending NonePending >> noted LevelFellBack)
+    Enter -> Just <$> entry
     Renew -> Just <$> renewal
   where
     entry = do
       started <- holdClock rq
       before <- readIORef pending
       -- an entry interrupted in flight may have gone out
-      writeIORef pending EntryPending
+      writeIORef pending CodePending
       reply <- holdEnter rq
       linked report reply
       case replyResult reply of
@@ -373,7 +373,7 @@ holdAct rq report pending h decision noted =
           case a of
             Took -> report (LevelChanged v LevelEntered (Just Installer))
             Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
-            Preempted -> pure ()
+            FoundInstaller -> pure ()
           dropped report x
           pure (afterTry started h a)
     untakenLevel u = case u of
@@ -396,12 +396,12 @@ holdAct rq report pending h decision noted =
               case a of
                 Took -> report (LevelChanged v LevelRenewed (Just Installer))
                 Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
-                Preempted -> pure ()
+                FoundInstaller -> pure ()
               pure (afterTry started h a)
             RenewalFoundCustomer -> do
               writeIORef pending NonePending
               report (LevelChanged v LevelFellBack (Just Customer))
-              pure h {holdingSince = Unentered}
+              pure h {holdingSince = Unknown}
             RenewalUnsent e -> h <$ report (RenewalNotSent (RenewalUnread e))
           h' <$ dropped report x
 
@@ -421,7 +421,7 @@ leaveAtExit :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pendin
 leaveAtExit rq report pending =
   readIORef pending >>= \case
     NonePending -> void leaving
-    EntryPending ->
+    CodePending ->
       leaving >>= \case
         FoundCustomer -> holdSleep rq settleTime >> void leaving
         _ -> pure ()
@@ -435,20 +435,19 @@ leaveAtExit rq report pending =
       reply <- holdLeave rq
       linked report reply
       case replyResult reply of
-        Left NoSession -> TryAnother <$ notLeft (LeaveUnsent NoSession)
+        Left NoSession -> TryAnother <$ notLeft (LeaveSkipped NoSession)
         -- a session on other software is one whose controller answered
-        Left why@(NotWritableOn _) -> Finished <$ notLeft (LeaveUnsent why)
+        Left why@(NotWritableOn _) -> Finished <$ notLeft (LeaveSkipped why)
         Right x -> do
           r <- case exchangeResult x of
-            Right (ExitSent sent) -> case sentAfter sent of
+            Right (LeaveSent sent) -> case sentAfter sent of
               Right after -> do
                 report (LevelChanged (exchangeSession x) LevelLeft (Just after))
                 unless (after == Customer) (notLeft (LeaveUnchanged after))
                 pure Finished
               -- the level is not known: another session reads it
               Left e -> TryAnother <$ notLeft (LeaveUnreadAfter e)
-            Right AlreadyCustomer -> pure FoundCustomer
-            Right (ExitDeclined o) -> Finished <$ notLeft (LeaveDeclined o)
-            Right NoNotice -> Finished <$ notLeft LeaveWithoutNotice
+            Right LeaveAtCustomer -> pure FoundCustomer
+            Right (LeaveDeclined u) -> Finished <$ notLeft (Unleavable u)
             Left e -> TryAnother <$ notLeft (LeaveFailed e)
           r <$ dropped report x

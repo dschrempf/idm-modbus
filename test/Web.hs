@@ -28,7 +28,7 @@ import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
 import IDM.Navigator.Web.Installer
-import IDM.Navigator.Web.Level (Entry (..), Exit (..), HourStep (..), LevelSent (..), Renewal (..))
+import IDM.Navigator.Web.Level (Entry (..), HourStep (..), Leave (..), LevelSent (..), Renewal (..), Unleavable (..))
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Lock (SharedExclusive (..))
@@ -322,7 +322,7 @@ entryWaitsUnlocked = do
             WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))),
             WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
             WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
-            WL.writeLeave = pure (Right AlreadyCustomer),
+            WL.writeLeave = pure (Right LeaveAtCustomer),
             WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
             WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
           }
@@ -351,11 +351,11 @@ clockWaitsUnlocked = do
   let written = ClockWithin (Offset 0 1)
       writes =
         WL.Writes
-          { WL.writeEntryOnce = pure (Right (StepDone AlreadyInstaller)),
-            WL.writeEntryAfterTheHour = pure (Right AlreadyInstaller),
+          { WL.writeEntryOnce = pure (Right (StepDone EntryAtInstaller)),
+            WL.writeEntryAfterTheHour = pure (Right EntryAtInstaller),
             WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
             WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
-            WL.writeLeave = pure (Right AlreadyCustomer),
+            WL.writeLeave = pure (Right LeaveAtCustomer),
             WL.writeClockOnce = \force -> said f ("once " <> show force) >> pure (Right (HourTurnsIn 0.3)),
             WL.writeClockAfterTheHour = \force -> said f ("after the hour " <> show force) >> pure (Right written)
           }
@@ -429,7 +429,7 @@ exitGivesUpOnUnreadSoftware = do
           [e | e <- events, notLink e]
           [ LevelChanged 10 LevelEntered (Just Installer),
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
-            ExitNotLeft (LeaveUnsent (NotWritableOn 20))
+            ExitNotLeft (LeaveSkipped (NotWritableOn 20))
           ]
         that "the second session was not opened" (LinkDid (SessionOpened 20) `elem` events)
     )
@@ -447,7 +447,7 @@ exitGivesUpWithoutSession = do
           [e | e <- events, notLink e]
           [ LevelChanged 10 LevelEntered (Just Installer),
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
-            ExitNotLeft (LeaveUnsent NoSession)
+            ExitNotLeft (LeaveSkipped NoSession)
           ]
     )
 
@@ -460,7 +460,7 @@ notOpenedAtBegin = do
   pure
     ( "a hold that finds no session runs nothing, and says why the link opened none",
       do
-        expect r (Left (HeldNotOpened (NotAuthorized Nothing)))
+        expect r (Left (UnheldNotOpened (NotAuthorized Nothing)))
         expect events [LinkDid (SessionNotOpened (NotAuthorized Nothing))]
     )
 
@@ -537,7 +537,7 @@ controllerRequests c =
           Customer
             | ctlTakes c -> onSession (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))) <$ writeIORef (ctlLevel c) Installer
             | otherwise -> pure (onSession (Right (EntrySent (LevelSent Customer (Right Customer) (Right [])))))
-          Installer -> pure (onSession (Right AlreadyInstaller))
+          Installer -> pure (onSession (Right EntryAtInstaller))
           OtherLevel o -> pure (onSession (Right (EntryDeclined o))),
       holdRenew = do
         logged c "renew"
@@ -552,9 +552,9 @@ controllerRequests c =
         logged c "leave"
         before <- readIORef (ctlLevel c)
         case before of
-          Installer -> onSession (Right (ExitSent (LevelSent Installer (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
-          Customer -> pure (onSession (Right AlreadyCustomer))
-          OtherLevel o -> pure (onSession (Right (ExitDeclined o))),
+          Installer -> onSession (Right (LeaveSent (LevelSent Installer (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
+          Customer -> pure (onSession (Right LeaveAtCustomer))
+          OtherLevel o -> pure (onSession (Right (LeaveDeclined (UnleavableAt o)))),
       holdWritable = const True,
       holdReopen = logged c "reopen",
       holdLock = fakeLock (ctlLock c),
@@ -668,8 +668,8 @@ refusedAtOtherSoftware = do
   pure
     ( "the hold runs nothing on other software or at another level, and says why",
       do
-        expect r (Left (HeldUnwritable 1))
-        expect r' (Left (HeldAt otherLevel))
+        expect r (Left (UnheldUnwritable 1))
+        expect r' (Left (UnheldAt otherLevel))
         that "the action ran" (not didRun)
     )
 
@@ -802,7 +802,7 @@ barredForAWhile = do
   asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   cs <- changes c
   pure
-    ( "a hold whose session gives no Writable for a while says so once, and renews its entry once one does again",
+    ( "a hold whose session gives no Writable for a while says so once, and renews the level once one does again",
       do
         expect r (Right ())
         expect asked ["enter", "renew", "leave"]
