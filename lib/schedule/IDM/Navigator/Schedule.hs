@@ -1,3 +1,5 @@
+{-# LANGUAGE DeriveTraversable #-}
+
 -- |
 -- Module      :  IDM.Navigator.Schedule
 -- Description :  A schedule of writes to 74, 88 and 4108
@@ -19,10 +21,16 @@ module IDM.Navigator.Schedule
     Seconds (..),
     duration,
     Finals (..),
+    Phases (..),
+    phaseList,
     Phase (..),
     Surplus (..),
-    Bounds (..),
+    Bounds,
+    bounds,
+    boundMin,
+    boundMax,
     End (..),
+    LastEnd (..),
 
     -- * What a schedule may write
     Range (..),
@@ -33,19 +41,16 @@ module IDM.Navigator.Schedule
   )
 where
 
-import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
+import qualified Data.List.NonEmpty as NE
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period (..))
 
 -- | A schedule is valid as 'IDM.Navigator.Schedule.Parse.parseSchedule' makes
--- it, the only thing that builds one. It holds four rules the types allow
+-- it, the only thing that builds one. It holds two rules the types allow
 -- a schedule to break:
 --
--- * 'AtStop' ends the last phase only: a run ends with it, and
---   @IDM.Navigator.Schedule.Step@ never moves past it, so a phase after one
---   would never run;
--- * an export's 'boundMin' is at most its 'boundMax';
 -- * a phase's 'phaseEvery' is at least 'scheduleRound';
 -- * every 'Seconds' is positive.
 --
@@ -59,9 +64,23 @@ data Schedule = Schedule
     -- itself, 1100 and 4122
     scheduleWatch :: [Register],
     scheduleFinal :: Finals,
-    schedulePhases :: NonEmpty Phase
+    schedulePhases :: Phases
   }
   deriving (Show, Eq)
+
+-- | A schedule's phases, in the file's order. Only the last may end with
+-- the run, 'AtStop': @IDM.Navigator.Schedule.Step@ never moves past such a
+-- phase, so one after it would never run.
+data Phases = Phases
+  { -- | every phase but the last
+    phasesBefore :: [Phase End],
+    phasesLast :: Phase LastEnd
+  }
+  deriving (Show, Eq)
+
+-- | The phases in order, each with its end as the last's may be.
+phaseList :: Phases -> NonEmpty (Phase LastEnd)
+phaseList (Phases before final) = NE.prependList (map (fmap Ends) before) (final :| [])
 
 -- | The period of the rounds.
 roundPeriod :: Schedule -> Period
@@ -87,7 +106,8 @@ data Finals = Finals
   }
   deriving (Show, Eq)
 
-data Phase = Phase
+-- | A phase, ended by an @e@: an 'End', or a 'LastEnd' for the last one.
+data Phase e = Phase
   { -- | what goes to 74
     phaseSurplus :: Surplus,
     -- | the time between writes of 74; the round's where absent
@@ -97,9 +117,9 @@ data Phase = Phase
     phaseTarget :: Maybe Double,
     -- | to 4108 before every write of 74, in kW; absent, 4108 is not written
     phaseLimit :: Maybe Double,
-    phaseEnd :: End
+    phaseEnd :: e
   }
-  deriving (Show, Eq)
+  deriving (Show, Eq, Functor, Foldable, Traversable)
 
 data Surplus
   = -- | the same value every time, in kW
@@ -115,23 +135,42 @@ data Surplus
       }
   deriving (Show, Eq)
 
--- | Bounds of an export, in kW; @min = 0@ alone is evcc's @max(0, ·)@.
-data Bounds = Bounds
-  { boundMin :: Maybe Double,
-    boundMax :: Maybe Double
-  }
+-- | Bounds of an export, in kW, the lower at most the upper; @min = 0@
+-- alone is evcc's @max(0, ·)@. 'bounds' builds them.
+data Bounds = MkBounds (Maybe Double) (Maybe Double)
   deriving (Show, Eq)
 
--- | When a phase ends.
+-- | The bounds from a lower and an upper one, each where given; 'Nothing'
+-- where the lower lies above the upper.
+bounds :: Maybe Double -> Maybe Double -> Maybe Bounds
+bounds lo hi = case (lo, hi) of
+  (Just l, Just h) | not (l <= h) -> Nothing
+  _ -> Just (MkBounds lo hi)
+
+-- | The lower bound, where there is one.
+boundMin :: Bounds -> Maybe Double
+boundMin (MkBounds lo _) = lo
+
+-- | The upper bound, where there is one.
+boundMax :: Bounds -> Maybe Double
+boundMax (MkBounds _ hi) = hi
+
+-- | When a phase ends that is not the last.
 data End
   = -- | in the round the compressor starts, or at once after it has
     AtStart
-  | -- | with the run, when the compressor stops; only the last phase
-    AtStop
   | -- | so long after the run's start
     AfterStart Seconds
   | -- | so long after the phase's first round
     For Seconds
+  deriving (Show, Eq)
+
+-- | When the last phase ends.
+data LastEnd
+  = -- | as any other phase may
+    Ends End
+  | -- | with the run, when the compressor stops
+    AtStop
   deriving (Show, Eq)
 
 -- | The values a schedule may write to a register, in kW, both ends

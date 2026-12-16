@@ -48,7 +48,7 @@ import IDM.Navigator.Web
 import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Write.Core
 import Link (tableView)
-import Support (fakeWaitClock, json, limitOf, refusedConnect, register, rendered, surplusOf, targetOf, zoned)
+import Support (boundsOf, fakeWaitClock, json, limitOf, refusedConnect, register, rendered, surplusOf, targetOf, zoned)
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
 
@@ -557,8 +557,8 @@ logChecks = do
       entry = Log.driveEntry (const version) (const True)
       event e = either (Left . ("a watch line, not an entry: " <>) . rendered . watchLine) Right (entry e)
       writeOf c o = event (Wrote c o)
-      phase0 = Phase (Constant 2.0) Nothing (Just 0.0) Nothing AtStart
-      phase1 = Phase (Export 2.0 (Bounds (Just (-0.1)) (Just 0.1))) Nothing Nothing Nothing AtStop
+      phase0 = Phase (Constant 2.0) Nothing (Just 0.0) Nothing (Ends AtStart)
+      phase1 = Phase (Export 2.0 (boundsOf (Just (-0.1)) (Just 0.1))) Nothing Nothing Nothing AtStop
       readOf = Asked (register 74) (ML.SentAt (zoned (t' "00:01.000")) 0) (Just (FakeSession 1, sampleOf tableView (register 74) (Right (B.pack [0, 0, 0xbf, 0]))))
       -- the line of an event at a time, its fields given as the JSON they are
       -- written as

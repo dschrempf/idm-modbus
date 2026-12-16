@@ -12,6 +12,7 @@ import Check (Check, expect, inCase, that, timedOut)
 import qualified Check
 import Control.Exception (IOException, try)
 import qualified Data.Aeson.Key as K
+import qualified Data.Aeson.Types as A
 import qualified Data.ByteString as B
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import qualified Data.List.NonEmpty as NE
@@ -30,7 +31,7 @@ import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Write (Confirmation (..), Outcome (Failed, Sent))
 import qualified IDM.Navigator.Write as Write
-import Support (decodeRaw, limitOf, rendered, surplusOf, targetOf)
+import Support (boundsOf, decodeRaw, json, limitOf, rendered, surplusOf, targetOf)
 import System.Directory (getTemporaryDirectory, listDirectory, removeDirectoryRecursive)
 import System.FilePath (takeExtension, (</>))
 import System.Posix.Files (accessModes, fileExist, fileMode, getFileStatus, intersectFileModes, ownerReadMode, ownerWriteMode, unionFileModes)
@@ -194,6 +195,16 @@ stepChecks =
                 withPhases [stop, ["surplus = 2.0", "for = 60"]]
               ]
     ),
+    ( "an export's bounds hold only with min at most max, in a file and in a drive log's phase line alike",
+      do
+        expect (bounds (Just 0.2) (Just 0.1)) Nothing
+        expect (fmap (\b -> (boundMin b, boundMax b)) (bounds (Just 0.1) (Just 0.1))) (Just (Just 0.1, Just 0.1))
+        expect (fmap (\b -> (boundMin b, boundMax b)) (bounds Nothing (Just (-1)))) (Just (Nothing, Just (-1)))
+        expect (A.parseMaybe Log.parsePhase (json "{\"pv\": 2.0, \"min\": 0.2, \"max\": 0.1, \"until\": \"stop\"}")) Nothing
+        expect
+          (A.parseMaybe Log.parsePhase (json "{\"pv\": 2.0, \"min\": 0.1, \"max\": 0.2, \"for\": 60}"))
+          (Just (Phase (Export 2 (boundsOf (Just 0.1) (Just 0.2))) Nothing Nothing Nothing (Ends (For (Seconds 60)))))
+    ),
     ( "phases steered in begin in the next round, numbered on, in place of the current and the later ones",
       let ps = [["surplus = 1.0", "target = 0.5", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]]
           rs =
@@ -248,8 +259,8 @@ stepChecks =
     ( "the phases steered in keep a file's rules, and come as a document of the key phase alone",
       let steered t = parseSteer (Seconds 10) (T.pack t)
        in do
-            expect (steered "phase = [{surplus = 1.0, until = \"stop\"}]") (Right (NE.singleton (Phase (Constant 1) Nothing Nothing Nothing AtStop)))
-            expect (fmap NE.length (steered "[[phase]]\nsurplus = 1.0\nfor = 60\n[[phase]]\npv = 2.0\nuntil = \"stop\"\n")) (Right 2)
+            expect (steered "phase = [{surplus = 1.0, until = \"stop\"}]") (Right (Phases [] (Phase (Constant 1) Nothing Nothing Nothing AtStop)))
+            expect (fmap (NE.length . phaseList) (steered "[[phase]]\nsurplus = 1.0\nfor = 60\n[[phase]]\npv = 2.0\nuntil = \"stop\"\n")) (Right 2)
             mapM_
               (\t -> inCase t (either (const (Right ())) (\x -> Left ("parsed as " <> show x)) (steered t)))
               [ "phase = []",
@@ -289,12 +300,12 @@ phasesWrittenBack = do
   where
     phasesIn (name, text) = case parseSchedule text of
       Left e -> Left (name <> ": " <> show e)
-      Right sch -> mapM_ (again name) (NE.toList (schedulePhases sch))
+      Right sch -> mapM_ (again name) (NE.toList (phaseList (schedulePhases sch)))
     again name p =
       let keys = [K.toString k <> " = " <> rendered v | (k, v) <- Log.phaseKeys p]
        in case parseSchedule (T.pack (withPhases [keys])) of
             Left e -> Left (name <> ": " <> unwords keys <> ": " <> show e)
-            Right sch -> expect (NE.toList (schedulePhases sch)) [p]
+            Right sch -> expect (NE.toList (phaseList (schedulePhases sch))) [p]
 
 -- | The checks of the socket a running drive takes its phases on, through
 -- a socket in a directory of its own, each under a time limit.
@@ -348,7 +359,7 @@ controlChecks = do
       ( "a phase document of the client parses to the phases its arguments state",
         expect
           (parseSteer (Seconds 10) (phaseDocument (NE.fromList [T.pack "surplus = 1.0, for = 60", T.pack "pv = 2.0, min = 0, until = \"stop\""])))
-          (Right (NE.fromList [Phase (Constant 1) Nothing Nothing Nothing (For (Seconds 60)), Phase (Export 2 (Bounds (Just 0) Nothing)) Nothing Nothing Nothing AtStop]))
+          (Right (Phases [Phase (Constant 1) Nothing Nothing Nothing (For (Seconds 60))] (Phase (Export 2 (boundsOf (Just 0) Nothing)) Nothing Nothing Nothing AtStop)))
       )
     ]
 
@@ -424,7 +435,7 @@ schedule :: [[String]] -> Schedule
 schedule ps = either (error . unlines) id (parseSchedule (T.pack (withPhases ps)))
 
 -- | The phases of a schedule of these phases.
-phasesOf :: [[String]] -> NE.NonEmpty Phase
+phasesOf :: [[String]] -> Phases
 phasesOf = schedulePhases . schedule
 
 -- | A round in which 1100 read this, and 4122 nothing.
@@ -438,8 +449,8 @@ drawing t = Observation (Instant t) (Just Ein)
 began :: [Event] -> [Int]
 began es = [i | BeganPhase i _ <- es]
 
-constantUntilStart, constantUntilStop :: Phase
-constantUntilStart = Phase (Constant 1) Nothing Nothing Nothing AtStart
+constantUntilStart, constantUntilStop :: Phase LastEnd
+constantUntilStart = Phase (Constant 1) Nothing Nothing Nothing (Ends AtStart)
 constantUntilStop = Phase (Constant 2) Nothing Nothing Nothing AtStop
 
 -- | A schedule that parses; one refused fails with the parser's reasons.

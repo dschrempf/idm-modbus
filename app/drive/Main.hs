@@ -113,10 +113,10 @@ check s = do
   putStrLn ("round = " <> show r)
   putStrLn ("watch = " <> unwords [show a | Address a <- map registerAddress (scheduleWatch s)])
   putStrLn ("final, in this order: " <> intercalate ", " [json (address t) <> " = " <> json (value v) | Command t v <- finalCommands (scheduleFinal s)])
-  mapM_ (\(i, p) -> putStrLn ("phase " <> show i <> ": " <> phaseText p)) (zip [0 :: Int ..] (NE.toList (schedulePhases s)))
+  mapM_ (\(i, p) -> putStrLn ("phase " <> show i <> ": " <> phaseText p)) (zip [0 :: Int ..] (NE.toList (phaseList (schedulePhases s))))
 
 -- | A phase's keys as a schedule states them.
-phaseText :: Phase -> String
+phaseText :: Phase LastEnd -> String
 phaseText p = intercalate ", " [K.toString k <> " = " <> json v | (k, v) <- phaseKeys p]
 
 json :: Encoding -> String
@@ -181,7 +181,7 @@ steered emit r steering text = case parseSteer r text of
   Right ps -> do
     result <- steerWith steering ps (emit . steerEntry text . Right)
     pure $ case steerRefusal result of
-      Nothing -> Took (T.pack (unlines (from : map phaseText (NE.toList ps))))
+      Nothing -> Took (T.pack (unlines (from : map phaseText (NE.toList (phaseList ps)))))
       Just why -> Refused (T.pack (why <> "\n"))
   where
     from = "from the next round, unless another change or the drive's end comes first:"

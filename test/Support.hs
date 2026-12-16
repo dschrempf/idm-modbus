@@ -6,6 +6,7 @@
 module Support
   ( register,
     decodeRaw,
+    boundsOf,
     json,
     zoned,
     rendered,
@@ -33,6 +34,7 @@ import IDM.Navigator.Capture.Tenacity (WaitClock (..))
 import IDM.Navigator.Client (OpenFailure (..))
 import IDM.Navigator.Drive (Command (..))
 import IDM.Navigator.Register
+import IDM.Navigator.Schedule (Bounds, bounds)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import System.IO.Error (doesNotExistErrorType, ioeSetErrorString, mkIOError)
@@ -46,6 +48,12 @@ register a = case filter ((== Address (fromIntegral a)) . registerAddress) Table
 -- | The bytes given, decoded as the register at the address given.
 decodeRaw :: Int -> B.ByteString -> Maybe (Reading Value)
 decodeRaw a = decode (register a)
+
+-- | The bounds of an export, the lower at most the upper.
+boundsOf :: Maybe Double -> Maybe Double -> Bounds
+boundsOf lo hi = case bounds lo hi of
+  Just b -> b
+  Nothing -> error ("min above max: " <> show (lo, hi))
 
 -- | The JSON the text spells.
 json :: String -> A.Value

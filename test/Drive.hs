@@ -108,12 +108,12 @@ driveChecks = do
     rig (Rigged [] (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
       rec' <- newIORef Nothing
       let steerOnce st = do
-            when (BeganPhase 0 (NE.head (schedulePhases twoPhases)) `elem` steppedEvents st) $
-              readIORef rec' >>= mapM_ (\steering -> steerWith steering (NE.singleton (Phase (Constant 3) Nothing Nothing Nothing AtStop)) (const (pure ())) >>= \r -> atomicModifyIORef' steers (\rs -> (r : rs, ())))
+            when (BeganPhase 0 (NE.head (phaseList (schedulePhases twoPhases))) `elem` steppedEvents st) $
+              readIORef rec' >>= mapM_ (\steering -> steerWith steering (Phases [] (Phase (Constant 3) Nothing Nothing Nothing AtStop)) (const (pure ())) >>= \r -> atomicModifyIORef' steers (\rs -> (r : rs, ())))
       (d, steering) <- scheduleDrive (const True) (driveMonotonicClock rq) steerOnce twoPhases
       atomicModifyIORef' rec' (const (Just steering, ()))
       finish <- driveWith rq report (roundPeriod twoPhases) [] d
-      after <- steerWith steering (NE.singleton (Phase (Constant 4) Nothing Nothing Nothing AtStop)) (const (pure ()))
+      after <- steerWith steering (Phases [] (Phase (Constant 4) Nothing Nothing Nothing AtStop)) (const (pure ()))
       pure (finish, after)
   steeredBefore <- readIORef steers
   -- the report of the round the compressor starts in steers in a phase
@@ -124,7 +124,7 @@ driveChecks = do
       rec' <- newIORef Nothing
       let steerAtStart st =
             when (CompressorStarted `elem` steppedEvents st) $
-              readIORef rec' >>= mapM_ (\steering -> steerWith steering (NE.singleton (Phase (Constant 3) Nothing Nothing Nothing AtStart)) (const (pure ())) >>= \r -> atomicModifyIORef' refusals (\rs -> (r : rs, ())))
+              readIORef rec' >>= mapM_ (\steering -> steerWith steering (Phases [] (Phase (Constant 3) Nothing Nothing Nothing (Ends AtStart))) (const (pure ())) >>= \r -> atomicModifyIORef' refusals (\rs -> (r : rs, ())))
       (d, steering) <- scheduleDrive (const True) (driveMonotonicClock rq) steerAtStart twoPhases
       atomicModifyIORef' rec' (const (Just steering, ()))
       driveWith rq report (roundPeriod twoPhases) [] d
@@ -136,7 +136,7 @@ driveChecks = do
   let recordTrying r = do
         closed <- timeoutAfter 0.2 (closeSteering recording)
         atomicModifyIORef' records (\rs -> ((r, closed) : rs, ()))
-      phase3 = NE.singleton (Phase (Constant 3) Nothing Nothing Nothing AtStop)
+      phase3 = Phases [] (Phase (Constant 3) Nothing Nothing Nothing AtStop)
   recordedSteer <- timeoutAfter 5 $ do
     accepted <- steerWith recording phase3 recordTrying
     closeSteering recording
@@ -299,7 +299,7 @@ driveChecks = do
           expect (length steppedOnOthers) 0
           expect (writesOf c20) []
           expect (map fst (skipped c20)) [t | Command t _ <- exampleFinals]
-          let phases = schedulePhases twoPhases
+          let phases = phaseList (schedulePhases twoPhases)
           expect (map steppedEvents stepped) [[BeganPhase 0 (NE.head phases)], [CompressorStarted, BeganPhase 1 (phases NE.!! 1)], [CompressorStopped]]
           case scheduled of
             Left e -> Left ("threw " <> show e)

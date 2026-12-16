@@ -85,14 +85,14 @@ data Progress = Progress
     progressLast :: Maybe Instant,
     -- | the phases a person gave while the schedule ran, which the next
     -- round begins in place of the current phase and the later ones
-    progressSteered :: Maybe (NE.NonEmpty Phase)
+    progressSteered :: Maybe Phases
   }
 
 data Current = Current
   { -- | from 0, in the file's order
     currentIndex :: Int,
-    currentPhase :: Phase,
-    currentLater :: [Phase],
+    currentPhase :: Phase LastEnd,
+    currentLater :: [Phase LastEnd],
     -- | the phase's first round
     currentBegan :: Instant,
     -- | whether a write of the phase's 88 went out
@@ -136,20 +136,25 @@ settle ws p = p {progressPhase = settled <$> progressPhase p}
 -- and the drive write its finals, which a change of phases is there to
 -- avoid. It is judged by the step's own rule, on the last round stepped,
 -- or the drive's beginning before the first, so a phase whose end comes
--- with a later round, the next one included, is taken.
+-- with a later round, the next one included, is taken, and so are phases
+-- whose last ends with the run.
 --
 -- The phases keep the rules of a 'Schedule'.
-steer :: Schedule -> NE.NonEmpty Phase -> Progress -> Either End Progress
-steer s ps p = case advance (scheduleRound s) (progressStart p) at (Current 0 (NE.head ps) (NE.tail ps) at False Nothing) of
-  (_, Nothing) -> Left (phaseEnd (NE.last ps))
-  (_, Just _) -> Right p {progressSteered = Just ps}
+steer :: Schedule -> Phases -> Progress -> Either End Progress
+steer s ps p = case phaseEnd (phasesLast ps) of
+  AtStop -> Right steered
+  Ends e -> case advance (scheduleRound s) (progressStart p) at (Current 0 (NE.head listed) (NE.tail listed) at False Nothing) of
+    (_, Nothing) -> Left e
+    (_, Just _) -> Right steered
   where
+    listed = phaseList ps
+    steered = p {progressSteered = Just ps}
     at = fromMaybe (Instant 0) (progressLast p)
 
 -- | What a round did, besides its commands.
 data Event
   = -- | the phase of this index began
-    BeganPhase Int Phase
+    BeganPhase Int (Phase LastEnd)
   | -- | the run's start: 1100 read Ein, for the first time
     CompressorStarted
   | -- | the run's stop: 1100 read Aus, after the start
@@ -211,7 +216,9 @@ step s p o = case (progressStart p, observedCompressor o) of
     now = observedAt o
     prepend e (p', es, r) = (p', e : es, r)
     phases start =
-      let beginning i ps = ([BeganPhase i (NE.head ps)], Current i (NE.head ps) (NE.tail ps) now False Nothing)
+      let beginning i given =
+            let ps = phaseList given
+             in ([BeganPhase i (NE.head ps)], Current i (NE.head ps) (NE.tail ps) now False Nothing)
           (begun, c0) = case (progressSteered p, progressPhase p) of
             (Just ps, c) -> beginning (maybe 0 ((+ 1) . currentIndex) c) ps
             (Nothing, Just c) -> ([], c)
@@ -234,10 +241,10 @@ advance r start now c
   | otherwise = ([], Just c)
   where
     ended = case phaseEnd (currentPhase c) of
-      AtStart -> isJust start
+      Ends AtStart -> isJust start
+      Ends (AfterStart span') -> maybe False (\t -> passed r span' t now) start
+      Ends (For span') -> passed r span' (currentBegan c) now
       AtStop -> False
-      AfterStart span' -> maybe False (\t -> passed r span' t now) start
-      For span' -> passed r span' (currentBegan c) now
 
 -- | The current phase's commands, in the order they go out.
 commands :: Seconds -> Observation -> Current -> ([Event], [Command])
@@ -253,10 +260,10 @@ commands r o c = (es, target <> surplus)
       | not due = ([], [])
       | otherwise = case phaseSurplus ph of
           Constant x -> ([], limit <> [Command PvSurplus (Real x)])
-          Export pv bounds -> case observedDraw o of
+          Export pv b -> case observedDraw o of
             Nothing -> ([NoDraw PvSurplus], [])
             Just d ->
-              let w = bounded bounds (hundredths (pv - d))
+              let w = bounded b (hundredths (pv - d))
                in ([Exported (Computation pv d (pv - d) w)], limit <> [Command PvSurplus (Real w)])
 
 -- | The finals, in the order they go out: 88, then 4108, then 74.
@@ -285,4 +292,4 @@ hundredths x = fromInteger (round (x * 100)) / 100
 -- | The phase's bounds, then 74's range, which a phase without a bound on
 -- one side leaves the only bound there.
 bounded :: Bounds -> Double -> Double
-bounded (Bounds lo hi) = clampTo surplusRange . maybe id min hi . maybe id max lo
+bounded b = clampTo surplusRange . maybe id min (boundMax b) . maybe id max (boundMin b)
