@@ -141,6 +141,7 @@ webLinkChecks = do
           reopened,
           levelOnTableSoftware,
           entryWaitsUnlocked,
+          entryLossReported,
           clockWaitsUnlocked,
           exitGivesUpOnUnreadSoftware,
           exitGivesUpWithoutSession,
@@ -410,6 +411,32 @@ entryWaitsUnlocked = do
         expect order ["once", "status", "after the hour"]
         expect (replyBefore entry) [SessionOpened 10]
         expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
+    )
+
+-- | An entry whose first step ended its session reports the loss before
+-- the opening of the session its second step goes out on.
+entryLossReported :: IO Check
+entryLossReported = do
+  f <- newFake 2
+  let entered = EntrySent (LevelSent Customer (Right Installer) (Right []))
+      writes s =
+        Just
+          WL.Writes
+            { WL.writeEntryOnce = endSession f s NoAnswer >> pure (Right (HourTurnsIn 0.05)),
+              WL.writeEntryAfterTheHour = pure (Right entered),
+              WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
+              WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
+              WL.writeLeave = pure (Right LeaveAtCustomer),
+              WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
+              WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
+            }
+  link <- WL.newLink (fakeRequests f (answeringAfter 0) writes)
+  entry <- WL.enterInstaller link
+  pure
+    ( "an entry whose first step ended its session reports the loss before its second step's session",
+      do
+        expect (replyBefore entry) [SessionOpened 10, SessionDropped NoAnswer, SessionOpened 20]
+        expect (fmap exchangeResult (replyResult entry)) (Right (Right entered))
     )
 
 -- | A write of the clock near the hour lets another request through while

@@ -240,7 +240,10 @@ hourCall link once afterTheHour = do
       Right (HourTurnsIn t) -> do
         delayFor t
         second <- writeCall link afterTheHour
-        pure second {replyBefore = replyBefore first <> replyBefore second}
+        -- the first call's loss of its session, which its result no longer
+        -- carries
+        let lost = maybe [] (pure . SessionDropped) (exchangeEnded x)
+        pure second {replyBefore = replyBefore first <> lost <> replyBefore second}
 
 -- | 'Level.leaveInstaller' through the link, where the session runs the
 -- software the table describes.
