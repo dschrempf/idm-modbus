@@ -66,6 +66,9 @@ protocolChecks =
     ( "a write of the clock waits where the two clocks stand in different hours, or either nears the next, until the one behind turns it",
       let wait ctrl host = hourWait 10.5 (clockRead ctrl host host)
        in do
+            -- the write lands up to 6.5 s after the read, and a code may
+            -- take the 10.5 s an entry keeps after that
+            expect (clockMargin Web.defaultPace) 17
             expect (wait "2026-12-10 10:30:45" "2026-12-10 10:30:00") Nothing
             expect (wait "2026-12-10 10:59:30" "2026-12-10 10:59:45") Nothing
             inCase "the controller ahead, near the hour" $ expect (wait "2026-12-10 10:59:55" "2026-12-10 10:59:10") (Just 50)

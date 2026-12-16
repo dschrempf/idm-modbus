@@ -50,7 +50,8 @@ names, at customer or installer level, where a status read bounds the offset
 past `clockThreshold` and within `clockBound`, unless forced. Since the code
 of the installer level is spelled from the controller's clock, it does not
 write where either clock is as close to the hour as an entry or a renewal
-would not send its code, or where the two stand in different hours, so that a write cannot
+would not send its code, widened by the time the write itself may take to
+land, or where the two stand in different hours, so that a write cannot
 move the controller's hour while another program's code is on its way; it
 waits for the hour instead.
 

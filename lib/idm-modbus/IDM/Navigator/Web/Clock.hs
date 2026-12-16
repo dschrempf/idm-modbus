@@ -28,7 +28,8 @@
 -- so a write that moves it across the hour would make the code that
 -- another program just spelled the previous hour's: the write waits where
 -- the hour turns too soon on either clock, as an entry or a renewal does
--- ('hourWait').
+-- ('hourWait'), by a margin that adds the write's own time to theirs
+-- ('clockMargin').
 --
 -- A 'Left' says that nothing was sent. Once the write is tried, the result
 -- is a 'ClockSent', which says what came of it, a failure included.
@@ -52,6 +53,7 @@ module IDM.Navigator.Web.Clock
 
     -- * Its decisions and its request
     judged,
+    clockMargin,
     hourWait,
     clockRequest,
     clockText,
@@ -66,7 +68,7 @@ import qualified Data.Text as T
 import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), addLocalTime, defaultTimeLocale, diffLocalTime, formatTime, getZonedTime, zonedTimeToLocalTime)
 import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Failure (..), Timed (..), andThen, exchange, exchangeTimed, paceOf)
+import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Timed (..), andThen, exchange, exchangeTimed, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
 import IDM.Navigator.Web.Session (Writable, answerOf, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
@@ -165,7 +167,7 @@ setClock force w = waitingForTheHour (setClockOnce force w) (setClockAfterTheHou
 setClockOnce :: Force -> Writable -> IO (Either Failure (HourStep ClockSetting))
 setClockOnce force w = andThen (readOffset s) $ \r -> case decided force r of
   Just c -> pure (Right (StepDone c))
-  Nothing -> case hourWait (hourMargin (paceOf (sessionLink s))) r of
+  Nothing -> case hourWait (clockMargin (paceOf (sessionLink s))) r of
     Just t -> pure (Right (HourTurnsIn t))
     Nothing -> fmap (StepDone . ClockWritten) <$> writeClock s (offsetOf r)
   where
@@ -194,9 +196,16 @@ judged Judged o
   | offsetLow o > clockThreshold || offsetHigh o < negate clockThreshold = Nothing
   | otherwise = Just (ClockWithin o)
 
+-- | How close to the hour a status read is too close for the write of the
+-- clock it decides: the write lands up to the pause after the answer, a
+-- second's wait for the host's next whole second and 'pacePatience' after
+-- it, and a code another program spelled just before it may arrive
+-- 'hourMargin' after that.
+clockMargin :: Pace -> NominalDiffTime
+clockMargin p = paceInterval p + 1 + pacePatience p + hourMargin p
+
 -- | How long to wait for the hour before a write the read decides, given
--- the margin a request may take, the one an entry or a renewal keeps, if
--- it must wait. Within 'clockBound' the write waits where the two clocks
+-- the margin, 'clockMargin', if it must wait. Within 'clockBound' the write waits where the two clocks
 -- stand in different hours or either is within the margin of the next,
 -- until the one behind has turned it. Past the bound, where only
 -- 'Forced' writes, the write moves the controller's hour anyway, and it

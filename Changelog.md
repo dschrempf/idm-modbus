@@ -430,7 +430,8 @@ Nothing has been released yet; this is the package as it stands.
   otherwise sends nothing, `ClockWithin` or `ClockBeyond` with the
   `Offset`; `Forced` writes whatever the offset. At a level neither customer
   nor installer level it sends nothing, `ClockDeclined`. It does not write where
-  either clock is within the margin of the hour an entry or a renewal keeps, or where
+  either clock is within `clockMargin` of the hour, the margin an entry or a
+  renewal keeps widened by the time the write takes to land, or where
   the two stand in different hours, since the code of the installer level
   is spelled from the controller's clock: it waits for the hour instead,
   `hourWait`, and `setClockOnce` and `setClockAfterTheHour` are its two
