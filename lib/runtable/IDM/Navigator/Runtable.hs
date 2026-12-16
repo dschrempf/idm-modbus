@@ -77,6 +77,7 @@ import Data.Time
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Capture (LineRead (..), Raw (..), Status (..), WatchLine (..))
 import IDM.Navigator.Capture.Web (LevelLine (..), RequestLine (..), WebLine (..), levelText)
+import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Register (Register (..), Value (..), asWritten)
 import IDM.Navigator.Rounds (alarmCodes, outageFrom)
 import IDM.Navigator.Schedule.Log (Delivery (..), DriveLine (..), Entry (..), WriteOutcome (..), outageText)
@@ -226,7 +227,7 @@ runtable opts run
       (Just logged, first : _) -> [Step (onDayOf (readTime first) t) (Just v) | LoggedWrite t v <- logged]
       _ -> mapMaybe driveWrite events
     onDayOf (ZonedTime (LocalTime day _) zone) t = instant (ZonedTime (LocalTime day t) zone)
-    steps = Seq.fromList (sortOn (\(Step t _) -> t) (writes <> [Step (instant (readTime r)) v | r <- runReads, readAddress r == Address 74, Just v <- [readHeld r]]))
+    steps = Seq.fromList (sortOn (\(Step t _) -> t) (writes <> [Step (instant (readTime r)) v | r <- runReads, readAddress r == registerAddress (targetRegister PvSurplus), Just v <- [readHeld r]]))
     exports = [(instant t, [Number (computationExport c), Number (computationWritten c)]) | (t, ExportLine c) <- events]
     paused = [(instant t, [Unknown, Text "paused"]) | (t, UnsteppedLine _) <- events]
     web = concatMap webCells (runWeb run)
@@ -259,7 +260,7 @@ runtable opts run
             : paced current' webCurrent' later rest
       where
         current' = M.insert (readAddress r) r current
-        mark = outageFrom (\reg -> readCount =<< M.lookup (registerAddress reg) current')
+        mark = outageFrom (\reg -> NoticeCode <$> (readCount =<< M.lookup (registerAddress reg) current'))
         (due, later) = span (\(t, _, _) -> t <= instant (readTime r)) pending
         webCurrent' = foldl taken webCurrent due
         taken m (_, f, c)
@@ -315,7 +316,7 @@ readOf w = case watchReading w of
         _ -> failed r
       heldOf r = case r of
         StatusOk (Raw bytes)
-          | registerAddress reg == Address 74 -> Just (real =<< asWritten reg bytes)
+          | registerAddress reg == registerAddress (targetRegister PvSurplus) -> Just (real =<< asWritten reg bytes)
         _ -> Nothing
       countOf r = case r of
         StatusOk (Raw bytes) | Just (Count n) <- asWritten reg bytes -> Just n
