@@ -24,7 +24,8 @@
 -- what its @detail@ does.
 --
 -- A graph is exact only back to the controller's last restart, which only
--- @N2_LOG_HISTORY@ dates, at installer level ('datesNoRestart').
+-- @N2_LOG_HISTORY@ dates, at installer level, so 'graphs' asks it too
+-- ('restartDating').
 --
 -- A walk goes on past a failed request as "IDM.Navigator.Capture.Tenacity"
 -- says: a request that got no reply is an entry that says why, and the
@@ -49,8 +50,8 @@ module IDM.Navigator.Capture.Walk
     closedMenus,
     heatingCircuits,
     graphIds,
-    datesNoRestart,
-    logHistory,
+    RestartDating (..),
+    restartDating,
 
     -- * The capture
     webapiCapture,
@@ -184,7 +185,9 @@ pages warn ask = do
     )
 
 -- | The graphs' overview and every channel that could be plotted, then each
--- graph given, or each the overview lists where none is, over each span.
+-- graph given, or each the overview lists where none is, over each span,
+-- and last the log, which dates a restart up to the end of the graphs'
+-- reads. A walk at installer level asks the log again in the settings tree.
 graphs :: [Span] -> [GraphId] -> (Query -> IO (Maybe Entry)) -> IO ()
 graphs spans chosen asking = do
   overview <- ask GraphOverview
@@ -192,6 +195,7 @@ graphs spans chosen asking = do
   void (ask GraphTraverse)
   let ids = if null chosen then maybe [] graphIds overview else chosen
   sequence_ [ask (GraphDetail g s) | g <- ids, s <- spans]
+  void (ask (SettingDetail n2LogHistory))
   where
     ask = payloadAsking asking
 
@@ -268,21 +272,36 @@ graphIds = map GraphId . sort . nub . concatMap ids . under "graphs"
       Array a -> concatMap (under k) (toList a)
       _ -> []
 
--- | @N2_LOG_HISTORY@, the controller's log, which dates a restart and only
--- the installer level shows.
-logHistory :: Text
-logHistory = "N2_LOG_HISTORY"
+-- | Whether a capture's graphs can be read to the minute: a graph's history
+-- before the controller's last restart is laid out anew, and only the log,
+-- 'n2LogHistory', dates that restart.
+data RestartDating
+  = -- | no graph's history, so nothing to date
+    NoGraphHistory
+  | -- | the log answered
+    RestartDated
+  | -- | the user level does not reach the log: at customer level
+    LogRefused
+  | -- | the log was not asked, or got no reply
+    LogMissing
+  deriving (Show, Eq)
 
--- | Whether the entries hold a graph's history but not the log that dates
--- the restart before which that history is laid out anew.
-datesNoRestart :: [Entry] -> Bool
-datesNoRestart es = any plotted responses && not (any logged responses)
+-- | What the entries hold of a graph's history and of the log.
+restartDating :: [Entry] -> RestartDating
+restartDating es
+  | not (any plotted messages) = NoGraphHistory
+  | any answered logReplies = RestartDated
+  | any (not . answered) logReplies = LogRefused
+  | otherwise = LogMissing
   where
-    responses = concat [ms | Entry _ _ (Responses _ ms) <- es]
-    plotted = holds (\o -> o .: "graphDetail" >>= withObject "graphDetail" (\g -> not . null <$> channels g))
+    messages = concat [ms | Entry _ _ (Responses _ ms) <- es]
+    plotted = fromMaybe False . parseMaybe (withObject "message" (\o -> o .: "graphDetail" >>= withObject "graphDetail" (\g -> not . null <$> channels g)))
     channels g = g .: "channels" :: Parser [Value]
-    logged = holds (\o -> o .: "settingDetail" >>= withObject "settingDetail" (\d -> (== logHistory) <$> d .: "name"))
-    holds p = fromMaybe False . parseMaybe (withObject "message" p)
+    logQuery = SettingDetail n2LogHistory
+    logReplies = mapMaybe (replyTo logQuery) (concat [ms | Entry q _ (Responses _ ms) <- es, q == logQuery])
+    answered r = case r of
+      Answered _ -> True
+      Inaccessible _ -> False
 
 -- | The capture: @software@, the version the walk's session read, null where
 -- no request went out; @entries@, one per line, each its @request@,

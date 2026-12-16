@@ -104,6 +104,9 @@ usage = do
   hPutStrLn stderr "  where given, where the span ends; it prints as --walk does. A graph"
   hPutStrLn stderr "  answers only its channels of the current level. --installer holds the"
   hPutStrLn stderr "  level as for --watch, its changes printed on stderr."
+  hPutStrLn stderr "  After the graphs, --walk and --graphs ask the log N2_LOG_HISTORY,"
+  hPutStrLn stderr "  which dates the controller's last restart and answers at installer"
+  hPutStrLn stderr "  level only, and warn where it did not answer."
   hPutStrLn stderr "  --walk and --graphs are captures that read once."
   mapM_ (hPutStrLn stderr) Cli.tenacityUsage
   hPutStrLn stderr "  --enter-installer sends the code of the controller's clock, from"
@@ -374,13 +377,7 @@ walkCapture host pin hold tenacity body = do
         ignoreSignals
         BL.putStr (Walk.webapiCapture walked)
         hFlush stdout
-        if Walk.datesNoRestart (capturedRecords walked)
-          then
-            complain $
-              "warning: the capture holds graphs but not "
-                <> T.unpack Walk.logHistory
-                <> ", which only the installer level shows, so it cannot date the controller's last restart; a graph is exact only back to it (doc/web-backend.md, \"Graphs\")"
-          else pure ()
+        mapM_ complain (undatedWarning (Walk.restartDating (capturedRecords walked)))
         pure walked
   walked <- flip finally (closeLink link) . handle (exitWith . interruptionExitCode) $ do
     myThreadId >>= interruptOnSignals (const (pure ()))
@@ -390,6 +387,16 @@ walkCapture host pin hold tenacity body = do
   let (lines', code) = captureEnding (BL.unpack . encode . queryJSON) Walk.viewText walked
   mapM_ complain lines'
   if code == ExitSuccess then pure () else exitWith code
+
+-- | The warning where a capture's graphs cannot be read to the minute.
+undatedWarning :: Walk.RestartDating -> Maybe String
+undatedWarning d = case d of
+  Walk.NoGraphHistory -> Nothing
+  Walk.RestartDated -> Nothing
+  Walk.LogRefused -> Just (warning "the controller refused N2_LOG_HISTORY, which it shows at installer level only")
+  Walk.LogMissing -> Just (warning "no reply of N2_LOG_HISTORY")
+  where
+    warning why = "warning: the capture holds graphs but " <> why <> ", so it cannot date the controller's last restart; a graph is exact only back to it (doc/web-backend.md, \"Graphs\")"
 
 -- | A query of a round, or what the link did for it.
 roundEvent :: Rounds.RoundEvent -> IO ()

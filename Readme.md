@@ -124,9 +124,11 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   session runs other software than its first; however it ends, it is
   printed, with where it stopped.
   `--graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]...` records the graphs given, or all of them, over the
-  spans given, in seconds back from now. With `--installer`, either holds
-  the installer level as `--watch --installer` does, so that the pages and
-  graph channels of that level answer.
+  spans given, in seconds back from now, and the log `N2_LOG_HISTORY`,
+  which dates the controller's last restart, before which a graph is not
+  exact. With `--installer`, either holds the installer level as
+  `--watch --installer` does, so that the pages, the graph channels and the
+  log of that level answer.
 - `--enter-installer` switches to the installer level, using the
   code derived from the controller's clock. `--leave-installer` switches back,
   from installer level only, and refuses while a holder on this host holds

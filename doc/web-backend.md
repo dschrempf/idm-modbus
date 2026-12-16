@@ -83,9 +83,11 @@ machine without cooling, 1006, the three demands 1091 to 1093, 1122 and
 The controller stands at customer level ("Kundenebene"), user level 0, or at
 installer level ("Fachmannebene"), user level 2. Several pages answer only
 at installer level: 5888, 6245, 12763 `N2_GLTMON`, 4838 `N2_SERVICE_INFO`,
-the PV menu 10256. At customer level a `detail` of them stalls rather than being refused, or answers "not accessible"
+4831 `N2_LOG_HISTORY`, the PV menu 10256. At customer level a `detail` of them stalls rather than being refused, or answers "not accessible"
 ([2026-10-01-charge](verification/2026-10-01-charge.md),
-[2026-11-07-restart](verification/2026-11-07-restart.md)).
+[2026-11-07-restart](verification/2026-11-07-restart.md)); the log is
+refused at once
+([2026-12-16-n2-log-history-is-refused-at-customer-level-and-answers-at-installer-level](verification/2026-12-16-n2-log-history-is-refused-at-customer-level-and-answers-at-installer-level.md)).
 
 `IDM.Navigator.Web.Level` enters installer level with a `setting`/`save` of item
 12503, a code spelled from the controller's clock, from customer level only, and
@@ -229,6 +231,9 @@ lost the half hour before it. A temperature's points are spaced as
 before. So a figure to the second from
 before a restart is read from a graph read before it
 ([2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late](verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md)).
+The log 4831 `N2_LOG_HISTORY` dates a restart, at installer level only, so
+`idm-web --graphs` and `--walk` ask it after the graphs, and warn where it
+was refused or got no reply.
 
 ## Statistics
 

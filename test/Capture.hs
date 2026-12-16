@@ -205,7 +205,12 @@ walkChecks = do
   walked <- capturing (Walk.walk (\w -> modifyIORef' warnings (w :)))
   warned <- reverse <$> readIORef warnings
   webapi <- BL.readFile "tools/fixtures/webapi.json"
-  graphed <- capturing (Walk.graphs [Span 7200 0 Nothing, Span 86400 0 (Just 79200)] [GraphId 102])
+  let graphing = Walk.graphs [Span 7200 0 Nothing, Span 86400 0 (Just 79200)] [GraphId 102]
+  graphed <- capturing graphing
+  (installerClock, _) <- fakeWaitClock
+  graphedInstaller <- capture defaultTenacity installerClock (pure . fakeInstallerStep) graphing
+  (unrepliedClock, _) <- fakeWaitClock
+  graphedUnreplied <- capture defaultTenacity unrepliedClock (pure . fakeUnrepliedLog) graphing
   stopped <- sigtermWalk
   let asked = map Walk.entryQuery . capturedRecords
       settingOf = SettingId . T.pack
@@ -219,6 +224,7 @@ walkChecks = do
                 <> map (StatisticDetail . StatisticType) [6, 0, 3]
                 <> [NotificationOverview, WeatherDetail, GraphOverview, GraphTraverse]
                 <> [GraphDetail (GraphId g) sp | g <- [1, 100], sp <- Walk.walkSpans]
+                <> [SettingDetail n2LogHistory]
                 <> [SettingOverview settingsRoot, SettingOverview (settingOf "10"), SettingDetail (settingOf "20"), SettingDetail (settingOf "21"), SettingDetail (settingOf "22"), SettingDetail (settingOf "13")]
             )
           expect warned ["the system overview lists a heating circuit X, not one of A to G: not asked"]
@@ -237,13 +243,19 @@ walkChecks = do
           expect (A.eitherDecode (Walk.webapiCapture walked) :: Either String A.Value) (A.eitherDecode webapi)
           expect (length (BL.lines (Walk.webapiCapture walked))) (length (capturedRecords walked) + 2)
       ),
-      ( "a walk whose graphs come without N2_LOG_HISTORY, refused at customer level, dates no restart",
-        that "it dates one" (Walk.datesNoRestart (capturedRecords walked))
+      ( "graphs date the last restart where N2_LOG_HISTORY answers, at installer level, and not where it is refused, at customer level, or gets no reply",
+        do
+          expect (Walk.restartDating (capturedRecords graphedInstaller)) Walk.RestartDated
+          expect (Walk.restartDating (capturedRecords graphed)) Walk.LogRefused
+          expect (Walk.restartDating (capturedRecords walked)) Walk.LogRefused
+          expect (Walk.restartDating (capturedRecords graphedUnreplied)) Walk.LogMissing
+          expect (Walk.restartDating (filter ((/= SettingDetail n2LogHistory) . Walk.entryQuery) (capturedRecords graphedInstaller))) Walk.LogMissing
+          expect (Walk.restartDating (take 2 (capturedRecords graphedInstaller))) Walk.NoGraphHistory
       ),
-      ( "graphs are read after the overview and the channels, each graph given over each span, toSecs where given",
+      ( "graphs are read after the overview and the channels, each graph given over each span, toSecs where given, and then the log",
         expect
           (asked graphed)
-          [GraphOverview, GraphTraverse, GraphDetail (GraphId 102) (Span 7200 0 Nothing), GraphDetail (GraphId 102) (Span 86400 0 (Just 79200))]
+          [GraphOverview, GraphTraverse, GraphDetail (GraphId 102) (Span 7200 0 Nothing), GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)), SettingDetail n2LogHistory]
       ),
       ( "a walk SIGTERM stops keeps what it walked, names the request in flight, and ignores the signals from then on",
         stopped
@@ -375,10 +387,26 @@ fakeStep q = Replied (Web.SessionView (Right fakeVersion)) (Walk.Entry q t (Walk
       Just v -> v
       Nothing -> error "the version does not read"
 
--- | The fake backend's answer to a query: a system with circuits A, C and
--- X, two graphs, and a settings tree of a menu, a closed menu, a control
--- and a value at its root, and in the menu the register page, the log,
--- refused, and a value of the parameter list.
+-- | The fake backend at installer level, where the log answers.
+fakeInstallerStep :: Query -> Try Web.SessionView Walk.Entry
+fakeInstallerStep q
+  | q == SettingDetail n2LogHistory = case fakeStep q of
+      Replied v (Walk.Entry _ t (Walk.Responses at _)) -> Replied v (Walk.Entry q t (Walk.Responses at [json "{\"settingDetail\":{\"id\":\"4831\",\"name\":\"N2_LOG_HISTORY\",\"type\":\"info\",\"value\":\"<table></table>\"}}"]))
+      other -> other
+  | otherwise = fakeStep q
+
+-- | The fake backend, where the log gets no reply.
+fakeUnrepliedLog :: Query -> Try Web.SessionView Walk.Entry
+fakeUnrepliedLog q
+  | q == SettingDetail n2LogHistory = case fakeStep q of
+      Replied v (Walk.Entry _ t _) -> NoReply v (Walk.Entry q t (Walk.NoResponse "no answer")) "no answer"
+      other -> other
+  | otherwise = fakeStep q
+
+-- | The fake backend's answer to a query, at customer level: a system with
+-- circuits A, C and X, two graphs, the log refused, and a settings tree of a
+-- menu, a closed menu, a control and a value at its root, and in the menu
+-- the register page, a page refused, and a value of the parameter list.
 fakeAnswer :: Query -> A.Value
 fakeAnswer q = case q of
   SettingDetail (SettingId i) -> case T.unpack i of
@@ -386,11 +414,12 @@ fakeAnswer q = case q of
     "13" -> detail "13" "N2_LOGFREQ" "\"type\":\"iparam\",\"value\":15"
     "20" -> detail "20" "N2_GLTMON" "\"type\":\"info\",\"value\":\"<table><tr><td>1000</td><td>Au\\u00dfentemperatur (\\u00b0C)</td><td>R</td><td>4.5</td></tr><tr><td>500</td><td>myiDM</td><td>R</td><td><redacted></td></tr></table>\""
     "21" -> json "{\"setting\":{\"note\":{\"text\":\"setting item [21] is not accessible!\"}}}"
+    "4831" -> json "{\"setting\":{\"note\":{\"text\":\"setting item [4831] is not accessible!\"}}}"
     "22" -> detail "22" "N2_HEATING_LIMIT" "\"param\":\"FW030\",\"type\":\"float\",\"value\":1.5"
     other -> error ("not in the fake's tree: " <> other)
   SettingOverview (SettingId i) -> case T.unpack i of
     "-1" -> menu "-1" [("10", "N2_MENU", "sub"), ("11", "N2_RELAY_TEST", "sub"), ("12", "N2_SYSTEM_REBOOT", "action"), ("13", "N2_LOGFREQ", "iparam")]
-    "10" -> menu "10" [("20", "N2_GLTMON", "info"), ("21", "N2_LOG_HISTORY", "info"), ("22", "N2_HEATING_LIMIT", "hparam")]
+    "10" -> menu "10" [("20", "N2_GLTMON", "info"), ("21", "N2_SERVICE_INFO", "info"), ("22", "N2_HEATING_LIMIT", "hparam")]
     other -> error ("not a menu of the fake's tree: " <> other)
   StatusOverview -> json "{\"status\":{\"jsonVersion\":11,\"timestamp\":1797409800000,\"userlevel\":0}}"
   SystemOverview -> json "{\"system\":{\"heatingcircuit\":[{\"id\":\"A\"},{\"id\":\"C\"},{\"id\":\"X\"}]}}"

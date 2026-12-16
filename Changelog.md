@@ -513,13 +513,14 @@ Nothing has been released yet; this is the package as it stands.
   its end, counting on stderr the requests that got no reply, 1 where it
   stopped, and with the signal's status on one. `--give-up-after SECONDS`
   and `--pause-after-failure SECONDS`, right after `HOST`, change how it
-  goes on. A capture that
-  holds graphs but not the log `N2_LOG_HISTORY`, which only the installer
-  level shows, draws a warning: a graph is exact only back to the
-  controller's last restart, and the capture cannot date it.
+  goes on.
   `--graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]...` captures the same
   way the graphs given, or every graph, over the spans given, in seconds
-  back from now. With `--installer` both hold the level as a watch does,
+  back from now. Both ask, after the graphs, the log `N2_LOG_HISTORY`,
+  which dates the controller's last restart, before which a graph is not
+  exact, and which the controller shows at installer level only; where it
+  was refused or got no reply, a warning says that the capture cannot date
+  that restart. With `--installer` both hold the level as a watch does,
   and print its changes on stderr. The capture stands an entry to a line,
   each with `answered` beside `captured`. Both are written by the private
   sublibrary `capture`, the walk in `IDM.Navigator.Capture.Walk`.

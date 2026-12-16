@@ -40,6 +40,7 @@ module IDM.Navigator.Web
     n2PvPower,
     n2Gltmon,
     n2ServiceInfo,
+    n2LogHistory,
     n2CodeEntryExpert,
     n2SetDateTime,
 
@@ -158,6 +159,11 @@ n2Gltmon = SettingId $$(settingIdOf "N2_GLTMON")
 -- | @N2_SERVICE_INFO@; at installer level only.
 n2ServiceInfo :: SettingId
 n2ServiceInfo = SettingId $$(settingIdOf "N2_SERVICE_INFO")
+
+-- | @N2_LOG_HISTORY@, the controller's log, which dates a restart; at
+-- installer level only, and refused at customer level.
+n2LogHistory :: SettingId
+n2LogHistory = SettingId $$(settingIdOf "N2_LOG_HISTORY")
 
 -- | @N2_CODE_ENTRY_EXPERT@, at the root of the settings tree, the item of
 -- type @actioncode@ the code of the installer level is saved into.

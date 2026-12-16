@@ -114,7 +114,7 @@ class Webapi(unittest.TestCase):
     def test_settings(self):
         path, webapi = load("webapi.json")
         frames = webapi["entries"]
-        transcribe.check_settings(path, {"21": "N2_LOG_HISTORY", "13": "N2_LOGFREQ"}, frames)
+        transcribe.check_settings(path, {"21": "N2_SERVICE_INFO", "13": "N2_LOGFREQ"}, frames)
         with self.assertRaisesRegex(SystemExit, "does not reach 99"):
             transcribe.check_settings(path, {"99": "N2_NOWHERE"}, frames)
         with self.assertRaisesRegex(SystemExit, "names 13"):

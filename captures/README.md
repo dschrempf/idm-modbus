@@ -72,17 +72,20 @@ is null where the walk finished, and absent from a capture from before
 the local time to the millisecond its answer came, or, where it got no
 reply, an `error` and no responses; `captured` is to the millisecond too, and
 the capture stands an entry to a line. A `webgraph` capture is a `webapi`
-capture of the graphs alone: their overview, the channels, and a `detail`
-per graph and span; before 2026-12-16 the span's `detail`s alone, and the
-first of them a bare list.
+capture of the graphs alone: their overview, the channels, a `detail`
+per graph and span, and since 2026-12-16 12:31 the `detail` of the log
+4831 `N2_LOG_HISTORY`, refused at customer level; before 2026-12-16 the
+span's `detail`s alone, and the first of them a bare list. A walk asks the
+log after its graphs too, and at installer level again in the settings
+tree.
 
 A graph in a `webapi` or `webgraph` capture is exact only back to the
 controller's last restart. The history from before it is laid out anew, and
 a graph does not mark where: its state points come 16 to 43 s late, gain
 points that did not happen, and lose the half hour before a switch-off.
 Before reading a graph's time to the minute, date the last restart, by the
-log `N2_LOG_HISTORY` of a walk at installer level or by a watch that lost the
-controller (`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`).
+log `N2_LOG_HISTORY` of a walk or a `webgraph` capture at installer level, or
+by a watch that lost the controller (`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`).
 
 A `watch` capture is a line per read, each a `scan` entry with a `time` field:
 the local time, with its offset, at which the read was sent, after any wait
