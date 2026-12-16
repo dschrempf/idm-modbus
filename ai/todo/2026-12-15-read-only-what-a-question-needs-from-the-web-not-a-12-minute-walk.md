@@ -20,6 +20,14 @@ At installer level 274 of the 353 are `setting` `detail`, 547 s, and 41
 `setting` `overview`, 82 s: the settings tree is nine tenths of the walk.
 The pages take 17 requests, the graphs 22.
 
+Those times were the probe's. Since 2026-12-16
+`idm-web --walk --installer` sends a request 0.5 s after the answer before it, and the same
+356 requests take 3:07, 3:23 with the entry and the leave; the controller
+answers in a median 10 to 13 ms
+(`doc/verification/2026-12-16-a-walk-of-the-web-backend-takes-three-minutes-and-every-answer-comes-within-a-third-of-a-second.md`).
+The settings tree is still nine tenths of the requests, so about 2:40 of
+it. The title's 12 minutes are the probe's.
+
 ## What the walks were for
 
 None of the recent ones needed the settings tree:
@@ -101,7 +109,9 @@ goes before the notices: they need nothing of it, and it nothing of them.
    so it refuses a capture without the whole settings tree. Decide after
    the walk of
    `the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`
-   whether a full walk, at its new length, leaves this worth building.
+   whether a full walk, at its new length, leaves this worth building:
+   it is about three minutes now, the pages and the graphs about 20 s
+   of it.
 
 Record the timings of each step in `doc/verification/`, and change the
 weekly walk in `find-what-drops-the-link-between-display-and-central-unit`

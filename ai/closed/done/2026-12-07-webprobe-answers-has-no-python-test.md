@@ -11,3 +11,12 @@ Step 1 of
 `the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`
 ports the walk into `idm-web`, where the matching is `naming` and the suite
 gets these cases: close this with it.
+
+## Outcome (2026-12-16)
+
+Done with step 1 of
+`the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`: the
+probe is gone, and its matching is `naming` and `replyTo` in
+`IDM.Navigator.Web`, which the suite checks for a heating circuit by its
+`id`, a statistic by its `type` and a graph by its span with `toSecs`
+(`WebProtocol`).

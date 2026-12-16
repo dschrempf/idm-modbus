@@ -11,10 +11,12 @@ the machine. The desk work of section 1 goes first.
 ## 1. The walk and `runtable.py` in Haskell
 
 `the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`, asked
-for at once by Dominik on 2026-12-16: the walk in `idm-web` first, which
-the weekly outage count of track 4 runs, then `idm-runtable`. It needs
-nothing of the machine but for checking the walk against a capture, and
-nothing of the notices of section 5, which go after it.
+for at once by Dominik on 2026-12-16: the walk in `idm-web`, which the
+weekly outage count of track 4 runs, is done and held on the machine on
+2026-12-16, with the failure handling of the captures that read once;
+`idm-runtable` is left. It needs nothing of the machine but for comparing
+its tables with the script's, and nothing of the notices of section 5,
+which go after it.
 
 ## 2. A write during a 20101
 
@@ -45,5 +47,5 @@ section 1: the notices' history in `idm-web`, which serves track 4, whose
 outage count is a walk at installer level for one request, and then a
 walk of a part. The lock on the host that every holder of the level
 goes through is built and held on the machine since 2026-12-16. Until
-the notices are in, the weekly outage count is a whole walk, through
-`idm-web --walk` once section 1 has it.
+the notices are in, the weekly outage count is a whole walk,
+`idm-web --walk --installer`, about three minutes.

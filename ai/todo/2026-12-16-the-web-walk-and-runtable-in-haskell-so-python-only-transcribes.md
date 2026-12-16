@@ -143,3 +143,99 @@ walk of a part waits on this todo's first step.
 
 Done when `tools/` holds `transcribe.py`, its test, `capture-dump` and
 the fixtures only.
+
+## Where step 1 stands (2026-12-16)
+
+Done and committed: `cabal test` passing, `-Werror`
+clean with `-fforce-recomp`, formatted, `tools/test_transcribe.py` and
+`tools/test_runtable.py` OK, the docs updated, and the three ideas it
+closes in `closed/done`. Settled with Dominik on 2026-12-16: the walk
+lives in the private sublibrary `capture`, `IDM.Navigator.Capture.Walk`;
+`--graphs` takes `--installer` and always asks the graphs' overview and
+`traverse` first, so the walk's graph part is `graphs walkSpans []`; the
+capture stands an entry to a line; the hold's first round runs in the
+calling thread before the action (`withInstallerOn`), so that a walk, and
+a watch, begin at installer level.
+
+On the machine: `…-webapi-20.24-2608-2026-12-16-1115`, before the
+first-round change, began at customer level; `…-2026-12-16-1213`, after
+it, at installer level, exit 0, the same 356 requests as 0820 in 3:07;
+`…-webgraph-20.24-2608-2026-12-16-1217` the spans of 1836, `toSecs`
+included
+(`doc/verification/2026-12-16-a-walk-of-the-web-backend-takes-three-minutes-and-every-answer-comes-within-a-third-of-a-second.md`).
+`transcribe.py` over 1213 leaves the TSVs and `Target.hs` unchanged.
+
+Left, both found on the machine run and asked by Dominik on 2026-12-16 to
+be fixed, before step 2:
+
+1. **`--graphs` warns of `N2_LOG_HISTORY` at installer level.** It never
+   asks the log, so `datesNoRestart` (`IDM.Navigator.Capture.Walk`) always
+   fires, and the warning's "which only the installer level shows" misleads
+   at that level (`…-webgraph-20.24-2608-2026-12-16-1217.stderr`). Dominik:
+   if the graphs need the log, ask it; if not, neither ask nor warn. They
+   need it: a graph is exact only back to the last restart, which only the
+   log dates (`doc/web-backend.md`, "Graphs"), and every webgraph capture
+   has been read to the minute. So `graphs` asks the `detail` of
+   `N2_LOG_HISTORY` beside the overview and `traverse`, by the id the
+   settings tree gives it (into `data/navigator-10-settings.tsv` if it is
+   not there), and the warning stays only where the log was refused, at
+   customer level, saying so. A check that a graph capture at installer
+   level holds the log and draws no warning; the fixture and the
+   `--graphs` check of `test/Capture.hs` change with it; `captures/README.md`
+   (a `webgraph` capture's entries) and `Changelog.md`.
+2. **A host down from the start costs five minutes.** `idm-dump HOST`
+   (every mode but `--watch`) and `idm-web --walk` / `--graphs` without
+   `--installer` ask again a request that found no session until
+   `giveUpAfter`, 300 s, where they exited 1 at once before. Dominik: a host
+   that goes down mid-capture is waited for, one down from the beginning
+   is not. Proposal: a capture whose first request finds no session, before
+   any session opened (`capturedSession` still `Nothing`), stops at once
+   with a `Cause` of its own (say `NeverOpened why`), exit 1, as
+   `idm-write` does and `idm-web --installer`'s `firstLink` does already;
+   after a first session, `Tenacity` as now. Decide with Dominik whether
+   that is in `capture` (one rule for every capture) or in each
+   executable's first opening (`firstLink` for both). Checks on the
+   scripted trying of `tenacityChecks`; `tenacityUsage`, `Readme.md`,
+   `Changelog.md`.
+
+Then step 2.
+
+## Failure handling of captures that read once (settled 2026-12-16)
+
+Dominik asked that long walks and captures not stop at a failure, and
+that failure be handled systematically and consistently, with data
+types. This replaces the earlier "a walk runs on one session and stops at
+a request that failed or went out on another session". Settled with him
+on 2026-12-16:
+
+- **Three layers, one decision each.** The session detects and classifies
+  a failure and never retries; the link opens a new session after one
+  ended and never retries a request; the program's loop alone decides:
+  a one-shot command exits 1; a watch records and goes on, never giving
+  up; a capture that reads once (`idm-web --walk`, `--graphs`, every
+  `idm-dump` mode but `--watch`) records and goes on, as below.
+- **No retry of a request that went out.** A reply that missed its time
+  may still come, and the controller's answers carry no request id, so
+  the session ends; the captures show a retry would not help: on
+  20.24-2608 no `NoAnswer` in any webwatch or webapi capture; on
+  20.24-1574, 32, all on settings 5888, 6245 and 12763, repeating round
+  after round for the same setting while the next answered on a new
+  session.
+- **`Tenacity`** (`IDM.Navigator.Capture.Tenacity`; not `Persistence`,
+  which names a register's EEPROM/volatile type): `giveUpAfter` 300 s
+  without any reply, `pauseAfterFailure` 10 s after each failure; a time,
+  not a count, since failures take from milliseconds to 5 s. Flags
+  `--give-up-after SECONDS` and `--pause-after-failure SECONDS`, right
+  after HOST, for the captures that read once only.
+- **`Try v r`**: `Replied` (a refusal too), `NoReply` (went out, recorded,
+  never sent again), `NotSent` (asked again), `Fatal` (a refused PIN,
+  stops at once). A session on other software than the first stops it
+  (`SessionChanged`): Dominik says that must never happen. Signals stop
+  it. However it ends, the capture is printed.
+- **Exit**: 0 where it got to its end, also with unreplied requests,
+  counted on stderr; 1 where it stopped; 128 and the signal on one
+  (`captureEnding` in `IDM.Navigator.Cli`, shared by both executables).
+- `idm-dump`'s scan, `--all`, `--widths` and named reads go through the
+  link now (`readRawAt` added to `IDM.Navigator.Link` for the widths),
+  so a read that ends the connection no longer fails every read after
+  it, and SIGINT, SIGTERM and SIGHUP print what was read.

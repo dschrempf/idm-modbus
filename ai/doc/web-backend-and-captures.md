@@ -1,7 +1,7 @@
 # The web backend: its two sources, the probe's fence, and the user level
 
-Read before changing `tools/webprobe.py`, `idm-web` or the
-`IDM.Navigator.Web` modules, or before reading a web capture or
+Read before changing the walk of `idm-web --walk`
+(`IDM.Navigator.Capture.Walk`), `idm-web` or the `IDM.Navigator.Web` modules, or before reading a web capture or
 `doc/verification/2026-09-20-display.tsv` as evidence.
 
 ## Two web sources
@@ -58,24 +58,26 @@ at customer level,
 `…-2026-12-11-2217.json`, hold its `current` alone; the walk at installer
 level half an hour after the second, `…-2026-12-11-2245.json`, holds it again.
 
-## What `tools/webprobe.py` may send
+## What the walk may send
 
-It writes the capture over the websocket the web interface itself uses,
-sending only the three read commands the controller's own JavaScript names,
-`overview`, `detail` and `traverse`. The protocol's `save` and `execute` must
-stay out of that script, and so must the two reads that open the relay test
-and ask for user level 4. In the library the fence is a type: a `Query`
-renders its command only through `IDM.Navigator.Web`'s private `Command`,
-which has a constructor for each of the three reads and none other, and the
-level's two `save`s are spelled only in `IDM.Navigator.Web.Level`.
+`idm-web --walk` and `--graphs` write the capture over the websocket the web
+interface itself uses, through a web link, sending only a `Query`, so only
+the three read commands the controller's own JavaScript names, `overview`,
+`detail` and `traverse`. The fence is a type: a `Query` renders its command
+only through `IDM.Navigator.Web`'s private `Command`, which has a constructor
+for each of the three reads and none other, and no `Query` opens the relay
+test or asks for user level 4; the level's `save`s are spelled only in
+`IDM.Navigator.Web.Level`, the clock's in `IDM.Navigator.Web.Clock`. Until
+2026-12-16 `tools/webprobe.py` walked, with the same fence as a list.
 
-What the capture contains depends on the user level the controller is left
-at; the script never raises it. At installer level the settings tree also
-holds controls — the relay test, a reboot, resets. The web interface acts only
-on a `save` or `execute`, but of the controls only `N2_PING` has been asked
+What the capture contains depends on the user level; without `--installer`
+the walk never raises it. At installer level the settings tree also holds
+controls — the relay test, a reboot, resets. The web interface acts only on
+a `save` or `execute`, but of the controls only `N2_PING` has been asked
 its `detail`, so the walk asks `detail` only of the item types in
-`VALUE_ITEMS` and never opens the menus in `CLOSED_MENUS`; a new item type
-stays unasked until someone has seen what its `detail` does. `idm-web --show`
+`valueItems` and never opens the menus in `closedMenus`, by `itemStep` of
+`IDM.Navigator.Capture.Walk`, which the suite checks; a new item type stays
+unasked until someone has seen what its `detail` does. `idm-web --show`
 asks whatever id it is given.
 
 ## The user level
@@ -98,8 +100,10 @@ available!" unless a wizard runs.
 
 `withInstaller` in `IDM.Navigator.Web.Installer` holds the level for a program
 through the writes of the level, and `idm-web --watch --installer` runs on it.
-In a thread of its own, through the program's web link, it reads the level
-with a `status` `overview` every `holdPeriod`, and `decide`, in
+Through the program's web link, its first round before the action begins, so
+that a walk or a watch begins at installer level, and the later ones in a
+thread of its own, it reads the level with a `status` `overview` every
+`holdPeriod`, and `decide`, in
 `IDM.Navigator.Web.Installer.Core` of the private sublibrary `internal`, says
 what to do: enter it from customer level; renew it, `renewAfter` from the
 last entry or renewal, by sending the code again at installer level, which

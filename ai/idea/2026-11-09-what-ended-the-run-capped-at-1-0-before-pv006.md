@@ -27,7 +27,7 @@ minutes, to `PV006`. Moved here from `pv-control-of-74-and-88` on
 1.0 again, from a store near 30 °C, as on 2026-11-09, with 1066
 `Ladefühler (B45)` and 1070 `Vorlauftemperatur Wärmesenke (B125)` added to
 the Modbus watch (1050, named after B33, answers -1 on this machine:
-`doc/verification/2026-09-20-display.md`), and a webprobe walk within half an
+`doc/verification/2026-09-20-display.md`), and a walk within half an
 hour of the stop, while the graph still holds its five-minute samples. A stop
 near 30 minutes with B38 well below 40 is the time.
 
@@ -37,4 +37,4 @@ The 2026-11-09 run as a schedule for `idm-drive`,
 
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 6245 10263 12763 > webwatch.jsonl
     cabal run idm-drive -- HOST schedules/pv-limit-1-0.toml > drive.jsonl
-    IDM_PIN=... tools/webprobe.py HOST > webapi.json
+    IDM_PIN=... cabal run idm-web -- HOST --walk > webapi.json

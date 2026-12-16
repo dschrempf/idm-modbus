@@ -28,8 +28,8 @@ stays out of the tools (`CLAUDE.md`).
 
 Once, by hand at the machine's mains switch, with the compressor off.
 
-1. Before: a webapi capture with `tools/webprobe.py`, at installer level
-   so the PV menu is in it, then back to customer level.
+1. Before: a webapi capture with `idm-web HOST --walk --installer`, so the
+   PV menu is in it; it leaves the level on exit.
 2. With both watches running, write 1.0 to 74, distinct from the 0 a reset
    would give, and switch the machine off for a few minutes, then on.
 3. Keep both watches running, restarted where they fail, until the

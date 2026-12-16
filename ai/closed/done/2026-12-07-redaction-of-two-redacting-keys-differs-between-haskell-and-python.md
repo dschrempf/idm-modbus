@@ -14,3 +14,10 @@ Settled by step 1 of
 `the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`,
 which ports the walk into `idm-web` and deletes the Python redaction:
 close this with it.
+
+## Outcome (2026-12-16)
+
+Gone with the Python redaction: step 1 of
+`the-web-walk-and-runtable-in-haskell-so-python-only-transcribes` deleted
+`tools/webprobe.py`, so `IDM.Navigator.Web`'s `redact` is the only one,
+checked on `tools/fixtures/redaction.json`.

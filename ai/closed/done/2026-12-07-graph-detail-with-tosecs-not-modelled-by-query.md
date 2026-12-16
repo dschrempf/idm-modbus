@@ -14,3 +14,12 @@ Due with step 1 of
 deleting the probe deletes the `Session` the webgraph captures were made
 with, and the `--graphs` it builds gives `Span` its `toSecs`. Close this
 with it.
+
+## Outcome (2026-12-16)
+
+Done with step 1 of
+`the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`:
+`Span` holds `toSecs`, `spanToSeconds` gives it, `naming` takes a graph's
+answer on it, and `idm-web --graphs --span FROM[:STEP[:TO]]` asks it.
+`captures/navigator-10-webgraph-20.24-2608-2026-12-16-1217` asked the spans
+of 1836, `toSecs` included, and each `navigation` spans them as there.

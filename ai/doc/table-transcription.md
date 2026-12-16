@@ -126,7 +126,9 @@ labeled code.
 
 The script reads `data/navigator-10-software.tsv` and refuses a capture
 recorded on another software. The file states series, major, minor and patch
-by hand, `unknown` where a part was never read.
+by hand, `unknown` where a part was never read. It refuses a capture that
+stopped before its end too, whose `incomplete` is not null: what it did not
+reach would read as untested, or as absent from the walk.
 
 ## Reading the manual
 
