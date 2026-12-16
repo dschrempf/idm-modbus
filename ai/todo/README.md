@@ -45,9 +45,6 @@ whole walk, `idm-web --walk --installer`, about three minutes.
 
 ## 5. Desk work on the code
 
-`fix-fourteen-small-code-defects-checked-to-hold`: the code defects the
-ideas held until 2026-12-16. Nine are fixed; five are left, beside
-section 4, each decided where it needed a decision.
-
 `review-that-requests-retries-and-commands-are-data-types`: a list to
-settle with Dominik before any change, so it can run beside the fixes.
+settle with Dominik before any change, beside section 4. The fourteen
+code defects the ideas held were fixed on 2026-12-16.
