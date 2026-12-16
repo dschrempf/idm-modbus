@@ -105,7 +105,7 @@ module IDM.Navigator.Web
 where
 
 import Control.Applicative ((<|>))
-import Control.Monad (guard)
+import Control.Monad (guard, unless)
 import Data.Aeson (FromJSON, Value (..), (.:), (.:?), (.=))
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
@@ -282,10 +282,18 @@ queryJSON q = request (shapeController s) (commandText (shapeCommand s)) (shapeD
   where
     s = queryShape q
 
--- | Read a request as 'queryJSON' writes it: its controller and command
--- name the query, and its data the query's arguments.
+-- | Read a request as 'queryJSON' writes it, and only so: its controller
+-- and command name the query, and its data the query's arguments; a request
+-- that holds more, or other than the query writes, is none.
 parseQuery :: Value -> Parser Query
 parseQuery v = do
+  q <- readQuery v
+  q <$ unless (queryJSON q == v) (fail ("a request otherwise than the query writes it: " <> show v))
+
+-- | The query a request's controller and command name, with the arguments
+-- its data gives.
+readQuery :: Value -> Parser Query
+readQuery v = do
   e <- parseEnvelope v
   let d = envelopeData e
       field k = d .: k
