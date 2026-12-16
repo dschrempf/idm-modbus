@@ -451,24 +451,27 @@ parseHex = fmap B.pack . pairs
 
 -- | A value as JSON writes it.
 --
--- 'Code', 'Flag' and v'DriveSignal' are what 'decode' makes of a word;
--- 'asWritten' applies no convention, so a capture only ever sees the first
--- two.
+-- 'Code', 'Flag', 'Undocumented' and v'DriveSignal' are what 'decode'
+-- makes of a word; 'asWritten' applies no convention, so a capture only
+-- ever sees the first two.
 value :: Value -> Encoding
 value v = case v of
   Real x -> number x
   Count n -> E.int n
   Code n -> E.int n
   Flag b -> E.bool b
+  Undocumented n -> E.int n
   DriveSignal NotDriven -> E.int (-1)
   DriveSignal (Driven n) -> E.int n
 
 -- | Read what 'value' writes, as the register's datatype reads it, 'parseValue':
--- a @null@ of a @FLOAT@, which stands for a NaN or an infinity, as a NaN.
+-- a @null@ of a @FLOAT@, which stands for a NaN or an infinity, as a NaN,
+-- and a number of a @BOOL@ as 'Undocumented'.
 parseValueOf :: Register -> A.Value -> Parser Value
 parseValueOf reg v = case v of
   A.Null | registerDatatype reg == Float32 -> pure (Real (0 / 0))
   A.Bool b -> spelled (if b then "1" else "0")
+  _ | registerDatatype reg == Boolean -> Undocumented <$> A.parseJSON v
   _ -> (show <$> (A.parseJSON v :: Parser Integer)) <|> (show <$> (A.parseJSON v :: Parser Double)) >>= spelled
   where
     spelled t = maybe (fail (t <> ": not a value of " <> show (registerDatatype reg))) pure (parseValue reg (T.pack t))

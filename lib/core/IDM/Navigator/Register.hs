@@ -308,6 +308,9 @@ data Value
     Code Int
   | -- | a @BOOL@, from 0 or 1
     Flag Bool
+  | -- | a @BOOL@'s number other than 0, 1 and the sentinels, which no source
+    -- gives a meaning; 'encode' refuses it
+    Undocumented Int
   | -- | a signed @WORD@ in percent, a pump's control signal
     DriveSignal DriveSignal
   deriving (Show, Eq)
@@ -356,7 +359,7 @@ decode reg bytes = navigator reg <$> asWritten reg bytes
 
 -- | The conventions the parameter list does not state: the sentinel a
 -- register without a value answers with, the sign of a @WORD@, and the 0 or 1
--- of a @BOOL@.
+-- of a @BOOL@, which leaves any other number 'Undocumented'.
 navigator :: Register -> Value -> Reading Value
 navigator reg v = case (registerDatatype reg, v) of
   -- No @FLOAT@ documents a negative minimum, and most document none at all,
@@ -370,7 +373,10 @@ navigator reg v = case (registerDatatype reg, v) of
   -- is unknown. A range reaches below zero only where a code was measured
   -- there: 1005 holds -1 for "Aus".
   (UChar, Count n) -> sentinel (n < 0 && not (inRange (fromIntegral n))) (whole n)
-  (Boolean, Count n) -> sentinel (n >= 254) (Flag (n /= 0))
+  (Boolean, Count n) -> sentinel (n >= 254) $ case n of
+    0 -> Flag False
+    1 -> Flag True
+    _ -> Undocumented n
   (Word, Count n)
     | signedWord reg -> Measured (meaning (n - if n > 0x7FFF then 65536 else 0))
     | otherwise -> sentinel (n == 0xFFFF) (whole n)
@@ -448,6 +454,7 @@ encode reg v = case registerAccess reg of
       DriveSignal NotDriven -> Just (-1)
       DriveSignal (Driven n) -> Just (fromIntegral n)
       Flag _ -> Nothing
+      Undocumented _ -> Nothing
 
 -- | The bytes in wire order a register holding the value answers with, as
 -- 'encode' writes it but with no check of the access or the documented

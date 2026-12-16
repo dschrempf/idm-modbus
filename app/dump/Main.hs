@@ -154,6 +154,7 @@ render s =
       (Code n, Nothing) -> show n
       (Real x, _) -> printf "%.2f" x
       (Flag b, _) -> if b then "on" else "off"
+      (Undocumented n, _) -> show n <> " undocumented"
       (DriveSignal NotDriven, _) -> "not driven"
       (DriveSignal (Driven n), _) -> show n
 

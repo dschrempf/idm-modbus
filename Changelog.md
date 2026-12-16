@@ -93,7 +93,9 @@ Nothing has been released yet; this is the package as it stands.
   register may hold, as -1.0 for a `FLOAT` no documented or measured
   range rules it out of, and `Measured`. A measured range states no
   maximum by `Infinity`. A `Value` is `Real`, `Count`, `Code` for an
-  enumeration, `Flag`, or a `DriveSignal`: `NotDriven`, or
+  enumeration, `Flag` for a `BOOL`'s 0 or 1, `Undocumented` for any other
+  of its numbers short of the sentinels, which `encode` refuses, or a
+  `DriveSignal`: `NotDriven`, or
   `Driven` so many percent, `Driven 0` being a pump at its minimum speed. A
   `WORD` is two's complement where the parameter list documents a negative
   minimum or, for a read-only register, a negative default. A `UCHAR` reads

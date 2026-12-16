@@ -16,7 +16,7 @@ import qualified Data.Aeson as A
 import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
-import Data.Aeson.Types (Parser, parseEither, (.:))
+import Data.Aeson.Types (Parser, parseEither, parseMaybe, (.:))
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
@@ -25,7 +25,7 @@ import qualified Data.Text as T
 import Data.Time (NominalDiffTime)
 import FakeController (FakeSession (..))
 import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), UnitId (..), registerPair, singleRegister)
-import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..), WidthRead (..), scanCapture, value, watchLine, watchRead, widthsCapture)
+import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..), WidthRead (..), parseValueOf, scanCapture, value, watchLine, watchRead, widthsCapture)
 import IDM.Navigator.Capture.Tenacity
 import qualified IDM.Navigator.Capture.Walk as Walk
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
@@ -127,6 +127,11 @@ lineChecks =
               nonFinite
             expect (map (fieldOf "raw" . lineOf) nonFinite) (map (Just . A.String . T.pack) ["00007fc0", "00007f80", "0000ff80", "0001ffc0"])
             expect (map (rendered . value) [Real (0 / 0), Real (1 / 0), Real (-1 / 0), Real 0.5]) ["null", "null", "null", "0.5"]
+    ),
+    ( "a flag and a BOOL's undocumented number read back as the value written",
+      mapM_
+        (\v -> expect (A.decode (E.encodingToLazyByteString (value v)) >>= parseMaybe (parseValueOf (register 1710))) (Just v))
+        [Flag False, Flag True, Undocumented 2]
     )
   ]
 

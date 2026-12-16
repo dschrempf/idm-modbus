@@ -340,6 +340,7 @@ readOf w = case watchReading w of
       Count n -> show n
       Code n -> show n
       Flag b -> show b
+      Undocumented n -> show n
       _ -> show v
 
 driveWrite :: (ZonedTime, Entry) -> Maybe Step

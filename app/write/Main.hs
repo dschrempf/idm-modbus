@@ -107,6 +107,7 @@ number v = case v of
   Count n -> show n
   Code n -> show n
   Flag b -> if b then "1" else "0"
+  Undocumented n -> show n
   DriveSignal NotDriven -> "-1"
   DriveSignal (Driven n) -> show n
 

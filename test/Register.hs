@@ -182,6 +182,15 @@ tableChecks =
         expect (decodeRaw 1006 (B.pack [0xff, 0xff])) (Just NoValue)
         expect (decodeRaw 1714 (B.pack [0xff, 0xfe])) (Just NoValue)
     ),
+    ( "a flag is 0 or 1, and another number short of the sentinels is no flag",
+      do
+        expect (decodeRaw 1710 (B.pack [0x00, 0x00])) (Just (Measured (Flag False)))
+        expect (decodeRaw 1710 (B.pack [0x00, 0x01])) (Just (Measured (Flag True)))
+        expect (decodeRaw 1710 (B.pack [0x00, 0x02])) (Just (Measured (Undocumented 2)))
+        expect (decodeRaw 1710 (B.pack [0x00, 0xfd])) (Just (Measured (Undocumented 253)))
+        expect (decodeRaw 1710 (B.pack [0x00, 0xfe])) (Just NoValue)
+        expect (encode (register 1710) (Undocumented 2)) (Left (Mismatch Boolean (Undocumented 2)))
+    ),
     ( "a machine switched off holds a code, not no value",
       -- 1005 read ffff in "Aus" and 0003 in "Urlaub", which the manual does
       -- not print, so its range reaches down to the measured -1
