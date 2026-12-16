@@ -6,10 +6,27 @@ leaves as it begins. It comes before
 `read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`,
 whose one-shot and walk hold the level through it.
 
-## Where it stands
+## Outcome
 
-Steps 1 and 2 built on 2026-12-16, the suite green; step 3, on the
-machine, is open. Decided with Dominik while building:
+Done on 2026-12-16. Steps 1 and 2 were built that morning, the suite
+green. Step 3 ran on the machine at 09:37 to 09:45: three
+`--watch --installer`, two at a time, each begun and ended beside
+another, read 5888 every round, none fell back, the two that began
+beside another renewed the level, the two that ended beside another left
+nothing, the last left it, and `--leave-installer` refused while they held
+the lock
+(`doc/verification/2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it.md`).
+Nothing of the hold changed, so `Changelog.md`, the Haddock but for a
+citation, and the usage of `idm-web` stayed; `doc/web-backend.md` and
+`ai/doc/web-backend-and-captures.md` cite the measurement.
+
+The one-shot of step 3 does not exist yet: it is step 1 of
+`read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`,
+whose run on the machine now runs one beside a hold. A holder that begins
+while another leaves, and two that end at once, did not come about on the
+machine; only the suite's fake runs them.
+
+Decided with Dominik while building:
 
 - A hold renews every installer level it did not see a try of its own take
   to, whoever entered it, not only one it finds as it begins: "if I need

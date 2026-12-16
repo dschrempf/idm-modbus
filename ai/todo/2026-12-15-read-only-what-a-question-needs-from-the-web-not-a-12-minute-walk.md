@@ -86,7 +86,11 @@ format is all the two share.
      (an entry seconds after a leave answered success and did not take,
      2026-11-10); the leave reads the level after it, so the first run
      tells. Time a run at customer level and one under an installer level
-     already open.
+     already open, the latter beside an `idm-web --watch --installer`,
+     whose reads at installer level must go on unrefused and whose level
+     the one-shot must not leave, as the holds of
+     `doc/verification/2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it.md`
+     did beside each other: the machine run the lock's todo left to it.
    - Done when the outage count since a date takes under a minute,
      entering and leaving included.
 2. **The walk in `idm-web`**: `idm-web HOST --walk [--installer]`, and

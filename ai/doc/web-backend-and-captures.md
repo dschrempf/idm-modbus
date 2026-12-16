@@ -120,7 +120,8 @@ shared from before the first read of the level, waiting while another holder
 leaves. On every exit, with SIGINT, SIGTERM and SIGHUP ignored from the first
 of them on, it lets the shared lock go and tries it exclusive without waiting:
 where another holder holds it, it leaves nothing; otherwise it leaves the
-level, whoever entered it, holding the lock exclusive until done. After an
+level, whoever entered it, holding the lock exclusive until done
+(`doc/verification/2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it.md`). After an
 entry or a renewal it did not see take, it reads the level again `settleTime` later before
 it gives up the leave.
 `leaveInstaller` acts from installer level only, and at customer level it

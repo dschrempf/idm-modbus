@@ -30,13 +30,12 @@ network after, each a week of the display's log. The heat pump's operation
 is ruled out since 2026-12-14. It runs beside the rest, and a PV run that
 meets an outage is void either way.
 
-## 4. Faster, narrower reads of the web, and one installer level
+## 4. Faster, narrower reads of the web
 
-`share-the-installer-level-between-programs-since-any-leave-drops-it-for-all`
-first, a lock on the host and a renewal where a hold now leaves as it
-begins, since every holder of the level after it goes through it; then
 `read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`, the
 notices' history in `idm-web` first, which serves track 3, whose outage
 count is a 12-minute walk at installer level for one request, and then
-the walk in Haskell. The lock and the notices go before the next weekly
-walk where nothing on the machine competes.
+the walk in Haskell. The lock on the host that every holder of the level
+goes through is built and held on the machine since 2026-12-16. The
+notices go before the next weekly walk where nothing on the machine
+competes.
