@@ -28,3 +28,10 @@ cannot hold what only an opening meets.
 
 Outcome: a list of the places that are not, each with what its type would
 be, to settle with Dominik before changing them.
+
+## Done 2026-12-16
+
+The review ran at 0426774 and found thirteen places, each with the type
+it would take and a recommendation. Dominik asked for them as a todo of
+their own rather than built at once:
+`settle-and-build-the-data-types-for-requests-retries-commands-and-outcomes`.

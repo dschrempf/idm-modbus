@@ -45,6 +45,7 @@ whole walk, `idm-web --walk --installer`, about three minutes.
 
 ## 5. Desk work on the code
 
-`review-that-requests-retries-and-commands-are-data-types`: a list to
-settle with Dominik before any change, beside section 4. The fourteen
+`settle-and-build-the-data-types-for-requests-retries-commands-and-outcomes`:
+thirteen places the review of 2026-12-16 found, each waiting for Dominik
+to settle it before anything is built, beside section 4. The fourteen
 code defects the ideas held were fixed on 2026-12-16.
