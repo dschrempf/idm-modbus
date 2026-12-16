@@ -15,3 +15,9 @@ which is not the same question). Better: let the header point to the
 targets' Haddock and `doc/pv-control.md` rather than state per register
 what they hold, so that it cannot go stale again. `docs:` commit; no
 Changelog entry, since no behavior changes.
+
+## Outcome
+
+Done on 2026-12-16, the better way: the header says what the controller
+does once writes stop differs by register, and points to the constructors
+of `Target` and `doc/pv-control.md`; it states nothing per register.
