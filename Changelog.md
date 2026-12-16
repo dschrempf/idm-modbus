@@ -177,7 +177,6 @@ Nothing has been released yet; this is the package as it stands.
   its session and the link, which opens none after: a call answers
   `NoSession`, so that a thread that outlives `withLinkOn` leaves no
   session open.
-  `readStep` makes a read of it in any monad, for the test suite.
   What does not depend on the channel is a module of its own, in a private
   sublibrary, which the web backend's link shares and the test suite
   reaches.

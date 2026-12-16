@@ -41,8 +41,8 @@ import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Modbus.TCP.Internal (Address, Direction (..), Ending (..), Failure (..))
 import IDM.Navigator.Client (Answer (..), OpenFailure, ReadFailure, Sample (..), sampleOf)
 import IDM.Navigator.Drive (Command, SkipReason, WrittenOn)
-import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), LinkState, Sessions (..), readStep)
-import IDM.Navigator.Link.Core (holding)
+import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), Sessions (..))
+import IDM.Navigator.Link.Core (LinkState, holding, step)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Write.Core
@@ -131,7 +131,7 @@ roundsOn alarms idle openings answers held regss =
 fakeRounds :: RoundRequests (StateT (LinkState FakeSession OpenFailure Ending) (State Controller)) FakeSession
 fakeRounds =
   RoundRequests
-    { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> readStep fakeLink st r),
+    { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> step (linkSessions fakeLink) st (\s -> Just (readSample fakeLink s r))),
       localClock = lift fakeLocalClock,
       monotonicClock = lift fakeMonotonicClock,
       sleepUntilDue = lift . requested . SleepFor

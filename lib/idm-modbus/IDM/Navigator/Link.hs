@@ -47,10 +47,6 @@ module IDM.Navigator.Link
     Writer (..),
     sessionRequests,
 
-    -- * One call at a time
-    LinkState,
-    readStep,
-
     -- * The link
     LinkOn,
     Link,
@@ -118,11 +114,6 @@ sessionRequests opening =
       readRaw = readAddress,
       writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable
     }
-
--- | One read, as a link makes it under its lock, from the state given to the
--- state after it, for the test suite: only the package makes a state.
-readStep :: (Monad m) => LinkRequests m s v -> LinkState s OpenFailure Ending -> Register -> m (LinkState s OpenFailure Ending, LinkReply v Sample)
-readStep rq st reg = step (linkSessions rq) st (\s -> Just (readSample rq s reg))
 
 -- | A session, shared by whatever asks through it, on sessions of type @s@,
 -- viewed as @v@.
