@@ -36,8 +36,7 @@ meets an outage is void either way.
 
 ## 4. Faster, narrower reads of the web
 
-`read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`: the
-notices' history in `idm-web`, which serves track 3, is in since
-2026-12-16: the weekly outage count is `idm-web --notices`, 37 s at
-customer level. What is left is a walk of a part, to decide whether it is
-worth building now that a whole walk takes about three minutes.
+`walk-a-part-of-the-web-and-find-which-reads-need-a-fast-command-graphs-first`:
+which reads are asked often enough for a command of their own, the graphs
+first, and a walk of a part. The notices, which track 3's weekly outage
+count needed, are in since 2026-12-16, `idm-web --notices`, 37 s.

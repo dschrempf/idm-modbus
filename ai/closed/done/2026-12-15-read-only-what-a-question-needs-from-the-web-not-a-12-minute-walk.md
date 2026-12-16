@@ -3,6 +3,15 @@
 A todo since 2026-12-15, asked by Dominik: walks at installer level
 (Fachmann) must get faster and more specific.
 
+## Outcome
+
+Closed on 2026-12-16 with step 1 done, the notices and the one-shot read
+at installer level, as recorded under the steps. Step 2, the walk of a
+part, moved to
+`walk-a-part-of-the-web-and-find-which-reads-need-a-fast-command-graphs-first`,
+widened at Dominik's word to which other reads, the graphs first, need a
+fast command.
+
 ## What a walk costs
 
 `tools/webprobe.py` sends every request and then listens until
