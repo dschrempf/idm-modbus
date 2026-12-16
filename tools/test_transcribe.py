@@ -113,6 +113,12 @@ class Webapi(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "stopped before its end"):
             transcribe.webapi_entries(path, stopped, self.software)
 
+    def test_part(self):
+        path, webapi = load("webapi.json")
+        part = webapi | {"below": ["10256", "10151"]}
+        with self.assertRaisesRegex(SystemExit, "below 10256, 10151, not the whole tree"):
+            transcribe.webapi_entries(path, part, self.software)
+
     def test_settings(self):
         path, webapi = load("webapi.json")
         frames = webapi["entries"]

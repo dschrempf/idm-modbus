@@ -19,6 +19,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     tools/transcribe.py                # without the manual: its rows carried over from the TSVs, as it prints them
     IDM_PIN=... tools/capture-dump HOST [SETTING...]   # a dump capture, named for you; build output stays out of it; an installer-level setting needs --enter-installer first
     IDM_PIN=... cabal run idm-web -- HOST --walk --installer > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json   # --installer optional, and for --graphs too
+    IDM_PIN=... cabal run idm-web -- HOST --walk --installer 10256 10151 > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json   # only the settings below the menus given
     IDM_PIN=... cabal run idm-web -- HOST --graphs --installer 102 --span 7200 86400:0:79200 > captures/navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   # no id: every graph
     IDM_PIN=... cabal run idm-web -- HOST --status      # user level, clock, notices
     IDM_PIN=... cabal run idm-web -- HOST --show 4768   # a setting, read for a person; enters and leaves the installer level where it is refused
@@ -319,7 +320,8 @@ a webwatch's line of a request and of a change of level, and a notices
 capture's line of a notice;
 `IDM.Navigator.Capture.Walk` the walk of `idm-web --walk` and `--graphs`,
 which asks only through a web link, its decision of which items of the
-settings tree to ask, and the webapi capture it prints;
+settings tree to ask, also below the menus a walk of a part is given, and
+the webapi capture it prints;
 `IDM.Navigator.Capture.Tenacity` how a capture that reads once, a walk, a
 scan or a widths probe, goes on past a failed request, and when it gives
 up. A failure is decided once: a session classifies it and never retries,

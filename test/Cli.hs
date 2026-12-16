@@ -230,7 +230,7 @@ readArguments =
     ( "idm-web takes those flags for --walk and --graphs only",
       do
         let quick = defaultTenacity {pauseAfterFailure = 1}
-        expect (WebCli.webArguments ["h", "--pause-after-failure", "1", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller quick))
+        expect (WebCli.webArguments ["h", "--pause-after-failure", "1", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller quick []))
         expect
           (WebCli.webArguments ["h", "--pause-after-failure", "1", "--graphs", "--span", "7200"])
           (Right (Host "h", WebCli.Graphs [] [spanOf 7200 0 Nothing] WebCli.AsItIs quick))
@@ -272,10 +272,14 @@ readArguments =
         expect (WebCli.webArguments ["h", "--show", "-1"]) (Left (Invalid "-1: not a setting id"))
         expect (WebCli.webArguments ["h", "--watch", "10", "--reason", "x"]) (Left (Invalid "x: not a setting id"))
     ),
-    ( "idm-web --walk takes --installer, and --graphs the graphs, none for every graph, and a span at least, FROM[:STEP[:TO]]",
+    ( "idm-web --walk takes --installer and the menus to walk below, none for the whole walk, and --graphs the graphs, none for every graph, and a span at least, FROM[:STEP[:TO]]",
       do
-        expect (WebCli.webArguments ["h", "--walk"]) (Right (Host "h", WebCli.Walk WebCli.AsItIs defaultTenacity))
-        expect (WebCli.webArguments ["h", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller defaultTenacity))
+        expect (WebCli.webArguments ["h", "--walk"]) (Right (Host "h", WebCli.Walk WebCli.AsItIs defaultTenacity []))
+        expect (WebCli.webArguments ["h", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller defaultTenacity []))
+        expect (WebCli.webArguments ["h", "--walk", "10256"]) (Right (Host "h", WebCli.Walk WebCli.AsItIs defaultTenacity [idOf "10256"]))
+        expect (WebCli.webArguments ["h", "--walk", "--installer", "10256", "9941"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller defaultTenacity [idOf "10256", idOf "9941"]))
+        expect (WebCli.webArguments ["h", "--walk", "10256", "--installer"]) (Left (Invalid "--installer: a flag goes before the settings"))
+        expect (WebCli.webArguments ["h", "--walk", "x"]) (Left (Invalid "x: not a setting id"))
         expect (WebCli.webArguments ["h", "--graphs", "--span", "7200"]) (Right (Host "h", WebCli.Graphs [] [spanOf 7200 0 Nothing] WebCli.AsItIs defaultTenacity))
         expect
           (WebCli.webArguments ["h", "--graphs", "--installer", "102", "106", "--span", "7200", "86400:0:79200", "691200:15"])

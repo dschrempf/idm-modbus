@@ -616,7 +616,14 @@ Nothing has been released yet; this is the package as it stands.
   its end, counting on stderr the requests that got no reply, 1 where it
   stopped, and with the signal's status on one. `--give-up-after SECONDS`
   and `--pause-after-failure SECONDS`, right after `HOST`, change how it
-  goes on.
+  goes on. `--walk [--installer] SETTING...` walks only the settings below
+  the menus given, after the status: it finds each breadth-first from the
+  root, asking only the `overview` of a menu the whole walk opens, so that
+  it opens nothing the whole walk does not, and warns of an id that is not
+  such a menu or is not listed at the level. The capture names the menus
+  in `below`, and `tools/transcribe.py` refuses it, since the table needs
+  the whole tree. `IDM.Navigator.Capture.Walk.walk` and `webapiCapture`
+  take the menus, none for the whole walk.
   `--graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]...` captures the same
   way the graphs given, or every graph, over the spans given, in seconds
   back from now. Both ask, after the graphs, the log `N2_LOG_HISTORY`,

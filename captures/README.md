@@ -11,7 +11,7 @@ The kind of capture is in the name:
     navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-dump HOST --watch SECONDS ADDRESS...
     navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json     idm-dump HOST --widths ADDRESS...
     navigator-10-dump-SOFTWARE-YYYY-MM-DD-HHMM.txt        tools/capture-dump HOST [SETTING...]: idm-dump HOST as printed, then idm-web HOST --status and --show SETTING...
-    navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json     idm-web HOST --walk [--installer]; before 2026-12-16 tools/webprobe.py HOST
+    navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json     idm-web HOST --walk [--installer] [SETTING...]; before 2026-12-16 tools/webprobe.py HOST
     navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  idm-web HOST --watch SECONDS [--reason] SETTING...
     navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   idm-web HOST --graphs [--installer] [GRAPH...] --span SPAN...; before 2026-12-16 graph/detail of given spans, through tools/webprobe.py's Session
     navigator-10-webui-SOFTWARE-YYYY-MM-DD-HHMM/          curl, below
@@ -62,7 +62,11 @@ cannot write.
 
 The entries of a `webapi` capture are requests with the responses they drew.
 It may hold only part of the walk, and it covers only what the user level
-exposed; its first `status` response names that level. Where the walk
+exposed; its first `status` response names that level. Since 2026-12-16 21:11
+a walk of a part, of the settings below the menus given, names them in
+`below`, beside `software`: its entries are the status, the `overview`s of
+the menus above them it opened to find them, and the settings below them as
+the whole walk asks them. A capture without `below` is a whole walk. Where the walk
 stopped before its end, its `incomplete` names the request in flight, null
 between two, and why, `interrupted by SIGTERM` for a SIGTERM and before
 2026-12-16 `KeyboardInterrupt: SIGTERM`; since 2026-12-16 a walk goes on

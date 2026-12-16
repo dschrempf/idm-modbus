@@ -29,6 +29,10 @@
 -- @N2_LOG_HISTORY@ dates, at installer level, so 'graphs' asks it too
 -- ('restartDating').
 --
+-- A walk of a part walks the settings below the menus given, each found as
+-- the whole walk would open it, so that it opens nothing the whole walk
+-- does not ('settingsBelow').
+--
 -- A walk goes on past a failed request as "IDM.Navigator.Capture.Tenacity"
 -- says: a request that got no reply is an entry that says why, and the
 -- walk asks the next. What was walked is kept, however it ends.
@@ -62,7 +66,7 @@ module IDM.Navigator.Capture.Walk
   )
 where
 
-import Control.Monad (forM_, void, when)
+import Control.Monad (foldM, forM_, void, when)
 import Data.Aeson (Value (..), (.:), (.:?), (.=))
 import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.KeyMap as KM
@@ -70,7 +74,7 @@ import Data.Aeson.Types (Parser, parseMaybe, withObject)
 import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy as BL
 import Data.Foldable (toList)
-import Data.List (intersperse, nub, sort)
+import Data.List (delete, intersperse, nub, sort, (\\))
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -146,18 +150,23 @@ payloadOf (Entry q _ reply) = case reply of
 walkSpans :: [Span]
 walkSpans = [Span (positiveSecondsOf @108000) (nonNegativeSecondsOf @0) Nothing, Span (positiveSecondsOf @691200) (nonNegativeSecondsOf @15) Nothing]
 
--- | The whole walk: the software's page first, the pages, the graphs over
--- 'walkSpans', and the settings tree depth-first from its root, asked
--- through the function given, which returns the entry of a reply. The
--- callback warns.
-walk :: (String -> IO ()) -> (Query -> IO (Maybe Entry)) -> IO ()
-walk warn asking = do
-  -- the page the software is read off, which the session read already,
-  -- so that the capture holds it
-  void (ask (SettingDetail n2SystemInfo))
-  pages warn ask
-  graphs walkSpans [] asking
-  settings ask settingsRoot
+-- | The walk of the settings below the menus given, 'settingsBelow', after
+-- the status, which names the user level; or where none is given, the whole
+-- walk: the software's page first, the pages, the graphs over 'walkSpans',
+-- and the settings tree depth-first from its root. Asked through the
+-- function given, which returns the entry of a reply. The callback warns.
+walk :: [SettingId] -> (String -> IO ()) -> (Query -> IO (Maybe Entry)) -> IO ()
+walk below warn asking = case below of
+  [] -> do
+    -- the page the software is read off, which the session read already,
+    -- so that the capture holds it
+    void (ask (SettingDetail n2SystemInfo))
+    pages warn ask
+    graphs walkSpans [] asking
+    void (settings ask settingsRoot)
+  _ -> do
+    void (ask StatusOverview)
+    settingsBelow warn below ask
   where
     ask = payloadAsking asking
 
@@ -199,14 +208,54 @@ graphs spans chosen asking = do
   where
     ask = payloadAsking asking
 
--- | Depth-first over the settings tree from the setting given.
-settings :: (Query -> IO (Maybe Value)) -> SettingId -> IO ()
+-- | Depth-first over the settings tree from the menu given: the menus it
+-- opened, the one given first.
+settings :: (Query -> IO (Maybe Value)) -> SettingId -> IO [SettingId]
 settings ask i = do
   menu <- ask (SettingOverview i)
-  forM_ (maybe [] items menu) $ \item -> case itemStep item of
-    OpenMenu j -> settings ask j
-    ReadValue j -> void (ask (SettingDetail j))
-    LeaveUnasked -> pure ()
+  below <- mapM step (maybe [] items menu)
+  pure (i : concat below)
+  where
+    step item = case itemStep item of
+      OpenMenu j -> settings ask j
+      ReadValue j -> [] <$ ask (SettingDetail j)
+      LeaveUnasked -> pure []
+
+-- | The settings below each menu given, depth-first, each found as the whole
+-- walk would open it: breadth-first from the root, asking only the
+-- @overview@ of a menu 'itemStep' opens, until each is listed or below one
+-- walked. So a menu the whole walk leaves closed stays closed, and an id
+-- that names no menu asks nothing. A menu given that is listed as anything
+-- but a menu 'itemStep' opens, or not listed at all, is warned of.
+settingsBelow :: (String -> IO ()) -> [SettingId] -> (Query -> IO (Maybe Value)) -> IO ()
+settingsBelow warn given ask = search (nub given) [settingsRoot]
+  where
+    search [] _ = pure ()
+    search wanted [] = forM_ wanted $ \(SettingId i) -> warn ("no menu " <> T.unpack i <> " in the settings tree at this user level: not walked")
+    search wanted (m : queue) = do
+      listed <- maybe [] items <$> ask (SettingOverview m)
+      (wanted', next) <- foldM visit (wanted, []) listed
+      search wanted' (if null wanted' then [] else queue <> reverse next)
+    visit (wanted, next) item = case itemStep item of
+      _ | null wanted -> pure (wanted, next)
+      OpenMenu j
+        | j `elem` wanted -> do
+            opened <- settings ask j
+            pure (wanted \\ opened, next)
+        | otherwise -> pure (wanted, j : next)
+      step
+        | itemId item `elem` wanted -> do
+            warn (unopened item step)
+            pure (delete (itemId item) wanted, next)
+        | otherwise -> pure (wanted, next)
+    unopened (Item (SettingId i) kind name) step =
+      T.unpack i
+        <> maybe "" ((" " <>) . T.unpack) name
+        <> case step of
+          ReadValue _ -> " holds a value, not a menu: not walked; idm-web --show reads it"
+          _
+            | kind == "sub" -> " is a menu the walk does not open: not walked"
+            | otherwise -> " is of type " <> T.unpack kind <> ", not a menu: not walked"
 
 -- | An item of a menu of the settings tree, as its @overview@ lists it.
 data Item = Item
@@ -303,16 +352,20 @@ restartDating es
       Answered _ -> True
       Inaccessible _ -> False
 
--- | The capture: @software@, the version the walk's session read, null where
--- no request went out; @entries@, one per line, each its @request@,
+-- | The capture of a walk below the menus given, or of a whole walk or the
+-- graphs where none is: @software@, the version the walk's session read,
+-- null where no request went out; @below@, the menus given, where any is,
+-- so that a request it did not make is not read as an answer missing;
+-- @entries@, one per line, each its @request@,
 -- @captured@ and @responses@, and @answered@ where a reply came, @error@
 -- where none did; and @incomplete@, null where the walk got to its end, else
 -- the @request@ in flight, null between two, and the @error@.
-webapiCapture :: Walked SessionView -> BL.ByteString
-webapiCapture w =
+webapiCapture :: [SettingId] -> Walked SessionView -> BL.ByteString
+webapiCapture below w =
   BB.toLazyByteString $
     "{\"software\":"
       <> E.fromEncoding (maybe E.null_ (software . webSoftware . viewSoftware) (capturedSession w))
+      <> (if null below then "" else ",\"below\":" <> E.fromEncoding (E.list (\(SettingId i) -> E.text i) below))
       <> ",\"entries\":["
       <> mconcat (intersperse "," (map (("\n" <>) . E.fromEncoding . entry) (capturedRecords w)))
       <> (if null (capturedRecords w) then "" else "\n")

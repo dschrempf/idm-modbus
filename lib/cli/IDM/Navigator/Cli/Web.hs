@@ -16,7 +16,7 @@ module IDM.Navigator.Cli.Web
 where
 
 import Data.Bits (toIntegralSized)
-import Data.List (intercalate)
+import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Host (..))
@@ -42,9 +42,10 @@ data Mode
   | -- | the capture format of @captures\/navigator-10-webwatch-*.jsonl@:
     -- a line per query of a round
     Watch Period [Query] Hold
-  | -- | the capture format of @captures\/navigator-10-webapi-*.json@: every
-    -- page, the graphs and the settings tree
-    Walk Hold Tenacity
+  | -- | the capture format of @captures\/navigator-10-webapi-*.json@: the
+    -- settings below the menus given, or where none is, every page, the
+    -- graphs and the settings tree
+    Walk Hold Tenacity [SettingId]
   | -- | the webapi format of @captures\/navigator-10-webgraph-*.json@: the
     -- graphs given, every graph where none is, over each span
     Graphs [GraphId] [Span] Hold Tenacity
@@ -97,8 +98,8 @@ modeArg tenacity args = case args of
     p <- periodArg period
     (queries, hold) <- watchArgs rest
     pure (Watch p queries hold)
-  ["--walk"] -> Right (Walk AsItIs tenacity)
-  ["--walk", "--installer"] -> Right (Walk HoldInstaller tenacity)
+  ("--walk" : "--installer" : ids) -> Walk HoldInstaller tenacity <$> walkArgs ids
+  ("--walk" : ids) -> Walk AsItIs tenacity <$> walkArgs ids
   ("--graphs" : rest) -> ($ tenacity) <$> graphsArgs rest
   ["--enter-installer"] -> Right Enter
   ["--leave-installer"] -> Right (Leave Heeded)
@@ -121,6 +122,13 @@ watchArgs = flags [] AsItIs
         | f : _ <- filter (`elem` watchFlags) ids -> Left (Invalid (f <> ": a flag goes before the settings"))
         | otherwise -> (\qs -> (reason <> qs, hold)) <$> traverse (fmap SettingDetail . settingArg) ids
     watchFlags = ["--reason", "--installer"]
+
+-- | The menus a walk walks below, none for the whole walk.
+walkArgs :: [String] -> Either Unparsed [SettingId]
+walkArgs ids
+  | "--installer" `elem` ids = Left (Invalid "--installer: a flag goes before the settings")
+  | any ("-" `isPrefixOf`) ids = Left Usage
+  | otherwise = traverse settingArg ids
 
 -- | @[--installer] [ID...] --span SPAN...@, a span at least.
 graphsArgs :: [String] -> Either Unparsed (Tenacity -> Mode)

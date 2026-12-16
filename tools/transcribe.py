@@ -49,7 +49,8 @@ written by hand in data/navigator-10-settings.tsv, id and name, which the
 library splices in when it is compiled. This script reads that file and never
 writes it; given a webapi capture, it refuses an id its walk of the settings
 tree does not name as the file does, so that an update that moves a setting
-is found before a write goes to it.
+is found before a write goes to it. So it takes a webapi capture of a whole
+walk only, not one of the settings below some menus, which names them.
 
 Some codes of an enumeration are measured rather than printed: 1005 holds -1
 "Aus" and 3 "Urlaub", which the manual does not label. They are written by
@@ -572,6 +573,14 @@ def refuse_incomplete(path, capture):
         sys.exit(f"{path}: the capture stopped before its end: {capture['incomplete']}")
 
 
+def refuse_part(path, capture):
+    """Refuse a walk of a part: the settings it did not walk would read as
+    absent from the controller's tree."""
+    if capture.get("below"):
+        below = ", ".join(capture["below"])
+        sys.exit(f"{path}: walks only the settings below {below}, not the whole tree")
+
+
 def modbus_entries(path, capture, software):
     """The entries of a scan or a widths capture, once the software it
     records is the table's and it got to its end. A capture from before
@@ -620,6 +629,7 @@ def webapi_entries(path, capture, software):
             return frames
     else:
         refuse_incomplete(path, capture)
+        refuse_part(path, capture)
         frames, text = capture["entries"], capture["software"]
         if not isinstance(text, str):
             sys.exit(f"{path}: the software could not be read: {text}")

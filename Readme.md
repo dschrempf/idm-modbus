@@ -134,7 +134,10 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   per request on a line of its own. It goes on past a request that fails,
   and takes the same flags, as `idm-dump` does, and stops where a new
   session runs other software than its first; however it ends, it is
-  printed, with where it stopped.
+  printed, with where it stopped. `--walk [--installer] SETTING...` walks
+  only the settings below the menus given, in seconds rather than minutes,
+  each found as the whole walk opens it, so that a menu it leaves closed
+  stays closed; the capture names them.
   `--graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]...` records the graphs given, or all of them, over the
   spans given, in seconds back from now, and the log `N2_LOG_HISTORY`,
   which dates the controller's last restart, before which a graph is not

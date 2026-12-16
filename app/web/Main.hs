@@ -68,7 +68,7 @@ usage = do
   hPutStrLn stderr $ "       " <> name <> " HOST --show SETTING..."
   hPutStrLn stderr $ "       " <> name <> " HOST --notices"
   hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS [--reason] [--installer] SETTING..."
-  hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --walk [--installer]"
+  hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --walk [--installer] [SETTING...]"
   hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]..."
   hPutStrLn stderr $ "       " <> name <> " HOST --enter-installer | --leave-installer [--force]"
   hPutStrLn stderr $ "       " <> name <> " HOST --set-clock [--force]"
@@ -108,7 +108,10 @@ usage = do
   hPutStrLn stderr "  reads only the items that hold a value and opens no menu that acts on"
   hPutStrLn stderr "  the machine, and prints a JSON object: the software, an entry per"
   hPutStrLn stderr "  request with the responses, verbatim but for what names the machine,"
-  hPutStrLn stderr "  and where the walk stopped, if it did."
+  hPutStrLn stderr "  and where the walk stopped, if it did. Given settings, it walks only"
+  hPutStrLn stderr "  the settings tree below each, after the status, which names the user"
+  hPutStrLn stderr "  level: each must be a menu the whole walk opens, which it finds as the"
+  hPutStrLn stderr "  whole walk does, asking the menus above it; the capture names them."
   hPutStrLn stderr "  --graphs asks the graphs given, or every graph the controller lists,"
   hPutStrLn stderr "  over each span, its seconds back from now as the controller takes them:"
   hPutStrLn stderr "  FROM, STEP 0 where not given, which lets the controller choose, and TO,"
@@ -144,8 +147,8 @@ usage = do
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
   Watch period ids hold -> watch host pin period ids hold
-  Walk hold tenacity -> walkCapture host pin hold tenacity Walk.walk
-  Graphs ids spans hold tenacity -> walkCapture host pin hold tenacity (\_ -> Walk.graphs spans ids)
+  Walk hold tenacity below -> walkCapture host pin hold tenacity below (Walk.walk below)
+  Graphs ids spans hold tenacity -> walkCapture host pin hold tenacity [] (\_ -> Walk.graphs spans ids)
   Show ids -> showSettings host pin ids
   Notices -> noticesCapture host pin
   Leave heed ->
@@ -449,13 +452,13 @@ firstLink host pin fails = do
 
 -- | Walk the backend as the body says, through a link, going on past a
 -- failed request as the tenacity says, and print the capture,
--- 'Walk.webapiCapture', however the walk ended, SIGINT, SIGTERM and SIGHUP
+-- 'Walk.webapiCapture' of the menus given, however the walk ended, SIGINT, SIGTERM and SIGHUP
 -- among the ways. At 'HoldInstaller', 'withInstaller' holds the level while
 -- it walks, its changes printed on stderr, and the capture is printed before
 -- the level is left. Then it says what the walk came to and exits as
 -- 'captureEnding' says.
-walkCapture :: Host -> Pin -> Hold -> Tenacity -> ((String -> IO ()) -> (Query -> IO (Maybe Walk.Entry)) -> IO ()) -> IO ()
-walkCapture host pin hold tenacity body = do
+walkCapture :: Host -> Pin -> Hold -> Tenacity -> [SettingId] -> ((String -> IO ()) -> (Query -> IO (Maybe Walk.Entry)) -> IO ()) -> IO ()
+walkCapture host pin hold tenacity below body = do
   lock <- case hold of
     AsItIs -> pure Nothing
     HoldInstaller -> Just <$> lockOrDie host
@@ -464,7 +467,7 @@ walkCapture host pin hold tenacity body = do
         walked <- capture tenacity waitClockIO (Walk.linkAsking linkEvent link) (body (complain . ("warning: " <>)))
         -- nothing cuts the capture short
         ignoreSignals
-        BL.putStr (Walk.webapiCapture walked)
+        BL.putStr (Walk.webapiCapture below walked)
         hFlush stdout
         mapM_ complain (undatedWarning (Walk.restartDating (capturedRecords walked)))
         pure walked

@@ -19,7 +19,7 @@ import qualified Data.Aeson.KeyMap as KM
 import Data.Aeson.Types (Parser, parseEither, parseMaybe, (.:))
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
-import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
+import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (intercalate)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime)
@@ -263,8 +263,17 @@ walkChecks = do
   warnings <- newIORef []
   (clock, _) <- fakeWaitClock
   let capturing = capture defaultTenacity clock (pure . fakeStep)
-  walked <- capturing (Walk.walk (\w -> modifyIORef' warnings (w :)))
+  walked <- capturing (Walk.walk [] (\w -> modifyIORef' warnings (w :)))
   warned <- reverse <$> readIORef warnings
+  partWarnings <- newIORef []
+  let settingOf = SettingId . T.pack
+      partWalk below = do
+        writeIORef partWarnings []
+        (partClock, _) <- fakeWaitClock
+        w <- capture defaultTenacity partClock (pure . fakeStep) (Walk.walk (map settingOf below) (\x -> modifyIORef' partWarnings (x :)))
+        (,) w . reverse <$> readIORef partWarnings
+  (menuWalked, menuWarned) <- partWalk ["10"]
+  (unwalked, unwalkedWarned) <- partWalk ["11", "12", "13", "99", "11"]
   webapi <- BL.readFile "tools/fixtures/webapi.json"
   let graphing = Walk.graphs [spanOf 7200 0 Nothing, spanOf 86400 0 (Just 79200)] [GraphId 102]
   graphed <- capturing graphing
@@ -274,7 +283,6 @@ walkChecks = do
   graphedUnreplied <- capture defaultTenacity unrepliedClock (pure . fakeUnrepliedLog) graphing
   stopped <- sigtermWalk
   let asked = map Walk.entryQuery . capturedRecords
-      settingOf = SettingId . T.pack
   pure
     [ ( "a walk asks the software's page, the pages, each circuit the system page lists after it, the graphs over its spans, and the settings depth-first",
         do
@@ -299,10 +307,29 @@ walkChecks = do
           expect (map (\k -> item k "N2_X") ["iparam", "hparam", "info"]) (replicate 3 (Walk.ReadValue (settingOf "7")))
           expect (map (\k -> item k "N2_X") ["action", "execute", "relaytest", "treeview", "vparam", "frwaparam", "new"]) (replicate 7 Walk.LeaveUnasked)
       ),
-      ( "the webapi fixture is the capture of the walk of the fake backend, an entry per line",
+      ( "a walk of a part asks the status, and the settings below each menu given, found breadth-first from the root",
         do
-          expect (A.eitherDecode (Walk.webapiCapture walked) :: Either String A.Value) (A.eitherDecode webapi)
-          expect (length (BL.lines (Walk.webapiCapture walked))) (length (capturedRecords walked) + 2)
+          expect
+            (asked menuWalked)
+            [StatusOverview, SettingOverview settingsRoot, SettingOverview (settingOf "10"), SettingDetail (settingOf "20"), SettingDetail (settingOf "21"), SettingDetail (settingOf "22")]
+          expect menuWarned []
+      ),
+      ( "a walk of a part opens no menu the whole walk leaves closed, reads no value and no control, and warns of each, and of an id it finds nowhere",
+        do
+          expect (asked unwalked) [StatusOverview, SettingOverview settingsRoot, SettingOverview (settingOf "10")]
+          expect
+            unwalkedWarned
+            [ "11 N2_RELAY_TEST is a menu the walk does not open: not walked",
+              "12 N2_SYSTEM_REBOOT is of type action, not a menu: not walked",
+              "13 N2_LOGFREQ holds a value, not a menu: not walked; idm-web --show reads it",
+              "no menu 99 in the settings tree at this user level: not walked"
+            ]
+      ),
+      ( "the webapi fixture is the capture of the walk of the fake backend, an entry per line, and a walk of a part names its menus",
+        do
+          expect (A.eitherDecode (Walk.webapiCapture [] walked) :: Either String A.Value) (A.eitherDecode webapi)
+          expect (length (BL.lines (Walk.webapiCapture [] walked))) (length (capturedRecords walked) + 2)
+          expect (take 2 (lines (BL.unpack (Walk.webapiCapture [settingOf "10"] menuWalked)))) ["{\"software\":\"T_NAV10_20.24-2608-g0c686ed41\",\"below\":[\"10\"],\"entries\":[", "{\"request\":{\"command\":\"overview\",\"controller\":\"status\"},\"captured\":\"2026-12-16T09:30:00.250+01:00\",\"answered\":\"2026-12-16T09:30:00.250+01:00\",\"responses\":[{\"status\":{\"jsonVersion\":11,\"timestamp\":1797409800000,\"userlevel\":0}}]},"]
       ),
       ( "graphs date the last restart where N2_LOG_HISTORY answers, at installer level, and not where it is refused, at customer level, or gets no reply",
         do
@@ -470,7 +497,7 @@ failureChecks =
         expect (says (GaveUp 300 (FailedUnsent (SessionHadEnded (Web.Unsent Web.NoAnswer))))) "nothing replied for 300 s, the last failure: not sent, the session had ended: no answer in time"
         expect (says (GaveUp 300 (FailedUnreplied (Web.Ended Web.NoAnswer)))) "nothing replied for 300 s, the last failure: no answer in time"
         expect
-          (lines (BL.unpack (Walk.webapiCapture walked)))
+          (lines (BL.unpack (Walk.webapiCapture [] walked)))
           [ "{\"software\":null,\"entries\":[",
             "{\"request\":{\"command\":\"overview\",\"controller\":\"status\"},\"captured\":\"2026-12-16T09:30:00.250+01:00\",\"error\":\"no answer in time\",\"responses\":[]}",
             "],\"incomplete\":{\"request\":null,\"error\":\"the link refused a read\"}}"
@@ -489,7 +516,7 @@ sigtermWalk = flip finally restore $ do
         when (n == 2) (raiseSignal sigTERM >> threadDelay 2000000)
         pure (fakeStep q)
   (clock, _) <- fakeWaitClock
-  walked <- timeout 3000000 (capture defaultTenacity clock asking (Walk.walk (const (pure ()))))
+  walked <- timeout 3000000 (capture defaultTenacity clock asking (Walk.walk [] (const (pure ()))))
   after <- installHandler sigTERM Default Nothing
   pure $ case walked of
     Nothing -> Left "the walk was not interrupted"
