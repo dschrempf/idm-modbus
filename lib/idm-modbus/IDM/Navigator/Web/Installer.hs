@@ -64,10 +64,10 @@ where
 import qualified Control.Concurrent.Async as Async
 import Control.Exception (SomeException, finally, mask, onException, throwIO, try)
 import Control.Monad (unless, void)
-import Data.Either (isRight)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Software (Writability (..), writability)
 import IDM.Navigator.Web (OtherLevel, Status (..), UserLevel (..))
 import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal, Unleavable, settleTime)
@@ -87,7 +87,7 @@ data HoldRequests m v e = HoldRequests
     -- | 'Link.leaveInstaller'
     holdLeave :: m (Reply v Failure e (Either Failure Leave)),
     -- | whether the level may be changed on a session of the view
-    holdWritable :: v -> Bool,
+    holdWritable :: v -> Writability,
     -- | let go of the session held, so that the next request opens another
     holdReopen :: m (),
     -- | the lock the holders on the host share
@@ -98,8 +98,9 @@ data HoldRequests m v e = HoldRequests
   }
 
 -- | The requests of a hold through the link given, under the lock given, the
--- level changed only on a session whose view the predicate accepts.
-holdRequestsOn :: HoldLock IO -> (v -> Bool) -> LinkOn s v -> HoldRequests IO v Ending
+-- level changed only on a session whose view the function given finds
+-- 'CanWrite'.
+holdRequestsOn :: HoldLock IO -> (v -> Writability) -> LinkOn s v -> HoldRequests IO v Ending
 holdRequestsOn lock canWrite link =
   HoldRequests
     { holdStatus = Link.askStatus link,
@@ -211,7 +212,7 @@ holdPeriod = 30
 -- | 'withInstallerOn' the web link given, under the lock given, the level
 -- changed only on a session on the software the table describes.
 withInstaller :: InstallerLock -> LinkOn s SessionView -> (HoldEvent -> IO ()) -> IO a -> IO (Either (NotHeld SessionView) a)
-withInstaller lock link = withInstallerOn (holdRequestsOn (fileLock lock) (isRight . viewWritable) link)
+withInstaller lock link = withInstallerOn (holdRequestsOn (fileLock lock) (writability . viewWritable) link)
 
 -- | Hold the installer level while the action runs, and leave it on exit
 -- where the hold is the last holder on the host.
@@ -301,7 +302,7 @@ begin rq report = do
       pure $ case exchangeResult x of
         Left e -> Left (UnheldUnread e)
         Right st
-          | not (holdWritable rq (exchangeSession x)) -> Left (UnheldUnwritable (exchangeSession x))
+          | holdWritable rq (exchangeSession x) == CannotWrite -> Left (UnheldUnwritable (exchangeSession x))
           | otherwise -> case statusUserLevel st of
               OtherLevel o -> Left (UnheldAt o)
               _ -> Right ()
@@ -344,8 +345,8 @@ holdRound rq report pending h = do
           noted change = report (LevelChanged v change level)
       mapM_ (noted . readChange) read'
       now <- holdClock rq
-      let writability = if holdWritable rq v then CanWrite else CannotWrite
-      holdAct rq report pending (lifted writability h') (decide writability level (fmap (now -) h')) noted
+      let w = holdWritable rq v
+      holdAct rq report pending (lifted w h') (decide w level (fmap (now -) h')) noted
   where
     readChange r = case r of
       ReportUnread e -> LevelUnread e

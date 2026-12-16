@@ -79,6 +79,7 @@ import qualified Data.Aeson as A
 import Data.Aeson.Encoding (Encoding)
 import qualified Data.Aeson.Encoding as E
 import Data.Aeson.Types (Parser)
+import Data.Bool (bool)
 import qualified Data.ByteString as B
 import Data.List (intercalate, isSuffixOf)
 import Data.Maybe (listToMaybe)
@@ -96,7 +97,7 @@ import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..),
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Signals (Interruption (..))
-import IDM.Navigator.Software (ModbusVersion)
+import IDM.Navigator.Software (ModbusVersion, Writability (..))
 import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister, targets)
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
 import System.Posix.Types (ProcessID)
@@ -130,7 +131,7 @@ data Entry
     BeginLine ProcessID FilePath Control T.Text
   | -- | a session opened, the software it read, and whether the drive may
     -- write on it
-    SessionLine (Status ModbusVersion) Bool
+    SessionLine (Status ModbusVersion) Writability
   | -- | why the link opened no session
     UnopenedLine String
   | -- | why the session ended
@@ -237,7 +238,7 @@ eventLine t e = object (("time", stamp t) : ("event", E.string (entryName e)) : 
             NoControl -> [("control", E.null_)]
             ControlAt c -> [("control", E.string c)]
           <> [("text", E.text text)]
-      SessionLine sw writable -> [("software", software sw), ("writable", E.bool writable)]
+      SessionLine sw writable -> [("software", software sw), ("writable", E.bool (writable == CanWrite))]
       UnopenedLine why -> [("why", E.string why)]
       LostLine why -> [("why", E.string why)]
       RetiredLine idle -> [("idle", number (realToFrac idle))]
@@ -269,7 +270,7 @@ eventLine t e = object (("time", stamp t) : ("event", E.string (entryName e)) : 
 parseEntry :: String -> Object -> Parser Entry
 parseEntry name o = case name of
   "begin" -> BeginLine . fromInteger <$> o .: "pid" <*> o .: "schedule" <*> control <*> o .: "text"
-  "session" -> SessionLine <$> (o .: "software" >>= parseSoftware) <*> o .: "writable"
+  "session" -> SessionLine <$> (o .: "software" >>= parseSoftware) <*> (bool CannotWrite CanWrite <$> o .: "writable")
   "unopened" -> UnopenedLine <$> o .: "why"
   "lost" -> LostLine <$> o .: "why"
   "retired" -> RetiredLine . realToFrac <$> (o .: "idle" :: Parser Double)
@@ -361,7 +362,7 @@ driveEntry ::
   -- | the software a session read, by its view
   (v -> Either Unread ModbusVersion) ->
   -- | whether a session runs the software the table describes, by its view
-  (v -> Bool) ->
+  (v -> Writability) ->
   DriveEventOn v ->
   Either WatchLine Entry
 driveEntry softwareOf writableOn e = case e of

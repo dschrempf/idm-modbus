@@ -67,12 +67,12 @@ lineChecks :: [Check]
 lineChecks =
   [ ( "a drive capture records a retired session with the seconds it had been idle",
       expect
-        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const False) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11)))))
+        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const CannotWrite) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11)))))
         (Right "{\"time\": \"2026-11-10T12:00:41.500+01:00\", \"event\": \"retired\", \"idle\": 11.0}")
     ),
     ( "a drive capture records a session lost to a malformed frame by the frame's length, not its bytes",
       expect
-        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const False) (RoundEvent (LinkDid (SessionDropped (Malformed (B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x42, 0x34, 0, 0])))))))
+        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const CannotWrite) (RoundEvent (LinkDid (SessionDropped (Malformed (B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x42, 0x34, 0, 0])))))))
         (Right "{\"time\": \"2026-11-10T12:00:41.500+01:00\", \"event\": \"lost\", \"why\": \"a malformed frame of 13 bytes\"}")
     ),
     ( "a watch line is the line of a capture, byte for byte",
@@ -599,7 +599,7 @@ logChecks = do
       asJSON t e = expect (map parsed (at t (Log.entryName e))) [parsed (rendered (Log.eventLine (zoned t) e))]
       t' = ("2026-11-10T12:" <>) . (<> "+01:00")
       version = Right (ModbusVersion 24 2608 0)
-      entry = Log.driveEntry (const version) (const True)
+      entry = Log.driveEntry (const version) (const CanWrite)
       event e = either (Left . ("a watch line, not an entry: " <>) . rendered . watchLine) Right (entry e)
       writeOf c o = event (Wrote c o)
       phase0 = Phase (Constant 2.0) Nothing (Just 0.0) Nothing (Ends AtStart)
@@ -628,8 +628,20 @@ logChecks = do
           event (RoundEvent (LinkDid (SessionDropped NoAnswer))) >>= exactly (t' "00:46.950")
           event (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 10.05))) >>= exactly (t' "00:41.500")
           expect
-            (either (Left . rendered . watchLine) (Right . renderedAt (t' "00:00.100")) (Log.driveEntry (const version) (const False) (RoundEvent (LinkDid (SessionOpened (FakeSession 1))))))
+            (either (Left . rendered . watchLine) (Right . renderedAt (t' "00:00.100")) (Log.driveEntry (const version) (const CannotWrite) (RoundEvent (LinkDid (SessionOpened (FakeSession 1))))))
             (Right (line' (t' "00:00.100") "session" [("software", "{\"status\": \"ok\", \"exception\": null, \"major\": 24, \"minor\": 2608, \"patch\": 0}"), ("writable", "false")]))
+      ),
+      ( "a session line's writable reads as whether the drive may write on the session",
+        mapM_
+          ( \(spelled, expected) ->
+              inCase spelled $ do
+                v <- A.eitherDecode (BL.pack (line' t0 "session" [("software", "{\"status\": \"ok\", \"exception\": null, \"major\": 24, \"minor\": 2608, \"patch\": 0}"), ("writable", spelled)]))
+                l <- parseEither Log.parseDriveLine v
+                case l of
+                  Log.DriveEvent _ (Log.SessionLine _ w) -> expect w expected
+                  other -> Left ("not a session line: " <> show other)
+          )
+          [("true", CanWrite), ("false", CannotWrite)]
       ),
       ( "idm-drive writes a read as the watch line, and it is the fixture's",
         either

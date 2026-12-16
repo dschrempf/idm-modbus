@@ -15,7 +15,6 @@ import qualified Data.Aeson.Key as K
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.ByteString.Lazy.Char8 as BLC
-import Data.Either (isRight)
 import Data.List (intercalate)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
@@ -40,6 +39,7 @@ import IDM.Navigator.Schedule.Log
 import IDM.Navigator.Schedule.Parse (parseSchedule, parseSteer)
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode, signalName)
+import IDM.Navigator.Software (writability)
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStr, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
@@ -149,7 +149,7 @@ driving control host path (text, s) output = do
   let line l = output (BLC.putStrLn (encodingToLazyByteString l))
       emitAt t entry = line (eventLine t entry)
       emit entry = getZonedTime >>= \t -> emitAt t entry
-  (scheduled, steering) <- scheduleDrive (isRight . viewWritable) monotonicNow (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
+  (scheduled, steering) <- scheduleDrive (writability . viewWritable) monotonicNow (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
   let listening = maybe id (\c -> withControl c (steered emit (scheduleRound s) steering)) control
       taken (PathTaken p) = ExitFailure 1 <$ output (hPutStrLn stderr (p <> ": exists; remove it where no drive listens on it"))
       -- a signal before the drive began, which has written nothing yet
@@ -214,7 +214,7 @@ driveEvent output closing line emit e = do
     Drive.Finals -> ignoreSignals >> closing
     RoundEvent (LinkDid (SessionOpened v)) -> output (warn v)
     _ -> pure ()
-  either (line . watchLine) emit (driveEntry viewSoftware (isRight . viewWritable) e)
+  either (line . watchLine) emit (driveEntry viewSoftware (writability . viewWritable) e)
 
 -- | How long a drive that has ended waits for stdout to take the lines
 -- left, before it exits without them.

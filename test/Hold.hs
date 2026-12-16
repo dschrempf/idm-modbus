@@ -9,6 +9,7 @@ module Hold (holdChecks) where
 
 import Check (Check, expect, inCase, that)
 import Data.Time (NominalDiffTime)
+import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Installer hiding (HoldEventOn (..))
 import IDM.Navigator.Web.Installer.Core

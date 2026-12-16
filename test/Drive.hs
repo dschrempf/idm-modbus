@@ -34,10 +34,11 @@ import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Drive
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
+import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Target
 import IDM.Navigator.Write.Core
 import Schedule (withPhases)
-import Support (Signalled (..), refusedConnect, register, surplusOf, versionEnded)
+import Support (Signalled (..), refusedConnect, register, surplusOf, versionEnded, writableWhere)
 
 -- | The checks of a drive against the fake controller.
 driveChecks :: IO [Check]
@@ -93,14 +94,14 @@ driveChecks = do
   (scheduled, c19) <-
     rig (Rigged [] (const False) [] [] []) [s1, s2] [] [compressorOffRead, drawn, compressorOnRead, Left (Ended NoAnswer), compressorOnRead, drawn, compressorOffRead, drawn] $ \run rq report -> do
       begun <- run (gets controllerClock)
-      (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
+      (d, _) <- scheduleDrive (writableWhere (`elem` [s1, s2])) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
       (,) begun <$> driveWith rq report (roundPeriod twoPhases) [] d
   stepped <- reverse <$> readIORef steps
   othersSteps <- newIORef []
   -- on other software, until the report of a second session stops the drive
   (_, c20) <-
     rig (Rigged [] (== SawOpened s2) [] [] []) [] [] [compressorOffRead, drawn, compressorOnRead, drawn] $ \_ rq report -> do
-      (d, _) <- scheduleDrive (const False) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
+      (d, _) <- scheduleDrive (const CannotWrite) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
       driveWith rq report (roundPeriod twoPhases) [] d
   steppedOnOthers <- readIORef othersSteps
   steers <- newIORef []
@@ -111,7 +112,7 @@ driveChecks = do
       let steerOnce st = do
             when (BeganPhase 0 (NE.head (phaseList (schedulePhases twoPhases))) `elem` steppedEvents st) $
               readIORef rec' >>= mapM_ (\steering -> steerWith steering (Phases [] (Phase (Constant 3) Nothing Nothing Nothing AtStop)) (const (pure ())) >>= \r -> atomicModifyIORef' steers (\rs -> (r : rs, ())))
-      (d, steering) <- scheduleDrive (const True) (driveMonotonicClock rq) steerOnce twoPhases
+      (d, steering) <- scheduleDrive (const CanWrite) (driveMonotonicClock rq) steerOnce twoPhases
       atomicModifyIORef' rec' (const (Just steering, ()))
       finish <- driveWith rq report (roundPeriod twoPhases) [] d
       after <- steerWith steering (Phases [] (Phase (Constant 4) Nothing Nothing Nothing AtStop)) (const (pure ()))
@@ -126,13 +127,13 @@ driveChecks = do
       let steerAtStart st =
             when (CompressorStarted `elem` steppedEvents st) $
               readIORef rec' >>= mapM_ (\steering -> steerWith steering (Phases [] (Phase (Constant 3) Nothing Nothing Nothing (Ends AtStart))) (const (pure ())) >>= \r -> atomicModifyIORef' refusals (\rs -> (r : rs, ())))
-      (d, steering) <- scheduleDrive (const True) (driveMonotonicClock rq) steerAtStart twoPhases
+      (d, steering) <- scheduleDrive (const CanWrite) (driveMonotonicClock rq) steerAtStart twoPhases
       atomicModifyIORef' rec' (const (Just steering, ()))
       driveWith rq report (roundPeriod twoPhases) [] d
   refused <- readIORef refusals
   -- the record of a change tries to close the steering, which takes the
   -- lock a round steps under
-  (_, recording) <- scheduleDrive (const True) (pure 0) (const (pure ())) twoPhases
+  (_, recording) <- scheduleDrive (const CanWrite) (pure 0) (const (pure ())) twoPhases
   records <- newIORef []
   let recordTrying r = do
         closed <- timeoutAfter 0.2 (closeSteering recording)
@@ -147,7 +148,7 @@ driveChecks = do
   let targeted = either (error . unlines) id . parseSchedule . T.pack $ withPhases [["target = 1.0", "surplus = 1.0", "until = \"stop\""]]
       againAfter outcomes =
         rig (Rigged [] (const False) (map Right outcomes) [] []) [s1, s2] [] [compressorOnRead, drawn, compressorOnRead, drawn, compressorOffRead, drawn] $ \_ rq report -> do
-          (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (const (pure ())) targeted
+          (d, _) <- scheduleDrive (writableWhere (`elem` [s1, s2])) (driveMonotonicClock rq) (const (pure ())) targeted
           driveWith rq report (roundPeriod targeted) [] d
   -- 88's write ends the session, and 74 is skipped
   (_, c23) <- againAfter [Failed (Ended NoAnswer)]

@@ -17,7 +17,6 @@
 -- hold's timings but 'periodFits', and nothing else of them.
 module IDM.Navigator.Web.Installer.Core
   ( -- * What a round decides
-    Writability (..),
     Tries (..),
     Since (..),
     Bar (..),
@@ -50,13 +49,8 @@ module IDM.Navigator.Web.Installer.Core
 where
 
 import Data.Time (NominalDiffTime)
+import IDM.Navigator.Link.Core (Writability (..))
 import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, Renewal (..), UserLevel (..))
-
--- | Whether the round's session gave a
--- 'IDM.Navigator.Web.Session.Writable': whether it is on the software the
--- table describes.
-data Writability = CanWrite | CannotWrite
-  deriving (Show, Eq)
 
 -- | Tries in a row that did not take. A try that takes resets them.
 newtype Tries = Tries Int

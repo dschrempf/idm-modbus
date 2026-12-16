@@ -29,6 +29,7 @@ import IDM.Navigator.Register (Register (..))
 import IDM.Navigator.Rounds (AskedOn (..), RoundOn (..), roundSample)
 import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Step
+import IDM.Navigator.Software (Writability (..))
 
 -- | A round the schedule stepped in, on sessions viewed as @v@.
 data SteppedOn v = Stepped
@@ -98,7 +99,7 @@ data Standing = Running Progress | Over
 -- fixed before the run, or changed by a person through the 'Steering'.
 scheduleDrive ::
   -- | whether a session runs the software the table describes
-  (v -> Bool) ->
+  (v -> Writability) ->
   -- | the monotonic clock, the drive's
   IO NominalDiffTime ->
   -- | handed every round the schedule stepped in, its last included
@@ -113,7 +114,7 @@ scheduleDrive writable clock report s = do
         Over -> Over
       stepping previous r
         | Just session <- roundSession r,
-          writable session = do
+          writable session == CanWrite = do
             o <- observation clock begun r
             stepped <- modifyMVar standing $ \st -> pure $ case st of
               Over -> (Over, Nothing)

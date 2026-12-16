@@ -30,6 +30,7 @@ import IDM.Modbus.TCP (Host (..), Port (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Fatal (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
 import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
 import IDM.Navigator.Web.Installer
@@ -43,7 +44,7 @@ import qualified IDM.Navigator.Web.Session as Session
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS
-import Support (fakeWaitClock, json)
+import Support (fakeWaitClock, json, writableWhere)
 import System.Timeout (timeout)
 
 -- | What a fake web backend has seen, its sessions numbered from 1 in the
@@ -498,7 +499,7 @@ holdThrough f = do
         case e of
           LevelChanged _ LevelEntered _ -> putMVar entered ()
           _ -> pure ()
-  r <- withInstallerOn (holdRequestsOn (fakeLock lock) (== 10) link) report (takeMVar entered)
+  r <- withInstallerOn (holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link) report (takeMVar entered)
   (,) r . reverse <$> readIORef events
 
 -- | W1: the leave on exit fails on the link's session, and the new session
@@ -643,7 +644,7 @@ controllerRequests c =
           Installer -> onSession (Right (LeaveSent (LevelSent Installer (Right Customer) (Right [])))) <$ writeIORef (ctlLevel c) Customer
           Customer -> pure (onSession (Right LeaveAtCustomer))
           OtherLevel o -> pure (onSession (Right (LeaveDeclined (UnleavableAt o)))),
-      holdWritable = const True,
+      holdWritable = const CanWrite,
       holdReopen = logged c "reopen",
       holdLock = fakeLock (ctlLock c),
       holdClock = readIORef (ctlClock c),
@@ -749,7 +750,7 @@ refusedAtOtherSoftware :: IO Check
 refusedAtOtherSoftware = do
   c <- newController Customer True
   ran <- newIORef False
-  r <- withInstallerOn (controllerRequests c) {holdWritable = const False} (reportTo c) (writeIORef ran True)
+  r <- withInstallerOn (controllerRequests c) {holdWritable = const CannotWrite} (reportTo c) (writeIORef ran True)
   other <- newController (OtherLevel otherLevel) True
   r' <- withInstallerOn (controllerRequests other) (reportTo other) (writeIORef ran True)
   didRun <- readIORef ran
@@ -840,7 +841,7 @@ pastDueBarred = do
         r <- holdStatus rq
         n <- length <$> statusTimes c
         pure (if n > 2 then r {replyResult = (\x -> x {exchangeSession = 2}) <$> replyResult r} else r)
-  r <- withInstallerOn rq {holdStatus = statusRead, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 200)
+  r <- withInstallerOn rq {holdStatus = statusRead, holdWritable = writableWhere (/= 2)} (reportTo c) (untilClockOrReads c 200)
   reads' <- statusTimes c
   pure
     ( "a hold past the instant of its try, on a session that gives no Writable, reads the level once a period",
@@ -899,7 +900,7 @@ barredForAWhile = do
         r <- holdStatus rq
         now <- readIORef (ctlClock c)
         pure (if now >= 600 && now < 660 then r {replyResult = (\x -> x {exchangeSession = 2}) <$> replyResult r} else r)
-  r <- withInstallerOn rq {holdStatus = statusRead, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 3400)
+  r <- withInstallerOn rq {holdStatus = statusRead, holdWritable = writableWhere (/= 2)} (reportTo c) (untilClockOrReads c 3400)
   asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   cs <- changes c
   pure

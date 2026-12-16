@@ -125,7 +125,9 @@ Nothing has been released yet; this is the package as it stands.
   `DriveSignal`; 1104 does not follow M73 (`doc/registers.md`).
 - `IDM.Navigator.Software`: a version as the table states it and as each
   channel reads it, and whether the two agree; `Mismatch` is `NotRead`,
-  `OtherSoftware` or `Unconfirmable`.
+  `OtherSoftware` or `Unconfirmable`. `Writability`, `CanWrite` or
+  `CannotWrite`, is whether a session may write, and `writability` reads it
+  from either channel's `viewWritable`.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and paces single
@@ -517,7 +519,8 @@ Nothing has been released yet; this is the package as it stands.
   `renewAfter`, `renewalMargin`, `tryGap` and `maxTries`. Its decisions have
   no IO and are in a private sublibrary, which the test suite reaches, and
   `withInstallerOn` runs it on any `HoldRequests`, the lock's two requests a
-  `HoldLock` among them, for the test suite.
+  `HoldLock` among them and the `Writability` of a session by its view, for
+  the test suite.
 - `IDM.Navigator.Web.Lock`, the lock the holders of the installer level on a
   host share, since a leave ends the level for every session: one file per
   controller, `installerLock HOST`, in `$XDG_RUNTIME_DIR/idm-modbus/`,

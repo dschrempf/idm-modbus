@@ -18,6 +18,7 @@ module Support
     versionEnded,
     refusedConnect,
     fakeWaitClock,
+    writableWhere,
     Signalled (..),
   )
 where
@@ -38,6 +39,7 @@ import IDM.Navigator.Drive (Command (..))
 import IDM.Navigator.Duration (PositiveSeconds, nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule (Bounds, bounds)
+import IDM.Navigator.Software (Writability (..))
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Web (Span (..))
@@ -71,6 +73,10 @@ spanOf :: Integer -> Integer -> Maybe Integer -> Span
 spanOf from step to = case Span <$> positiveSeconds from <*> nonNegativeSeconds step <*> traverse nonNegativeSeconds to of
   Just s -> s
   Nothing -> error ("not a span: " <> show (from, step, to))
+
+-- | A fake's writability, by a predicate on its session's view.
+writableWhere :: (v -> Bool) -> v -> Writability
+writableWhere p v = if p v then CanWrite else CannotWrite
 
 -- | The JSON the text spells.
 json :: String -> A.Value

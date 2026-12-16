@@ -66,7 +66,7 @@ softwareChecks =
         (checked modbusAgreement (Software 20 24 2608 (Patch 0)) (Left (Ended NoAnswer)))
         (Left (NotRead (Ended NoAnswer) :: Mismatch (Failure 'Reading) ModbusVersion))
     ),
-    ( "a session's view is writable on the software the table describes only",
+    ( "a session's view is writable on the software the table describes only, and its writability says so",
       let Software _ major minor patch = Table.navigator10Software
           described = ModbusVersion major minor (case patch of Patch n -> n; UnknownPatch -> 0)
           other = described {modbusPatch = modbusPatch described + 1}
@@ -75,6 +75,9 @@ softwareChecks =
             expect (viewWritable (SessionView (Right described))) (Right ())
             expect (viewWritable (SessionView (Right other))) (Left (OtherSoftware other))
             expect (viewWritable (SessionView (Left (UnreadCount 4)))) (Left (NotRead (UnreadCount 4)))
+            expect
+              (map (writability . viewWritable . SessionView) [Right described, Right other, Left (UnreadCount 4)])
+              [CanWrite, CannotWrite, CannotWrite]
     ),
     ( "a reading says whether the table describes the software it was read on, and is kept where it does not",
       let other = case viewSoftware tableView of
