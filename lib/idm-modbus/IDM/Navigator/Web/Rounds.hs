@@ -102,6 +102,7 @@ data RoundEventOn v
     -- found no session asks nothing more; one that lost its session goes
     -- on, on a new one.
     LinkDid (LinkEventOn v Failure Ending)
+  deriving (Show, Eq)
 
 type RoundEvent = RoundEventOn SessionView
 

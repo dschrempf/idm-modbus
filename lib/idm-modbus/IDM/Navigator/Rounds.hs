@@ -189,6 +189,7 @@ data RoundEventOn v
     -- 'SessionDropped', after the read that ended it. A round whose read
     -- found no session, or lost it, asks nothing more.
     LinkDid (LinkEventOn v OpenFailure Ending)
+  deriving (Show, Eq)
 
 type RoundEvent = RoundEventOn SessionView
 
