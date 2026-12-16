@@ -18,7 +18,8 @@
 -- The level is the controller's, and a leave ends it for every session, so
 -- the holders on a host share a lock, "IDM.Navigator.Web.Lock": each holds it
 -- shared, renews an installer level it finds rather than leaving it, and
--- leaves the level on exit only where it can take the lock exclusive.
+-- leaves the level on exit only where it can take the lock exclusive
+-- (@doc/verification/2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it.md@).
 --
 -- The hold reads the level in a thread of its own, every
 -- 'holdPeriod' and when a renewal or a try is due, through the

@@ -119,7 +119,10 @@ open. Since a leave ends the level for every session, the
 holders on a host share a lock, one file per controller in
 `$XDG_RUNTIME_DIR`: each holds it shared, and on exit leaves the level only
 where it takes the lock exclusive, being the last; one that begins while
-another leaves waits for the leave. A program on another host or under another
+another leaves waits for the leave. Three watches on one host, two at a time,
+each begun and ended beside another, read 5888 every round, the two that
+ended first left nothing, and the last left the level
+([2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it](verification/2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it.md)). A program on another host or under another
 user, and a person at the display, are not held back by it. Before 2026-12-10
 the hold left the level and entered it again 30 s later in place of a
 renewal, which its webwatch captures name as `captures/README.md` says; a
