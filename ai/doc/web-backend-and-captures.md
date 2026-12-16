@@ -45,9 +45,9 @@ A graph is exact only back to the controller's last restart; the history
 before it comes laid out anew, with no mark where
 (`doc/verification/2026-12-05-after-a-restart-the-state-points-before-it-come-about-20-s-late.md`, and `doc/web-backend.md`, "Graphs"). Before citing a graph's point
 to the minute, date the last restart before the capture: the log
-`N2_LOG_HISTORY`, which only a walk at installer level holds, or a watch that
-lost the controller. A walk at customer level dates none, so take one at
-installer level where its graphs are to be read.
+`N2_LOG_HISTORY`, which only a walk or a `--graphs` at installer level holds,
+or a watch that lost the controller. At customer level the log is refused,
+so take the graphs at installer level where they are to be read.
 
 The display's log of notices, the `history` of `notification` `overview`,
 whose 20101 and 20999 entries date each outage of the link to the central

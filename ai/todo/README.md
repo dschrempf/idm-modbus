@@ -13,8 +13,8 @@ the machine. The desk work of section 1 goes first.
 `the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`, asked
 for at once by Dominik on 2026-12-16: the walk in `idm-web`, which the
 weekly outage count of track 4 runs, is done and held on the machine on
-2026-12-16, with the failure handling of the captures that read once;
-`idm-runtable` is left. It needs nothing of the machine but for comparing
+2026-12-16, with the failure handling of the captures that read once and
+the two defects its run found; `idm-runtable` is left. It needs nothing of the machine but for comparing
 its tables with the script's, and nothing of the notices of section 5,
 which go after it.
 

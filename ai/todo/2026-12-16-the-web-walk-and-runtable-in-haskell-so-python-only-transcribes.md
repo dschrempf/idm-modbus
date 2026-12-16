@@ -165,40 +165,26 @@ included
 (`doc/verification/2026-12-16-a-walk-of-the-web-backend-takes-three-minutes-and-every-answer-comes-within-a-third-of-a-second.md`).
 `transcribe.py` over 1213 leaves the TSVs and `Target.hs` unchanged.
 
-Left, both found on the machine run and asked by Dominik on 2026-12-16 to
-be fixed, before step 2:
+Two defects the machine run found, which Dominik asked on 2026-12-16 to
+be fixed before step 2, are fixed:
 
-1. **`--graphs` warns of `N2_LOG_HISTORY` at installer level.** It never
-   asks the log, so `datesNoRestart` (`IDM.Navigator.Capture.Walk`) always
-   fires, and the warning's "which only the installer level shows" misleads
-   at that level (`…-webgraph-20.24-2608-2026-12-16-1217.stderr`). Dominik:
-   if the graphs need the log, ask it; if not, neither ask nor warn. They
-   need it: a graph is exact only back to the last restart, which only the
-   log dates (`doc/web-backend.md`, "Graphs"), and every webgraph capture
-   has been read to the minute. So `graphs` asks the `detail` of
-   `N2_LOG_HISTORY` beside the overview and `traverse`, by the id the
-   settings tree gives it (into `data/navigator-10-settings.tsv` if it is
-   not there), and the warning stays only where the log was refused, at
-   customer level, saying so. A check that a graph capture at installer
-   level holds the log and draws no warning; the fixture and the
-   `--graphs` check of `test/Capture.hs` change with it; `captures/README.md`
-   (a `webgraph` capture's entries) and `Changelog.md`.
-2. **A host down from the start costs five minutes.** `idm-dump HOST`
-   (every mode but `--watch`) and `idm-web --walk` / `--graphs` without
-   `--installer` ask again a request that found no session until
-   `giveUpAfter`, 300 s, where they exited 1 at once before. Dominik: a host
-   that goes down mid-capture is waited for, one down from the beginning
-   is not. Proposal: a capture whose first request finds no session, before
-   any session opened (`capturedSession` still `Nothing`), stops at once
-   with a `Cause` of its own (say `NeverOpened why`), exit 1, as
-   `idm-write` does and `idm-web --installer`'s `firstLink` does already;
-   after a first session, `Tenacity` as now. Decide with Dominik whether
-   that is in `capture` (one rule for every capture) or in each
-   executable's first opening (`firstLink` for both). Checks on the
-   scripted trying of `tenacityChecks`; `tenacityUsage`, `Readme.md`,
-   `Changelog.md`.
+1. **`--graphs` asks `N2_LOG_HISTORY`**, 4831, after the graph details,
+   in `--graphs` and in the walk's graph part, which at installer level
+   asks it again in the tree. `restartDating` says whether it answered,
+   was refused or got no reply, and the warning says which. On the
+   machine it is refused at once at customer level and answers at
+   installer level
+   (`doc/verification/2026-12-16-n2-log-history-is-refused-at-customer-level-and-answers-at-installer-level.md`,
+   `…-webgraph-20.24-2608-2026-12-16-1230` and `-1231`).
+2. **A host down from the start is not waited for.** Settled with
+   Dominik: in `capture`, one rule for every capture that reads once. A
+   request that does not go out before anything went out stops it,
+   `NeverSent`, exit 1; both executables stop at once on a closed port.
+   `idm-web` without `--installer` still prints the failed opening twice,
+   from `firstLink` and from the link's own first opening, which connects
+   a second time; a watch does the same.
 
-Then step 2.
+Next: step 2.
 
 ## Failure handling of captures that read once (settled 2026-12-16)
 
