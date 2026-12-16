@@ -9,3 +9,8 @@ Where one JSON object holds two keys that both redact, Python's `redact` in
 redacted text may differ. The shared fixture avoids the case, and no
 capture is known to hold it. Settle one order in both, and put the case in
 the fixture, if a capture ever shows it.
+
+Settled by step 2 of
+`read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`, which
+ports the walk into `idm-web` and deletes the Python redaction: close this
+with it.
