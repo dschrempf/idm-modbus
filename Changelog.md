@@ -680,9 +680,11 @@ Nothing has been released yet; this is the package as it stands.
 - The four executables write UTF-8 to stdout and stderr whatever the
   locale, so a German name or unit does not end them under `LC_ALL=C`, as
   in a systemd unit without `LANG`.
-- The four executables print their usage on stderr, where arguments they
+- The five executables print their usage on stderr, where arguments they
   do not take send them, so a capture redirected from stdout holds none of
-  it.
+  it, and exit 1 (`idm-runtable` 2). Given `--help` or `-h` anywhere in
+  their arguments, they print it on stdout and exit 0, where `idm-dump`
+  and `idm-web` took `--help` for the host before.
 - Every capture records the software its session read, and a capture's
   name carries it. `captures/README.md` names each kind, among them the
   text of `idm-dump HOST` with `idm-web HOST --status` and `--show`, as

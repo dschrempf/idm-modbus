@@ -14,6 +14,7 @@
 -- where the test suite reaches it.
 module IDM.Navigator.Cli
   ( Unparsed (..),
+    orHelp,
     periodArg,
     tenacityArgs,
     tenacityFlags,
@@ -41,11 +42,22 @@ import Text.Read (readMaybe)
 
 -- | Why the arguments ask for no run.
 data Unparsed
-  = -- | they fit no form the usage names, which the executable prints then
+  = -- | an argument asks for the usage, @--help@ or @-h@, which the executable
+    -- prints on stdout then, and exits with success
+    Help
+  | -- | they fit no form the usage names, which the executable prints on
+    -- stderr then, and fails
     Usage
   | -- | an argument in its place that does not read, and why
     Invalid String
   deriving (Show, Eq)
+
+-- | 'Help' where an argument is @--help@ or @-h@, wherever it stands, and
+-- otherwise what the parser given reads of the arguments.
+orHelp :: ([String] -> Either Unparsed a) -> [String] -> Either Unparsed a
+orHelp parse args
+  | any (`elem` ["--help", "-h"]) args = Left Help
+  | otherwise = parse args
 
 -- | The time from one round to the next, in whole seconds.
 periodArg :: String -> Either Unparsed Period

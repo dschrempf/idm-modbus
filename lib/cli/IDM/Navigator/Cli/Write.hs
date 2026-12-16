@@ -24,7 +24,7 @@ where
 
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Address (..), Host (..))
-import IDM.Navigator.Cli (Unparsed (..))
+import IDM.Navigator.Cli (Unparsed (..), orHelp)
 import IDM.Navigator.Register (Register (..), SCost (..), Value, parseValue)
 import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister, targets)
 import Text.Read (readMaybe)
@@ -33,7 +33,7 @@ import Text.Read (readMaybe)
 -- [--eeprom]@: 'Usage' where they fit no such form, and where they do but
 -- 'plan' refuses the write, its 'unplannedText'.
 writeArguments :: [String] -> Either Unparsed (Host, Plan)
-writeArguments args = case args of
+writeArguments = orHelp $ \args -> case args of
   [host, addr, v] -> planned host addr v NotConsented
   [host, addr, v, "--eeprom"] -> planned host addr v Consented
   _ -> Left Usage

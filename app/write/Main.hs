@@ -20,7 +20,7 @@ import IDM.Navigator.Target
 import IDM.Navigator.Write
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
-import System.IO (hPutStrLn, hSetEncoding, stderr, stdout, utf8)
+import System.IO (Handle, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
 
 main :: IO ()
@@ -29,27 +29,27 @@ main = do
   mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
   case writeArguments args of
-    Left Usage -> usage
+    Left Help -> usage stdout
+    Left Usage -> usage stderr >> exitFailure
     Left (Invalid e) -> die e
     Right (host, p) -> run host p
 
-usage :: IO ()
-usage = do
+usage :: Handle -> IO ()
+usage h = do
   name <- getProgName
-  hPutStrLn stderr $ "usage: " <> name <> " HOST ADDRESS VALUE [--eeprom]"
-  hPutStrLn stderr ""
-  hPutStrLn stderr "  Writes VALUE to the register at ADDRESS and reads it back."
-  hPutStrLn stderr "  Only the targets of data/navigator-10-targets.tsv may be"
-  hPutStrLn stderr "  written. A write that changes a register stored in the EEPROM"
-  hPutStrLn stderr "  costs one of the controller's 300000 EEPROM cycles, so without"
-  hPutStrLn stderr "  --eeprom nothing is done for one, not even a read. With it, the"
-  hPutStrLn stderr "  register is read first and left alone if it holds VALUE already."
-  hPutStrLn stderr "  Nothing is written unless the controller runs the software the"
-  hPutStrLn stderr "  table describes, data/navigator-10-software.tsv."
-  hPutStrLn stderr ""
-  hPutStrLn stderr "  Targets:"
-  mapM_ (\(SomeTarget t) -> hPutStrLn stderr ("    " <> registerText (targetRegister t) <> costText (targetCost t))) targets
-  exitFailure
+  hPutStrLn h $ "usage: " <> name <> " HOST ADDRESS VALUE [--eeprom]"
+  hPutStrLn h ""
+  hPutStrLn h "  Writes VALUE to the register at ADDRESS and reads it back."
+  hPutStrLn h "  Only the targets of data/navigator-10-targets.tsv may be"
+  hPutStrLn h "  written. A write that changes a register stored in the EEPROM"
+  hPutStrLn h "  costs one of the controller's 300000 EEPROM cycles, so without"
+  hPutStrLn h "  --eeprom nothing is done for one, not even a read. With it, the"
+  hPutStrLn h "  register is read first and left alone if it holds VALUE already."
+  hPutStrLn h "  Nothing is written unless the controller runs the software the"
+  hPutStrLn h "  table describes, data/navigator-10-software.tsv."
+  hPutStrLn h ""
+  hPutStrLn h "  Targets:"
+  mapM_ (\(SomeTarget t) -> hPutStrLn h ("    " <> registerText (targetRegister t) <> costText (targetCost t))) targets
   where
     costText :: SCost c -> String
     costText SFree = ""

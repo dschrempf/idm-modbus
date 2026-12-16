@@ -43,7 +43,7 @@ import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, i
 import IDM.Navigator.Software (writability)
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
-import System.IO (BufferMode (..), hPutStr, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
+import System.IO (BufferMode (..), Handle, hPutStr, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import System.Posix.Process (exitImmediately, getProcessID)
 
 main :: IO ()
@@ -55,48 +55,48 @@ main = do
     Right (Cli.Check path) -> readSchedule path >>= check . snd
     Right (Cli.Steer socket' phases) -> steerDrive socket' phases
     Right (Cli.Run control host path) -> readSchedule path >>= run control host path
-    Left Usage -> usage
+    Left Help -> usage stdout
+    Left Usage -> usage stderr >> exitFailure
     Left (Invalid e) -> hPutStrLn stderr e >> exitFailure
 
-usage :: IO ()
-usage = do
+usage :: Handle -> IO ()
+usage h = do
   name <- getProgName
-  hPutStrLn stderr $ "usage: " <> name <> " [--control SOCKET] HOST SCHEDULE"
-  hPutStrLn stderr $ "       " <> name <> " --check SCHEDULE"
-  hPutStrLn stderr $ "       " <> name <> " --steer SOCKET PHASE..."
-  hPutStrLn stderr ""
-  hPutStrLn stderr "  Runs the schedule, a TOML file such as those in schedules/, on"
-  hPutStrLn stderr "  the controller at HOST: every round it reads the registers the"
-  hPutStrLn stderr "  schedule watches and 1100 and 4122, and writes what the current"
-  hPutStrLn stderr "  phase says to 74, 88 and 4108. On every exit, the end of the"
-  hPutStrLn stderr "  schedule, the compressor's stop, SIGINT, SIGTERM, SIGHUP or an"
-  hPutStrLn stderr "  error, it writes the schedule's final values, to 88, 4108 and 74"
-  hPutStrLn stderr "  in this order. It writes nothing, and steps no phase, unless the"
-  hPutStrLn stderr "  controller runs the software the table describes,"
-  hPutStrLn stderr "  data/navigator-10-software.tsv. On other software a warning on"
-  hPutStrLn stderr "  stderr names both, and it reads on until a signal stops it."
-  hPutStrLn stderr "  It prints one JSONL stream: a line per read, as idm-dump --watch"
-  hPutStrLn stderr "  prints it, and a line per event, with an \"event\" field. The"
-  hPutStrLn stderr "  first event names the pid to send SIGTERM to. Every round reads"
-  hPutStrLn stderr "  the alarm codes 1950 to 1958 first; after one that read 20101,"
-  hPutStrLn stderr "  the display's notice that it has lost the central unit and"
-  hPutStrLn stderr "  serves stale values, or one not read on a standing session, it"
-  hPutStrLn stderr "  steps nothing and writes nothing, and says so in an"
-  hPutStrLn stderr "  \"unstepped\" line."
-  hPutStrLn stderr "  --control listens on SOCKET, a path no file holds yet, which only"
-  hPutStrLn stderr "  its owner may open, for a change of phases while the drive runs."
-  hPutStrLn stderr "  --steer sends one there: the PHASEs, each the keys of a phase as"
-  hPutStrLn stderr "  a schedule states it, as one argument, such as"
-  hPutStrLn stderr "  'surplus = 1.0, until = \"stop\"', replace the current phase and"
-  hPutStrLn stderr "  every later one, from the next round, unless another change or"
-  hPutStrLn stderr "  the drive's end comes first. A change whose phases would all end"
-  hPutStrLn stderr "  in that round, as until = \"start\" after the start, is refused:"
-  hPutStrLn stderr "  it would end the run. The finals stay the schedule's. It prints"
-  hPutStrLn stderr "  the reply, and exits 1 where the drive refused the change; the"
-  hPutStrLn stderr "  stream records it in a \"steer\" line."
-  hPutStrLn stderr "  --check reads the schedule and prints its phases, and connects"
-  hPutStrLn stderr "  to nothing."
-  exitFailure
+  hPutStrLn h $ "usage: " <> name <> " [--control SOCKET] HOST SCHEDULE"
+  hPutStrLn h $ "       " <> name <> " --check SCHEDULE"
+  hPutStrLn h $ "       " <> name <> " --steer SOCKET PHASE..."
+  hPutStrLn h ""
+  hPutStrLn h "  Runs the schedule, a TOML file such as those in schedules/, on"
+  hPutStrLn h "  the controller at HOST: every round it reads the registers the"
+  hPutStrLn h "  schedule watches and 1100 and 4122, and writes what the current"
+  hPutStrLn h "  phase says to 74, 88 and 4108. On every exit, the end of the"
+  hPutStrLn h "  schedule, the compressor's stop, SIGINT, SIGTERM, SIGHUP or an"
+  hPutStrLn h "  error, it writes the schedule's final values, to 88, 4108 and 74"
+  hPutStrLn h "  in this order. It writes nothing, and steps no phase, unless the"
+  hPutStrLn h "  controller runs the software the table describes,"
+  hPutStrLn h "  data/navigator-10-software.tsv. On other software a warning on"
+  hPutStrLn h "  stderr names both, and it reads on until a signal stops it."
+  hPutStrLn h "  It prints one JSONL stream: a line per read, as idm-dump --watch"
+  hPutStrLn h "  prints it, and a line per event, with an \"event\" field. The"
+  hPutStrLn h "  first event names the pid to send SIGTERM to. Every round reads"
+  hPutStrLn h "  the alarm codes 1950 to 1958 first; after one that read 20101,"
+  hPutStrLn h "  the display's notice that it has lost the central unit and"
+  hPutStrLn h "  serves stale values, or one not read on a standing session, it"
+  hPutStrLn h "  steps nothing and writes nothing, and says so in an"
+  hPutStrLn h "  \"unstepped\" line."
+  hPutStrLn h "  --control listens on SOCKET, a path no file holds yet, which only"
+  hPutStrLn h "  its owner may open, for a change of phases while the drive runs."
+  hPutStrLn h "  --steer sends one there: the PHASEs, each the keys of a phase as"
+  hPutStrLn h "  a schedule states it, as one argument, such as"
+  hPutStrLn h "  'surplus = 1.0, until = \"stop\"', replace the current phase and"
+  hPutStrLn h "  every later one, from the next round, unless another change or"
+  hPutStrLn h "  the drive's end comes first. A change whose phases would all end"
+  hPutStrLn h "  in that round, as until = \"start\" after the start, is refused:"
+  hPutStrLn h "  it would end the run. The finals stay the schedule's. It prints"
+  hPutStrLn h "  the reply, and exits 1 where the drive refused the change; the"
+  hPutStrLn h "  stream records it in a \"steer\" line."
+  hPutStrLn h "  --check reads the schedule and prints its phases, and connects"
+  hPutStrLn h "  to nothing."
 
 -- | The file as read, and the schedule it holds; or the reasons it holds
 -- none, on stderr, and exit.

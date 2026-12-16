@@ -14,14 +14,15 @@ import IDM.Navigator.Runtable (Run (..), jsonLines, parseWriteLog, refusalText, 
 import IDM.Navigator.Schedule.Log (parseDriveLine)
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitWith)
-import System.IO (hPutStrLn, hSetEncoding, stderr, stdout, utf8)
+import System.IO (Handle, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
 
 main :: IO ()
 main = do
   mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
   case runtableArguments args of
-    Left Usage -> usage
+    Left Help -> usage stdout
+    Left Usage -> usage stderr >> exitWith (ExitFailure 2)
     Left (Invalid e) -> failWith 2 e
     Right (files, opts) -> do
       run <- readLines parseDriveLine (filesRun files)
@@ -35,11 +36,11 @@ main = do
     failWith :: Int -> String -> IO a
     failWith code e = hPutStrLn stderr e >> exitWith (ExitFailure code)
 
-usage :: IO ()
-usage = do
+usage :: Handle -> IO ()
+usage h = do
   name <- getProgName
   mapM_
-    (hPutStrLn stderr)
+    (hPutStrLn h)
     [ "usage: " <> name <> " RUN [--web WEBWATCH] [--writes LOG] [--mean SECONDS]",
       "         [--from HH:MM:SS] [--to HH:MM:SS] [--last]",
       "",
@@ -52,4 +53,3 @@ usage = do
       "  keep the rows from and to a time of day, each the first the run",
       "  reaches; --last prints the newest row only."
     ]
-  exitWith (ExitFailure 2)

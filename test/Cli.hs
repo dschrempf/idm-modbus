@@ -20,6 +20,7 @@ import IDM.Navigator.Cli (Unparsed (..), captureEnding, periodArg, tenacityArgs)
 import qualified IDM.Navigator.Cli.Drive as Drive
 import qualified IDM.Navigator.Cli.Dump as Dump
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
+import IDM.Navigator.Cli.Runtable (runtableArguments)
 import qualified IDM.Navigator.Cli.Web as WebCli
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan, writeArguments)
 import IDM.Navigator.Client (ReadFailure (..))
@@ -37,7 +38,24 @@ import System.Posix.Signals (sigINT, sigTERM)
 
 -- | The checks of the executables' arguments.
 cliChecks :: [Check]
-cliChecks = writeChecks <> driveChecks <> readArguments
+cliChecks = helpChecks <> writeChecks <> driveChecks <> readArguments
+
+-- | What every executable does with @--help@ and @-h@.
+helpChecks :: [Check]
+helpChecks =
+  [ ( "every executable takes --help and -h, wherever they stand, for its usage",
+      mapM_
+        (\(name, parse) -> mapM_ (\args -> that (name <> " " <> unwords args) (parse args == Left Help)) asking)
+        [ ("idm-dump", fmap (const ()) . Dump.dumpArguments),
+          ("idm-web", fmap (const ()) . WebCli.webArguments),
+          ("idm-write", fmap (const ()) . writeArguments),
+          ("idm-drive", fmap (const ()) . Drive.driveArguments),
+          ("idm-runtable", fmap (const ()) . runtableArguments)
+        ]
+    )
+  ]
+  where
+    asking = [["--help"], ["-h"], ["h", "--help"], ["h", "74", "3.0", "-h"]]
 
 -- | What @idm-write@ decides before it connects.
 writeChecks :: [Check]
@@ -137,13 +155,13 @@ driveChecks =
         [ [],
           ["h"],
           ["h", "s.toml", "x"],
-          ["-h", "s.toml"],
+          ["-x", "s.toml"],
           ["--check"],
           ["--check", "a", "b"],
           ["--steer"],
           ["--steer", "c.sock"],
           ["--control", "c.sock", "h"],
-          ["--control", "c.sock", "-h", "s.toml"],
+          ["--control", "c.sock", "-x", "s.toml"],
           ["--control", "c.sock", "h", "s.toml", "x"],
           ["h", "s.toml", "--control", "c.sock"]
         ]

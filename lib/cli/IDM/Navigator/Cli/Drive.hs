@@ -17,7 +17,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Host (..))
-import IDM.Navigator.Cli (Unparsed (..))
+import IDM.Navigator.Cli (Unparsed (..), orHelp)
 
 -- | What @idm-drive@ is asked to do.
 data Mode
@@ -35,7 +35,7 @@ data Mode
 -- | The mode the arguments ask for. A host does not begin with @-@, so that
 -- a flag is never taken for one.
 driveArguments :: [String] -> Either Unparsed Mode
-driveArguments args = case args of
+driveArguments = orHelp $ \args -> case args of
   ["--check", path] -> Right (Check path)
   "--steer" : socket' : p : ps -> Right (Steer socket' (fmap T.pack (p :| ps)))
   ["--control", socket', host, path] | operand host -> Right (Run (Just socket') (Host host) path)

@@ -20,7 +20,7 @@ import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
 import IDM.Modbus.TCP (Address (..), ExceptionCode (..), Failure (..), Host (..))
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
-import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags)
+import IDM.Navigator.Cli (Unparsed (..), orHelp, periodArg, tenacityArgs, tenacityFlags)
 import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period)
@@ -54,7 +54,7 @@ data Scope
 -- | The host and the run the arguments ask for. The flags of
 -- 'tenacityArgs' come right after the host, for every run but a watch.
 dumpArguments :: [String] -> Either Unparsed (Host, Mode)
-dumpArguments args = case args of
+dumpArguments = orHelp $ \args -> case args of
   (host : rest) -> do
     (tenacity, rest') <- tenacityArgs rest
     mode <- modeArg (fromMaybe defaultTenacity tenacity) rest'

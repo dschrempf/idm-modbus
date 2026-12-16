@@ -14,7 +14,7 @@ where
 
 import Data.List (isPrefixOf)
 import Data.Time (TimeOfDay, defaultTimeLocale, parseTimeM)
-import IDM.Navigator.Cli (Unparsed (..))
+import IDM.Navigator.Cli (Unparsed (..), orHelp)
 import IDM.Navigator.Duration (positiveSeconds)
 import IDM.Navigator.Runtable (Options (..), Rows (..), defaultMean)
 import Text.Read (readMaybe)
@@ -41,7 +41,7 @@ data Given = Given
 -- argument, the run, and the flags in any order, each as @--flag VALUE@ or
 -- @--flag=VALUE@; a flag given twice takes the last.
 runtableArguments :: [String] -> Either Unparsed (Files, Options)
-runtableArguments = go (Given Nothing Nothing Nothing (Options defaultMean Nothing Nothing AllRows))
+runtableArguments = orHelp $ go (Given Nothing Nothing Nothing (Options defaultMean Nothing Nothing AllRows))
   where
     go given args = case args of
       [] -> case givenRun given of

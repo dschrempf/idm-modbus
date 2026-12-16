@@ -27,7 +27,7 @@ import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web.Redact (redacted)
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
-import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
+import System.IO (BufferMode (..), Handle, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
 
 main :: IO ()
@@ -37,42 +37,42 @@ main = do
   args <- getArgs
   case dumpArguments args of
     Right (Host host, mode) -> handle (exitWith . interruptionExitCode) (run host mode)
-    Left Usage -> usage
+    Left Help -> usage stdout
+    Left Usage -> usage stderr >> exitFailure
     Left (Invalid e) -> hPutStrLn stderr e >> exitFailure
 
-usage :: IO ()
-usage = do
+usage :: Handle -> IO ()
+usage h = do
   name <- getProgName
-  hPutStrLn stderr $ "usage: " <> name <> " HOST [TENACITY] [--all | --json | ADDRESS...]"
-  hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS ADDRESS..."
-  hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --widths ADDRESS..."
-  hPutStrLn stderr ""
-  hPutStrLn stderr "  Reads every register the reference machine answered for."
-  hPutStrLn stderr "  --all sweeps the whole parameter list instead, including"
-  hPutStrLn stderr "  addresses for hardware that is probably not fitted."
-  hPutStrLn stderr "  ADDRESS... reads the given addresses once, in the same format."
-  hPutStrLn stderr "  --json sweeps every address, write-only ones included, and"
-  hPutStrLn stderr "  prints what the machine answered as a capture: address,"
-  hPutStrLn stderr "  status, the exception code behind a refusal, the bytes, and"
-  hPutStrLn stderr "  the number they spell. Nothing the parameter list already"
-  hPutStrLn stderr "  says is repeated there."
-  hPutStrLn stderr "  --watch reads the given addresses every SECONDS until"
-  hPutStrLn stderr "  interrupted, after the alarm codes 1950 to 1958, which say"
-  hPutStrLn stderr "  whether the display has lost the central unit, and prints a"
-  hPutStrLn stderr "  line per read in the same format, stamped with the local time"
-  hPutStrLn stderr "  the read was sent."
-  hPutStrLn stderr "  --widths reads each address as one register and as two, and"
-  hPutStrLn stderr "  the address after it as one, whether or not the parameter"
-  hPutStrLn stderr "  list names it, and prints what the machine answered."
-  hPutStrLn stderr "  The myiDM identifier names the machine, and no output shows it:"
-  hPutStrLn stderr "  a read that takes in one of its registers prints <redacted>."
-  hPutStrLn stderr "  Each connection first reads the controller's software, which"
-  hPutStrLn stderr "  every capture records. Where it is not the software the table"
-  hPutStrLn stderr "  describes, a warning on stderr names both."
-  hPutStrLn stderr "  Every mode but --watch is a capture that reads once. An exception"
-  hPutStrLn stderr "  the controller answers with is a reply, not a failure."
-  mapM_ (hPutStrLn stderr) tenacityUsage
-  exitFailure
+  hPutStrLn h $ "usage: " <> name <> " HOST [TENACITY] [--all | --json | ADDRESS...]"
+  hPutStrLn h $ "       " <> name <> " HOST --watch SECONDS ADDRESS..."
+  hPutStrLn h $ "       " <> name <> " HOST [TENACITY] --widths ADDRESS..."
+  hPutStrLn h ""
+  hPutStrLn h "  Reads every register the reference machine answered for."
+  hPutStrLn h "  --all sweeps the whole parameter list instead, including"
+  hPutStrLn h "  addresses for hardware that is probably not fitted."
+  hPutStrLn h "  ADDRESS... reads the given addresses once, in the same format."
+  hPutStrLn h "  --json sweeps every address, write-only ones included, and"
+  hPutStrLn h "  prints what the machine answered as a capture: address,"
+  hPutStrLn h "  status, the exception code behind a refusal, the bytes, and"
+  hPutStrLn h "  the number they spell. Nothing the parameter list already"
+  hPutStrLn h "  says is repeated there."
+  hPutStrLn h "  --watch reads the given addresses every SECONDS until"
+  hPutStrLn h "  interrupted, after the alarm codes 1950 to 1958, which say"
+  hPutStrLn h "  whether the display has lost the central unit, and prints a"
+  hPutStrLn h "  line per read in the same format, stamped with the local time"
+  hPutStrLn h "  the read was sent."
+  hPutStrLn h "  --widths reads each address as one register and as two, and"
+  hPutStrLn h "  the address after it as one, whether or not the parameter"
+  hPutStrLn h "  list names it, and prints what the machine answered."
+  hPutStrLn h "  The myiDM identifier names the machine, and no output shows it:"
+  hPutStrLn h "  a read that takes in one of its registers prints <redacted>."
+  hPutStrLn h "  Each connection first reads the controller's software, which"
+  hPutStrLn h "  every capture records. Where it is not the software the table"
+  hPutStrLn h "  describes, a warning on stderr names both."
+  hPutStrLn h "  Every mode but --watch is a capture that reads once. An exception"
+  hPutStrLn h "  the controller answers with is a reply, not a failure."
+  mapM_ (hPutStrLn h) tenacityUsage
 
 run :: String -> Mode -> IO ()
 run host mode = case mode of

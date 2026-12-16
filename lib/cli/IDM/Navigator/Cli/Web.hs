@@ -21,7 +21,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
-import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags)
+import IDM.Navigator.Cli (Unparsed (..), orHelp, periodArg, tenacityArgs, tenacityFlags)
 import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Rounds (Period)
 import IDM.Navigator.Web.Clock (Force (..))
@@ -77,7 +77,7 @@ data Hold
 -- 'tenacityArgs' come right after the host, for a walk and a read of the
 -- graphs only.
 webArguments :: [String] -> Either Unparsed (Host, Mode)
-webArguments args = case args of
+webArguments = orHelp $ \args -> case args of
   (h : rest) -> do
     (tenacity, rest') <- tenacityArgs rest
     mode <- modeArg (fromMaybe defaultTenacity tenacity) rest'
