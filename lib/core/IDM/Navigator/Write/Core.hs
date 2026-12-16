@@ -56,7 +56,7 @@ data Confirmation
 
 -- | The requests a write is made of.
 data Requests m = Requests
-  { requestRead :: Address -> Quantity -> m (Either (Failure 'Reading) B.ByteString),
+  { requestRead :: ReadRequest -> m (Either (Failure 'Reading) B.ByteString),
     requestWrite :: Write -> m (Either (Failure 'Writing) ()),
     -- | between two requests, so as not to stall the controller
     requestPause :: m ()
@@ -77,7 +77,7 @@ writeWith requests cost reg v = case encode reg v of
           | otherwise -> requestPause requests >> send rs
   where
     addr = registerAddress reg
-    readBack = requestRead requests addr (registerWidth (registerDatatype reg))
+    readBack = requestRead requests (registerRead reg)
     send :: Registers -> m (Outcome c)
     send rs =
       requestWrite requests (Write addr rs) >>= \sent -> case sent of

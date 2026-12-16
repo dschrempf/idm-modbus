@@ -37,7 +37,6 @@ module IDM.Navigator.Capture
     -- * A scan and a widths probe
     scanCapture,
     sampleTry,
-    WidthRequest (..),
     WidthRead (..),
     widthsCapture,
     widthTry,
@@ -84,7 +83,7 @@ import Data.List (intersperse)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime, parseTimeM)
-import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, exceptionCode, quantityCount)
+import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), ExceptionCode, Failure (..), ReadRequest (..), TransactionId (..), exceptionByte, exceptionCode, quantityCount)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Try (..), causeText, requests)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..))
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..))
@@ -223,25 +222,15 @@ scanCapture c =
 sampleTry :: Reply v OpenFailure Ending Sample -> Try v Sample
 sampleTry = linkTry sampleResult id
 
--- | A read of a width probe: so many registers from an address.
-data WidthRequest = WidthRequest
-  { widthRequestAddress :: Address,
-    -- | how many registers are asked for from the address
-    widthRequestQuantity :: Quantity
-  }
-  deriving (Show, Eq)
-
 -- | One read of a width probe.
 data WidthRead = WidthRead
-  { widthAddress :: Address,
-    -- | how many registers were asked for from the address
-    widthQuantity :: Quantity,
+  { widthRequest :: ReadRequest,
     widthResult :: Either (Failure 'Reading) B.ByteString
   }
 
 -- | What a read of a width probe came to, as 'sampleTry' says.
-widthTry :: WidthRequest -> Reply v OpenFailure Ending (Either (Failure 'Reading) B.ByteString) -> Try v WidthRead
-widthTry (WidthRequest a q) = linkTry (first ReadFailed) (WidthRead a q)
+widthTry :: ReadRequest -> Reply v OpenFailure Ending (Either (Failure 'Reading) B.ByteString) -> Try v WidthRead
+widthTry rq = linkTry (first ReadFailed) (WidthRead rq)
 
 -- | What a read through a link came to, its failure as the read function
 -- given says.
@@ -264,14 +253,15 @@ linkTry resultOf record reply = case replyResult reply of
 -- | A widths capture: the software the session read, its reads, bytes
 -- and nothing else, since no datatype is known to spell them as a number,
 -- and where it stopped.
-widthsCapture :: Captured WidthRequest SessionView WidthRead -> Encoding
+widthsCapture :: Captured ReadRequest SessionView WidthRead -> Encoding
 widthsCapture c = document (requests request c) (map fields (capturedRecords c))
   where
-    fields (WidthRead a@(Address n) q r) =
-      [("address", E.word16 n), ("quantity", E.word16 (quantityCount q))]
+    fields (WidthRead rq@(ReadRequest a q) r) =
+      requestFields rq
         <> statusFields r
         <> [("raw", either (const E.null_) (if Table.readsMyIdm a q then const redactedJSON else E.string . hex) r)]
-    request (WidthRequest (Address n) q) = object [("address", E.word16 n), ("quantity", E.word16 (quantityCount q))]
+    request = object . requestFields
+    requestFields (ReadRequest (Address n) q) = [("address", E.word16 n), ("quantity", E.word16 (quantityCount q))]
 
 -- | The software a session read, as a person reads it.
 modbusViewText :: SessionView -> String

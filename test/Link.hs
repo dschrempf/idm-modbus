@@ -96,7 +96,7 @@ fakeRequests f pause answers =
             wallClock = getZonedTime
           },
       readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
-      readRaw = \s _ _ -> asking f s (readAnswer answers s),
+      readRaw = \s _ -> asking f s (readAnswer answers s),
       writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
     }
 

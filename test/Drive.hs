@@ -484,7 +484,7 @@ rig rigged writables openings answers act = do
                   wallClock = run (wallClock fake)
                 },
             readSample = \s r -> run (readSample fakeLink s r),
-            readRaw = \s a q -> run (readRaw fakeLink s a q),
+            readRaw = \s rq -> run (readRaw fakeLink s rq),
             writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing
           }
       requests link = DriveRequests link (run fakeLocalClock) (run fakeMonotonicClock) (run . requested . SleepFor)

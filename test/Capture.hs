@@ -24,7 +24,7 @@ import Data.List (intercalate)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime)
 import FakeController (FakeSession (..))
-import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), UnitId (..), registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), ReadRequest (..), UnitId (..), registerPair, singleRegister)
 import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..), WidthRead (..), parseValueOf, scanCapture, value, watchLine, watchRead, widthsCapture)
 import IDM.Navigator.Capture.Tenacity
 import qualified IDM.Navigator.Capture.Walk as Walk
@@ -530,15 +530,15 @@ scanReads =
 -- leaves unmeasured.
 widthReads :: [WidthRead]
 widthReads =
-  [ WidthRead (Address 1000) singleRegister (Left (DeviceException IllegalDataAddress)),
-    WidthRead (Address 1000) registerPair (Right (B.pack [0x00, 0x00, 0x41, 0x48])),
-    WidthRead (Address 1001) singleRegister (Left (DeviceException IllegalDataAddress)),
-    WidthRead (Address 1074) singleRegister (Right (B.pack [0x00, 0x2d])),
-    WidthRead (Address 1074) registerPair (Left (DeviceException IllegalDataAddress)),
-    WidthRead (Address 1075) singleRegister (Left (DeviceException IllegalDataAddress)),
-    WidthRead (Address 500) singleRegister (Right (B.pack [0x12, 0x34])),
-    WidthRead (Address 500) registerPair (Right (B.pack [0x12, 0x34, 0x56, 0x78])),
-    WidthRead (Address 501) singleRegister (Left (Ended NoAnswer))
+  [ WidthRead (ReadRequest (Address 1000) singleRegister) (Left (DeviceException IllegalDataAddress)),
+    WidthRead (ReadRequest (Address 1000) registerPair) (Right (B.pack [0x00, 0x00, 0x41, 0x48])),
+    WidthRead (ReadRequest (Address 1001) singleRegister) (Left (DeviceException IllegalDataAddress)),
+    WidthRead (ReadRequest (Address 1074) singleRegister) (Right (B.pack [0x00, 0x2d])),
+    WidthRead (ReadRequest (Address 1074) registerPair) (Left (DeviceException IllegalDataAddress)),
+    WidthRead (ReadRequest (Address 1075) singleRegister) (Left (DeviceException IllegalDataAddress)),
+    WidthRead (ReadRequest (Address 500) singleRegister) (Right (B.pack [0x12, 0x34])),
+    WidthRead (ReadRequest (Address 500) registerPair) (Right (B.pack [0x12, 0x34, 0x56, 0x78])),
+    WidthRead (ReadRequest (Address 501) singleRegister) (Left (Ended NoAnswer))
   ]
 
 -- | The checks of the lines idm-drive writes: each event kind built from

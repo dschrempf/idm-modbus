@@ -55,7 +55,7 @@ module IDM.Navigator.Client
     Sample (..),
     sampleOf,
     readOne,
-    readAddress,
+    readRaw,
     readMany,
     probe,
   )
@@ -155,7 +155,7 @@ readSoftware conn poll = do
   pure (liftA3 (liftA3 ModbusVersion) major minor patch)
   where
     part a = do
-      r <- readRegisters conn (pollFunctionCode poll) (Address a) singleRegister
+      r <- readRegisters conn (pollFunctionCode poll) (ReadRequest (Address a) singleRegister)
       case r of
         Left (Unsent _) -> pure ()
         _ -> delayFor (pollInterval poll)
@@ -225,13 +225,13 @@ data Sample = Sample
   deriving (Show, Eq)
 
 readOne :: Session -> Register -> IO Sample
-readOne s reg = sampleOf (sessionView s) reg <$> readAddress s (registerAddress reg) (registerWidth (registerDatatype reg))
+readOne s reg = sampleOf (sessionView s) reg <$> readRaw s (registerRead reg)
 
--- | Read the registers at an address, the table's or not, by the session's
--- function code: the bytes in wire order, or the failure. What tells the
--- width of a register the parameter list does not name.
-readAddress :: Session -> Address -> Quantity -> IO (Either (Failure 'Reading) B.ByteString)
-readAddress s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
+-- | Read registers, the table's or not, by the session's function code: the
+-- bytes in wire order, or the failure. What tells the width of a register
+-- the parameter list does not name.
+readRaw :: Session -> ReadRequest -> IO (Either (Failure 'Reading) B.ByteString)
+readRaw s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
 
 -- | What a register said, from what its read returned on a session of the
 -- view given: the bytes in wire order, or the failure. A replay builds the

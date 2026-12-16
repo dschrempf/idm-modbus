@@ -33,6 +33,7 @@ module IDM.Modbus.TCP
     Failure (..),
     Ending (..),
     TransactionId (..),
+    ReadRequest (..),
     Registers (..),
   )
 where

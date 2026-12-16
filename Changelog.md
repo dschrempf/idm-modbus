@@ -8,8 +8,10 @@ Nothing has been released yet; this is the package as it stands.
 
 - `IDM.Modbus.TCP`, Modbus TCP framing for the read function codes 3 and 4
   and the write function codes 6 and 16. A write checks the device's echo,
-  a mismatch being `UnexpectedEcho`, and a read's `Quantity` is made by
-  `quantity`, 1 to 125, so a request Modbus forbids cannot be built. A
+  a mismatch being `UnexpectedEcho`. A read is a `ReadRequest`, an
+  `Address` and a `Quantity`, the function code being its session's, and a
+  `Quantity` is made by `quantity`, 1 to 125, so a request Modbus forbids
+  cannot be built. A
   `Patience` bounds connecting and each request; `defaultPatience` is five
   seconds. Connecting tries each address the host resolves to in turn; the
   patience does not bound resolving a name, which a numeric address
@@ -92,7 +94,9 @@ Nothing has been released yet; this is the package as it stands.
   management block at 74 to 88 and every zone module room value.
   `Persistence` has `UnknownPersistence` for a page row, `Datatype`
   `OneRegister` for a width with no encoding stated, and `Register`
-  `registerSource` and `registerScale`, `Magnitude` or `Enumeration`.
+  `registerSource` and `registerScale`, `Magnitude` or `Enumeration`;
+  `registerRead` is the `ReadRequest` of every register its datatype
+  occupies.
   `decode` returns a `Reading`: `NoValue` for the sentinel of an unfitted
   sensor, `NoValueOr` where the value the sentinel spells is one the
   register may hold, as -1.0 for a `FLOAT` no documented or measured
@@ -138,8 +142,8 @@ Nothing has been released yet; this is the package as it stands.
   asked, below the 12.25 s after which the controller closes a connection.
   `writable` gives the `Writable` a write needs only on the software the
   table describes. `readOne`, `readMany` and
-  `probe` read; `readAddress` reads any address at any width, as a width
-  probe asks; `sampleOf` makes a `Sample` from what a read returned on a
+  `probe` read; `readRaw` reads any `ReadRequest`, any address at any
+  width, as a width probe asks; `sampleOf` makes a `Sample` from what a read returned on a
   session of the `SessionView` given. A `Sample` holds an `Answer` or a
   `ReadFailure`: `ReadFailed`, the wire's `Failure` of a read, or
   `WidthDiffers`, bytes not as wide as the register, which a replay of a capture made

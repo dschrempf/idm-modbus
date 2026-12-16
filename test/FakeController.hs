@@ -38,7 +38,7 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (State, StateT (..), gets, modify, runState, state)
 import qualified Data.ByteString as B
 import Data.Time (NominalDiffTime, ZonedTime)
-import IDM.Modbus.TCP.Internal (Address, Direction (..), Ending (..), Failure (..))
+import IDM.Modbus.TCP.Internal (Address, Direction (..), Ending (..), Failure (..), ReadRequest (..))
 import IDM.Navigator.Client (Answer (..), OpenFailure, ReadFailure, Sample (..), sampleOf)
 import IDM.Navigator.Drive (Command, SkipReason, WrittenOn)
 import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), Sessions (..))
@@ -169,8 +169,8 @@ fakeLink =
         a <- state (if isAlarmCode (registerAddress r) then alarm else answer)
         either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
         pure (sampleOf tableView r a),
-      readRaw = \s a _ -> do
-        requested (ReadOn s a)
+      readRaw = \s rq -> do
+        requested (ReadOn s (readAddress rq))
         r <- state answer
         either (mapM_ (endedWith s) . endingOf) (const (pure ())) r
         pure r,

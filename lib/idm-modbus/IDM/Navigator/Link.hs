@@ -64,8 +64,9 @@ where
 import Control.Exception (IOException, bracket, try)
 import qualified Data.ByteString as B
 import Data.Time (getZonedTime)
-import IDM.Modbus.TCP (Address, Direction (..), Ending, Failure, Quantity)
-import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readAddress, readOne, sessionIdleTime, sessionPoll, sessionView, writable)
+import IDM.Modbus.TCP (Direction (..), Ending, Failure, ReadRequest)
+import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleTime, sessionPoll, sessionView, writable)
+import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Register (Register, Value)
@@ -84,8 +85,8 @@ newtype Writer m = Writer (forall c. Target c -> Value -> m (Outcome c))
 data LinkRequests m s v = LinkRequests
   { linkSessions :: Sessions m s v OpenFailure Ending,
     readSample :: s -> Register -> m Sample,
-    -- | as 'IDM.Navigator.Client.readAddress'
-    readRaw :: s -> Address -> Quantity -> m (Either (Failure 'Reading) B.ByteString),
+    -- | as 'IDM.Navigator.Client.readRaw'
+    readRaw :: s -> ReadRequest -> m (Either (Failure 'Reading) B.ByteString),
     -- | 'Nothing' on a session that runs other software than the table
     -- describes
     writerOn :: s -> Maybe (Writer m)
@@ -111,7 +112,7 @@ sessionRequests opening =
             wallClock = getZonedTime
           },
       readSample = readOne,
-      readRaw = readAddress,
+      readRaw = Client.readRaw,
       writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable
     }
 
@@ -120,7 +121,7 @@ sessionRequests opening =
 data LinkOn s v = Link
   { linkCore :: LinkCore s v OpenFailure Ending,
     linkReads :: s -> Register -> IO Sample,
-    linkReadsRaw :: s -> Address -> Quantity -> IO (Either (Failure 'Reading) B.ByteString),
+    linkReadsRaw :: s -> ReadRequest -> IO (Either (Failure 'Reading) B.ByteString),
     linkWriterOn :: s -> Maybe (Writer IO)
   }
 
@@ -148,10 +149,10 @@ withLink = withLinkOn . sessionRequests
 readAt :: LinkOn s v -> Register -> IO (LinkReply v Sample)
 readAt link reg = callIO (linkCore link) (\s -> Just (linkReads link s reg))
 
--- | Read so many registers from an address through the link, the table's or
--- not, as 'IDM.Navigator.Client.readAddress' does.
-readRawAt :: LinkOn s v -> Address -> Quantity -> IO (LinkReply v (Either (Failure 'Reading) B.ByteString))
-readRawAt link a q = callIO (linkCore link) (\s -> Just (linkReadsRaw link s a q))
+-- | Read registers through the link, the table's or not, as
+-- 'IDM.Navigator.Client.readRaw' does.
+readRawAt :: LinkOn s v -> ReadRequest -> IO (LinkReply v (Either (Failure 'Reading) B.ByteString))
+readRawAt link rq = callIO (linkCore link) (\s -> Just (linkReadsRaw link s rq))
 
 -- | Write a value to a target through the link, as 'write' does, where the
 -- session runs the software the table describes.
