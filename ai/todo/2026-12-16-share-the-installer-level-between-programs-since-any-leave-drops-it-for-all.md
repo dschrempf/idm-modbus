@@ -6,6 +6,25 @@ leaves as it begins. It comes before
 `read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`,
 whose one-shot and walk hold the level through it.
 
+## Where it stands
+
+Steps 1 and 2 built on 2026-12-16, the suite green; step 3, on the
+machine, is open. Decided with Dominik while building:
+
+- A hold renews every installer level it did not see its own entry take
+  to, whoever entered it, not only one it finds as it begins: "if I need
+  installer, I ensure it". So two holds that both try after a fall-back,
+  one `Preempted`, both renew. `Claim` went with it: the last holder
+  leaves whatever installer level stands, and `Pending` keeps only
+  whether an entry may still take, for the re-read after `settleTime`.
+- `XDG_RUNTIME_DIR` unset or empty: `--watch --installer` and
+  `--leave-installer` refuse, the latter but with `--force`.
+- The lock is `IDM.Navigator.Web.Lock`, its requests the `HoldLock` of
+  `HoldRequests`; the one-shot takes it from there. magix's
+  `withBuildLock` was not at hand (no `magix`); its points
+  listed below were followed from this note.
+- The names stay: `reassess-the-names-of-the-level-s-actions-renew-enter-leave-and-others`.
+
 ## The problem
 
 The level is the controller's, one for every session, and a leave, the

@@ -101,25 +101,28 @@ through the writes of the level, and `idm-web --watch --installer` runs on it.
 In a thread of its own, through the program's web link, it reads the level
 with a `status` `overview` every `holdPeriodSeconds`, and `decide`, in
 `IDM.Navigator.Web.Installer.Core` of the private sublibrary `internal`, says
-what to do: enter it from customer level; renew it, `renewAfterSeconds` from
-the entry, by sending the code again at installer level, which restarts the
-sixty minutes
+what to do: enter it from customer level; renew it, `renewAfter` from the
+entry, by sending the code again at installer level, which never leaves it and
+restarts the sixty minutes
 (`doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md`);
-leave an installer level it did not enter and enter it the same way, so that
-it knows when the sixty minutes began; enter again where the level fell back.
-An entry that answered but left the level at customer level, one declined and
-one that failed are each a try that did not take. Only one that went out, or
-may have, leaves an entry that may take late: after one that sent nothing, an
-installer level read is not the hold's (B2 of
-`review-of-modularity-and-types-with-four-defects`). After `maxTries` of them
-in a row, `gapSeconds` apart, the watch reads on at customer level and tries
+renew at once an installer level it did not see its own entry take to,
+whoever entered it, so that it knows when the sixty minutes began; enter again
+where the level fell back. An entry that answered but left the level at
+customer level, one declined and one that failed are each a try that did not
+take. Only one that went out, or may have, leaves an entry that may take late,
+`Pending`, which the leave on exit waits for. After `maxTries` of them in a
+row, `entryGap` apart, the watch reads on at customer level and tries
 no more, so that it cannot run into `N2_USERLEVELINPUTBLOCKED`. The module
 documents the three constants and the measurement behind each. Without a
-`Writable` it tries nothing. On every exit, with SIGINT, SIGTERM and SIGHUP
-ignored from the first of them on, it leaves the level only where an entry of
-its own may stand, a `Claim` of `Installer.Core`: an installer level it did
-not enter it leaves alone there. After an entry it did not see take, it reads
-the level again `settleMicroseconds` later before it gives up the leave.
+`Writable` it tries nothing. The holders on a host share a lock,
+`IDM.Navigator.Web.Lock`, one file per controller in `$XDG_RUNTIME_DIR`, held
+shared from before the first read of the level, waiting while another holder
+leaves. On every exit, with SIGINT, SIGTERM and SIGHUP ignored from the first
+of them on, it lets the shared lock go and tries it exclusive without waiting:
+where another holder holds it, it leaves nothing; otherwise it leaves the
+level, whoever entered it, holding the lock exclusive until done. After an
+entry it did not see take, it reads the level again `settleTime` later before
+it gives up the leave.
 `leaveInstaller` acts from installer level only, and at customer level it
 sends nothing. It exits at once, having sent nothing, on other software, at a
 level neither customer nor installer level, or at installer level without the
