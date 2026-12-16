@@ -385,3 +385,16 @@ test-suite idm-modbus-test
     , transformers
     , unix
     , websockets
+
+-- The Haskell of Readme.md, compiled so that its example cannot drift from
+-- the library; its main does nothing, since the example needs a heat pump.
+test-suite readme
+  import:             test
+  type:               exitcode-stdio-1.0
+  main-is:            Readme.lhs
+  hs-source-dirs:     test/readme
+  ghc-options:        -pgmL markdown-unlit -Wno-unused-top-binds
+  build-tool-depends: markdown-unlit:markdown-unlit
+  build-depends:
+    , base
+    , idm-modbus

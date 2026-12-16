@@ -14,10 +14,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 
-How each executable is run, `cabal run NAME -- ARGS`, and what its options
-do: `Readme.md`'s Usage. The name of each capture and the command that
+What each executable is for: `Readme.md`'s "The programs"; how it is run,
+`cabal run NAME -- --help`. The name of each capture and the command that
 writes it: `captures/README.md`; `tools/capture-dump` names its capture
-itself.
+itself. `cabal test` also compiles the Haskell of `Readme.md`, the suite
+`readme`.
 
 ## Architecture
 
