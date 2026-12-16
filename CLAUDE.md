@@ -8,39 +8,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal build
     cabal test                         # prints one line per check
     cabal test --test-options='unit eeprom'   # only the checks whose name contains one of the words
-    cabal run idm-dump -- HOST         # read the registers a reference machine answered for
-    cabal run idm-dump -- HOST --all   # sweep the whole parameter list
-    cabal run idm-dump -- HOST 1090 1100   # read the named addresses once, as the same table
-    cabal run idm-dump -- HOST --json > captures/navigator-10-scan-SOFTWARE-YYYY-MM-DD-HHMM.json
-    cabal run idm-dump -- HOST --give-up-after 600 --pause-after-failure 5 --json   # how a capture that reads once goes on past a failure; idm-web's --walk and --graphs too
-    cabal run idm-dump -- HOST --watch 10 1066 1012 > captures/navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
-    cabal run idm-dump -- HOST --widths 1534 1074 > captures/navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json
+    python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/, and what it carries over without the manual
     tools/transcribe.py manual/812663-rev0.pdf --scan SCAN [--webapi WEBAPI --widths WIDTHS]
     tools/transcribe.py                # without the manual: its rows carried over from the TSVs, as it prints them
-    IDM_PIN=... tools/capture-dump HOST [SETTING...]   # a dump capture, named for you; build output stays out of it; an installer-level setting needs --enter-installer first
-    IDM_PIN=... cabal run idm-web -- HOST --walk --installer > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json   # --installer optional, and for --graphs too
-    IDM_PIN=... cabal run idm-web -- HOST --walk --installer 10256 10151 > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json   # only the settings below the menus given
-    IDM_PIN=... cabal run idm-web -- HOST --graphs --installer 102 --span 7200 86400:0:79200 > captures/navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   # no id: every graph
-    IDM_PIN=... cabal run idm-web -- HOST --status      # user level, clock, notices
-    IDM_PIN=... cabal run idm-web -- HOST --show 4768   # a setting, read for a person; enters and leaves the installer level where it is refused
-    IDM_PIN=... cabal run idm-web -- HOST --notices > captures/navigator-10-notices-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # the display's log of notices, as --show reads
-    IDM_PIN=... cabal run idm-web -- HOST --watch 10 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
-    IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # holds the installer level
-    IDM_PIN=... cabal run idm-web -- HOST --enter-installer   # and --leave-installer [--force], refused while a holder on the host holds the lock
-    IDM_PIN=... cabal run idm-web -- HOST --set-clock        # --force whatever the offset
-    cabal run idm-write -- HOST 74 3.0               # a target; --eeprom where it costs a cycle
-    cabal run idm-drive -- HOST schedules/dry-run.toml > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # SIGTERM the pid of its begin line
-    cabal run idm-drive -- --check schedules/dry-run.toml   # a schedule's phases, connecting to nothing
-    cabal run idm-drive -- --control "$XDG_RUNTIME_DIR/idm-drive.sock" HOST SCHEDULE > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # a run that takes a change of phases
-    cabal run idm-drive -- --steer "$XDG_RUNTIME_DIR/idm-drive.sock" 'surplus = 1.0, until = "stop"'   # replaces the current phase and the later ones
-    cabal run idm-runtable -- DRIVE --web WEBWATCH   # a run lined up by time; --last for a status line; a watch and --writes for a run before idm-drive
-    python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/, and what it carries over without the manual
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 
-`test/Main.hs`'s header says how the suite is grouped by layer, which fake a
-new check reuses, and what the suite touches outside its process; it needs
-no heat pump.
+How each executable is run, `cabal run NAME -- ARGS`, and what its options
+do: `Readme.md`'s Usage. The name of each capture and the command that
+writes it: `captures/README.md`; `tools/capture-dump` names its capture
+itself.
 
 ## Architecture
 
@@ -162,25 +139,12 @@ change; a change is phases as a file states them, so it computes nothing a
 file could not, and the finals stay the file's. `IDM.Navigator.Drive`, the
 loop it runs on, holds no strategy.
 
-## Things the wire does that surprise people
+## Documents
 
-- A 32-bit float arrives **low word first**, against the usual Modbus habit.
-- An unfitted sensor answers with a sentinel (`-1.0` for a `FLOAT`,
-  `-1` for a `UCHAR`, `65535` for a `WORD`), not an
-  exception; `decode` returns `NoValue` so a -1 never enters a temperature
-  series. A `FLOAT` whose documented or measured range does not rule -1
-  out — most document none — decodes it to `NoValueOr`, since -1 °C is a
-  temperature; the caller decides. A `WORD` is two's complement where the parameter list documents a
-  negative minimum for it, or a negative default for a read-only one, and
-  there 65535 is a value rather than a sentinel: the pump control signals at
-  1074 and 1104 to 1109 read it as "not being driven".
-- A `UCHAR` arrives as a whole register, `ffff` and not `00ff`, and the
-  controller reads it as a signed word: it prints the `fffe` of 1714 and 1715
-  as -2. At 1005 `ffff` is no sentinel but the operating mode "Aus", a code
-  the manual does not print; its range, widened to -1, says so.
-- The Navigator stalls when polled hard, hence `pollInterval`.
-- It closes a connection left idle for 12.25 s, hence
-  `pollIdleLimit`.
+What the wire does that surprises people — a float low word first, a
+sentinel for an unfitted sensor, a stall when polled hard, a connection
+closed when idle — is in `doc/modbus.md`: read it before changing how a
+register decodes or how a session paces its requests.
 
 `doc/` holds topic documents, each the current knowledge on its topic and
 its open questions; `doc/README.md` lists them. `doc/verification/DATE-SLUG.md`
