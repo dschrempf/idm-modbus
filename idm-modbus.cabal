@@ -335,6 +335,11 @@ test-suite idm-modbus-test
   main-is:        Main.hs
   other-modules:
     Capture
+    Capture.Fixtures
+    Capture.Lines
+    Capture.Log
+    Capture.Tenacity
+    Capture.Walk
     Check
     Cli
     Drive
