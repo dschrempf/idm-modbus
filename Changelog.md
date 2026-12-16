@@ -64,7 +64,11 @@ Nothing has been released yet; this is the package as it stands.
   whose name differs from the table it replaces. Without the PDF it carries
   the manual's rows and enumerations over from the two TSVs, so that a
   target, a measured code or a join can be added where the manual is not at
-  hand.
+  hand: the register table keeps the range the manual prints, in
+  `printedmin` and `printedmax`, beside the one measured, and the
+  enumerations say by `source` whether the manual prints a code or it was
+  measured, so that both runs apply the measured files to the same rows and
+  write the same files.
 - The hand-written inputs: `data/navigator-10-targets.tsv`, the registers a
   write may go to, each with the name and the datatype the table gives the
   register, which `tools/transcribe.py` refuses to generate a target on

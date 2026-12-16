@@ -15,7 +15,10 @@ word, which is what tells a remark from a name.
 
 Without the PDF, the manual's rows and enumerations are carried over from
 the tables being replaced, so that a target, a measured code or a join can
-be added where the manual is not at hand. A manual row the reads once
+be added where the manual is not at hand. The register table keeps the range
+the manual prints beside the one measured, and the enumerations mark each
+code as the manual's or measured, so that the measured files are applied to
+the same rows with and without the PDF. A manual row the reads once
 dropped, as 1072's, then stays dropped, whatever a new widths capture says.
 
 The observed column says whether the reference machine answered for an
@@ -445,9 +448,7 @@ def read_measured_ranges(path, registers, enums):
     Refused: an address the table lacks, a bound that is no number or
     Infinity, a minimum above the maximum, evidence that is not a file of the
     repository, a range reaching beyond the one the manual states, and a
-    range leaving out a code the register is labeled with. Without the PDF
-    the range the manual states is the one carried over, which is the
-    measured one already.
+    range leaving out a code the register is labeled with.
     """
     with path.open(newline="") as fh:
         rows = list(csv.DictReader(fh, delimiter="\t"))
@@ -476,31 +477,33 @@ def read_measured_ranges(path, registers, enums):
         r["min"], r["max"] = lo, hi
 
 
-def carried_manual(previous, enum_table, measured_enums):
-    """The manual's rows and enumerations as the tables being replaced hold
-    them, for a run without the PDF.
+def as_printed(r):
+    """A row of the table being replaced with the range its source prints,
+    before the measured codes and ranges, which a run applies anew."""
+    return {**r, "min": r["printedmin"], "max": r["printedmax"]}
 
-    The codes of the measured enumerations are left out, as the manual does
-    not print them, so that adding them again is checked as with the PDF.
+
+def carried_manual(previous, enum_table):
+    """The manual's rows and enumerations as the tables being replaced hold
+    them, for a run without the PDF: each row's range as the manual prints
+    it, and the codes the manual prints, so that the measured files are
+    applied to what the PDF would give and checked as with it.
     """
     fields = (
         "datatype access persistence name parameter min max default unit source"
     ).split()
     registers = {
-        a: {"address": a, **{f: r[f] for f in fields}}
+        a: {"address": a, **{f: as_printed(r)[f] for f in fields}}
         for a, r in previous.items()
         if r["source"] == "manual"
     }
-    with measured_enums.open(newline="") as fh:
-        measured = {
-            (int(r["address"]), int(r["code"])) for r in csv.DictReader(fh, delimiter="\t")
-        }
     with enum_table.open(newline="") as fh:
         enums = {
             (int(r["address"]), int(r["code"])): r["label"]
             for r in csv.DictReader(fh, delimiter="\t")
+            if r["source"] == "manual"
         }
-    return registers, {k: v for k, v in enums.items() if k not in measured}
+    return registers, enums
 
 
 def scale(r, labeled):
@@ -1048,7 +1051,7 @@ def main():
         for r in registers.values():
             r["source"] = "manual"
     else:
-        registers, enums = carried_manual(previous, enum_table, measured_enums)
+        registers, enums = carried_manual(previous, enum_table)
     joins = read_joins(data / "navigator-10-gltmon-parameters.tsv")
     if args.webapi:
         widths = json.loads(args.widths.read_text())
@@ -1060,7 +1063,7 @@ def main():
         registers |= gltmon_rows(page, reads, registers)
     else:
         registers |= {
-            a: {**r, "address": a, "parameter": ""}
+            a: {**as_printed(r), "address": a, "parameter": ""}
             for a, r in previous.items()
             if r.get("source") == "gltmon"
             and not prefer_manual(a, WIDTH.get(r["datatype"], 1), registers)
@@ -1072,6 +1075,8 @@ def main():
     if args.webapi:
         check_joins(joins, page, capture)
         check_settings(settings_table, settings, capture)
+    printed = {a: (r["min"], r["max"]) for a, r in registers.items()}
+    printed_enums = set(enums)
     enums = read_measured_enums(measured_enums, registers, enums)
     read_measured_ranges(data / "navigator-10-measured-ranges.tsv", registers, enums)
     labeled = {a for a, _ in enums}
@@ -1086,8 +1091,8 @@ def main():
     rows = [
         [
             r["address"], r["datatype"], r["access"], r["persistence"],
-            r["name"], r["parameter"], r["min"], r["max"], r["default"],
-            r["unit"], scale(r, labeled), r["source"],
+            r["name"], r["parameter"], r["min"], r["max"], *printed[a],
+            r["default"], r["unit"], scale(r, labeled), r["source"],
             observed.get(a) or "untested",
         ]
         for a, r in sorted(registers.items())
@@ -1100,7 +1105,8 @@ def main():
         w = csv.writer(fh, delimiter="\t", lineterminator="\n")
         w.writerow(
             "address datatype access persistence name parameter "
-            "min max default unit scale source observed".split()
+            "min max printedmin printedmax default unit scale source "
+            "observed".split()
         )
         w.writerows(rows)
 
@@ -1110,9 +1116,9 @@ def main():
 
     with enum_table.open("w", newline="") as fh:
         w = csv.writer(fh, delimiter="\t", lineterminator="\n")
-        w.writerow(["address", "code", "label"])
+        w.writerow(["address", "code", "label", "source"])
         for (a, c), label in sorted(enums.items()):
-            w.writerow([a, c, label])
+            w.writerow([a, c, label, "manual" if (a, c) in printed_enums else "measured"])
 
     print(
         f"{len(registers)} registers, "

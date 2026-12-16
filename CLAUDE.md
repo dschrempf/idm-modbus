@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal run idm-dump -- HOST --watch 10 1066 1012 > captures/navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
     cabal run idm-dump -- HOST --widths 1534 1074 > captures/navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json
     tools/transcribe.py manual/812663-rev0.pdf --scan SCAN [--webapi WEBAPI --widths WIDTHS]
-    tools/transcribe.py                # without the manual: its rows carried over from the TSVs
+    tools/transcribe.py                # without the manual: its rows carried over from the TSVs, as it prints them
     IDM_PIN=... tools/capture-dump HOST [SETTING...]   # a dump capture, named for you; build output stays out of it; an installer-level setting needs --enter-installer first
     IDM_PIN=... cabal run idm-web -- HOST --walk --installer > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json   # --installer optional, and for --graphs too
     IDM_PIN=... cabal run idm-web -- HOST --graphs --installer 102 --span 7200 86400:0:79200 > captures/navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   # no id: every graph
@@ -32,7 +32,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal run idm-drive -- --control "$XDG_RUNTIME_DIR/idm-drive.sock" HOST SCHEDULE > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # a run that takes a change of phases
     cabal run idm-drive -- --steer "$XDG_RUNTIME_DIR/idm-drive.sock" 'surplus = 1.0, until = "stop"'   # replaces the current phase and the later ones
     cabal run idm-runtable -- DRIVE --web WEBWATCH   # a run lined up by time; --last for a status line; a watch and --writes for a run before idm-drive
-    python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/
+    python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/, and what it carries over without the manual
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 

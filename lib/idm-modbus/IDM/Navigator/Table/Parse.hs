@@ -38,11 +38,11 @@ parsedFile parse path = joinCode $ do
 parseRegisters :: B.ByteString -> Either String [Register]
 parseRegisters =
   tsv
-    ["address", "datatype", "access", "persistence", "name", "parameter", "min", "max", "default", "unit", "scale", "source", "observed"]
+    ["address", "datatype", "access", "persistence", "name", "parameter", "min", "max", "printedmin", "printedmax", "default", "unit", "scale", "source", "observed"]
     parseRegister
 
 parseEnums :: B.ByteString -> Either String [((Address, Int), Text)]
-parseEnums = tsv ["address", "code", "label"] parseEnum
+parseEnums = tsv ["address", "code", "label", "source"] parseEnum
 
 -- | The one row of @data\/navigator-10-software.tsv@.
 parseSoftware :: B.ByteString -> Either String Software
@@ -98,12 +98,15 @@ tsv header row bytes = case zip [1 :: Int ..] (map (T.splitOn "\t") (T.lines (TE
   [] -> Left "1: no header"
 
 parseRegister :: [Text] -> Either String Register
-parseRegister [addr, dtype, access, persistence, name, param, lo, hi, def, unit, scale, source, presence] = do
+-- The range the row's source prints, before the measured ones, is read and
+-- dropped: @tools\/transcribe.py@ keeps it for a run without the manual.
+parseRegister [addr, dtype, access, persistence, name, param, lo, hi, plo, phi, def, unit, scale, source, presence] = do
   a <- parseAddress addr
   d <- cell "datatype" parseDatatype dtype
   acc <- cell "access" parseAccess access
   p <- cell "persistence" parsePersistence persistence
   r <- parseRange lo hi
+  _ <- parseRange plo phi
   df <- traverse (cell "default" readMaybeT) (nonEmpty def)
   sc <- cell "scale" parseScale scale
   s <- cell "source" parseSource source
@@ -123,15 +126,18 @@ parseRegister [addr, dtype, access, persistence, name, param, lo, hi, def, unit,
         registerSource = s,
         registerPresence = pr
       }
-parseRegister cells = Left ("13 cells expected, found " <> show (length cells))
+parseRegister cells = Left ("15 cells expected, found " <> show (length cells))
 
 parseEnum :: [Text] -> Either String ((Address, Int), Text)
-parseEnum [addr, code, label] = do
+-- Whether the manual prints the code or it was measured is read and dropped,
+-- as the printed range is.
+parseEnum [addr, code, label, source] = do
   a <- parseAddress addr
   c <- cell "code" readMaybeT code
   l <- maybe (Left "empty label") Right (nonEmpty label)
+  _ <- cell "source" (`lookup` [("manual", ()), ("measured", ())]) source
   pure ((a, c), l)
-parseEnum cells = Left ("3 cells expected, found " <> show (length cells))
+parseEnum cells = Left ("4 cells expected, found " <> show (length cells))
 
 cell :: String -> (Text -> Maybe a) -> Text -> Either String a
 cell column parse t = maybe (Left ("cannot read " <> column <> " " <> show t)) Right (parse t)

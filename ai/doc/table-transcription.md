@@ -60,8 +60,19 @@ Without the PDF, the manual's rows and enumerations are carried over from the
 TSVs being replaced, so that a target, a measured code, a measured range or a
 join can be added in a worktree or by anyone without `manual/`. A manual row
 the widths once dropped, as 1072's and 4112's, then stays dropped, whatever a
-new widths capture says. Given the same captures, the output with and without
-the PDF was byte-identical on 2026-12-07.
+new widths capture says.
+
+The TSVs record what the manual itself says, so that both runs apply the
+measured files to the same rows: the register table keeps the range a row's
+source prints in `printedmin` and `printedmax`, beside `min` and `max`, which
+the measured codes and ranges widen or narrow, and the enumerations mark each
+code `manual` or `measured` in `source`. Without the PDF the script carries
+the printed range and the `manual` codes only. A changed or deleted row of a
+measured file is then taken or refused alike with and without the PDF.
+`IDM.Navigator.Table.Parse` checks the new columns and drops them. Given
+the same captures, the output with and without the PDF was byte-identical
+on 2026-12-16, also with 4122's measured range deleted or widened to -2 and
+1005's measured -1 deleted, which before differed.
 
 The script prints to stderr each row whose name changed against the table it
 replaces, so that `doc/` can be searched for the old name.

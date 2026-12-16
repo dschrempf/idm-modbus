@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of how `tools/transcribe.py` reads a scan, a widths and a webapi capture.
+"""Tests of how `tools/transcribe.py` reads a scan, a widths and a webapi capture,
+and how it carries the manual over without the PDF.
 
     python3 tools/test_transcribe.py
 
@@ -19,6 +20,7 @@ register page, the log, refused, and a value of the parameter list.
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -119,6 +121,29 @@ class Webapi(unittest.TestCase):
             transcribe.check_settings(path, {"99": "N2_NOWHERE"}, frames)
         with self.assertRaisesRegex(SystemExit, "names 13"):
             transcribe.check_settings(path, {"13": "N2_OTHER"}, frames)
+
+
+class WithoutTheManual(unittest.TestCase):
+    def test_carried_as_printed(self):
+        """A row's range and the codes as the manual prints them, not as
+        the measured files changed them, so that those apply anew."""
+        row = {
+            "address": "1005", "datatype": "UCHAR", "access": "RW",
+            "persistence": "eeprom", "name": "Betriebsart System",
+            "parameter": "SYSMODE", "min": "-1", "max": "5",
+            "printedmin": "0", "printedmax": "5", "default": "1", "unit": "",
+            "scale": "enumeration", "source": "manual", "observed": "present",
+        }
+        with tempfile.TemporaryDirectory() as d:
+            enums = Path(d) / "enums.tsv"
+            enums.write_text(
+                "address\tcode\tlabel\tsource\n"
+                "1005\t-1\tAus\tmeasured\n"
+                "1005\t0\tStandby\tmanual\n"
+            )
+            registers, labels = transcribe.carried_manual({1005: row}, enums)
+        self.assertEqual((registers[1005]["min"], registers[1005]["max"]), ("0", "5"))
+        self.assertEqual(labels, {(1005, 0): "Standby"})
 
 
 if __name__ == "__main__":

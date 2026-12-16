@@ -1,586 +1,586 @@
-address	code	label
-90	0	Red
-90	1	Yellow
-90	2	Green
-90	4	Supergreen
-1005	-1	Aus
-1005	0	Standby
-1005	1	Automatik
-1005	2	Abwesend
-1005	3	Urlaub
-1005	4	Nur Warmwasser
-1005	5	Nur Heizung/Kühlung
-1006	0	nicht konfiguriert
-1006	1	externe WW-Ladung
-1006	2	PV / Digitaleingang
-1006	3	ext. Umsch. Heizen/Kühlen
-1090	0	Standby
-1090	1	Heizbetrieb
-1090	2	Kühlbetrieb
-1090	4	Warmwasser
-1090	8	Abtauung
-1091	0	Keine Anforderung
-1091	1	Anforderung
-1093	0	Beenden der WW-Ladung
-1093	1	Start der WW-Ladung
-1098	0	gesperrt
-1098	1	nicht gesperrt
-1099	0	Keine Summenstörung
-1099	1	Summenstörung
-1100	0	Aus
-1100	1	Ein
-1101	0	Aus
-1101	1	Ein
-1102	0	Aus
-1102	1	Ein
-1103	0	Aus
-1103	1	Ein
-1104	-1	Aus
-1104	0	Min. Drehzahl
-1104	100	Max. Drehzahl
-1110	0	Heizen
-1110	1	Kühlen
-1124	0	Aus
-1124	1	Bivalenz 1 aktiv
-1124	2	Bivalenz 2 aktiv
-1124	3	Bivalenz 1+2 aktiv
-1393	0	Aus
-1393	1	Zeitprogramm
-1393	2	Normal
-1393	3	Eco
-1393	4	Manuell Heizen
-1393	5	Manuell Kühlen
-1394	0	Aus
-1394	1	Zeitprogramm
-1394	2	Normal
-1394	3	Eco
-1394	4	Manuell Heizen
-1394	5	Manuell Kühlen
-1395	0	Aus
-1395	1	Zeitprogramm
-1395	2	Normal
-1395	3	Eco
-1395	4	Manuell Heizen
-1395	5	Manuell Kühlen
-1396	0	Aus
-1396	1	Zeitprogramm
-1396	2	Normal
-1396	3	Eco
-1396	4	Manuell Heizen
-1396	5	Manuell Kühlen
-1397	0	Aus
-1397	1	Zeitprogramm
-1397	2	Normal
-1397	3	Eco
-1397	4	Manuell Heizen
-1397	5	Manuell Kühlen
-1398	0	Aus
-1398	1	Zeitprogramm
-1398	2	Normal
-1398	3	Eco
-1398	4	Manuell Heizen
-1398	5	Manuell Kühlen
-1399	0	Aus
-1399	1	Zeitprogramm
-1399	2	Normal
-1399	3	Eco
-1399	4	Manuell Heizen
-1399	5	Manuell Kühlen
-1498	0	Aus
-1498	1	Heizen
-1498	2	Kühlen
-1499	0	Aus
-1499	1	Heizen
-1499	2	Kühlen
-1500	0	Aus
-1500	1	Heizen
-1500	2	Kühlen
-1501	0	Aus
-1501	1	Heizen
-1501	2	Kühlen
-1502	0	Aus
-1502	1	Heizen
-1502	2	Kühlen
-1503	0	Aus
-1503	1	Heizen
-1503	2	Kühlen
-1504	0	Aus
-1504	1	Heizen
-1504	2	Kühlen
-1680	0	Störung
-1680	1	Keine Störung
-1712	0	Aus
-1712	1	Ein
-1856	0	Automatik
-1856	1	Warmwasser
-1856	2	Heizung
-1856	3	Warmwasser + Heizung
-1856	4	Wärmequelle / Pool
-1874	0	Keine Abwärme
-1874	1	Heizung
-1874	4	Warmwasser
-1874	8	Wärmequelle
-2000	0	Kühlen
-2000	1	Heizen
-2001	0	Aus
-2001	1	Ein
-2007	0	Aus
-2007	1	Automatik
-2007	2	Eco
-2007	3	Normal
-2007	4	Komfort
-2008	0	Aus
-2008	1	Ein
-2014	0	Aus
-2014	1	Automatik
-2014	2	Eco
-2014	3	Normal
-2014	4	Komfort
-2015	0	Aus
-2015	1	Ein
-2021	0	Aus
-2021	1	Automatik
-2021	2	Eco
-2021	3	Normal
-2021	4	Komfort
-2022	0	Aus
-2022	1	Ein
-2028	0	Aus
-2028	1	Automatik
-2028	2	Eco
-2028	3	Normal
-2028	4	Komfort
-2029	0	Aus
-2029	1	Ein
-2035	0	Aus
-2035	1	Automatik
-2035	2	Eco
-2035	3	Normal
-2035	4	Komfort
-2036	0	Aus
-2036	1	Ein
-2042	0	Aus
-2042	1	Automatik
-2042	2	Eco
-2042	3	Normal
-2042	4	Komfort
-2043	0	Aus
-2043	1	Ein
-2065	0	Kühlen
-2065	1	Heizen
-2066	0	Aus
-2066	1	Ein
-2072	0	Aus
-2072	1	Automatik
-2072	2	Eco
-2072	3	Normal
-2072	4	Komfort
-2073	0	Aus
-2073	1	Ein
-2079	0	Aus
-2079	1	Automatik
-2079	2	Eco
-2079	3	Normal
-2079	4	Komfort
-2080	0	Aus
-2080	1	Ein
-2086	0	Aus
-2086	1	Automatik
-2086	2	Eco
-2086	3	Normal
-2086	4	Komfort
-2087	0	Aus
-2087	1	Ein
-2093	0	Aus
-2093	1	Automatik
-2093	2	Eco
-2093	3	Normal
-2093	4	Komfort
-2094	0	Aus
-2094	1	Ein
-2100	0	Aus
-2100	1	Automatik
-2100	2	Eco
-2100	3	Normal
-2100	4	Komfort
-2101	0	Aus
-2101	1	Ein
-2107	0	Aus
-2107	1	Automatik
-2107	2	Eco
-2107	3	Normal
-2107	4	Komfort
-2108	0	Aus
-2108	1	Ein
-2130	0	Kühlen
-2130	1	Heizen
-2131	0	Aus
-2131	1	Ein
-2137	0	Aus
-2137	1	Automatik
-2137	2	Eco
-2137	3	Normal
-2137	4	Komfort
-2138	0	Aus
-2138	1	Ein
-2144	0	Aus
-2144	1	Automatik
-2144	2	Eco
-2144	3	Normal
-2144	4	Komfort
-2145	0	Aus
-2145	1	Ein
-2151	0	Aus
-2151	1	Automatik
-2151	2	Eco
-2151	3	Normal
-2151	4	Komfort
-2152	0	Aus
-2152	1	Ein
-2158	0	Aus
-2158	1	Automatik
-2158	2	Eco
-2158	3	Normal
-2158	4	Komfort
-2159	0	Aus
-2159	1	Ein
-2165	0	Aus
-2165	1	Automatik
-2165	2	Eco
-2165	3	Normal
-2165	4	Komfort
-2166	0	Aus
-2166	1	Ein
-2172	0	Aus
-2172	1	Automatik
-2172	2	Eco
-2172	3	Normal
-2172	4	Komfort
-2173	0	Aus
-2173	1	Ein
-2195	0	Kühlen
-2195	1	Heizen
-2196	0	Aus
-2196	1	Ein
-2202	0	Aus
-2202	1	Automatik
-2202	2	Eco
-2202	3	Normal
-2202	4	Komfort
-2203	0	Aus
-2203	1	Ein
-2209	0	Aus
-2209	1	Automatik
-2209	2	Eco
-2209	3	Normal
-2209	4	Komfort
-2210	0	Aus
-2210	1	Ein
-2216	0	Aus
-2216	1	Automatik
-2216	2	Eco
-2216	3	Normal
-2216	4	Komfort
-2217	0	Aus
-2217	1	Ein
-2223	0	Aus
-2223	1	Automatik
-2223	2	Eco
-2223	3	Normal
-2223	4	Komfort
-2224	0	Aus
-2224	1	Ein
-2230	0	Aus
-2230	1	Automatik
-2230	2	Eco
-2230	3	Normal
-2230	4	Komfort
-2231	0	Aus
-2231	1	Ein
-2237	0	Aus
-2237	1	Automatik
-2237	2	Eco
-2237	3	Normal
-2237	4	Komfort
-2238	0	Aus
-2238	1	Ein
-2260	0	Kühlen
-2260	1	Heizen
-2261	0	Aus
-2261	1	Ein
-2267	0	Aus
-2267	1	Automatik
-2267	2	Eco
-2267	3	Normal
-2267	4	Komfort
-2268	0	Aus
-2268	1	Ein
-2274	0	Aus
-2274	1	Automatik
-2274	2	Eco
-2274	3	Normal
-2274	4	Komfort
-2275	0	Aus
-2275	1	Ein
-2281	0	Aus
-2281	1	Automatik
-2281	2	Eco
-2281	3	Normal
-2281	4	Komfort
-2282	0	Aus
-2282	1	Ein
-2288	0	Aus
-2288	1	Automatik
-2288	2	Eco
-2288	3	Normal
-2288	4	Komfort
-2289	0	Aus
-2289	1	Ein
-2295	0	Aus
-2295	1	Automatik
-2295	2	Eco
-2295	3	Normal
-2295	4	Komfort
-2296	0	Aus
-2296	1	Ein
-2302	0	Aus
-2302	1	Automatik
-2302	2	Eco
-2302	3	Normal
-2302	4	Komfort
-2303	0	Aus
-2303	1	Ein
-2325	0	Kühlen
-2325	1	Heizen
-2326	0	Aus
-2326	1	Ein
-2332	0	Aus
-2332	1	Automatik
-2332	2	Eco
-2332	3	Normal
-2332	4	Komfort
-2333	0	Aus
-2333	1	Ein
-2339	0	Aus
-2339	1	Automatik
-2339	2	Eco
-2339	3	Normal
-2339	4	Komfort
-2340	0	Aus
-2340	1	Ein
-2346	0	Aus
-2346	1	Automatik
-2346	2	Eco
-2346	3	Normal
-2346	4	Komfort
-2347	0	Aus
-2347	1	Ein
-2353	0	Aus
-2353	1	Automatik
-2353	2	Eco
-2353	3	Normal
-2353	4	Komfort
-2354	0	Aus
-2354	1	Ein
-2360	0	Aus
-2360	1	Automatik
-2360	2	Eco
-2360	3	Normal
-2360	4	Komfort
-2361	0	Aus
-2361	1	Ein
-2367	0	Aus
-2367	1	Automatik
-2367	2	Eco
-2367	3	Normal
-2367	4	Komfort
-2368	0	Aus
-2368	1	Ein
-2390	0	Kühlen
-2390	1	Heizen
-2391	0	Aus
-2391	1	Ein
-2397	0	Aus
-2397	1	Automatik
-2397	2	Eco
-2397	3	Normal
-2397	4	Komfort
-2398	0	Aus
-2398	1	Ein
-2404	0	Aus
-2404	1	Automatik
-2404	2	Eco
-2404	3	Normal
-2404	4	Komfort
-2405	0	Aus
-2405	1	Ein
-2411	0	Aus
-2411	1	Automatik
-2411	2	Eco
-2411	3	Normal
-2411	4	Komfort
-2412	0	Aus
-2412	1	Ein
-2418	0	Aus
-2418	1	Automatik
-2418	2	Eco
-2418	3	Normal
-2418	4	Komfort
-2419	0	Aus
-2419	1	Ein
-2425	0	Aus
-2425	1	Automatik
-2425	2	Eco
-2425	3	Normal
-2425	4	Komfort
-2426	0	Aus
-2426	1	Ein
-2432	0	Aus
-2432	1	Automatik
-2432	2	Eco
-2432	3	Normal
-2432	4	Komfort
-2433	0	Aus
-2433	1	Ein
-2455	0	Kühlen
-2455	1	Heizen
-2456	0	Aus
-2456	1	Ein
-2462	0	Aus
-2462	1	Automatik
-2462	2	Eco
-2462	3	Normal
-2462	4	Komfort
-2463	0	Aus
-2463	1	Ein
-2469	0	Aus
-2469	1	Automatik
-2469	2	Eco
-2469	3	Normal
-2469	4	Komfort
-2470	0	Aus
-2470	1	Ein
-2476	0	Aus
-2476	1	Automatik
-2476	2	Eco
-2476	3	Normal
-2476	4	Komfort
-2477	0	Aus
-2477	1	Ein
-2483	0	Aus
-2483	1	Automatik
-2483	2	Eco
-2483	3	Normal
-2483	4	Komfort
-2484	0	Aus
-2484	1	Ein
-2490	0	Aus
-2490	1	Automatik
-2490	2	Eco
-2490	3	Normal
-2490	4	Komfort
-2491	0	Aus
-2491	1	Ein
-2497	0	Aus
-2497	1	Automatik
-2497	2	Eco
-2497	3	Normal
-2497	4	Komfort
-2498	0	Aus
-2498	1	Ein
-2520	0	Kühlen
-2520	1	Heizen
-2521	0	Aus
-2521	1	Ein
-2527	0	Aus
-2527	1	Automatik
-2527	2	Eco
-2527	3	Normal
-2527	4	Komfort
-2528	0	Aus
-2528	1	Ein
-2534	0	Aus
-2534	1	Automatik
-2534	2	Eco
-2534	3	Normal
-2534	4	Komfort
-2535	0	Aus
-2535	1	Ein
-2541	0	Aus
-2541	1	Automatik
-2541	2	Eco
-2541	3	Normal
-2541	4	Komfort
-2542	0	Aus
-2542	1	Ein
-2548	0	Aus
-2548	1	Automatik
-2548	2	Eco
-2548	3	Normal
-2548	4	Komfort
-2549	0	Aus
-2549	1	Ein
-2555	0	Aus
-2555	1	Automatik
-2555	2	Eco
-2555	3	Normal
-2555	4	Komfort
-2556	0	Aus
-2556	1	Ein
-2562	0	Aus
-2562	1	Automatik
-2562	2	Eco
-2562	3	Normal
-2562	4	Komfort
-2563	0	Aus
-2563	1	Ein
-2585	0	Kühlen
-2585	1	Heizen
-2586	0	Aus
-2586	1	Ein
-2592	0	Aus
-2592	1	Automatik
-2592	2	Eco
-2592	3	Normal
-2592	4	Komfort
-2593	0	Aus
-2593	1	Ein
-2599	0	Aus
-2599	1	Automatik
-2599	2	Eco
-2599	3	Normal
-2599	4	Komfort
-2600	0	Aus
-2600	1	Ein
-2606	0	Aus
-2606	1	Automatik
-2606	2	Eco
-2606	3	Normal
-2606	4	Komfort
-2607	0	Aus
-2607	1	Ein
-2613	0	Aus
-2613	1	Automatik
-2613	2	Eco
-2613	3	Normal
-2613	4	Komfort
-2614	0	Aus
-2614	1	Ein
-2620	0	Aus
-2620	1	Automatik
-2620	2	Eco
-2620	3	Normal
-2620	4	Komfort
-2621	0	Aus
-2621	1	Ein
-2627	0	Aus
-2627	1	Automatik
-2627	2	Eco
-2627	3	Normal
-2627	4	Komfort
-2628	0	Aus
-2628	1	Ein
-4001	0	Keine Störung
-4001	1	Störung Booster A
-4001	2	Störung Booster B
-4001	3	Störung Booster A und B
+address	code	label	source
+90	0	Red	manual
+90	1	Yellow	manual
+90	2	Green	manual
+90	4	Supergreen	manual
+1005	-1	Aus	measured
+1005	0	Standby	manual
+1005	1	Automatik	manual
+1005	2	Abwesend	manual
+1005	3	Urlaub	measured
+1005	4	Nur Warmwasser	manual
+1005	5	Nur Heizung/Kühlung	manual
+1006	0	nicht konfiguriert	manual
+1006	1	externe WW-Ladung	manual
+1006	2	PV / Digitaleingang	manual
+1006	3	ext. Umsch. Heizen/Kühlen	manual
+1090	0	Standby	manual
+1090	1	Heizbetrieb	manual
+1090	2	Kühlbetrieb	manual
+1090	4	Warmwasser	manual
+1090	8	Abtauung	manual
+1091	0	Keine Anforderung	manual
+1091	1	Anforderung	manual
+1093	0	Beenden der WW-Ladung	manual
+1093	1	Start der WW-Ladung	manual
+1098	0	gesperrt	manual
+1098	1	nicht gesperrt	manual
+1099	0	Keine Summenstörung	manual
+1099	1	Summenstörung	manual
+1100	0	Aus	manual
+1100	1	Ein	manual
+1101	0	Aus	manual
+1101	1	Ein	manual
+1102	0	Aus	manual
+1102	1	Ein	manual
+1103	0	Aus	manual
+1103	1	Ein	manual
+1104	-1	Aus	manual
+1104	0	Min. Drehzahl	manual
+1104	100	Max. Drehzahl	manual
+1110	0	Heizen	manual
+1110	1	Kühlen	manual
+1124	0	Aus	manual
+1124	1	Bivalenz 1 aktiv	manual
+1124	2	Bivalenz 2 aktiv	manual
+1124	3	Bivalenz 1+2 aktiv	manual
+1393	0	Aus	manual
+1393	1	Zeitprogramm	manual
+1393	2	Normal	manual
+1393	3	Eco	manual
+1393	4	Manuell Heizen	manual
+1393	5	Manuell Kühlen	manual
+1394	0	Aus	manual
+1394	1	Zeitprogramm	manual
+1394	2	Normal	manual
+1394	3	Eco	manual
+1394	4	Manuell Heizen	manual
+1394	5	Manuell Kühlen	manual
+1395	0	Aus	manual
+1395	1	Zeitprogramm	manual
+1395	2	Normal	manual
+1395	3	Eco	manual
+1395	4	Manuell Heizen	manual
+1395	5	Manuell Kühlen	manual
+1396	0	Aus	manual
+1396	1	Zeitprogramm	manual
+1396	2	Normal	manual
+1396	3	Eco	manual
+1396	4	Manuell Heizen	manual
+1396	5	Manuell Kühlen	manual
+1397	0	Aus	manual
+1397	1	Zeitprogramm	manual
+1397	2	Normal	manual
+1397	3	Eco	manual
+1397	4	Manuell Heizen	manual
+1397	5	Manuell Kühlen	manual
+1398	0	Aus	manual
+1398	1	Zeitprogramm	manual
+1398	2	Normal	manual
+1398	3	Eco	manual
+1398	4	Manuell Heizen	manual
+1398	5	Manuell Kühlen	manual
+1399	0	Aus	manual
+1399	1	Zeitprogramm	manual
+1399	2	Normal	manual
+1399	3	Eco	manual
+1399	4	Manuell Heizen	manual
+1399	5	Manuell Kühlen	manual
+1498	0	Aus	manual
+1498	1	Heizen	manual
+1498	2	Kühlen	manual
+1499	0	Aus	manual
+1499	1	Heizen	manual
+1499	2	Kühlen	manual
+1500	0	Aus	manual
+1500	1	Heizen	manual
+1500	2	Kühlen	manual
+1501	0	Aus	manual
+1501	1	Heizen	manual
+1501	2	Kühlen	manual
+1502	0	Aus	manual
+1502	1	Heizen	manual
+1502	2	Kühlen	manual
+1503	0	Aus	manual
+1503	1	Heizen	manual
+1503	2	Kühlen	manual
+1504	0	Aus	manual
+1504	1	Heizen	manual
+1504	2	Kühlen	manual
+1680	0	Störung	manual
+1680	1	Keine Störung	manual
+1712	0	Aus	manual
+1712	1	Ein	manual
+1856	0	Automatik	manual
+1856	1	Warmwasser	manual
+1856	2	Heizung	manual
+1856	3	Warmwasser + Heizung	manual
+1856	4	Wärmequelle / Pool	manual
+1874	0	Keine Abwärme	manual
+1874	1	Heizung	manual
+1874	4	Warmwasser	manual
+1874	8	Wärmequelle	manual
+2000	0	Kühlen	manual
+2000	1	Heizen	manual
+2001	0	Aus	manual
+2001	1	Ein	manual
+2007	0	Aus	manual
+2007	1	Automatik	manual
+2007	2	Eco	manual
+2007	3	Normal	manual
+2007	4	Komfort	manual
+2008	0	Aus	manual
+2008	1	Ein	manual
+2014	0	Aus	manual
+2014	1	Automatik	manual
+2014	2	Eco	manual
+2014	3	Normal	manual
+2014	4	Komfort	manual
+2015	0	Aus	manual
+2015	1	Ein	manual
+2021	0	Aus	manual
+2021	1	Automatik	manual
+2021	2	Eco	manual
+2021	3	Normal	manual
+2021	4	Komfort	manual
+2022	0	Aus	manual
+2022	1	Ein	manual
+2028	0	Aus	manual
+2028	1	Automatik	manual
+2028	2	Eco	manual
+2028	3	Normal	manual
+2028	4	Komfort	manual
+2029	0	Aus	manual
+2029	1	Ein	manual
+2035	0	Aus	manual
+2035	1	Automatik	manual
+2035	2	Eco	manual
+2035	3	Normal	manual
+2035	4	Komfort	manual
+2036	0	Aus	manual
+2036	1	Ein	manual
+2042	0	Aus	manual
+2042	1	Automatik	manual
+2042	2	Eco	manual
+2042	3	Normal	manual
+2042	4	Komfort	manual
+2043	0	Aus	manual
+2043	1	Ein	manual
+2065	0	Kühlen	manual
+2065	1	Heizen	manual
+2066	0	Aus	manual
+2066	1	Ein	manual
+2072	0	Aus	manual
+2072	1	Automatik	manual
+2072	2	Eco	manual
+2072	3	Normal	manual
+2072	4	Komfort	manual
+2073	0	Aus	manual
+2073	1	Ein	manual
+2079	0	Aus	manual
+2079	1	Automatik	manual
+2079	2	Eco	manual
+2079	3	Normal	manual
+2079	4	Komfort	manual
+2080	0	Aus	manual
+2080	1	Ein	manual
+2086	0	Aus	manual
+2086	1	Automatik	manual
+2086	2	Eco	manual
+2086	3	Normal	manual
+2086	4	Komfort	manual
+2087	0	Aus	manual
+2087	1	Ein	manual
+2093	0	Aus	manual
+2093	1	Automatik	manual
+2093	2	Eco	manual
+2093	3	Normal	manual
+2093	4	Komfort	manual
+2094	0	Aus	manual
+2094	1	Ein	manual
+2100	0	Aus	manual
+2100	1	Automatik	manual
+2100	2	Eco	manual
+2100	3	Normal	manual
+2100	4	Komfort	manual
+2101	0	Aus	manual
+2101	1	Ein	manual
+2107	0	Aus	manual
+2107	1	Automatik	manual
+2107	2	Eco	manual
+2107	3	Normal	manual
+2107	4	Komfort	manual
+2108	0	Aus	manual
+2108	1	Ein	manual
+2130	0	Kühlen	manual
+2130	1	Heizen	manual
+2131	0	Aus	manual
+2131	1	Ein	manual
+2137	0	Aus	manual
+2137	1	Automatik	manual
+2137	2	Eco	manual
+2137	3	Normal	manual
+2137	4	Komfort	manual
+2138	0	Aus	manual
+2138	1	Ein	manual
+2144	0	Aus	manual
+2144	1	Automatik	manual
+2144	2	Eco	manual
+2144	3	Normal	manual
+2144	4	Komfort	manual
+2145	0	Aus	manual
+2145	1	Ein	manual
+2151	0	Aus	manual
+2151	1	Automatik	manual
+2151	2	Eco	manual
+2151	3	Normal	manual
+2151	4	Komfort	manual
+2152	0	Aus	manual
+2152	1	Ein	manual
+2158	0	Aus	manual
+2158	1	Automatik	manual
+2158	2	Eco	manual
+2158	3	Normal	manual
+2158	4	Komfort	manual
+2159	0	Aus	manual
+2159	1	Ein	manual
+2165	0	Aus	manual
+2165	1	Automatik	manual
+2165	2	Eco	manual
+2165	3	Normal	manual
+2165	4	Komfort	manual
+2166	0	Aus	manual
+2166	1	Ein	manual
+2172	0	Aus	manual
+2172	1	Automatik	manual
+2172	2	Eco	manual
+2172	3	Normal	manual
+2172	4	Komfort	manual
+2173	0	Aus	manual
+2173	1	Ein	manual
+2195	0	Kühlen	manual
+2195	1	Heizen	manual
+2196	0	Aus	manual
+2196	1	Ein	manual
+2202	0	Aus	manual
+2202	1	Automatik	manual
+2202	2	Eco	manual
+2202	3	Normal	manual
+2202	4	Komfort	manual
+2203	0	Aus	manual
+2203	1	Ein	manual
+2209	0	Aus	manual
+2209	1	Automatik	manual
+2209	2	Eco	manual
+2209	3	Normal	manual
+2209	4	Komfort	manual
+2210	0	Aus	manual
+2210	1	Ein	manual
+2216	0	Aus	manual
+2216	1	Automatik	manual
+2216	2	Eco	manual
+2216	3	Normal	manual
+2216	4	Komfort	manual
+2217	0	Aus	manual
+2217	1	Ein	manual
+2223	0	Aus	manual
+2223	1	Automatik	manual
+2223	2	Eco	manual
+2223	3	Normal	manual
+2223	4	Komfort	manual
+2224	0	Aus	manual
+2224	1	Ein	manual
+2230	0	Aus	manual
+2230	1	Automatik	manual
+2230	2	Eco	manual
+2230	3	Normal	manual
+2230	4	Komfort	manual
+2231	0	Aus	manual
+2231	1	Ein	manual
+2237	0	Aus	manual
+2237	1	Automatik	manual
+2237	2	Eco	manual
+2237	3	Normal	manual
+2237	4	Komfort	manual
+2238	0	Aus	manual
+2238	1	Ein	manual
+2260	0	Kühlen	manual
+2260	1	Heizen	manual
+2261	0	Aus	manual
+2261	1	Ein	manual
+2267	0	Aus	manual
+2267	1	Automatik	manual
+2267	2	Eco	manual
+2267	3	Normal	manual
+2267	4	Komfort	manual
+2268	0	Aus	manual
+2268	1	Ein	manual
+2274	0	Aus	manual
+2274	1	Automatik	manual
+2274	2	Eco	manual
+2274	3	Normal	manual
+2274	4	Komfort	manual
+2275	0	Aus	manual
+2275	1	Ein	manual
+2281	0	Aus	manual
+2281	1	Automatik	manual
+2281	2	Eco	manual
+2281	3	Normal	manual
+2281	4	Komfort	manual
+2282	0	Aus	manual
+2282	1	Ein	manual
+2288	0	Aus	manual
+2288	1	Automatik	manual
+2288	2	Eco	manual
+2288	3	Normal	manual
+2288	4	Komfort	manual
+2289	0	Aus	manual
+2289	1	Ein	manual
+2295	0	Aus	manual
+2295	1	Automatik	manual
+2295	2	Eco	manual
+2295	3	Normal	manual
+2295	4	Komfort	manual
+2296	0	Aus	manual
+2296	1	Ein	manual
+2302	0	Aus	manual
+2302	1	Automatik	manual
+2302	2	Eco	manual
+2302	3	Normal	manual
+2302	4	Komfort	manual
+2303	0	Aus	manual
+2303	1	Ein	manual
+2325	0	Kühlen	manual
+2325	1	Heizen	manual
+2326	0	Aus	manual
+2326	1	Ein	manual
+2332	0	Aus	manual
+2332	1	Automatik	manual
+2332	2	Eco	manual
+2332	3	Normal	manual
+2332	4	Komfort	manual
+2333	0	Aus	manual
+2333	1	Ein	manual
+2339	0	Aus	manual
+2339	1	Automatik	manual
+2339	2	Eco	manual
+2339	3	Normal	manual
+2339	4	Komfort	manual
+2340	0	Aus	manual
+2340	1	Ein	manual
+2346	0	Aus	manual
+2346	1	Automatik	manual
+2346	2	Eco	manual
+2346	3	Normal	manual
+2346	4	Komfort	manual
+2347	0	Aus	manual
+2347	1	Ein	manual
+2353	0	Aus	manual
+2353	1	Automatik	manual
+2353	2	Eco	manual
+2353	3	Normal	manual
+2353	4	Komfort	manual
+2354	0	Aus	manual
+2354	1	Ein	manual
+2360	0	Aus	manual
+2360	1	Automatik	manual
+2360	2	Eco	manual
+2360	3	Normal	manual
+2360	4	Komfort	manual
+2361	0	Aus	manual
+2361	1	Ein	manual
+2367	0	Aus	manual
+2367	1	Automatik	manual
+2367	2	Eco	manual
+2367	3	Normal	manual
+2367	4	Komfort	manual
+2368	0	Aus	manual
+2368	1	Ein	manual
+2390	0	Kühlen	manual
+2390	1	Heizen	manual
+2391	0	Aus	manual
+2391	1	Ein	manual
+2397	0	Aus	manual
+2397	1	Automatik	manual
+2397	2	Eco	manual
+2397	3	Normal	manual
+2397	4	Komfort	manual
+2398	0	Aus	manual
+2398	1	Ein	manual
+2404	0	Aus	manual
+2404	1	Automatik	manual
+2404	2	Eco	manual
+2404	3	Normal	manual
+2404	4	Komfort	manual
+2405	0	Aus	manual
+2405	1	Ein	manual
+2411	0	Aus	manual
+2411	1	Automatik	manual
+2411	2	Eco	manual
+2411	3	Normal	manual
+2411	4	Komfort	manual
+2412	0	Aus	manual
+2412	1	Ein	manual
+2418	0	Aus	manual
+2418	1	Automatik	manual
+2418	2	Eco	manual
+2418	3	Normal	manual
+2418	4	Komfort	manual
+2419	0	Aus	manual
+2419	1	Ein	manual
+2425	0	Aus	manual
+2425	1	Automatik	manual
+2425	2	Eco	manual
+2425	3	Normal	manual
+2425	4	Komfort	manual
+2426	0	Aus	manual
+2426	1	Ein	manual
+2432	0	Aus	manual
+2432	1	Automatik	manual
+2432	2	Eco	manual
+2432	3	Normal	manual
+2432	4	Komfort	manual
+2433	0	Aus	manual
+2433	1	Ein	manual
+2455	0	Kühlen	manual
+2455	1	Heizen	manual
+2456	0	Aus	manual
+2456	1	Ein	manual
+2462	0	Aus	manual
+2462	1	Automatik	manual
+2462	2	Eco	manual
+2462	3	Normal	manual
+2462	4	Komfort	manual
+2463	0	Aus	manual
+2463	1	Ein	manual
+2469	0	Aus	manual
+2469	1	Automatik	manual
+2469	2	Eco	manual
+2469	3	Normal	manual
+2469	4	Komfort	manual
+2470	0	Aus	manual
+2470	1	Ein	manual
+2476	0	Aus	manual
+2476	1	Automatik	manual
+2476	2	Eco	manual
+2476	3	Normal	manual
+2476	4	Komfort	manual
+2477	0	Aus	manual
+2477	1	Ein	manual
+2483	0	Aus	manual
+2483	1	Automatik	manual
+2483	2	Eco	manual
+2483	3	Normal	manual
+2483	4	Komfort	manual
+2484	0	Aus	manual
+2484	1	Ein	manual
+2490	0	Aus	manual
+2490	1	Automatik	manual
+2490	2	Eco	manual
+2490	3	Normal	manual
+2490	4	Komfort	manual
+2491	0	Aus	manual
+2491	1	Ein	manual
+2497	0	Aus	manual
+2497	1	Automatik	manual
+2497	2	Eco	manual
+2497	3	Normal	manual
+2497	4	Komfort	manual
+2498	0	Aus	manual
+2498	1	Ein	manual
+2520	0	Kühlen	manual
+2520	1	Heizen	manual
+2521	0	Aus	manual
+2521	1	Ein	manual
+2527	0	Aus	manual
+2527	1	Automatik	manual
+2527	2	Eco	manual
+2527	3	Normal	manual
+2527	4	Komfort	manual
+2528	0	Aus	manual
+2528	1	Ein	manual
+2534	0	Aus	manual
+2534	1	Automatik	manual
+2534	2	Eco	manual
+2534	3	Normal	manual
+2534	4	Komfort	manual
+2535	0	Aus	manual
+2535	1	Ein	manual
+2541	0	Aus	manual
+2541	1	Automatik	manual
+2541	2	Eco	manual
+2541	3	Normal	manual
+2541	4	Komfort	manual
+2542	0	Aus	manual
+2542	1	Ein	manual
+2548	0	Aus	manual
+2548	1	Automatik	manual
+2548	2	Eco	manual
+2548	3	Normal	manual
+2548	4	Komfort	manual
+2549	0	Aus	manual
+2549	1	Ein	manual
+2555	0	Aus	manual
+2555	1	Automatik	manual
+2555	2	Eco	manual
+2555	3	Normal	manual
+2555	4	Komfort	manual
+2556	0	Aus	manual
+2556	1	Ein	manual
+2562	0	Aus	manual
+2562	1	Automatik	manual
+2562	2	Eco	manual
+2562	3	Normal	manual
+2562	4	Komfort	manual
+2563	0	Aus	manual
+2563	1	Ein	manual
+2585	0	Kühlen	manual
+2585	1	Heizen	manual
+2586	0	Aus	manual
+2586	1	Ein	manual
+2592	0	Aus	manual
+2592	1	Automatik	manual
+2592	2	Eco	manual
+2592	3	Normal	manual
+2592	4	Komfort	manual
+2593	0	Aus	manual
+2593	1	Ein	manual
+2599	0	Aus	manual
+2599	1	Automatik	manual
+2599	2	Eco	manual
+2599	3	Normal	manual
+2599	4	Komfort	manual
+2600	0	Aus	manual
+2600	1	Ein	manual
+2606	0	Aus	manual
+2606	1	Automatik	manual
+2606	2	Eco	manual
+2606	3	Normal	manual
+2606	4	Komfort	manual
+2607	0	Aus	manual
+2607	1	Ein	manual
+2613	0	Aus	manual
+2613	1	Automatik	manual
+2613	2	Eco	manual
+2613	3	Normal	manual
+2613	4	Komfort	manual
+2614	0	Aus	manual
+2614	1	Ein	manual
+2620	0	Aus	manual
+2620	1	Automatik	manual
+2620	2	Eco	manual
+2620	3	Normal	manual
+2620	4	Komfort	manual
+2621	0	Aus	manual
+2621	1	Ein	manual
+2627	0	Aus	manual
+2627	1	Automatik	manual
+2627	2	Eco	manual
+2627	3	Normal	manual
+2627	4	Komfort	manual
+2628	0	Aus	manual
+2628	1	Ein	manual
+4001	0	Keine Störung	manual
+4001	1	Störung Booster A	manual
+4001	2	Störung Booster B	manual
+4001	3	Störung Booster A und B	manual
