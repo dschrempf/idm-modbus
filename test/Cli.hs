@@ -115,7 +115,8 @@ readArguments =
         expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [idOf "4768", idOf "5888"]))
         expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.AsItIs))
         expect (WebCli.webArguments ["h", "--enter-installer"]) (Right (Host "h", WebCli.Enter))
-        expect (WebCli.webArguments ["h", "--leave-installer"]) (Right (Host "h", WebCli.Leave))
+        expect (WebCli.webArguments ["h", "--leave-installer"]) (Right (Host "h", WebCli.Leave WebCli.Heeded))
+        expect (WebCli.webArguments ["h", "--leave-installer", "--force"]) (Right (Host "h", WebCli.Leave WebCli.Overridden))
         expect (WebCli.webArguments ["h", "--set-clock"]) (Right (Host "h", WebCli.SetClock Judged))
         expect (WebCli.webArguments ["h", "--set-clock", "--force"]) (Right (Host "h", WebCli.SetClock Forced))
     ),

@@ -10,6 +10,7 @@
 module IDM.Navigator.Cli.Web
   ( Mode (..),
     Hold (..),
+    LeaveLock (..),
     webArguments,
   )
 where
@@ -32,9 +33,18 @@ data Mode
     -- a line per query of a round
     Watch Period [Query] Hold
   | Enter
-  | Leave
+  | Leave LeaveLock
   | -- | the controller's clock to the host's
     SetClock Force
+  deriving (Show, Eq)
+
+-- | Whether a leave by hand heeds the lock of the holders of the installer
+-- level on the host.
+data LeaveLock
+  = -- | it leaves only where no holder holds the lock
+    Heeded
+  | -- | it leaves whoever holds it
+    Overridden
   deriving (Show, Eq)
 
 -- | What a watch does about the user level.
@@ -60,7 +70,8 @@ modeArg args = case args of
     (queries, hold) <- watchArgs rest
     pure (Watch p queries hold)
   ["--enter-installer"] -> Right Enter
-  ["--leave-installer"] -> Right Leave
+  ["--leave-installer"] -> Right (Leave Heeded)
+  ["--leave-installer", "--force"] -> Right (Leave Overridden)
   ["--set-clock"] -> Right (SetClock Judged)
   ["--set-clock", "--force"] -> Right (SetClock Forced)
   _ -> Left Usage

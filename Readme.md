@@ -97,15 +97,19 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   redacted. `--reason` also asks for the system overview each round, which
   holds the heat pump's mode and request reason; with it, the settings are
   optional. `--installer` holds the installer level for the watch: it enters
-  the level, renews it before the controller's sixty minutes are up, and
-  leaves it when the watch ends, also on Ctrl-C, SIGTERM or SIGHUP. An
-  installer level it did not enter it leaves alone, reading at it until it
-  falls back. Each change of level is a line of its own. It reads the level
+  the level, renews it before the controller's sixty minutes are up by
+  sending the code again, which never leaves it, and leaves it when the
+  watch ends, also on Ctrl-C, SIGTERM or SIGHUP. An installer level it finds
+  open, whoever entered it, it renews at once. Since a leave ends the level
+  for everyone, the watches and other holders on one host share a lock in
+  `$XDG_RUNTIME_DIR`, and only the last of them leaves the level. Each change
+  of level is a line of its own. It reads the level
   every 30 s whatever the period of the watch, so the period may be as long
   as you like. The two flags may come in either order.
 - `--enter-installer` switches to the installer level, using the
   code derived from the controller's clock. `--leave-installer` switches back,
-  from installer level only.
+  from installer level only, and refuses while a holder on this host holds
+  the level, unless `--force`.
 - `--set-clock` sets the controller's clock, which gains about half a
   second a day, to the host's local time. It writes only where the clock is
   more than 5 s off and less than 35 min, so that a host whose own clock is

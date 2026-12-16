@@ -81,7 +81,6 @@ levelLine t v change level =
 changeText :: Change -> String
 changeText c = case c of
   LevelEntered -> "entered"
-  LevelLeaving -> "leaving"
   LevelRenewed -> "renewed"
   LevelFellBack -> "fell-back"
   LevelFailed _ -> "failed"

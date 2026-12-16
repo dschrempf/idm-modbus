@@ -22,7 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     IDM_PIN=... cabal run idm-web -- HOST --show 4768   # a setting, read for a person
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # holds the installer level
-    IDM_PIN=... cabal run idm-web -- HOST --enter-installer   # and --leave-installer
+    IDM_PIN=... cabal run idm-web -- HOST --enter-installer   # and --leave-installer [--force], refused while a holder on the host holds the lock
     IDM_PIN=... cabal run idm-web -- HOST --set-clock        # --force whatever the offset
     cabal run idm-write -- HOST 74 3.0               # a target; --eeprom where it costs a cycle
     cabal run idm-drive -- HOST schedules/dry-run.toml > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # SIGTERM the pid of its begin line
@@ -258,16 +258,22 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   round stops at a query that found no session, as a Modbus round does, but
   goes on after a loss.
 - `IDM.Navigator.Web.Installer` — holding the installer level while a program
-  reads: `withInstaller` enters it, renews it 55 minutes from each entry by
-  an entry at installer level, enters again where it fell back, and reads on at
+  reads: `withInstaller` enters it, renews it by an entry at installer
+  level, which never leaves it, 55 minutes from each entry and at once where
+  it finds it open, enters again where it fell back, and reads on at
   customer level after three entries that did not take, in a thread of its own
-  through the web link, and leaves it on every exit where an entry of its
-  own may stand. Its decisions have no IO and are
+  through the web link, and leaves it on every exit where it is the last
+  holder on the host. Its decisions have no IO and are
   `IDM.Navigator.Web.Installer.Core`, in the
   private sublibrary `internal` too, with the web backend's types they
   need, `IDM.Navigator.Web.Types`, which the library re-exports from the
   modules where they belong. The hold runs on any `HoldRequests`, so that
   the test suite runs it on a fake.
+- `IDM.Navigator.Web.Lock` — the lock the holders of the installer level on
+  a host share, since a leave ends the level for every session: a file per
+  controller in `$XDG_RUNTIME_DIR`, held shared by each holder and taken
+  exclusive, without waiting, by the one that leaves. Its two requests are
+  a `HoldLock`, which the test suite fakes.
 
 What the executables print as a capture is evidence, not interface: the
 private sublibrary `capture` writes every line of it with aeson, in the

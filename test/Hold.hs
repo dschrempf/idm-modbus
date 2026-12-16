@@ -21,19 +21,18 @@ import Web (otherLevel)
 -- | The checks of the hold's decisions.
 holdChecks :: [Check]
 holdChecks =
-  [ ( "the hold decides to renew the level 55 minutes from its entry, and to enter 30 s after the leave as it began",
+  [ ( "the hold decides to renew the level 55 minutes from its entry, and to enter 30 s after a try that did not take",
       let at level = decide CanWrite (Just level) . held (Tries 0)
        in do
             expect (at Installer (Entered (55 * 60 - 1))) Hold
             expect (at Installer (Entered (55 * 60))) Renew
-            expect (at Customer (Paused 29)) Hold
-            expect (at Customer (Paused 30)) Try
+            expect (at Customer (Tried 29)) Hold
+            expect (at Customer (Tried 30)) Try
             -- an entry of the watch that took late
             expect (at Installer (Tried 40)) Renew
     ),
-    ( "the hold decides to send nothing at an installer level it did not enter",
-      let at = decide CanWrite (Just Installer) . held (Tries 0)
-       in mapM_ (\since -> inCase (show since) (expect (at since) Hold)) [Unentered, Paused 30]
+    ( "the hold decides to renew at once an installer level it did not see its entry take to, whoever entered it",
+      expect (decide CanWrite (Just Installer) (held (Tries 0) Unentered)) Renew
     ),
     ( "the hold renews in time only with a period shorter than the margin left of the sixty minutes, as its own",
       do
@@ -45,13 +44,13 @@ holdChecks =
     ( "the hold's next round is due at a renewal or a try after the round, and a period on where that instant has passed",
       let next began since = nextDue began (began + 30) (held (Tries 0) since)
        in do
-            expect (next 0 (Paused 0)) 30
+            expect (next 0 (Tried 0)) 30
             expect (next 10 (Tried 0)) 30
             expect (next 3290 (Entered 0)) 3300
             expect (next 100 (Entered 0)) 130
             expect (next 0 Unentered) 30
             -- due by the round's instant: the round decided on it
-            mapM_ (\(began, since) -> inCase (show since) (expect (next began since) (began + 30))) [(30, Paused 0), (60, Tried 0), (3300, Entered 0), (3600, Entered 0)]
+            mapM_ (\(began, since) -> inCase (show since) (expect (next began since) (began + 30))) [(30, Tried 0), (60, Tried 0), (3300, Entered 0), (3600, Entered 0)]
     ),
     ( "a level that fell back is entered again at the next round",
       do
@@ -93,7 +92,7 @@ holdChecks =
     ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
       let failed = Untaken (AnsweredAt Customer)
           third = foldl (\h t -> afterTry t h failed) (held (Tries 0) Unentered) [0, 30, 60 :: NominalDiffTime]
-          sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40]
+          sinces = [Unentered, Entered 0, Entered 4000, Tried 0, Tried 40]
           levels = [Nothing, Just Customer, Just Installer, Just (OtherLevel otherLevel)]
        in do
             expect (decide CanWrite (Just Customer) (held (Tries 2) (Tried 29))) Hold
@@ -109,27 +108,26 @@ holdChecks =
                 let h = Holding (Tries n) s b
               ]
     ),
-    ( "the hold claims the level after an entry that went out or may have, and not after one it did not send",
+    ( "an entry that went out, or may have, and did not take may still take, and one that took or was not sent leaves none pending",
       let sent after = Right (EntrySent (Level.LevelSent Customer after (Right [])))
        in do
-            expect (map (claimAfter Unclaimed . attempt) [sent (Right Installer), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [Held, Pending, Pending]
+            expect (map (pendingAfter EntryPending . attempt) [sent (Right Installer), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [NonePending, EntryPending, EntryPending]
             -- a failure before the save, as a status read that got no answer
-            expect (map (claimAfter Unclaimed . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel), Right AlreadyInstaller]) (replicate 3 Unclaimed)
+            expect (map (pendingAfter EntryPending . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel)]) (replicate 2 NonePending)
     ),
-    ( "an entry that finds the installer level after one of the hold that may still take keeps that one, which the hold renews; after none it is not the hold's",
+    ( "an entry that finds the installer level keeps the hold's entry that may still take, and the hold renews the level either way",
       let tried = held (Tries 1) (Tried (30 :: NominalDiffTime))
        in do
             expect (attempt (Right AlreadyInstaller)) Preempted
             expect (afterTry 60 tried Preempted) tried
-            expect (claimAfter Pending Preempted) Pending
-            expect (decide CanWrite (Just Installer) (fmap (60 -) (afterTry 60 tried Preempted))) Renew
+            mapM_ (\p -> inCase (show p) (expect (pendingAfter p Preempted) p)) [NonePending, EntryPending]
+            expect (afterTry (60 :: NominalDiffTime) (held (Tries 1) Unentered) Preempted) (held (Tries 1) Unentered)
             mapM_
-              (\since -> inCase (show since) (expect (afterTry 60 (held (Tries 1) since) Preempted) (held (Tries 1) Unentered)))
-              [Unentered, Paused 0]
-            mapM_ (\c -> inCase (show c) (expect (claimAfter c Preempted) Unclaimed)) [Unclaimed, Held]
+              (\h -> inCase (show h) (expect (decide CanWrite (Just Installer) (fmap (60 -) (afterTry 60 h Preempted))) Renew))
+              [tried, held (Tries 1) Unentered]
     ),
     ( "the hold decides to try nothing without a Writable, to say so once, and to see its entry fall back",
-      let sinces = [Unentered, Entered 0, Entered 4000, Paused 0, Paused 40, Tried 0, Tried 40]
+      let sinces = [Unentered, Entered 0, Entered 4000, Tried 0, Tried 40]
           levels = [Nothing, Just Customer, Just Installer, Just (OtherLevel otherLevel)]
           fellBack l s = case (l, s) of
             (Just Customer, Entered _) -> True

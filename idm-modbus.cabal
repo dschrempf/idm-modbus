@@ -118,6 +118,7 @@ library
     IDM.Navigator.Web.Installer
     IDM.Navigator.Web.Level
     IDM.Navigator.Web.Link
+    IDM.Navigator.Web.Lock
     IDM.Navigator.Web.Rounds
     IDM.Navigator.Web.Session
     IDM.Navigator.Write
@@ -138,6 +139,9 @@ library
     , base                 >=4.7 && <5
     , bytestring           <0.13
     , containers           <0.8
+    , directory            <1.4
+    , filelock             <0.2
+    , filepath             <1.6
     , idm-modbus:core
     , idm-modbus:internal
     , network              <3.3

@@ -391,26 +391,26 @@ Nothing has been released yet; this is the package as it stands.
   `readOffset` reads the offset alone, on any session, as a `ClockRead`,
   which `offsetOf` bounds.
 - `IDM.Navigator.Web.Installer`, holding the installer level while a program
-  reads. `withInstaller LINK REPORT ACTION` reads the level, leaves an
-  installer level standing so that it knows when its own sixty minutes
-  begin, and runs the action while a thread of its own holds the level
-  through the web link: it enters it, renews it 55 minutes from each entry
-  by an entry at installer level, `renewInstaller`, enters again where it fell
-  back, and reads on at customer level after three entries in a row that did
-  not take. It reads the level every `holdPeriod`, 30 s, and when a renewal or
-  a try comes due; where a round could not act on one, without a session or at
-  a level not its own, the next decides again a period later. A hold that
-  throws interrupts the action. On every exit it
-  ends the hold's thread first, then leaves the level where an entry of its
-  own may stand, on a new session where the link's fails, and after an entry
-  it did not see take, reads customer level again a second later before it
-  gives up the leave. An installer level it did not enter it leaves alone,
-  reading at it until it falls back, and so one read after an entry that
-  failed before it was sent; an entry of its own that took late it renews and
-  leaves, though a round read customer level after it and tried again. On a
-  session that gives no `Writable` it sends nothing and says so once, and
-  renews its entry once a session gives one again. Where
-  it cannot begin, at another level, on other
+  reads. `withInstaller LOCK LINK REPORT ACTION` takes the host's lock of
+  the installer level shared, waiting while another holder leaves the level
+  (`WaitingForLeave`), reads the level, and runs the action while a thread of
+  its own holds the level through the web link: it enters it, renews it, by
+  an entry at installer level, `renewInstaller`, which never leaves it, 55
+  minutes from each entry and at once where it finds the level open without
+  an entry of its own that took, whoever entered it, enters again where it
+  fell back, and reads on at customer level after three entries in a row that
+  did not take. It reads the level every `holdPeriod`, 30 s, and when a
+  renewal or a try comes due; where a round could not act on one, without a
+  session or without a `Writable`, the next decides again a period later. A
+  hold that throws interrupts the action. On every exit it ends the hold's
+  thread first, then lets the shared lock go and tries it exclusive without
+  waiting: where another holder on the host holds it, it sends nothing and
+  says so, `ExitNotLeft LeaveToOthers`; otherwise it leaves the level, holding
+  the lock until it is done, on a new session where the link's fails, and
+  after an entry it did not see take, reads customer level again a second
+  later before it gives up the leave. On a session that gives no `Writable`
+  it sends nothing and says so once, and renews its entry once a session
+  gives one again. Where it cannot begin, at another level, on other
   software, or without a session, it runs nothing, and `NotHeld` says why,
   `HeldAt` with the `OtherLevel` at another level, `HeldNotOpened` with the
   link's failure where no session opened. What it does is a `HoldEvent` handed
@@ -421,7 +421,14 @@ Nothing has been released yet; this is the package as it stands.
   which says why, and the next round decides again. Its timings are exported:
   `renewAfter`, `renewalMargin`, `entryGap` and `maxTries`. Its decisions have
   no IO and are in a private sublibrary, which the test suite reaches, and
-  `withInstallerOn` runs it on any `HoldRequests`, for the test suite.
+  `withInstallerOn` runs it on any `HoldRequests`, the lock's two requests a
+  `HoldLock` among them, for the test suite.
+- `IDM.Navigator.Web.Lock`, the lock the holders of the installer level on a
+  host share, since a leave ends the level for every session: one file per
+  controller, `installerLock HOST`, in `$XDG_RUNTIME_DIR/idm-modbus/`,
+  `Nothing` where that is not set, locked with `flock` through `filelock`
+  and never removed. `fileLock` gives its `HoldLock`, and `asLastHolder`
+  runs an action holding it exclusive where no holder holds it.
 - `idm-dump`: `HOST` reads the registers the reference machine answered
   for, `--all` the whole parameter list, `HOST ADDRESS...` the given
   addresses once, in the same table, `--json` writes a scan capture,
@@ -446,7 +453,9 @@ Nothing has been released yet; this is the package as it stands.
   notices, and the heat pump's mode and request reasons;
   `--show SETTING...` reads settings for a person, naming the user level
   beside one it does not reach; `--enter-installer` and `--leave-installer`
-  change the level, on the table's software only; `--set-clock [--force]`
+  change the level, on the table's software only, and `--leave-installer`
+  refuses where a holder on the host holds the lock of the installer level,
+  unless `--force`; `--set-clock [--force]`
   sets the controller's clock with `setClock`, prints the offset before and
   after, and fails where the clock is still off after the write;
   `--watch SECONDS [--reason] [--installer] SETTING...` follows settings
@@ -455,11 +464,11 @@ Nothing has been released yet; this is the package as it stands.
   `system` overview first in every round. `--installer` holds the level for
   the watch with `withInstaller`, on the watch's web link: it reads the level
   every 30 s, whatever the period, enters it, renews it 55 minutes from each entry by an
-  entry at installer level, enters again where it fell back, reads on at
-  customer level after three entries in a row that did not take, and leaves it
-  on every exit, SIGINT, SIGTERM and SIGHUP included, where an entry of its
-  own may stand. An installer level it did not enter it leaves alone, reading
-  at it until it falls back, and enters its own then. After an entry it did
+  entry at installer level, and at once where it finds it open, enters again
+  where it fell back, reads on at customer level after three entries in a
+  row that did not take, and leaves it on every exit, SIGINT, SIGTERM and
+  SIGHUP included, where no other holder on the host holds the lock of the
+  installer level, which needs `$XDG_RUNTIME_DIR`. After an entry it did
   not see take, it reads customer level again a second later before it gives
   up the leave. Each change of level is a line of the webwatch. The watch asks
   through a web link and `IDM.Navigator.Web.Rounds`, and stamps a line with

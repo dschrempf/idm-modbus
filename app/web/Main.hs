@@ -22,7 +22,7 @@ import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent,
 import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Cli (Unparsed (..))
 import qualified IDM.Navigator.Cli as Cli
-import IDM.Navigator.Cli.Web (Hold (..), Mode (..), webArguments)
+import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), webArguments)
 import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
@@ -32,6 +32,7 @@ import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
 import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period (..))
 import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
@@ -63,7 +64,7 @@ usage = do
   hPutStrLn stderr $ "usage: " <> name <> " HOST --status"
   hPutStrLn stderr $ "       " <> name <> " HOST --show SETTING..."
   hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS [--reason] [--installer] SETTING..."
-  hPutStrLn stderr $ "       " <> name <> " HOST --enter-installer | --leave-installer"
+  hPutStrLn stderr $ "       " <> name <> " HOST --enter-installer | --leave-installer [--force]"
   hPutStrLn stderr $ "       " <> name <> " HOST --set-clock [--force]"
   hPutStrLn stderr ""
   hPutStrLn stderr $ "  " <> pinVariable <> " holds the PIN of the web interface."
@@ -80,14 +81,17 @@ usage = do
   hPutStrLn stderr $ "  --installer holds the installer level beside the rounds: it reads"
   hPutStrLn stderr $ "  the user level every " <> show (round holdPeriod :: Int) <> " s, whatever SECONDS, enters the level, renews"
   hPutStrLn stderr $ "  it " <> show (round (renewAfter / 60) :: Int) <> " minutes from each entry, and leaves it on every exit"
-  hPutStrLn stderr "  where its own entry may stand; a line records each change of level."
-  hPutStrLn stderr $ "  It gives up after " <> show tries <> " entries in a row that did not take, and"
-  hPutStrLn stderr "  reads on."
+  hPutStrLn stderr "  where no other holder on this host holds it still; a line records"
+  hPutStrLn stderr "  each change of level. A level it finds open it renews at once. It"
+  hPutStrLn stderr $ "  gives up after " <> show tries <> " entries in a row that did not take, and reads on."
+  hPutStrLn stderr "  The holders on this host share a lock in $XDG_RUNTIME_DIR, which must"
+  hPutStrLn stderr "  be set."
   hPutStrLn stderr "  --enter-installer sends the code of the controller's clock, from"
   hPutStrLn stderr "  customer level only; --leave-installer acknowledges the notice that"
-  hPutStrLn stderr "  level raises, from installer level only. The level holds, for the"
-  hPutStrLn stderr "  display as well, until it is left or the controller ends it, sixty"
-  hPutStrLn stderr "  minutes from the last entry."
+  hPutStrLn stderr "  level raises, from installer level only, and refuses where a holder"
+  hPutStrLn stderr "  on this host holds the lock, unless --force. The level holds, for"
+  hPutStrLn stderr "  the display as well, until it is left or the controller ends it,"
+  hPutStrLn stderr "  sixty minutes from the last entry."
   hPutStrLn stderr "  --set-clock sets the controller's clock to the host's local time, at"
   hPutStrLn stderr $ "  customer or installer level, where it is surely more than " <> seconds clockThreshold <> " off and less"
   hPutStrLn stderr $ "  than " <> minutes clockBound <> "; --force writes it whatever the offset. Where the hour"
@@ -106,8 +110,18 @@ usage = do
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
   Watch period ids hold -> watch host pin period ids hold
-  _ -> withSession defaultPace host webPort pin (session mode) >>= either (die . failureText) pure
+  Leave heed ->
+    installerLock host >>= \case
+      Nothing -> case heed of
+        Overridden -> sessioned
+        Heeded -> die (noLock <> "; --force leaves the level all the same")
+      Just lock -> asLastHolder lock sessioned >>= maybe (othersHold heed) pure
+  _ -> sessioned
   where
+    sessioned = withSession defaultPace host webPort pin (session mode) >>= either (die . failureText) pure
+    othersHold heed = case heed of
+      Overridden -> complain heldByOthers >> sessioned
+      Heeded -> die (heldByOthers <> ": nothing sent; --force leaves the level all the same")
     session m s = do
       printf "software    %s\n" (softwareLine (sessionSoftware s))
       case m of
@@ -127,10 +141,21 @@ run host pin mode = case mode of
           refused <- concat <$> traverse (showSetting s) ids
           if null refused then pure () else exitFailure
         Enter -> writableOrDie s >>= enterInstaller >>= either (die . nothingSent) pure >>= reportEntry
-        Leave -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportExit
+        Leave _ -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportExit
         SetClock force -> writableOrDie s >>= settingClock force >>= reportClock
         Watch {} -> pure ()
     codeText (NotificationCode c) = c
+
+-- | The lock of the holders of the installer level at the host, or why
+-- there is none.
+lockOrDie :: Host -> IO InstallerLock
+lockOrDie host = installerLock host >>= maybe (die noLock) pure
+
+noLock :: String
+noLock = "XDG_RUNTIME_DIR is not set: no place for the lock of the installer level"
+
+heldByOthers :: String
+heldByOthers = "another program on this host holds the installer level"
 
 -- | Print a setting, or that the user level does not reach it; the
 -- setting, if so.
@@ -271,11 +296,14 @@ reasonText r = case r of
 --
 -- At 'HoldInstaller', 'withInstaller' holds the level beside the rounds, on
 -- the same link; a change of level is a line of its own, 'levelLine'. The
--- level is left on every exit where the watch's own entry may stand, with
--- SIGINT, SIGTERM and SIGHUP ignored from the first of them on.
+-- level is left on every exit where no other holder on the host holds it,
+-- with SIGINT, SIGTERM and SIGHUP ignored from the first of them on.
 watch :: Host -> Pin -> Period -> [Query] -> Hold -> IO ()
 watch host pin period queries hold = do
   hSetBuffering stdout LineBuffering
+  lock <- case hold of
+    AsItIs -> pure Nothing
+    HoldInstaller -> Just <$> lockOrDie host
   let opening = open defaultPace host webPort pin
   -- a PIN that is refused now will be refused at every round
   first <- opening
@@ -292,11 +320,11 @@ watch host pin period queries hold = do
   link <- newLink (sessionRequests handedOver)
   let reading :: IO ()
       reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
-  flip finally (closeLink link) $ case hold of
-    AsItIs -> reading
-    HoldInstaller -> handle (exitWith . interruptionExitCode) $ do
+  flip finally (closeLink link) $ case lock of
+    Nothing -> reading
+    Just l -> handle (exitWith . interruptionExitCode) $ do
       myThreadId >>= interruptOnSignals (const (pure ()))
-      withInstaller link holdEvent (reading `onException` ignoreSignals)
+      withInstaller l link holdEvent (reading `onException` ignoreSignals)
         >>= either (die . notHeldText) pure
 
 -- | A query of a round, or what the link did for it.
@@ -326,6 +354,7 @@ holdEvent e = case e of
   LevelChanged v change level -> levelLine (Just v) change level
   LevelUnread failure -> complain (failureText failure)
   RenewalNotSent why -> complain ("the renewal sent nothing: " <> notRenewedText why)
+  WaitingForLeave -> complain "waiting for another program on this host to leave the installer level"
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
   LinkDid l -> linkEvent l
 
@@ -336,6 +365,7 @@ notRenewedText n = case n of
 
 notLeftText :: NotLeft SessionView -> String
 notLeftText n = case n of
+  LeaveToOthers -> heldByOthers
   LeaveUnsent why -> skipText why
   LeaveDeclined o -> exitDeclined o
   LeaveWithoutNotice -> noNotice
@@ -355,7 +385,6 @@ notHeldText n = case n of
   HeldUnread failure -> failureText failure
   HeldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
   HeldAt o -> declined o
-  HeldNotLeft why -> notLeftText why
 
 -- | Print 'Capture.levelLine', stamped now.
 levelLine :: Maybe SessionView -> Change -> Maybe UserLevel -> IO ()

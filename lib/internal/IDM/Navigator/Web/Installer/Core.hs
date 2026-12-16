@@ -8,7 +8,8 @@
 --
 -- The decisions of "IDM.Navigator.Web.Installer": what a round does after it
 -- read the level, what a try came to, where the hold stands after it, and
--- whether an installer level may be the hold's own, which it leaves on exit.
+-- whether an entry of the hold may still take, which the leave on exit waits
+-- for.
 -- They have no IO, so that the test suite reaches them. The package
 -- re-exports 'Untaken', which a change of level carries, 'Tries' and the
 -- hold's timings but 'periodFits', and nothing else of them.
@@ -31,8 +32,8 @@ module IDM.Navigator.Web.Installer.Core
     afterTry,
     RenewalAttempt (..),
     renewalAttempt,
-    Claim (..),
-    claimAfter,
+    Pending (..),
+    pendingAfter,
 
     -- * Timings
     renewAfter,
@@ -59,13 +60,10 @@ newtype Tries = Tries Int
 -- | What the hold last did about the level, and when.
 data Since t
   = -- | nothing yet, the level fell back, or a try sent nothing: an entry
-    -- is due, and an installer level read is not the hold's
+    -- is due, or at installer level a renewal, whoever entered it
     Unentered
   | -- | an entry took
     Entered t
-  | -- | the hold left an installer level it found as it began, to enter it
-    -- again after 'entryGap'
-    Paused t
   | -- | a try went out, or may have, and did not take
     Tried t
   deriving (Show, Eq, Functor)
@@ -100,15 +98,14 @@ lifted writability h = case writability of
 
 -- | What the hold does in a round, after reading the level.
 data Decision
-  = -- | send nothing. Also where the level is Installer and the hold has no
-    -- entry of its own that may stand: a person's at the display or another
-    -- session's, which the hold reads at until it falls back.
+  = -- | send nothing
     Hold
   | -- | try an entry
     Try
   | -- | send the code again at installer level, which restarts the sixty
-    -- minutes. Also where an entry of the hold that did not take at once
-    -- turned to installer level, so that it knows when the sixty minutes began.
+    -- minutes: 'renewAfter' from the hold's entry, and at once at an
+    -- installer level the hold did not see its entry take to, whoever
+    -- entered it, so that it knows when the sixty minutes began
     Renew
   | -- | the level is not Installer where an entry took; the next round tries
     FellBack
@@ -144,12 +141,9 @@ decide writability level (Holding tries since bar)
       (Just Installer, Entered t)
         | t >= renewAfter -> Renew
         | otherwise -> Hold
-      -- an entry that took late: when the sixty minutes began is not known
-      (Just Installer, Tried _) -> Renew
-      -- not the hold's: it sends nothing
-      (Just Installer, _) -> Hold
+      -- when the sixty minutes began is not known
+      (Just Installer, _) -> Renew
       (Just _, Entered _) -> FellBack
-      (Just _, Paused t) -> after t
       (Just _, Tried t) -> after t
       (Just _, Unentered) -> Try
     after t = if t >= entryGap then Try else Hold
@@ -158,8 +152,8 @@ decide writability level (Holding tries since bar)
 -- renewal, or a try after 'entryGap', comes due after the round and before
 -- that instant. One due by the round's own instant the round has decided on,
 -- having read the level after it: where it could not act on it, without a
--- session, with the level unread, or at a level not the hold's, the next
--- round decides again at the latest, not at once.
+-- session, with the level unread, or on a session that gives no
+-- 'IDM.Navigator.Web.Session.Writable', the next round decides again at the latest, not at once.
 nextDue ::
   -- | when the round was due
   NominalDiffTime ->
@@ -170,7 +164,6 @@ nextDue ::
   NominalDiffTime
 nextDue began latest (Holding _ since _) = case since of
   Entered t -> sooner (t + renewAfter)
-  Paused t -> sooner (t + entryGap)
   Tried t -> sooner (t + entryGap)
   Unentered -> latest
   where
@@ -182,8 +175,8 @@ data Attempt
     Took
   | Untaken Untaken
   | -- | Installer already, though the round read another level; nothing was
-    -- sent. The level is the hold's only where an earlier try that went out,
-    -- or may have, took late.
+    -- sent. An earlier try that went out, or may have, took late, or someone
+    -- else entered the level; the next round renews it.
     Preempted
   deriving (Show, Eq)
 
@@ -236,8 +229,8 @@ renewalAttempt r = case r of
 
 -- | Where the hold stands after a try. A try that sent nothing counts, but
 -- leaves no entry that may take late. One that found the level at installer
--- level after a try that may still take leaves the hold as it stood, with
--- that try's entry, which the next round renews.
+-- level leaves the hold as it stood after a try that may still take, and
+-- 'Unentered' otherwise; the next round renews the level either way.
 afterTry ::
   -- | when the try began
   t ->
@@ -256,42 +249,37 @@ afterTry t h@(Holding (Tries n) since _) a = case a of
   where
     failed s = h {holdingTries = Tries (n + 1), holdingSince = s}
 
--- | Whether an installer level may be the hold's own, which it leaves on
--- exit. A level the hold did not enter, a person's at the display or a
--- remote session's, it leaves alone then.
-data Claim
-  = -- | no entry of the hold stands: it sent none, left the level since, or
-    -- saw it fall back
-    Unclaimed
+-- | Whether an entry of the hold may still take, so that the leave on exit,
+-- finding customer level, reads the level again before it gives up.
+data Pending
+  = -- | none: the hold sent none, its entry took, or it saw the level fall
+    -- back since
+    NonePending
   | -- | an entry of the hold went out, or may have, and the level did not
-    -- read at installer level after it: it may still take. The hold counts an
-    -- entry as one from before it is sent.
-    Pending
-  | -- | an entry of the hold took
-    Held
+    -- read at installer level after it. The hold counts an entry as one from
+    -- before it is sent.
+    EntryPending
   deriving (Show, Eq)
 
--- | The claim after a try. An entry that answered but left the level at
--- customer level may still take, and one whose level was not read after it
--- may have gone out. An entry that failed before it was sent claims nothing:
--- the round's read found the level not at installer level, 'entryGap' or more
--- after the hold's last entry. One that found the level at installer level
--- keeps a claim that is 'Pending': the earlier entry took late.
-claimAfter ::
-  -- | the claim before the try
-  Claim ->
+-- | Whether an entry may still take after a try. An entry that answered but
+-- left the level at customer level may still take, and one whose level was
+-- not read after it may have gone out. An entry that failed before it was
+-- sent leaves none: the round's read found the level not at installer level,
+-- 'entryGap' or more after the hold's last entry. One that found the level at
+-- installer level leaves it as it was.
+pendingAfter ::
+  -- | before the try
+  Pending ->
   Attempt ->
-  Claim
-claimAfter before a = case a of
-  Took -> Held
-  Untaken (AnsweredAt _) -> Pending
-  Untaken (UnreadAfter _) -> Pending
+  Pending
+pendingAfter before a = case a of
+  Took -> NonePending
+  Untaken (AnsweredAt _) -> EntryPending
+  Untaken (UnreadAfter _) -> EntryPending
   -- nothing was sent
-  Untaken (FailedWith _) -> Unclaimed
-  Untaken (Declined _) -> Unclaimed
-  Preempted
-    | before == Pending -> Pending
-    | otherwise -> Unclaimed
+  Untaken (FailedWith _) -> NonePending
+  Untaken (Declined _) -> NonePending
+  Preempted -> before
 
 -- | The time from an entry, or a renewal, to the next renewal,
 -- 'renewalMargin' short of the sixty minutes the controller grants from
@@ -314,8 +302,8 @@ renewalMargin = 5 * 60
 periodFits :: NominalDiffTime -> Bool
 periodFits period = period < renewalMargin
 
--- | The time from a leave to the entry after it, and from a try that did not
--- take to the next. An entry sent seconds after a leave answered success and
+-- | The time from a try that did not take to the next, as from a leave to
+-- the entry after it. An entry sent seconds after a leave answered success and
 -- left the level at customer level; sent again 20 s later it took
 -- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@). 30 s
 -- leave a margin.

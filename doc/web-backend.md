@@ -111,12 +111,16 @@ customer level; sent again 20 s to 1.5 min later it takes
 --installer` on it, hold the level beside a program's reads: in a thread of
 its own, through the program's web link, the hold reads the level every
 30 s, enters it, renews it 55 minutes from each entry by sending the code
-again at installer level, enters it again where it fell back, and leaves it on
-exit where an entry of its own may stand. A level someone else entered it
-neither renews nor leaves, and enters its own once that one falls back. An
-installer level standing as it begins it leaves, and enters its own 30 s
-later, so that it knows when the sixty minutes began: whether an entry at
-installer level restarts a level someone else entered is open. Before 2026-12-10
+again at installer level, which never leaves it, and enters it again where it
+fell back. An installer level it finds open without an entry of its own that
+took, whoever entered it, it renews at once, so that it knows when the sixty
+minutes began: whether an entry at installer level restarts a level someone
+else entered is open. Since a leave ends the level for every session, the
+holders on a host share a lock, one file per controller in
+`$XDG_RUNTIME_DIR`: each holds it shared, and on exit leaves the level only
+where it takes the lock exclusive, being the last; one that begins while
+another leaves waits for the leave. A program on another host or under another
+user, and a person at the display, are not held back by it. Before 2026-12-10
 the hold renewed by leaving the level and entering again 30 s later; a
 70-minute watch on 2026-11-11 held it so, the renewal took, and in the
 pause 5888 and 6245 answered "not accessible" at once

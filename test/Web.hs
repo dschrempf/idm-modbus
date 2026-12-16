@@ -31,6 +31,7 @@ import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level (Entry (..), Exit (..), HourStep (..), LevelSent (..), Renewal (..))
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
+import IDM.Navigator.Web.Lock (SharedExclusive (..))
 import qualified IDM.Navigator.Web.Rounds as WR
 import IDM.Navigator.Web.Session (Ending (..), Failure (..))
 import qualified IDM.Navigator.Web.Session as Session
@@ -146,11 +147,14 @@ webLinkChecks = do
           refusedAtOtherSoftware,
           cancelledInRequest,
           failedBeforeTheSave,
-          pastDuePaused,
+          pastDueBarred,
           pastDueUnread,
           lateEntry,
           barredForAWhile,
-          holdDies
+          holdDies,
+          twoHolders,
+          waitingForLeave,
+          lastOfTwo
         ]
   backend <- backendChecks
   pure $
@@ -398,6 +402,7 @@ failingLeave f s
 holdThrough :: Fake -> IO (Either (NotHeld Int) (), [HoldEventOn Int Ending])
 holdThrough f = do
   link <- WL.newLink (fakeRequests f (answeringAfter 0) (failingLeave f))
+  lock <- newFakeLock
   events <- newIORef []
   entered <- newEmptyMVar
   let report e = do
@@ -405,7 +410,7 @@ holdThrough f = do
         case e of
           LevelChanged _ LevelEntered _ -> putMVar entered ()
           _ -> pure ()
-  r <- withInstallerOn (holdRequestsOn (== 10) link) report (takeMVar entered)
+  r <- withInstallerOn (holdRequestsOn (fakeLock lock) (== 10) link) report (takeMVar entered)
   (,) r . reverse <$> readIORef events
 
 -- | W1: the leave on exit fails on the link's session, and the new session
@@ -476,11 +481,37 @@ data Controller = Controller
     -- | what was asked, and when, latest first
     ctlLog :: IORef [(NominalDiffTime, String)],
     -- | what the hold reported, and when, latest first
-    ctlEvents :: IORef [(NominalDiffTime, HoldEventOn Int Ending)]
+    ctlEvents :: IORef [(NominalDiffTime, HoldEventOn Int Ending)],
+    -- | the lock of the host, which holds of the controller share
+    ctlLock :: FakeLock
   }
 
 newController :: UserLevel -> Bool -> IO Controller
-newController l takes = Controller <$> newIORef l <*> pure takes <*> pure True <*> newIORef 0 <*> newIORef [] <*> newIORef []
+newController l takes = Controller <$> newIORef l <*> pure takes <*> pure True <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newFakeLock
+
+-- | Another holder of the controller given: the same controller and lock,
+-- its own clock and events, so that one's sleeps do not move the other's
+-- rounds.
+anotherHolder :: Controller -> IO Controller
+anotherHolder c = (\clock e -> c {ctlClock = clock, ctlEvents = e}) <$> newIORef 0 <*> newIORef []
+
+-- | A lock of the host in memory: how many hold it shared, and whether one
+-- holds it exclusive.
+newtype FakeLock = FakeLock (IORef (Int, Bool))
+
+newFakeLock :: IO FakeLock
+newFakeLock = FakeLock <$> newIORef (0, False)
+
+fakeLock :: FakeLock -> HoldLock IO
+fakeLock l = HoldLock {lockTry = tryFakeLock l, lockShared = waiting}
+  where
+    waiting = tryFakeLock l Shared >>= maybe (threadDelay 100 >> waiting) pure
+
+tryFakeLock :: FakeLock -> SharedExclusive -> IO (Maybe (IO ()))
+tryFakeLock (FakeLock r) mode = atomicModifyIORef' r $ \(n, ex) -> case mode of
+  Shared | not ex -> ((n + 1, ex), Just (atomicModifyIORef' r (\(k, e) -> ((k - 1, e), ()))))
+  Exclusive | n == 0 && not ex -> ((n, True), Just (atomicModifyIORef' r (\(k, _) -> ((k, False), ()))))
+  _ -> ((n, ex), Nothing)
 
 logged :: Controller -> String -> IO ()
 logged c m = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlLog c) ((t, m) :)
@@ -526,6 +557,7 @@ controllerRequests c =
           OtherLevel o -> pure (onSession (Right (ExitDeclined o))),
       holdWritable = const True,
       holdReopen = logged c "reopen",
+      holdLock = fakeLock (ctlLock c),
       holdClock = readIORef (ctlClock c),
       -- the action, in another thread, gets a turn between two rounds
       holdSleep = \t -> modifyIORef' (ctlClock c) (+ t) >> threadDelay 100
@@ -615,11 +647,14 @@ beginningAtInstaller = do
   c <- newController Installer True
   r <- withInstallerOn (controllerRequests c) (reportTo c) (untilClock c 60)
   cs <- changes c
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   pure
-    ( "the hold leaves an installer level standing as it begins, and enters its own 30 s later",
+    ( "the hold renews an installer level standing as it begins, at once, and leaves it on exit",
       do
         expect r (Right ())
-        expect (take 2 cs) [(0, LevelLeaving), (30, LevelRenewed)]
+        expect asked ["renew", "leave"]
+        expect (take 1 cs) [(0, LevelRenewed)]
+        expect (map snd cs) [LevelRenewed, LevelLeft]
     )
 
 refusedAtOtherSoftware :: IO Check
@@ -660,8 +695,8 @@ cancelledInRequest = do
     )
 
 -- | An entry fails before its save, its status read unanswered, and a
--- person enters installer level at the display meanwhile: the level is not the
--- hold's, which neither renews it nor leaves it on exit.
+-- person enters installer level at the display meanwhile: the hold renews
+-- that level, and leaves it on exit.
 failedBeforeTheSave :: IO Check
 failedBeforeTheSave = do
   c <- newController Customer True
@@ -673,11 +708,11 @@ failedBeforeTheSave = do
   asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   cs <- changes c
   pure
-    ( "an entry that failed before its save claims nothing: the hold neither renews nor leaves an installer level read after it",
+    ( "after an entry that failed before its save, the hold renews an installer level someone else entered, and leaves it on exit",
       do
         expect r (Right ())
-        expect asked ["enter"]
-        expect (map snd cs) [LevelFailed (FailedWith (Ended NoAnswer))]
+        expect asked ["enter", "renew", "leave"]
+        expect (map snd cs) [LevelFailed (FailedWith (Ended NoAnswer)), LevelRenewed, LevelLeft]
     )
 
 -- | When the hold read the level.
@@ -693,21 +728,21 @@ untilClockOrReads c t = do
   n <- length <$> statusTimes c
   when (now < t && n < 2 * ceiling (t / holdPeriod) + 2) (threadDelay 200 >> untilClockOrReads c t)
 
--- | The hold pauses as it begins, and a person enters installer level after
--- its first round: rounds at a level not the hold's, past the instant its
--- try was due, read the level once a period.
-pastDuePaused :: IO Check
-pastDuePaused = do
-  c <- newController Installer True
+-- | The hold's first entry does not take, and from its next round on the
+-- session gives no Writable: rounds past the instant its next try was due
+-- read the level once a period.
+pastDueBarred :: IO Check
+pastDueBarred = do
+  c <- newController Customer False
   let rq = controllerRequests c
       status = do
         r <- holdStatus rq
         n <- length <$> statusTimes c
-        r <$ when (n == 2) (writeIORef (ctlLevel c) Installer)
-  r <- withInstallerOn rq {holdStatus = status} (reportTo c) (untilClockOrReads c 200)
+        pure (if n > 2 then r {replyResult = (\x -> x {exchangeSession = 2}) <$> replyResult r} else r)
+  r <- withInstallerOn rq {holdStatus = status, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 200)
   reads' <- statusTimes c
   pure
-    ( "a hold past the instant of its try, at a level not its own, reads the level once a period",
+    ( "a hold past the instant of its try, on a session that gives no Writable, reads the level once a period",
       do
         expect r (Right ())
         expect (take 6 reads') [0, 0, 30, 60, 90, 120]
@@ -795,6 +830,71 @@ holdDies = do
   where
     linkedBoom :: SomeException -> Maybe Boom
     linkedBoom e = fromException e >>= \(ExceptionInLinkedThread _ inner) -> fromException inner
+
+-- | A second hold begins and ends while a first holds the level.
+twoHolders :: IO Check
+twoHolders = do
+  c <- newController Customer True
+  b <- anotherHolder c
+  inner <- newIORef Nothing
+  r <- withInstallerOn (controllerRequests c) (reportTo c) $ do
+    untilClock c 100
+    withInstallerOn (controllerRequests b) (reportTo b) (untilChange b LevelRenewed) >>= writeIORef inner . Just
+    untilClock c 200
+  r' <- readIORef inner
+  cs <- changes c
+  second <- filter notLink . map snd . reverse <$> readIORef (ctlEvents b)
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  pure
+    ( "a second hold beside a first renews the level the first entered and leaves nothing, and the first never sees the level fall back",
+      do
+        expect r (Right ())
+        expect r' (Just (Right ()))
+        expect (map snd cs) [LevelEntered, LevelLeft]
+        expect second [LevelChanged 1 LevelRenewed (Just Installer), ExitNotLeft LeaveToOthers]
+        expect asked ["enter", "renew", "leave"]
+    )
+
+-- | A hold begins while another holder on the host leaves the level.
+waitingForLeave :: IO Check
+waitingForLeave = do
+  c <- newController Customer True
+  leaving <- tryFakeLock (ctlLock c) Exclusive
+  done <- newEmptyMVar
+  _ <- forkIO (withInstallerOn (controllerRequests c) (reportTo c) (untilChange c LevelEntered) >>= putMVar done)
+  let waited = readIORef (ctlEvents c) >>= \es -> when (WaitingForLeave `notElem` map snd es) (threadDelay 200 >> waited)
+  waited
+  threadDelay 2000
+  meanwhile <- readIORef (ctlLog c)
+  sequence_ leaving
+  r <- takeMVar done
+  cs <- changes c
+  pure
+    ( "a hold that begins while another holder leaves says that it waits, and sends nothing until the leave is done",
+      do
+        that "the other holder took the lock exclusive" (not (null leaving))
+        expect meanwhile []
+        expect r (Right ())
+        expect (map snd cs) [LevelEntered, LevelLeft]
+    )
+
+-- | The last holder leaves the level holding the lock exclusive.
+lastOfTwo :: IO Check
+lastOfTwo = do
+  c <- newController Customer True
+  let rq = controllerRequests c
+      FakeLock state = ctlLock c
+  during <- newIORef Nothing
+  r <- withInstallerOn rq {holdLeave = (readIORef state >>= writeIORef during . Just) >> holdLeave rq} (reportTo c) (untilChange c LevelEntered)
+  leftWith <- readIORef during
+  after <- readIORef state
+  pure
+    ( "the last holder leaves the level holding the lock exclusive, and lets it go after",
+      do
+        expect r (Right ())
+        expect leftWith (Just (0, True))
+        expect after (0, False)
+    )
 
 -- | Checks of a web round, read off a fake in 'State'.
 webRoundChecks :: [Check]

@@ -265,7 +265,7 @@ webLineIn o = do
       level <- o .: K.fromString "userLevel" >>= traverse levelIn
       let -- a failure the line spells only as text, of those without an argument
           failures = [LevelFailed (AnsweredAt l) | Just l <- [level]] <> [LevelFailed (Declined other) | Just (OtherLevel other) <- [level]] <> [LevelFailed (failed (Web.Ended Web.NoAnswer)) | failed <- [FailedWith, UnreadAfter]]
-          changes = [LevelEntered, LevelLeaving, LevelRenewed, LevelFellBack, LevelGaveUp, LevelNotWritable, LevelLeft] <> failures
+          changes = [LevelEntered, LevelRenewed, LevelFellBack, LevelGaveUp, LevelNotWritable, LevelLeft] <> failures
       change <- maybe (fail (name <> ": not a change, or an error the check cannot rebuild")) pure (find (\c -> CaptureWeb.changeText c == name && CaptureWeb.changeError c == e) changes)
       pure (CaptureWeb.levelLine t version change level)
     else do

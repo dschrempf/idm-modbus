@@ -164,8 +164,8 @@ class Drive(unittest.TestCase):
 
 class Level(unittest.TestCase):
     def test_table(self):
-        # Left at 12:00:22 for the renewal, back at 12:00:52; fallen back at
-        # 12:01:02, a failed entry at 12:01:12, one that failed with an error
+        # Fallen back at 12:00:22, renewed at 12:00:52 where someone else
+        # entered it; fallen back at 12:01:02, a failed entry at 12:01:12, one that failed with an error
         # at 12:01:32, entered at 12:01:42 and left at 12:01:52. 10263
         # answers at customer level, 6245 does not.
         code, out, _ = run(FIXTURES / "watch.jsonl", "--web", FIXTURES / "webwatch.jsonl", "--writes", FIXTURES / "write.log", "--mean", "20")
