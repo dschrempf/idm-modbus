@@ -23,8 +23,8 @@
 --
 -- A check against a fake reuses its layer's: @FakeController@'s controller
 -- in @State@, which rounds and drives read through a link, @WriteCore@'s for
--- a write, @Link@'s for a link from several threads, @Web@'s web link and
--- controller for a web link and the hold. @Support@ holds what several
+-- a write, @Link@'s for a link from several threads, @Web.Fake@'s web link
+-- and lock and @Web.Hold@'s controller for a web link and the hold. @Support@ holds what several
 -- groups share. @Check@ builds an @Outcome@: @expect actual expected@ prints
 -- both values where they differ, @that@ names a condition with nothing worth
 -- printing, and @inCase@ names the case a failure is of.

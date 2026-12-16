@@ -17,7 +17,7 @@ import qualified IDM.Navigator.Web.Level as Level
 import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Writability (Writability (..))
 import Support (json)
-import Web (otherLevel)
+import Web.Fake (otherLevel)
 
 -- | The checks of the hold's decisions.
 holdChecks :: [Check]

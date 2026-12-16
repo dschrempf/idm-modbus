@@ -350,6 +350,10 @@ test-suite idm-modbus-test
     Software
     Support
     Web
+    Web.Backend
+    Web.Fake
+    Web.Hold
+    Web.Link
     WebProtocol
     WriteCore
 
