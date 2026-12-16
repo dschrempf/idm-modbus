@@ -46,6 +46,7 @@ import IDM.Navigator.Software
 import IDM.Navigator.Target
 import IDM.Navigator.Web
 import qualified IDM.Navigator.Web.Session as Web
+import IDM.Navigator.Writability (Writability (..))
 import IDM.Navigator.Write.Core
 import Link (tableView)
 import Support (boundsOf, fakeWaitClock, json, limitOf, refusedConnect, register, rendered, seconds, spanOf, surplusOf, targetOf, zoned)

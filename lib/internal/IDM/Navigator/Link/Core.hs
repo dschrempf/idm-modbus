@@ -24,7 +24,6 @@ module IDM.Navigator.Link.Core
   ( -- * What a call came to
     LinkEventOn (..),
     SkipReason (..),
-    Writability (..),
     Exchange (..),
     SentAt (..),
     Reply (..),
@@ -81,13 +80,6 @@ data SkipReason v
     -- software than the table describes, or whose version read the
     -- controller refused; the channel's @viewWritable@ says which
     NotWritableOn v
-  deriving (Show, Eq)
-
--- | Whether a session may write: whether it gives the channel's
--- @Writable@, which it does only on the software the table describes.
--- "IDM.Navigator.Software" exports it, and @writability@ reads it from a
--- channel's @viewWritable@.
-data Writability = CanWrite | CannotWrite
   deriving (Show, Eq)
 
 -- | A request that went out.

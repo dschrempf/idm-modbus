@@ -49,8 +49,8 @@ module IDM.Navigator.Web.Installer.Core
 where
 
 import Data.Time (NominalDiffTime)
-import IDM.Navigator.Link.Core (Writability (..))
 import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, Renewal (..), UserLevel (..))
+import IDM.Navigator.Writability (Writability (..))
 
 -- | Tries in a row that did not take. A try that takes resets them.
 newtype Tries = Tries Int

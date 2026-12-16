@@ -17,6 +17,7 @@ import IDM.Navigator.Software
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Session (softwareOf)
+import IDM.Navigator.Writability (Writability (..))
 import Link (tableView)
 import Support (json, register)
 

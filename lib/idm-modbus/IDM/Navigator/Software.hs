@@ -30,7 +30,6 @@ module IDM.Navigator.Software
     Mismatch (..),
     mismatchText,
     checked,
-    Writability (..),
     writability,
   )
 where
@@ -38,7 +37,7 @@ where
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR
-import IDM.Navigator.Link.Core (Writability (..))
+import IDM.Navigator.Writability (Writability (..))
 import Language.Haskell.TH.Syntax (Lift)
 
 -- | A software version, as far as it is known. The web page spells

@@ -30,7 +30,6 @@ import IDM.Modbus.TCP (Host (..), Port (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Fatal (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
 import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Duration (delayFor, monotonicNow)
-import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
 import IDM.Navigator.Web.Installer
@@ -41,6 +40,7 @@ import IDM.Navigator.Web.Lock (SharedExclusive (..))
 import qualified IDM.Navigator.Web.Rounds as WR
 import IDM.Navigator.Web.Session (Ending (..), Failure (..))
 import qualified IDM.Navigator.Web.Session as Session
+import IDM.Navigator.Writability (Writability (..))
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS

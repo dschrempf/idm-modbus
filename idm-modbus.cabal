@@ -85,13 +85,15 @@ library core
 -- and a consumer must not reach: the core of a link runs any action on its
 -- session, and a link's state may hold a session its caller keeps; the
 -- hold's decisions, with the web backend's types they need, which the
--- library re-exports from the modules where they belong.
+-- library re-exports from the modules where they belong; and whether a
+-- session may write, which the library re-exports as a module of its own.
 library internal
   import:          lib
   exposed-modules:
     IDM.Navigator.Link.Core
     IDM.Navigator.Web.Installer.Core
     IDM.Navigator.Web.Types
+    IDM.Navigator.Writability
 
   hs-source-dirs:  lib/internal
   build-depends:
@@ -104,7 +106,8 @@ library
   import:             lib
   reexported-modules:
     IDM.Modbus.TCP,
-    IDM.Navigator.Register
+    IDM.Navigator.Register,
+    IDM.Navigator.Writability
 
   exposed-modules:
     IDM.Navigator.Client

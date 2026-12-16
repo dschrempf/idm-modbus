@@ -154,8 +154,8 @@ The modules stack, each refusing to know the next one's business:
 - `IDM.Navigator.Software` — a version as the table states it and as each
   channel reads it, and whether the two agree, and so whether a session may
   write, a `Writability`, which the hold and a schedule's drive take of a
-  session's view; it is defined in `IDM.Navigator.Link.Core`, so that the
-  hold's decisions reach it.
+  session's view; the type is `IDM.Navigator.Writability`, in `internal`,
+  so that the hold's decisions reach it, and the library re-exports it.
 - `IDM.Navigator.Client` — sessions, pacing, and pairing a read with its enum
   label. A `Session` reads the software when it opens; `writable` gives the
   `Writable` that `write` needs only on the software the table describes, and

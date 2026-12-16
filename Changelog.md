@@ -125,9 +125,9 @@ Nothing has been released yet; this is the package as it stands.
   `DriveSignal`; 1104 does not follow M73 (`doc/registers.md`).
 - `IDM.Navigator.Software`: a version as the table states it and as each
   channel reads it, and whether the two agree; `Mismatch` is `NotRead`,
-  `OtherSoftware` or `Unconfirmable`. `Writability`, `CanWrite` or
-  `CannotWrite`, is whether a session may write, and `writability` reads it
-  from either channel's `viewWritable`.
+  `OtherSoftware` or `Unconfirmable`. `writability` reads from either
+  channel's `viewWritable` whether a session may write, a `Writability` of
+  `IDM.Navigator.Writability`, `CanWrite` or `CannotWrite`.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and paces single
