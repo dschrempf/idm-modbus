@@ -10,14 +10,16 @@ module Cli (cliChecks, outputChecks) where
 import Check (Check, expect, that, timedOut)
 import qualified Data.ByteString as B
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, periodArg, tenacityArgs)
+import qualified IDM.Navigator.Cli.Drive as Drive
 import qualified IDM.Navigator.Cli.Dump as Dump
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import qualified IDM.Navigator.Cli.Web as WebCli
-import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
+import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan, writeArguments)
 import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Duration (delayFor, microseconds, monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
@@ -33,11 +35,11 @@ import System.Posix.Signals (sigINT, sigTERM)
 
 -- | The checks of the executables' arguments.
 cliChecks :: [Check]
-cliChecks = writeArguments <> readArguments
+cliChecks = writeChecks <> driveChecks <> readArguments
 
 -- | What @idm-write@ decides before it connects.
-writeArguments :: [Check]
-writeArguments =
+writeChecks :: [Check]
+writeChecks =
   [ ( "idm-write sends nothing for an EEPROM target without --eeprom, and needs it for no other",
       do
         expect (consentFor NotConsented SEepromCycle) (Left MissingConsent)
@@ -53,6 +55,16 @@ writeArguments =
         refused "75" "3.0" notATarget
         refused "-74" "3.0" notATarget
         refused "74" "three" notAValue
+    ),
+    ( "idm-write reads a host, an address, a value and --eeprom last, and says why it plans no write",
+      do
+        written ["h", "74", "3.0"] (Host "h", Address 74, Real 3)
+        written ["h", "74", "3.0", "--eeprom"] (Host "h", Address 74, Real 3)
+        mapM_
+          (\args -> refusedWith args Usage)
+          [[], ["h"], ["h", "74"], ["h", "74", "3.0", "--bogus"], ["h", "74", "--eeprom", "3.0"], ["--eeprom", "h", "74", "3.0"], ["h", "74", "3.0", "--eeprom", "--eeprom"]]
+        refusedWith ["h", "75", "3.0"] (Invalid "75: not a target; see the usage for the list")
+        refusedWith ["h", "74", "three"] (Invalid "three: not a value of 74 Aktueller PV-Überschuss")
     ),
     ( "a whole number past Int reads as itself or not at all, never wrapped, and a duration past Int's microseconds waits the longest it can",
       -- 2^64 + 46, 2^64 + 102 and 2^64 + 10 wrap to 46, 102 and 10 as an Int
@@ -84,8 +96,46 @@ writeArguments =
     refused a v (what, kind) = case plan a v NotConsented of
       Right (Plan t x) -> Left ("planned " <> show (registerAddress (targetRegister t), x) <> ", expected " <> what)
       Left u -> that ("expected " <> what <> ", got " <> show u) (kind u)
+    written args (h, a, v) = case writeArguments args of
+      Right (h', Plan t x) -> expect (h', registerAddress (targetRegister t), x) (h, a, v)
+      Left u -> Left ("refused: " <> show u)
+    refusedWith args u = case writeArguments args of
+      Right (h, Plan t x) -> Left ("planned " <> show (h, registerAddress (targetRegister t), x) <> ", expected " <> show u)
+      Left u' -> expect u' u
     notATarget = ("not a target", \case NotATarget _ -> True; _ -> False)
     notAValue = ("not a value", \case NotAValue _ _ -> True; _ -> False)
+
+-- | How @idm-drive@ reads its arguments, which scripts call.
+driveChecks :: [Check]
+driveChecks =
+  [ ( "idm-drive reads a run, a run with a socket, a check, and a change of phases",
+      do
+        expect (Drive.driveArguments ["h", "s.toml"]) (Right (Drive.Run Nothing (Host "h") "s.toml"))
+        expect (Drive.driveArguments ["h", "-s.toml"]) (Right (Drive.Run Nothing (Host "h") "-s.toml"))
+        expect (Drive.driveArguments ["--control", "c.sock", "h", "s.toml"]) (Right (Drive.Run (Just "c.sock") (Host "h") "s.toml"))
+        expect (Drive.driveArguments ["--check", "s.toml"]) (Right (Drive.Check "s.toml"))
+        expect (Drive.driveArguments ["--check", "--steer"]) (Right (Drive.Check "--steer"))
+        expect (Drive.driveArguments ["--steer", "c.sock", "surplus = 1.0, until = \"stop\""]) (Right (Drive.Steer "c.sock" (T.pack "surplus = 1.0, until = \"stop\"" :| [])))
+        expect (Drive.driveArguments ["--steer", "c.sock", "a", "b"]) (Right (Drive.Steer "c.sock" (T.pack "a" :| [T.pack "b"])))
+    ),
+    ( "idm-drive refuses what fits no form, and a host that begins with -",
+      mapM_
+        (\args -> expect (Drive.driveArguments args) (Left Usage))
+        [ [],
+          ["h"],
+          ["h", "s.toml", "x"],
+          ["-h", "s.toml"],
+          ["--check"],
+          ["--check", "a", "b"],
+          ["--steer"],
+          ["--steer", "c.sock"],
+          ["--control", "c.sock", "h"],
+          ["--control", "c.sock", "-h", "s.toml"],
+          ["--control", "c.sock", "h", "s.toml", "x"],
+          ["h", "s.toml", "--control", "c.sock"]
+        ]
+    )
+  ]
 
 -- | How @idm-dump@ and @idm-web@ read their arguments.
 readArguments :: [Check]

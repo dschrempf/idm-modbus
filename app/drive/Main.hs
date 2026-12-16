@@ -23,7 +23,8 @@ import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (value, watchLine)
-import IDM.Navigator.Cli (warn)
+import IDM.Navigator.Cli (Unparsed (..), warn)
+import qualified IDM.Navigator.Cli.Drive as Cli
 import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)
 import IDM.Navigator.Client (SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
@@ -49,14 +50,12 @@ main = do
   -- names and units are German, which a locale such as C cannot encode
   mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
-  case args of
-    ["--check", path] -> readSchedule path >>= check . snd
-    "--steer" : socket' : p : ps -> steerDrive socket' (fmap T.pack (p NE.:| ps))
-    ["--control", socket', host, path] | operand host -> readSchedule path >>= run (Just socket') host path
-    [host, path] | operand host -> readSchedule path >>= run Nothing host path
-    _ -> usage
-  where
-    operand a = take 1 a /= "-"
+  case Cli.driveArguments args of
+    Right (Cli.Check path) -> readSchedule path >>= check . snd
+    Right (Cli.Steer socket' phases) -> steerDrive socket' phases
+    Right (Cli.Run control host path) -> readSchedule path >>= run control host path
+    Left Usage -> usage
+    Left (Invalid e) -> hPutStrLn stderr e >> exitFailure
 
 usage :: IO ()
 usage = do
@@ -137,7 +136,7 @@ type Emit = ZonedTime -> Entry -> IO ()
 
 -- | Every line, and the warnings on stderr, go out through the output, so
 -- that a stdout no one reads holds back neither the rounds nor the finals.
-run :: Maybe FilePath -> String -> FilePath -> (T.Text, Schedule) -> IO ()
+run :: Maybe FilePath -> Host -> FilePath -> (T.Text, Schedule) -> IO ()
 run control host path (text, s) = do
   hSetBuffering stdout LineBuffering
   (code, printed) <- withOutput outputGrace (driving control host path (text, s))
@@ -145,7 +144,7 @@ run control host path (text, s) = do
     AllPrinted -> exitWith code
     Dropped -> exitImmediately code
 
-driving :: Maybe FilePath -> String -> FilePath -> (T.Text, Schedule) -> Output -> IO ExitCode
+driving :: Maybe FilePath -> Host -> FilePath -> (T.Text, Schedule) -> Output -> IO ExitCode
 driving control host path (text, s) output = do
   let line l = output (BLC.putStrLn (encodingToLazyByteString l))
       emitAt t entry = line (eventLine t entry)
@@ -162,7 +161,7 @@ driving control host path (text, s) output = do
   handle interrupted . handle taken . listening $ do
     pid <- getProcessID
     emit (beginEntry pid path control text)
-    let opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
+    let opening = open defaultPatience defaultPoll host navigatorPort navigatorUnit
     finish <-
       drive
         opening

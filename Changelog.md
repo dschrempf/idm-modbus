@@ -509,7 +509,9 @@ Nothing has been released yet; this is the package as it stands.
   widths capture end with `incomplete`, null where they got to their end.
 - `idm-write HOST ADDRESS VALUE`, which writes a target, reads the value
   as the register's scale says, writes an EEPROM target only with
-  `--eeprom`, and refuses on other software with both versions.
+  `--eeprom`, and refuses on other software with both versions. Its
+  arguments are read by `IDM.Navigator.Cli.Write`, which the test suite
+  checks.
 - `idm-web`: `--status` prints the user level, the controller's clock, the
   notices, and the heat pump's mode and request reasons;
   `--show SETTING...` reads settings for a person, naming the user level
@@ -598,7 +600,9 @@ Nothing has been released yet; this is the package as it stands.
   computes is bounded by 74's range too. Its lines and its warnings go out
   on a thread of their own, so that a stdout or stderr no one reads holds
   back neither the rounds nor the finals; once the finals are written it
-  waits 10 s at most for the lines left, and exits without them.
+  waits 10 s at most for the lines left, and exits without them. Its
+  arguments are read by `IDM.Navigator.Cli.Drive`, which the test suite
+  checks, since scripts call it.
 - The four executables write UTF-8 to stdout and stderr whatever the
   locale, so a German name or unit does not end them under `LC_ALL=C`, as
   in a systemd unit without `LANG`.
