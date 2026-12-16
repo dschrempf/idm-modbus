@@ -236,6 +236,10 @@ runtableChecks = do
           expect (runtableArguments ["w.jsonl", "--bogus"]) (Left Usage)
           refusedArguments ["w.jsonl", "--from", "noon"] "--from"
           refusedArguments ["w.jsonl", "--mean", "0"] "--mean"
+          refusedArguments ["w.jsonl", "--to=25:00:00"] "--to"
+          expect (runtableArguments ["w.jsonl", "--web"]) (Left Usage)
+          expect (runtableArguments ["w.jsonl", "--webs=x"]) (Left Usage)
+          expect (runtableArguments ["--web=a", "w.jsonl", "--web", "b"]) (Right (Files "w.jsonl" (Just "b") Nothing, options))
           refusedArguments ["w.jsonl", "v.jsonl"] "v.jsonl"
       ),
       captured
