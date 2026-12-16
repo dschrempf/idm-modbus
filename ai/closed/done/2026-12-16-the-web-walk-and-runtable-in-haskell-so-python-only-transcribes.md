@@ -129,8 +129,20 @@ walk of a part waits on this todo's first step.
   beside a writer. The field names appear in both directions, kept in
   step by the check that every fixture line reads and writes back to
   itself.
+- Settled with Dominik on 2026-12-16: a record holds what its line
+  holds, typed where the line parses back (the time, the register, the
+  raw bytes, an exception code, a version, a `Query`, a `UserLevel`, a
+  `Phase`, a `Computation`, a `Target 'Free`), prose as a `String`, and
+  an outcome as an enumeration of the line's words; a pure function maps
+  the event in memory to the record. The older forms are constructors
+  too: a line without `software`, a `begin` without `control`, the level
+  change `leaving`. The level spelled `Fachmann (2)` or `Kunde (0)` reads
+  as the `UserLevel`, so `idm-runtable` prints `Installer (2)` where the
+  script printed the old spelling; the comparison maps the two.
 - A drive's `write` event that did not stick is read through
-  `decode`, not a second statement of the low word first.
+  `asWritten` (settled with Dominik on 2026-12-16, not `decode`, whose
+  sentinel would make a -1 read back a `NoValueOr`), not a second
+  statement of the low word first.
 - The table, pure, in a module the suite reaches: it needs `capture` and
   `schedule`, so a private sublibrary `runtable` beside them, and
   `app/runtable` keeps the arguments and the printing.
@@ -235,3 +247,49 @@ on 2026-12-16:
   link now (`readRawAt` added to `IDM.Navigator.Link` for the widths),
   so a read that ends the connection no longer fails every read after
   it, and SIGINT, SIGTERM and SIGHUP print what was read.
+
+## Where step 2 stands (2026-12-16)
+
+Done, uncommitted: `cabal test` passing, `-Werror` clean with
+`-fforce-recomp`, formatted, `tools/test_transcribe.py` OK, the docs
+updated. `tools/runtable.py` and its test are gone, so `tools/` holds what
+the todo is done with. Close this todo with the commit.
+
+- `idm-runtable` is `lib/runtable/` (`IDM.Navigator.Runtable`, the table,
+  pure, and `heldAfter`, what a drive's event left 74 holding),
+  `IDM.Navigator.Cli.Runtable` in `cli` (the arguments in any order,
+  `--flag VALUE` or `--flag=VALUE`; exit 2 on a usage error) and
+  `app/runtable`. The arguments sit in `cli` rather than in `app/runtable`,
+  for the suite's sake, as idm-dump's and idm-web's do.
+- `driveLine` (`Schedule.Log`) and `webLine` (`Capture.Web`) write what
+  `parseDriveLine` and `parseWebLine` read, so that the fixture check is a
+  parser and a writer side by side.
+- Settled with Dominik on 2026-12-16: a watch line's read is a `LineRead`,
+  `Listed Register (Status Raw)`, or `Unlisted Address (Status (bytes,
+  JSON value))` for an address the table no longer lists: 4112 in
+  `…-watch-20.24-1574-2026-10-16-0745`, which two measurements cite, and
+  whose lines the parser refused before.
+- The suite's `Runtable` group ports `tools/test_runtable.py`, its check
+  on `captures/` included (15 write logs, each with its watch), and
+  `Capture` checks every fixture line reads and writes back, and the older
+  forms: a read without `software` of 4112, a `begin` without `control`, a
+  `leaving` and a `Fachmann (2)`.
+- The comparison: every watch and drive file in `captures/`, alone,
+  `--last`, `--mean 60 --from 0:00:00 --to 12:00:00`, with each webwatch
+  of its day, and each watch with each write log of its day: 320 tables,
+  all equal byte for byte to the script's, its `Fachmann (2)` and
+  `Kunde (0)` mapped to `Installer (2)` and `Customer (0)`.
+
+Not done, and not asked by this todo: the suite does not read every line
+of `captures/` (197 MB); the comparison read every watch, drive file and
+webwatch there.
+
+## Outcome (2026-12-16)
+
+Done. `tools/` holds `transcribe.py`, its test, `capture-dump` and the
+fixtures only: the walk and the graphs are `idm-web --walk` and
+`--graphs`, held on the machine, and `runtable.py` is `idm-runtable`,
+whose tables equal the script's over every run in `captures/`. Left as
+ideas, to build in `idm-runtable` with a check in the suite's `Runtable`
+group: `runtable-writes-dates-a-run-past-midnight-on-its-first-day` and
+`runtable-shows-no-outage-mark-and-no-unstepped-round`.

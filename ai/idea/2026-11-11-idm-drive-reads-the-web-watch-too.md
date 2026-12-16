@@ -8,7 +8,7 @@ there too.
 
 A PV run is two processes today: `idm-drive` over Modbus, and
 `idm-web --watch --reason --installer` beside it. Each has its own session
-and its own capture, and `runtable.py` lines the two up by time. The
+and its own capture, and `idm-runtable` lines the two up by time. The
 design of `idm-drive` (2026-11-10) left the web channel out: it is a second
 channel, with its own session and the installer level. A need on it is the
 same idea as `IDM.Navigator.Rounds`, applied to `IDM.Navigator.Web.Session`.
@@ -21,7 +21,7 @@ read the web watch's settings, and the drive holds the installer level.
 - **Period.** Does the web need share the schedule's `round`, or get a
   period of its own? D4, rates per need, answers it for both channels.
 - **Lines.** How do the web watch's read lines and level lines go into the
-  drive's stream? `runtable.py` then reads them there instead of from
+  drive's stream? `idm-runtable` then reads them there instead of from
   `--web`.
 - **The level.** The hold, in the library after D2, runs in the drive, and
   leaving the level joins the finals. What does

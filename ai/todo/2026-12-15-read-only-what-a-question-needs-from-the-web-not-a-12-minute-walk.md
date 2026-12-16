@@ -56,7 +56,8 @@ which every holder of the level below goes through; then the notices,
 which the weekly outage count waits on; then the parts of a walk as its
 arguments. The walk in Haskell, this todo's step 2 until 2026-12-16, is
 `the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`, which
-goes before the notices: they need nothing of it, and it nothing of them.
+went before the notices and closed on 2026-12-16: they need nothing of
+it, and it nothing of them.
 
 1. **The notices and the installer level's settings in `idm-web`, the
    level implicit.**
