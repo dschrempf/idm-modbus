@@ -153,7 +153,7 @@ levelText l = case l of
 
 -- | Why an entry or a renewal was not sent at the level given.
 declined :: OtherLevel -> String
-declined level = "user level " <> levelText (OtherLevel level) <> ": the code is sent from " <> levelText Customer <> " only"
+declined level = "user level " <> levelText (OtherLevel level) <> ": the code is sent from " <> levelText Customer <> " or " <> levelText Installer <> " only"
 
 -- | The version a session read, as a capture records it: the page's string,
 -- or why it was not read, an object with its 'unreadText'.
