@@ -56,12 +56,17 @@ walk of a part waits on this todo's first step.
   (2026-11-09 to 2026-12-11), cited by ten documents in
   `doc/verification/`, were made by hand through the probe's `Session`,
   `graph` `detail` over spans the walk does not ask, two requests of the
-  first with `toSecs`. With the probe gone, that needs a command. To
-  settle with Dominik before building, recommended:
+  first with `toSecs`. With the probe gone, that needs a command, settled
+  with Dominik on 2026-12-16:
   `idm-web HOST --graphs [ID...] --span FROM[:STEP[:TO]]...`, every graph
-  where no id is given, writing the webapi format to `navigator-10-webgraph-…`, and the walk's graph
-  part is the same with its two spans. `Span` gains `toSecs`, which
-  closes `graph-detail-with-tosecs-not-modelled-by-query`.
+  where no id is given, the span in seconds as the controller takes it,
+  writing the webapi format to `navigator-10-webgraph-…`; the walk's
+  graph part is the same with its two spans. `Span` gains `toSecs`, which
+  closes `graph-detail-with-tosecs-not-modelled-by-query`. Not chosen:
+  the graphs as a part of `--walk`, which would build now the walk of a
+  part that its todo decides on after this one; and no command, since
+  whether 30 h at `stepSecs` 0 resolves as finely as 4 h is unmeasured,
+  and a window in the past would be lost.
 - The capture keeps the webapi format, which `transcribe.py` reads:
   `software`, `entries` of `request`, `captured` and `responses`, then
   `incomplete`, written by the private sublibrary `capture` and checked
