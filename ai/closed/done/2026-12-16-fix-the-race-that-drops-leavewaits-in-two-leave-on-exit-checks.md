@@ -32,3 +32,15 @@ the clock the exit reads (a sleep of the round that blocks until the
 action has returned, or a clock only the leave's wait advances), or
 expect the wait only where the clock says it was due. Check by running
 `cabal test --test-options='leave'` in a loop, 50 runs without a failure.
+
+## Outcome
+
+Done on 2026-12-16, the cause confirmed: 15 of 50 runs of
+`--test-options='leave'` failed before the fix. The first round, with the
+entry, runs in the calling thread, so the action returns at once, and the
+hold's thread, started after it, may reach a round's sleep before the exit
+cancels it. `holdThrough`'s `holdSleep` now advances the clock only in the
+calling thread (the first round's sleep and the leave's); in the hold's
+thread it blocks until the cancel. 0 of 50 runs failed after it; the full
+`cabal test` passes. `test:` commit; no Changelog entry, since only a test
+changes.
