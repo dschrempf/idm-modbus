@@ -13,7 +13,7 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (endingText, modbusViewText, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
+import IDM.Navigator.Capture (endingText, modbusTexts, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
 import IDM.Navigator.Capture.Tenacity (Captured (..), capture, waitClockIO)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
@@ -121,9 +121,9 @@ reported :: (LinkReply SessionView a -> b) -> LinkReply SessionView a -> IO b
 reported f reply = f reply <$ mapM_ linkEvent (replyBefore reply)
 
 -- | Say on stderr what the capture came to, and exit as 'captureEnding' says.
-finish :: (q -> String) -> Captured q SessionView r -> IO ()
+finish :: (q -> String) -> Captured q SessionView OpenFailure Ending r -> IO ()
 finish requestText c = do
-  let (lines', code) = captureEnding requestText modbusViewText c
+  let (lines', code) = captureEnding requestText modbusTexts c
   mapM_ (hPutStrLn stderr) lines'
   if code == ExitSuccess then pure () else exitWith code
 

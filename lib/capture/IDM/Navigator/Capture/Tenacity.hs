@@ -30,9 +30,14 @@ module IDM.Navigator.Capture.Tenacity
 
     -- * A capture
     Try (..),
+    Unsent (..),
+    Fatal (..),
+    skipped,
     WaitClock (..),
     waitClockIO,
+    Failed (..),
     Cause (..),
+    Texts (..),
     causeText,
     Incomplete (..),
     Captured (..),
@@ -43,9 +48,10 @@ where
 
 import Control.Exception (Exception, SomeException, displayException, fromException, throwIO, try)
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Link (LinkEventOn (..), SkipReason (..))
 import IDM.Navigator.Signals (Interruption (..), signalName)
 import Text.Printf (printf)
 
@@ -76,18 +82,50 @@ afterFailure t silent
   | silent >= giveUpAfter t = GiveUpNow
   | otherwise = PauseAndGoOn
 
--- | What asking a request once came to, on a session viewed as @v@, and the
--- record @r@ the capture keeps of it.
-data Try v r
+-- | What asking a request once came to, on a session viewed as @v@ of a
+-- channel whose sessions fail to open as @o@ and whose requests fail as
+-- @e@, and the record @r@ the capture keeps of it.
+data Try v o e r
   = -- | the controller replied, also with a refusal of the request
     Replied v r
-  | -- | it went out, or may have, and got no reply; the record says so, and
-    -- the text why
-    NoReply v r String
-  | -- | it did not go out, and is asked again: why
-    NotSent String
-  | -- | the controller refused the capture as a whole, as a PIN: why
-    Fatal String
+  | -- | it went out, or may have, and got no reply; the record says so,
+    -- and the failure why
+    NoReply v r e
+  | -- | it did not go out, and is asked again
+    NotSent (Unsent o e)
+  | -- | the capture as a whole is refused
+    Fatal (Fatal o)
+  deriving (Show, Eq)
+
+-- | Why a request did not go out.
+data Unsent o e
+  = -- | the link held no session: why the first opening it tried before
+    -- the request failed, where it tried one
+    NoSessionHeld (Maybe o)
+  | -- | the session had ended before the request went out: why
+    SessionHadEnded e
+  deriving (Show, Eq)
+
+-- | Why a capture is refused as a whole.
+data Fatal o
+  = -- | the controller refused a session, as a PIN: why
+    OpeningRefused o
+  | -- | the link refused a read, as it refuses a write on other software
+    ReadRefused
+  deriving (Show, Eq)
+
+-- | What a request the link sent nothing for came to, given which failures
+-- to open a session refuse the capture as a whole, and what the link did
+-- before: where it held no session, 'Fatal' where an opening failed so,
+-- else 'NotSent'; where it refused the request, 'Fatal'.
+skipped :: (o -> Bool) -> [LinkEventOn v o x] -> SkipReason v -> Try v o e r
+skipped refuses events reason = case reason of
+  NoSession -> case filter refuses unopened of
+    refused : _ -> Fatal (OpeningRefused refused)
+    [] -> NotSent (NoSessionHeld (listToMaybe unopened))
+  NotWritableOn _ -> Fatal ReadRefused
+  where
+    unopened = [o | SessionNotOpened o <- events]
 
 -- | The monotonic clock and the sleep a capture waits by, which the test
 -- suite fakes.
@@ -99,15 +137,23 @@ data WaitClock = WaitClock
 waitClockIO :: WaitClock
 waitClockIO = WaitClock monotonicNow delayFor
 
--- | Why a capture stopped before its end, on sessions viewed as @v@.
-data Cause v
-  = -- | the first request did not go out, nothing having gone out before:
-    -- why
-    NeverSent String
+-- | A failed request a capture went on past.
+data Failed o e
+  = -- | as 'NotSent'
+    FailedUnsent (Unsent o e)
+  | -- | as 'NoReply': why
+    FailedUnreplied e
+  deriving (Show, Eq)
+
+-- | Why a capture stopped before its end, on sessions viewed as @v@, as
+-- 'Try' fails.
+data Cause v o e
+  = -- | the first request did not go out, nothing having gone out before
+    NeverSent (Unsent o e)
   | -- | as 'Fatal' says
-    Fatally String
+    Fatally (Fatal o)
   | -- | nothing replied for the time given; the last failure
-    GaveUp NominalDiffTime String
+    GaveUp NominalDiffTime (Failed o e)
   | -- | a session viewed otherwise than the capture's first: the first, then
     -- the other
     SessionChanged v v
@@ -117,27 +163,50 @@ data Cause v
     Threw String
   deriving (Show, Eq)
 
--- | As a capture records a cause, and a person reads it, given how a
--- session's view reads.
-causeText :: (v -> String) -> Cause v -> String
-causeText viewText c = case c of
-  NeverSent why -> "nothing went out: " <> why
-  Fatally why -> why
-  GaveUp silent why -> printf "nothing replied for %.0f s, the last failure: %s" (realToFrac silent :: Double) why
-  SessionChanged from to -> "a session runs " <> viewText to <> ", the capture began on " <> viewText from
+-- | How a channel's views and failures read, where a capture records a
+-- cause and a person reads it.
+data Texts v o e = Texts
+  { -- | a session's view
+    textView :: v -> String,
+    -- | why a session did not open
+    textOpening :: o -> String,
+    -- | why a request did not go out, its session having ended
+    textEndedBefore :: e -> String,
+    -- | why a request that went out, or may have, got no reply
+    textNoReply :: e -> String
+  }
+
+-- | As a capture records a cause, and a person reads it.
+causeText :: Texts v o e -> Cause v o e -> String
+causeText t c = case c of
+  NeverSent why -> "nothing went out: " <> unsentText why
+  Fatally why -> case why of
+    OpeningRefused o -> textOpening t o
+    ReadRefused -> "the link refused a read"
+  GaveUp silent why -> printf "nothing replied for %.0f s, the last failure: %s" (realToFrac silent :: Double) (failedText why)
+  SessionChanged from to -> "a session runs " <> textView t to <> ", the capture began on " <> textView t from
   Interrupted (Interruption signal) -> "interrupted by " <> signalName signal
   Threw what -> what
+  where
+    unsentText u = case u of
+      NoSessionHeld Nothing -> "no session"
+      NoSessionHeld (Just o) -> "no session: " <> textOpening t o
+      SessionHadEnded e -> textEndedBefore t e
+    failedText f = case f of
+      FailedUnsent u -> unsentText u
+      FailedUnreplied e -> textNoReply t e
 
 -- | Where a capture stopped, and why.
-data Incomplete q v = Incomplete
+data Incomplete q v o e = Incomplete
   { -- | the request in flight, 'Nothing' between two
     incompleteRequest :: Maybe q,
-    incompleteCause :: Cause v
+    incompleteCause :: Cause v o e
   }
   deriving (Show, Eq)
 
--- | What a capture of requests @q@ kept, on sessions viewed as @v@.
-data Captured q v r = Captured
+-- | What a capture of requests @q@ kept, on sessions viewed as @v@, as
+-- 'Try' fails.
+data Captured q v o e r = Captured
   { -- | the session of the first request that went out, 'Nothing' where
     -- none did
     capturedSession :: Maybe v,
@@ -146,11 +215,11 @@ data Captured q v r = Captured
     -- | how many of them got no reply
     capturedUnreplied :: Int,
     -- | 'Nothing' where the capture got to its end
-    capturedIncomplete :: Maybe (Incomplete q v)
+    capturedIncomplete :: Maybe (Incomplete q v o e)
   }
 
 -- | The same capture, its requests as the function given makes them.
-requests :: (q -> q') -> Captured q v r -> Captured q' v r
+requests :: (q -> q') -> Captured q v o e r -> Captured q' v o e r
 requests f c = c {capturedIncomplete = (\i -> i {incompleteRequest = f <$> incompleteRequest i}) <$> capturedIncomplete c}
 
 data Stop = Stop
@@ -162,7 +231,7 @@ instance Exception Stop
 -- handed, which tries each as the trying given and returns its record where
 -- the controller replied. Whatever stops the body is caught, and what was
 -- captured is returned with it.
-capture :: (Eq v) => Tenacity -> WaitClock -> (q -> IO (Try v r)) -> ((q -> IO (Maybe r)) -> IO ()) -> IO (Captured q v r)
+capture :: (Eq v) => Tenacity -> WaitClock -> (q -> IO (Try v o e r)) -> ((q -> IO (Maybe r)) -> IO ()) -> IO (Captured q v o e r)
 capture t clock trying body = do
   records <- newIORef []
   unreplied <- newIORef 0
@@ -193,7 +262,7 @@ capture t clock trying body = do
           NotSent why ->
             readIORef first >>= \case
               Nothing -> stop (NeverSent why)
-              Just _ -> failed why (ask q)
+              Just _ -> failed (FailedUnsent why) (ask q)
           Replied v r -> do
             keep v r
             waitClock clock >>= writeIORef lastReply
@@ -201,7 +270,7 @@ capture t clock trying body = do
           NoReply v r why -> do
             keep v r
             modifyIORef' unreplied (+ 1)
-            failed why (pure Nothing)
+            failed (FailedUnreplied why) (pure Nothing)
   outcome <- try (body ask)
   incomplete <- case outcome of
     Right () -> pure Nothing
@@ -216,7 +285,7 @@ capture t clock trying body = do
     <*> readIORef unreplied
     <*> pure incomplete
   where
-    causeOf :: SomeException -> Cause v
+    causeOf :: SomeException -> Cause v o e
     causeOf e
       | Just i <- fromException e = Interrupted i
       | otherwise = Threw (displayException e)

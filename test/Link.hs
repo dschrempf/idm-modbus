@@ -16,8 +16,8 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
 import Data.Time (NominalDiffTime, diffUTCTime, getZonedTime, zonedTimeToUTC)
 import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..))
-import IDM.Navigator.Capture (sampleTry)
-import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Tenacity (..), capture, causeText, defaultTenacity)
+import IDM.Navigator.Capture (modbusTexts, sampleTry)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Tenacity (..), Texts (..), capture, causeText, defaultTenacity)
 import IDM.Navigator.Client (SessionView (..), sampleOf, sampleRegister)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
@@ -171,7 +171,7 @@ scanPastEnded = do
   pure
     ( "a scan through a link records a read that ended its connection, pauses, and reads the next on a new session",
       do
-        expect ((\i -> (registerAddress <$> incompleteRequest i, causeText show (incompleteCause i))) <$> capturedIncomplete scanned) Nothing
+        expect ((\i -> (registerAddress <$> incompleteRequest i, causeText modbusTexts {textView = show} (incompleteCause i))) <$> capturedIncomplete scanned) Nothing
         expect (map (registerAddress . sampleRegister) (capturedRecords scanned)) (map registerAddress regs)
         expect (capturedUnreplied scanned) 1
         expect (capturedSession scanned) (Just 10)

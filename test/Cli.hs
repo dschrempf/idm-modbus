@@ -13,7 +13,7 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
-import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), defaultTenacity)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Failed (..), Fatal (..), Incomplete (..), Tenacity (..), Texts (..), Unsent (..), defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, periodArg, tenacityArgs)
 import qualified IDM.Navigator.Cli.Drive as Drive
 import qualified IDM.Navigator.Cli.Dump as Dump
@@ -169,14 +169,14 @@ readArguments =
        in expect (map Dump.miss [absent, refused, ended, unsent, WidthDiffers (B.pack [0])]) [Dump.AbsentAddress, Dump.Refused, Dump.Failed, Dump.Failed, Dump.Failed]
     ),
     ( "a capture that reads once exits 0 where it got to its end, counting what got no reply, 1 where it stopped, and 128 and the signal on one",
-      let ended unreplied incomplete = captureEnding id id (Captured (Just "v") ([] :: [()]) unreplied incomplete)
+      let ended unreplied incomplete = captureEnding id (Texts id id id id) (Captured (Just "v") ([] :: [()]) unreplied incomplete)
           stoppedAt q c = Just (Incomplete q c)
        in do
             expect (ended 0 Nothing) ([], ExitSuccess)
             expect (ended 1 Nothing) (["1 request got no reply; the capture records each"], ExitSuccess)
             expect (ended 3 Nothing) (["3 requests got no reply; the capture records each"], ExitSuccess)
             expect
-              (ended 2 (stoppedAt (Just "q") (GaveUp 300 "no answer")))
+              (ended 2 (stoppedAt (Just "q") (GaveUp 300 (FailedUnreplied "no answer"))))
               ( [ "2 requests got no reply; the capture records each",
                   "the capture stopped at q: nothing replied for 300 s, the last failure: no answer; it holds what it read before"
                 ],
@@ -185,8 +185,8 @@ readArguments =
             expect
               (ended 0 (stoppedAt Nothing (SessionChanged "a" "b")))
               (["the capture stopped at no request: a session runs b, the capture began on a; it holds what it read before"], ExitFailure 1)
-            expect (snd (ended 0 (stoppedAt (Just "q") (Fatally "PIN refused")))) (ExitFailure 1)
-            expect (snd (ended 0 (stoppedAt (Just "q") (NeverSent "no session")))) (ExitFailure 1)
+            expect (snd (ended 0 (stoppedAt (Just "q") (Fatally (OpeningRefused "PIN refused"))))) (ExitFailure 1)
+            expect (snd (ended 0 (stoppedAt (Just "q") (NeverSent (NoSessionHeld Nothing))))) (ExitFailure 1)
             expect (snd (ended 0 (stoppedAt (Just "q") (Threw "boom")))) (ExitFailure 1)
             expect (snd (ended 0 (stoppedAt (Just "q") (Interrupted (Interruption sigTERM))))) (ExitFailure (128 + fromIntegral sigTERM))
             expect (snd (ended 0 (stoppedAt Nothing (Interrupted (Interruption sigINT))))) (ExitFailure (128 + fromIntegral sigINT))

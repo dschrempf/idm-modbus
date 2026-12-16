@@ -56,6 +56,7 @@ module IDM.Navigator.Capture.Walk
     -- * The capture
     webapiCapture,
     viewText,
+    webTexts,
   )
 where
 
@@ -73,11 +74,11 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (stamp)
-import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Try (..), causeText)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..), Try (..), Unsent (..), causeText, skipped)
 import IDM.Navigator.Capture.Web (failureText, software, unreadText, webSoftware)
 import IDM.Navigator.Software (webVersionText)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), SkipReason (..), askTimed)
+import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), askTimed)
 import IDM.Navigator.Web.Session (Ending, Failure (..), SessionView (..), Timed (..))
 
 -- | A request of the walk, with what came of it.
@@ -98,13 +99,13 @@ data EntryReply
         responseMessages :: [Value]
       }
   | -- | no reply: why
-    NoResponse String
+    NoResponse Failure
 
 -- | What a walk kept, on sessions viewed as @v@.
-type Walked v = Captured Query v Entry
+type Walked v = Captured Query v Failure Failure Entry
 
 -- | Ask a query once, and say what came of it.
-type Ask v = Query -> IO (Try v Entry)
+type Ask v = Query -> IO (Try v Failure Failure Entry)
 
 -- | Asking through a link: a query that went out is an 'Entry', replied or
 -- not; one the link found no session for is 'NotSent', unless the
@@ -115,21 +116,18 @@ linkAsking report link q = do
   r <- askTimed link q
   mapM_ report (replyBefore r)
   pure $ case replyResult r of
-    Left NoSession -> case [f | SessionNotOpened f@(NotAuthorized _) <- replyBefore r] of
-      refused : _ -> Fatal (failureText refused)
-      [] -> NotSent (noSession (replyBefore r))
-    Left (NotWritableOn _) -> Fatal "the link refused a read"
+    Left reason -> skipped refusesPin (replyBefore r) reason
     Right x ->
       let v = exchangeSession x
           entry = Entry q (sentLocal (exchangeSent x))
        in case exchangeResult x of
             Right t -> Replied v (entry (Responses (timedAnswered t) (timedMessages t)))
-            Left failure@(Unsent _) -> NotSent (failureText failure)
-            Left failure -> NoReply v (entry (NoResponse (failureText failure))) (failureText failure)
+            Left failure@(Unsent _) -> NotSent (SessionHadEnded failure)
+            Left failure -> NoReply v (entry (NoResponse failure)) failure
   where
-    noSession events = case [failureText why | SessionNotOpened why <- events] of
-      why : _ -> "no session: " <> why
-      [] -> "no session"
+    refusesPin f = case f of
+      NotAuthorized _ -> True
+      _ -> False
 
 -- | The payload of an entry's reply, as the walk reads it: 'Nothing' where
 -- none came, or a setting was 'Inaccessible'.
@@ -326,12 +324,23 @@ webapiCapture w =
           <> E.pair "captured" (stamp (entryCaptured e))
           <> case entryReply e of
             Responses at ms -> E.pair "answered" (stamp at) <> "responses" .= ms
-            NoResponse why -> "error" .= why <> "responses" .= ([] :: [Value])
+            NoResponse why -> "error" .= failureText why <> "responses" .= ([] :: [Value])
     incomplete i =
       E.pairs $
         "request" .= fmap queryJSON (incompleteRequest i)
-          <> "error" .= causeText viewText (incompleteCause i)
+          <> "error" .= causeText webTexts (incompleteCause i)
 
 -- | The software a session read, as a person reads it.
 viewText :: SessionView -> String
 viewText = either unreadText (T.unpack . webVersionText) . viewSoftware
+
+-- | How a walk's views and failures read: a failure, also one that was not
+-- sent, as 'failureText' says it.
+webTexts :: Texts SessionView Failure Failure
+webTexts =
+  Texts
+    { textView = viewText,
+      textOpening = failureText,
+      textEndedBefore = failureText,
+      textNoReply = failureText
+    }

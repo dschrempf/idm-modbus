@@ -314,7 +314,8 @@ scan or a widths probe, goes on past a failed request, and when it gives
 up. A failure is decided once: a session classifies it and never retries,
 a link opens a new session after one ended and never sends a request
 again, and the program's loop alone decides what follows, a capture as
-that module says. The redaction
+that module says, its failures the channel's types, which become text
+only where a capture's line or a person reads them. The redaction
 stays in `IDM.Navigator.Web`: the connection redacts every message as it
 arrives, so no session holds what names the machine.
 

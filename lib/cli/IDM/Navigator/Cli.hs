@@ -23,7 +23,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime)
-import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), causeText, defaultTenacity)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), Texts, causeText, defaultTenacity)
 import qualified IDM.Navigator.Client as Modbus
 import IDM.Navigator.Rounds (Period (..))
 import IDM.Navigator.Signals (interruptionExitCode)
@@ -105,12 +105,12 @@ tenacityUsage =
     seconds d = show (round d :: Int)
 
 -- | What a capture that reads once says on stderr once it is done, a line
--- each, given how a request and a session's view read, and the status it
--- exits with: 0 where it got to its end, also with requests that got no
--- reply, which it counts; the signal's where one stopped it; 1 where
--- anything else did.
-captureEnding :: (q -> String) -> (v -> String) -> Captured q v r -> ([String], ExitCode)
-captureEnding requestText viewText c = (counted <> stopped, code)
+-- each, given how a request and the channel's views and failures read, and
+-- the status it exits with: 0 where it got to its end, also with requests
+-- that got no reply, which it counts; the signal's where one stopped it; 1
+-- where anything else did.
+captureEnding :: (q -> String) -> Texts v o e -> Captured q v o e r -> ([String], ExitCode)
+captureEnding requestText texts c = (counted <> stopped, code)
   where
     n = capturedUnreplied c
     counted = [show n <> (if n == 1 then " request" else " requests") <> " got no reply; the capture records each" | n > 0]
@@ -120,7 +120,7 @@ captureEnding requestText viewText c = (counted <> stopped, code)
         ( [ "the capture stopped at "
               <> maybe "no request" requestText (incompleteRequest i)
               <> ": "
-              <> causeText viewText (incompleteCause i)
+              <> causeText texts (incompleteCause i)
               <> "; it holds what it read before"
           ],
           case incompleteCause i of

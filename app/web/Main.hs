@@ -384,7 +384,7 @@ walkCapture host pin hold tenacity body = do
     case lock of
       Nothing -> walking
       Just l -> withInstaller l link (holdEvent stderr) walking >>= either (die . notHeldText) pure
-  let (lines', code) = captureEnding (BL.unpack . encode . queryJSON) Walk.viewText walked
+  let (lines', code) = captureEnding (BL.unpack . encode . queryJSON) Walk.webTexts walked
   mapM_ complain lines'
   if code == ExitSuccess then pure () else exitWith code
 

@@ -25,7 +25,7 @@ import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Text as T
 import Data.Time (LocalTime (..), NominalDiffTime, ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
 import IDM.Modbus.TCP (Host (..), Port (..))
-import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Fatal (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
 import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
@@ -324,7 +324,7 @@ walkGoesOnPastNoReply = do
     ( "a walk through a web link records a request that got no reply, pauses, and asks the next on a new session of the same software",
       do
         expect (map Walk.entryQuery (capturedRecords walked)) [StatusOverview, HomeOverview, StatusOverview]
-        expect [why | Walk.Entry _ _ (Walk.NoResponse why) <- capturedRecords walked] ["no answer in time"]
+        expect [why | Walk.Entry _ _ (Walk.NoResponse why) <- capturedRecords walked] [Ended NoAnswer]
         expect (capturedUnreplied walked) 1
         expect (capturedSession walked) (Just 10)
         expect (capturedIncomplete walked) Nothing
@@ -361,7 +361,7 @@ walkStopsOnRefusedPin = do
     ( "a walk through a web link stops at once, asking nothing again, where the controller refuses the PIN",
       do
         expect (map Walk.entryQuery (capturedRecords walked)) []
-        expect (capturedIncomplete walked) (Just (Incomplete (Just StatusOverview) (Fatally "the PIN was refused")))
+        expect (capturedIncomplete walked) (Just (Incomplete (Just StatusOverview) (Fatally (OpeningRefused (NotAuthorized Nothing)))))
         expect pauses []
     )
 
