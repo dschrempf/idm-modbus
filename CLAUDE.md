@@ -12,12 +12,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal run idm-dump -- HOST --all   # sweep the whole parameter list
     cabal run idm-dump -- HOST 1090 1100   # read the named addresses once, as the same table
     cabal run idm-dump -- HOST --json > captures/navigator-10-scan-SOFTWARE-YYYY-MM-DD-HHMM.json
+    cabal run idm-dump -- HOST --give-up-after 600 --pause-after-failure 5 --json   # how a capture that reads once goes on past a failure; idm-web's --walk and --graphs too
     cabal run idm-dump -- HOST --watch 10 1066 1012 > captures/navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
     cabal run idm-dump -- HOST --widths 1534 1074 > captures/navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json
     tools/transcribe.py manual/812663-rev0.pdf --scan SCAN [--webapi WEBAPI --widths WIDTHS]
     tools/transcribe.py                # without the manual: its rows carried over from the TSVs
     IDM_PIN=... tools/capture-dump HOST [SETTING...]   # a dump capture, named for you; build output stays out of it; an installer-level setting needs --enter-installer first
-    IDM_PIN=... tools/webprobe.py HOST > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json
+    IDM_PIN=... cabal run idm-web -- HOST --walk --installer > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json   # --installer optional, and for --graphs too
+    IDM_PIN=... cabal run idm-web -- HOST --graphs --installer 102 --span 7200 86400:0:79200 > captures/navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   # no id: every graph
     IDM_PIN=... cabal run idm-web -- HOST --status      # user level, clock, notices
     IDM_PIN=... cabal run idm-web -- HOST --show 4768   # a setting, read for a person
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
@@ -31,8 +33,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal run idm-drive -- --steer "$XDG_RUNTIME_DIR/idm-drive.sock" 'surplus = 1.0, until = "stop"'   # replaces the current phase and the later ones
     tools/runtable.py DRIVE --web WEBWATCH   # a run lined up by time; --last for a status line; a watch and --writes for a run before idm-drive
     python3 tools/test_runtable.py     # runtable.py on tools/fixtures/, and on captures/ where it has write logs
-    python3 tools/test_transcribe.py   # transcribe.py's readers of a scan and a widths capture, on tools/fixtures/
-    python3 tools/test_webprobe.py     # webprobe.py's redaction, on the fixture the test suite redacts too, and a walk SIGTERM stops
+    python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 
@@ -42,10 +43,12 @@ new entry in its layer's group: `Modbus` the framing and a connection,
 `Register` the table, decoding, encoding and the targets, `Software` a version,
 `WriteCore` a write's decision, `Link` a link, `Rounds` rounds and their
 cadence, `Drive` the drive loop and a schedule's drive, `Schedule` a schedule's
-parser and step and the socket that steers it, `Capture` a line the executables print and the fixtures of
-`tools/`, `Cli` the executables' arguments and their output, `WebProtocol` the web protocol and
-a web session, `Web` a web link, a web round and the hold in IO, `Hold` the
-hold's decisions, `Signals` the signal handlers. A check against a fake reuses
+parser and step and the socket that steers it, `Capture` a line the
+executables print, the walk, how a capture that reads once goes on past a
+failure, and the fixtures of `tools/`, `Cli` the executables' arguments,
+how a capture's end reads and exits, and their output, `WebProtocol` the
+web protocol and a web session, `Web` a web link, a web round and the hold
+in IO, `Hold` the hold's decisions, `Signals` the signal handlers. A check against a fake reuses
 its layer's: `FakeController`'s controller in `State`, which rounds and drives
 read through a link, `WriteCore`'s for a write, `Link`'s for a link from several
 threads, `Web`'s web link and controller for a web link and the hold. `Support`
@@ -114,13 +117,13 @@ too, as is `community/`, clones of the projects the
 not code to run, and a document cites one by its upstream name, not by
 its path there.
 
-The web backend is a second channel. `tools/webprobe.py` and
-`IDM.Navigator.Web` send only its reads, `overview`, `detail` and `traverse`:
-`save` and `execute` stay out of them, but for the writes of
-`IDM.Navigator.Web.Level` and `IDM.Navigator.Web.Clock`. Note `web-backend-and-captures`: what its captures
-are evidence for, which `detail` requests the probe may send at installer
-level, and how the user level behaves; read it before changing either or
-reading a web capture as evidence.
+The web backend is a second channel. `IDM.Navigator.Web` sends only its
+reads, `overview`, `detail` and `traverse`: `save` and `execute` stay out of
+it, but for the writes of `IDM.Navigator.Web.Level` and
+`IDM.Navigator.Web.Clock`. Note `web-backend-and-captures`: what its captures
+are evidence for, which `detail` requests the walk of `idm-web --walk` may
+send at installer level, and how the user level behaves; read it before
+changing the walk or the web modules, or reading a web capture as evidence.
 
 The modules stack, each refusing to know the next one's business:
 
@@ -262,8 +265,9 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   reads: `withInstaller` enters it, renews it, which never leaves it, 55
   minutes from each entry or renewal and at once where it finds it open,
   enters again where it fell back, and reads on at customer level after
-  three tries that did not take, in a thread of its own
-  through the web link, and leaves it on every exit where it is the last
+  three tries that did not take, through the web link, its first round
+  before the action begins, so that the action begins at installer level,
+  and the later ones in a thread of its own, and leaves it on every exit where it is the last
   holder on the host. Its decisions have no IO and are
   `IDM.Navigator.Web.Installer.Core`, in the
   private sublibrary `internal` too, with the web backend's types they
@@ -282,7 +286,16 @@ field order and spacing `tools/` reads, and the test suite checks every
 line of `tools/fixtures/` against it. `IDM.Navigator.Capture` holds the
 lines of a watch, a scan and a widths probe, and the fields the drive log,
 `IDM.Navigator.Schedule.Log`, shares with them; `IDM.Navigator.Capture.Web`
-a webwatch's line of a request and of a change of level. The redaction
+a webwatch's line of a request and of a change of level;
+`IDM.Navigator.Capture.Walk` the walk of `idm-web --walk` and `--graphs`,
+which asks only through a web link, its decision of which items of the
+settings tree to ask, and the webapi capture it prints;
+`IDM.Navigator.Capture.Tenacity` how a capture that reads once, a walk, a
+scan or a widths probe, goes on past a failed request, and when it gives
+up. A failure is decided once: a session classifies it and never retries,
+a link opens a new session after one ended and never sends a request
+again, and the program's loop alone decides what follows, a capture as
+that module says. The redaction
 stays in `IDM.Navigator.Web`: the connection redacts every message as it
 arrives, so no session holds what names the machine.
 

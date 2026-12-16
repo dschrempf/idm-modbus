@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of how `tools/transcribe.py` reads a scan and a widths capture.
+"""Tests of how `tools/transcribe.py` reads a scan, a widths and a webapi capture.
 
     python3 tools/test_transcribe.py
 
@@ -10,6 +10,11 @@ value, a code, the redacted myiDM identifier, a refusal, a NaN and an error,
 on the software it records; the widths capture a value two registers wide,
 one one register wide, and the myiDM identifier, whose width a read that
 failed leaves unmeasured, on a software that was not read.
+
+`fixtures/webapi.json` is what `idm-web --walk` writes for a walk of a fake
+backend, which the test suite checks it is: the software's page, a settings
+tree of a menu, a closed menu, a control and a value, and in the menu the
+register page, the log, refused, and a value of the parameter list.
 """
 
 import json
@@ -51,6 +56,12 @@ class Scan(unittest.TestCase):
         with self.assertRaises(SystemExit):
             transcribe.modbus_entries(path, scan, other)
 
+    def test_incomplete(self):
+        path, scan = load("scan.json")
+        stopped = scan | {"incomplete": {"request": 1014, "error": "interrupted by SIGTERM"}}
+        with self.assertRaisesRegex(SystemExit, "stopped before its end"):
+            transcribe.modbus_entries(path, stopped, recorded(scan))
+
 
 class Widths(unittest.TestCase):
     def test_unread_software(self):
@@ -75,6 +86,39 @@ class Widths(unittest.TestCase):
         # where the others decide, a failed read does not hide the width
         self.assertEqual(transcribe.width(reads(one="error", two="ok", next="exception"), 10), 2)
         self.assertEqual(transcribe.width(reads(one="ok", two="error", next="ok"), 10), 1)
+
+
+class Webapi(unittest.TestCase):
+    software = {"series": 20, "major": 24, "minor": 2608, "patch": None}
+
+    def test_entries(self):
+        path, webapi = load("webapi.json")
+        frames = transcribe.webapi_entries(path, webapi, self.software)
+        self.assertEqual(transcribe.system_info_version(frames), webapi["software"])
+        self.assertEqual(
+            [d["id"] for d in transcribe.setting_details(frames)], ["4754", "20", "22", "13"]
+        )
+        self.assertIn("<td>1000</td>", transcribe.gltmon_page(frames))
+
+    def test_other_software(self):
+        path, webapi = load("webapi.json")
+        with self.assertRaises(SystemExit):
+            transcribe.webapi_entries(path, webapi, self.software | {"minor": 2609})
+
+    def test_incomplete(self):
+        path, webapi = load("webapi.json")
+        stopped = webapi | {"incomplete": {"request": {"command": "overview"}, "error": "interrupted by SIGTERM"}}
+        with self.assertRaisesRegex(SystemExit, "stopped before its end"):
+            transcribe.webapi_entries(path, stopped, self.software)
+
+    def test_settings(self):
+        path, webapi = load("webapi.json")
+        frames = webapi["entries"]
+        transcribe.check_settings(path, {"21": "N2_LOG_HISTORY", "13": "N2_LOGFREQ"}, frames)
+        with self.assertRaisesRegex(SystemExit, "does not reach 99"):
+            transcribe.check_settings(path, {"99": "N2_NOWHERE"}, frames)
+        with self.assertRaisesRegex(SystemExit, "names 13"):
+            transcribe.check_settings(path, {"13": "N2_OTHER"}, frames)
 
 
 if __name__ == "__main__":

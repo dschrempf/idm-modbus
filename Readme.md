@@ -82,6 +82,15 @@ each. Options:
 - `--widths ADDRESS...` measures how many registers the value at each address
   takes up.
 
+Every mode but `--watch` reads once, and goes on past a read that fails: one
+that got no reply is recorded and not sent again, one that found no
+connection is asked again, and after either it waits 10 s. It gives up once
+nothing has replied for 5 minutes, so that it outlasts a restart of the
+controller, and `--give-up-after SECONDS` and `--pause-after-failure SECONDS`,
+right after `HOST`, change the two. However it ends, Ctrl-C, SIGTERM and
+SIGHUP included, it prints what it read, and it exits with 0 where it got to
+its end, also with reads that got no reply, which it counts on stderr.
+
 `idm-web` talks to the controller's web backend, the websocket its web
 interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
 
@@ -97,7 +106,7 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   redacted. `--reason` also asks for the system overview each round, which
   holds the heat pump's mode and request reason; with it, the settings are
   optional. `--installer` holds the installer level for the watch: it enters
-  the level, renews it before the controller's sixty minutes are up by
+  the level before the first request, renews it before the controller's sixty minutes are up by
   sending the code again, which never leaves it, and leaves it when the
   watch ends, also on Ctrl-C, SIGTERM or SIGHUP. An installer level it finds
   open, whoever entered it, it renews at once. Since a leave ends the level
@@ -106,6 +115,18 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   of level is a line of its own. It reads the level
   every 30 s whatever the period of the watch, so the period may be as long
   as you like. The two flags may come in either order.
+- `--walk [--installer]` records what the web backend answers, using reads
+  only: every page of the web interface, every graph over the last 30 hours
+  and the last eight days, and the settings tree, whose controls, the relay
+  test or a reboot, it leaves unasked. It prints one JSON object, an entry
+  per request on a line of its own. It goes on past a request that fails,
+  and takes the same flags, as `idm-dump` does, and stops where a new
+  session runs other software than its first; however it ends, it is
+  printed, with where it stopped.
+  `--graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]...` records the graphs given, or all of them, over the
+  spans given, in seconds back from now. With `--installer`, either holds
+  the installer level as `--watch --installer` does, so that the pages and
+  graph channels of that level answer.
 - `--enter-installer` switches to the installer level, using the
   code derived from the controller's clock. `--leave-installer` switches back,
   from installer level only, and refuses while a holder on this host holds
@@ -156,8 +177,6 @@ controller did:
   in a file and a change alike. It took the place of
   `tools/drivepv.py`, which wrote such a schedule through `idm-write` beside
   `idm-dump --watch`.
-- `tools/webprobe.py` records what the web backend answers. It only sends
-  read requests.
 - `tools/runtable.py` lines up what was written with what the controller
   did, from the output of `idm-drive`, or from a watch and the write log of
   `tools/drivepv.py` for the runs before it.
@@ -187,7 +206,6 @@ port 502 with unit id 1, `navigatorPort` and `navigatorUnit`.
 | `captures/`                                   | raw answers from a real machine, apart from what the parameter list already says; not in git; `captures/README.md` explains the files              |
 | `tools/transcribe.py`                         | regenerates both TSVs and the targets module from the manual's PDF, or without it from the TSVs it replaces                                        |
 | `tools/capture-dump`                          | captures a dump, `idm-dump` and the sensors over the web, under the name `captures/README.md` gives                                                |
-| `tools/webprobe.py`                           | records the web backend's answers, using reads only                                                                                                |
 | `schedules/`, `tools/runtable.py`             | the schedules `idm-drive` runs, and lining a run up with what the controller did                                                                   |
 | `lib/core/IDM/Modbus/TCP/Internal.hs`         | Modbus framing; `lib/core/IDM/Modbus/TCP.hs` is the part a consumer can use, which can neither connect nor write                                   |
 | `lib/core/IDM/Navigator/Register.hs`          | the types that describe a register, and decoding                                                                                                   |

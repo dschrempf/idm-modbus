@@ -46,6 +46,7 @@ module IDM.Navigator.Web
     -- * Queries
     GraphId (..),
     Span (..),
+    StatisticType (..),
     Query (..),
     queryJSON,
     answerKey,
@@ -72,6 +73,8 @@ module IDM.Navigator.Web
     OperationMode (..),
     Reason (..),
     Circuit (..),
+    circuitLetter,
+    circuitOfLetter,
     operation,
     reasonBits,
     reasonKey,
@@ -94,7 +97,7 @@ where
 
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
-import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
+import Data.Aeson (FromJSON, Value (..), object, (.:), (.:?), (.=))
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
 import Data.Aeson.Types (Parser, parseMaybe, withObject)
@@ -171,16 +174,25 @@ newtype GraphId = GraphId Int
   deriving (Show, Eq)
 
 -- | How much of a graph's history to ask for: @fromSecs@ reaches back from now,
--- and a step of 0 lets the controller choose the resolution.
+-- @toSecs@, where given, ends the span as far back from now, and a step of 0
+-- lets the controller choose the resolution. The web interface's own tabs
+-- give no @toSecs@, which ends the span now.
 data Span = Span
   { spanFromSeconds :: Int,
-    spanStepSeconds :: Int
+    spanStepSeconds :: Int,
+    spanToSeconds :: Maybe Int
   }
+  deriving (Show, Eq)
+
+-- | A statistic, by the @type@ @statistic@\/@overview@ gives it: 6 the heat
+-- quantities, 0 the runtimes, 3 the energy management.
+newtype StatisticType = StatisticType Int
   deriving (Show, Eq)
 
 -- | Every request this library can send on its own. The write commands,
 -- @save@ and @execute@, have no constructor, and neither have the two reads
--- that open the relay test and ask for user level 4.
+-- that open the relay test and ask for user level 4. The pages are those of
+-- the web interface, each asked as the interface asks it.
 data Query
   = StatusOverview
   | NotificationOverview
@@ -196,6 +208,20 @@ data Query
   | -- | the system page: the heat pump, the buffer, the hot water, the
     -- circuits, the energy flow
     SystemOverview
+  | -- | a heating circuit's page, by the letter the system page lists it by
+    HeatingCircuitDetail Circuit
+  | HomeOverview
+  | HomeDetail
+  | -- | the fresh water station's page
+    FreshwaterDetail
+  | -- | the heat pump's performance page
+    PerformanceDetail
+  | EnergyFlowOverview
+  | -- | the statistics there are, each by its type
+    StatisticOverview
+  | -- | a statistic, every period at once, the cumulative @total@ among them
+    StatisticDetail StatisticType
+  | WeatherDetail
   deriving (Show, Eq)
 
 queryJSON :: Query -> Value
@@ -206,9 +232,20 @@ queryJSON q = case q of
   SettingDetail i -> request "setting" Detail (onSetting i)
   GraphOverview -> request "graph" Overview []
   GraphTraverse -> request "graph" Traverse []
-  GraphDetail (GraphId g) (Span from step) ->
-    request "graph" Detail ["id" .= g, "fromSecs" .= from, "stepSecs" .= step]
+  GraphDetail (GraphId g) (Span from step to) ->
+    request "graph" Detail (["id" .= g, "fromSecs" .= from, "stepSecs" .= step] <> maybe [] (\t -> ["toSecs" .= t]) to)
   SystemOverview -> request "system" Overview []
+  HeatingCircuitDetail c -> request "system.heatingcircuit" Detail ["hcId" .= circuitLetter c]
+  HomeOverview -> request "home" Overview []
+  HomeDetail -> request "home" Detail []
+  FreshwaterDetail -> request "system.freshwater" Detail []
+  PerformanceDetail -> request "system.heatpump.performance" Detail []
+  EnergyFlowOverview -> request "energyflow" Overview []
+  StatisticOverview -> request "statistic" Overview []
+  -- period 0 answers with every period at once
+  StatisticDetail (StatisticType t) ->
+    request "statistic" Detail ["statisticType" .= t, "periodType" .= (0 :: Int), "statisticSubType" .= Null]
+  WeatherDetail -> request "weather" Detail []
   where
     onSetting (SettingId i) = ["settingId" .= i]
 
@@ -219,8 +256,8 @@ data Command
   | Detail
   | Traverse
 
--- | A request to a controller, the last dotted segment of its name, with a
--- command and its data. The only way this module builds one.
+-- | A request to a controller, by its dotted name, with a command and its
+-- data. The only way this module builds one.
 request :: Text -> Command -> [(K.Key, Value)] -> Value
 request controller command d =
   object $
@@ -233,7 +270,8 @@ request controller command d =
       Detail -> "detail"
       Traverse -> "traverse"
 
--- | The key the answer to a query arrives under.
+-- | The key the answer to a query arrives under: the controller's last dotted
+-- segment, followed by the command, capitalized, unless it is @overview@.
 answerKey :: Query -> K.Key
 answerKey q = case q of
   StatusOverview -> "status"
@@ -244,6 +282,15 @@ answerKey q = case q of
   GraphTraverse -> "graphTraverse"
   GraphDetail _ _ -> "graphDetail"
   SystemOverview -> "system"
+  HeatingCircuitDetail _ -> "heatingcircuitDetail"
+  HomeOverview -> "home"
+  HomeDetail -> "homeDetail"
+  FreshwaterDetail -> "freshwaterDetail"
+  PerformanceDetail -> "performanceDetail"
+  EnergyFlowOverview -> "energyflow"
+  StatisticOverview -> "statistic"
+  StatisticDetail _ -> "statisticDetail"
+  WeatherDetail -> "weatherDetail"
 
 -- | What a message says to the query it answers.
 data Response
@@ -285,21 +332,33 @@ naming q = case q of
   GraphTraverse -> Nothing
   GraphDetail g s -> Just (namesGraph g s)
   SystemOverview -> Nothing
+  -- a circuit's page and a statistic name themselves
+  HeatingCircuitDetail c -> Just (names "heatingcircuitDetail" "id" (circuitLetter c))
+  HomeOverview -> Nothing
+  HomeDetail -> Nothing
+  FreshwaterDetail -> Nothing
+  PerformanceDetail -> Nothing
+  EnergyFlowOverview -> Nothing
+  StatisticOverview -> Nothing
+  StatisticDetail (StatisticType t) -> Just (names "statisticDetail" "type" t)
+  WeatherDetail -> Nothing
   where
+    names :: (Eq a, FromJSON a) => String -> K.Key -> a -> Value -> Bool
+    names what key x = holds $ withObject what $ \o -> (== x) <$> o .: key
     namesSetting (SettingId i) = holds $ withObject "setting" $ \o -> (== i) <$> o .: "id"
     -- the answer names its graph only by the name @graphs@ gives the id, and
     -- its span by the instants it reaches from and to. @graphs@ may give the
     -- name no id, as for graph 2 at customer level, or several: an answer
     -- whose name it lacks is taken on its span alone, as a session has one
     -- query in flight.
-    namesGraph (GraphId g) (Span from step) = holds $ withObject "graphDetail" $ \o -> do
+    namesGraph (GraphId g) (Span from step to) = holds $ withObject "graphDetail" $ \o -> do
       name <- o .: "name"
       graphs <- o .: "graphs" >>= mapM (withObject "graph" $ \x -> (,) <$> x .: "name" <*> x .: "id")
       navigation <- o .: "navigation"
       reached <- (-) <$> navigation .: "to" <*> navigation .: "from"
       stepped <- navigation .: "step"
       let ids = [i | (n, i) <- graphs, n == (name :: Text)]
-      pure ((null ids || g `elem` ids) && reached == from && stepped == step)
+      pure ((null ids || g `elem` ids) && reached == from - fromMaybe 0 to && stepped == step)
     holds p = fromMaybe False . parseMaybe p
 
 -- | The level the controller sends as the number given.
@@ -439,6 +498,14 @@ data Reason
 data Circuit = CircuitA | CircuitB | CircuitC | CircuitD | CircuitE | CircuitF | CircuitG
   deriving (Show, Eq, Ord, Enum, Bounded)
 
+-- | The letter the controller gives the circuit.
+circuitLetter :: Circuit -> Text
+circuitLetter c = T.singleton (toEnum (fromEnum 'A' + fromEnum c))
+
+-- | The circuit of the letter, the inverse of 'circuitLetter'.
+circuitOfLetter :: Text -> Maybe Circuit
+circuitOfLetter t = find ((== t) . circuitLetter) [minBound .. maxBound]
+
 -- | The bits the web interface names in a mode, by their value.
 reasonBits :: OperationMode -> [(Int, Reason)]
 reasonBits m = case m of
@@ -478,7 +545,7 @@ reasonKey r = case r of
   SystemCooling -> Just "RD_REQ_ISC"
   PV -> Just "RD_REQ_PV"
   FrostProtection -> Just "RD_REQ_FROST_PROT"
-  CircuitRequest c -> Just ("RD_REQ_HK_" <> T.singleton (toEnum (fromEnum 'A' + fromEnum c)))
+  CircuitRequest c -> Just ("RD_REQ_HK_" <> circuitLetter c)
   SystemOff -> Just "RD_REQ_SYS_OFF"
   ION -> Just "RD_REQ_ION"
   HeatingBooster -> Just "RD_REQ_HEATING_BOOSTER"
@@ -632,8 +699,7 @@ decodeEntities t = case T.breakOn "&" t of
       guard (n <= (0x10FFFF :: Integer))
       pure (T.singleton (chr (fromInteger n)), more')
 
--- | Strip a response of what identifies the machine, as @tools\/webprobe.py@
--- does: the code that opens the controller and the mainboard's serial number,
+-- | Strip a response of what identifies the machine: the code that opens the controller and the mainboard's serial number,
 -- the myIDM identifier and the MAC address, in keys and values alike, and the
 -- session identifier the controller stamps on every message, at any depth. The
 -- marker stays, so a reader can tell a removal from an absence, and a redacted

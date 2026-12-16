@@ -5,24 +5,27 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
+import Control.Concurrent (myThreadId)
+import Control.Exception (handle)
 import Data.Aeson.Encoding (Encoding, encodingToLazyByteString)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (WidthRead (..), endingText, namesMachine, openFailureText, scanCapture, watchLine, widthsCapture)
-import IDM.Navigator.Cli (Unparsed (..), warn)
-import IDM.Navigator.Cli.Dump (Completeness (..), Miss (..), Mode (..), Scope (..), completeness, dumpArguments, miss)
+import IDM.Navigator.Capture (WidthRequest (..), endingText, modbusViewText, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, widthTry, widthsCapture)
+import IDM.Navigator.Capture.Tenacity (Captured (..), capture, waitClockIO)
+import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
+import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
 import IDM.Navigator.Client
-import IDM.Navigator.Duration (delayFor)
-import IDM.Navigator.Link (LinkEventOn (..), withLink)
+import IDM.Navigator.Link (LinkEvent, LinkEventOn (..), LinkReply, Reply (..), readAt, readRawAt, withLink)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period, RoundEventOn (..), need, rounds)
+import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web (redacted)
 import System.Environment (getArgs, getProgName)
-import System.Exit (exitFailure)
+import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
 
@@ -32,16 +35,16 @@ main = do
   mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
   case dumpArguments args of
-    Right (Host host, mode) -> run host mode
+    Right (Host host, mode) -> handle (exitWith . interruptionExitCode) (run host mode)
     Left Usage -> usage
     Left (Invalid e) -> hPutStrLn stderr e >> exitFailure
 
 usage :: IO ()
 usage = do
   name <- getProgName
-  hPutStrLn stderr $ "usage: " <> name <> " HOST [--all | --json | ADDRESS...]"
+  hPutStrLn stderr $ "usage: " <> name <> " HOST [TENACITY] [--all | --json | ADDRESS...]"
   hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS ADDRESS..."
-  hPutStrLn stderr $ "       " <> name <> " HOST --widths ADDRESS..."
+  hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --widths ADDRESS..."
   hPutStrLn stderr ""
   hPutStrLn stderr "  Reads every register the reference machine answered for."
   hPutStrLn stderr "  --all sweeps the whole parameter list instead, including"
@@ -65,20 +68,18 @@ usage = do
   hPutStrLn stderr "  Each connection first reads the controller's software, which"
   hPutStrLn stderr "  every capture records. Where it is not the software the table"
   hPutStrLn stderr "  describes, a warning on stderr names both."
-  hPutStrLn stderr "  Where a read got no answer, or one that does not read as asked,"
-  hPutStrLn stderr "  every mode but --watch prints all the same, then names on stderr"
-  hPutStrLn stderr "  how many reads failed and exits with 1: it does not connect again,"
-  hPutStrLn stderr "  so a read that ends the connection fails every read after it. An"
-  hPutStrLn stderr "  exception the controller answers with is an answer, not a failure."
+  hPutStrLn stderr "  Every mode but --watch is a capture that reads once. An exception"
+  hPutStrLn stderr "  the controller answers with is a reply, not a failure."
+  mapM_ (hPutStrLn stderr) tenacityUsage
   exitFailure
 
 run :: String -> Mode -> IO ()
 run host mode = case mode of
-  Report scope -> connected $ \s -> do
-    warn (sessionView s)
-    samples <- readMany s (registers scope)
-    mapM_ (putStrLn . render) samples
-    let readings = [answerReading a | sample <- samples, Right a <- [sampleResult sample]]
+  Report scope tenacity -> do
+    c <- sweep tenacity (\link r -> readAt link r >>= reported sampleTry) (filter (isReadable . registerAccess) (registers scope))
+    mapM_ (putStrLn . render) (capturedRecords c)
+    let samples = capturedRecords c
+        readings = [answerReading a | sample <- samples, Right a <- [sampleResult sample]]
         failures = [f | sample <- samples, Left f <- [sampleResult sample]]
         count m = length (filter ((== m) . miss) failures)
     printf
@@ -89,34 +90,42 @@ run host mode = case mode of
       (count AbsentAddress)
       (count Refused)
       (count Failed)
-    pure failures
-  Capture -> connected $ \s -> do
-    warn (sessionView s)
-    samples <- probe s Table.navigator10
-    putCapture (scanCapture (sessionSoftware s) samples)
-    pure [f | sample <- samples, Left f <- [sampleResult sample]]
-  Watch period regs -> watch (open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit) period regs
-  Widths addrs -> connected $ \s -> do
-    warn (sessionView s)
-    answers <- concat <$> mapM (widths s) addrs
-    putCapture (widthsCapture (sessionSoftware s) answers)
-    pure [ReadFailed e | Left e <- map widthResult answers]
+    finish (\r -> show (addressNumber (registerAddress r))) c
+  Capture tenacity -> do
+    c <- sweep tenacity (\link r -> readAt link r >>= reported sampleTry) Table.navigator10
+    putCapture (scanCapture c)
+    finish (\r -> show (addressNumber (registerAddress r))) c
+  Watch period regs -> watch opening period regs
+  Widths addrs tenacity -> do
+    c <- sweep tenacity (\link w -> readRawAt link (widthRequestAddress w) (widthRequestQuantity w) >>= reported (widthTry w)) (concatMap widths addrs)
+    putCapture (widthsCapture c)
+    finish (\(WidthRequest a q) -> show (addressNumber a) <> " for " <> show (quantityCount q)) c
   where
-    connected action =
-      withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit action
-        >>= either (\why -> hPutStrLn stderr (openFailureText why) >> exitFailure) finish
+    opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
     registers Fitted = Table.presentOnReference
     registers Documented = Table.readable
     registers (Named regs) = regs
+    addressNumber (Address n) = n
+    -- every request in turn through a link, until SIGINT, SIGTERM or
+    -- SIGHUP, which stop the capture; from then on they are ignored, so
+    -- that nothing cuts the output short
+    sweep tenacity trying qs = withLink opening $ \link -> do
+      myThreadId >>= interruptOnSignals (const (pure ()))
+      c <- capture tenacity waitClockIO (trying link) (\ask -> mapM_ ask qs)
+      ignoreSignals
+      pure c
 
--- | Exit with 1 where a read failed, once all is printed: the session is not
--- opened again, so the output is partial.
-finish :: [ReadFailure] -> IO ()
-finish failures = case completeness failures of
-  Complete -> pure ()
-  Incomplete n -> do
-    hPutStrLn stderr (show n <> (if n == 1 then " read" else " reads") <> " failed; the output is partial")
-    exitFailure
+-- | Report what the link did with its session, then say what the reply
+-- came to.
+reported :: (LinkReply SessionView a -> b) -> LinkReply SessionView a -> IO b
+reported f reply = f reply <$ mapM_ linkEvent (replyBefore reply)
+
+-- | Say on stderr what the capture came to, and exit as 'captureEnding' says.
+finish :: (q -> String) -> Captured q SessionView r -> IO ()
+finish requestText c = do
+  let (lines', code) = captureEnding requestText modbusViewText c
+  mapM_ (hPutStrLn stderr) lines'
+  if code == ExitSuccess then pure () else exitWith code
 
 render :: Sample -> String
 render s =
@@ -155,13 +164,8 @@ putCapture = BL.putStrLn . encodingToLazyByteString
 -- asked for two, while the address inside it refuses on its own. A register
 -- followed by another answers for two as well, which is why the address after
 -- it is read too.
-widths :: Session -> Address -> IO [WidthRead]
-widths s a@(Address n) =
-  mapM
-    (\(at, q) -> WidthRead at q <$> readAddress s at q <* pause)
-    [(a, singleRegister), (a, registerPair), (Address (n + 1), singleRegister)]
-  where
-    pause = delayFor (pollInterval defaultPoll)
+widths :: Address -> [WidthRequest]
+widths a@(Address n) = [WidthRequest a singleRegister, WidthRequest a registerPair, WidthRequest (Address (n + 1)) singleRegister]
 
 -- | Read the same registers round after round, a line per read, until
 -- interrupted. Every round reads the alarm codes first
@@ -180,11 +184,16 @@ watch opening period regs = do
   where
     report e = case e of
       ReadDone a -> putCapture (watchLine a)
-      LinkDid (SessionOpened v) -> warn v
-      LinkDid (SessionNotOpened why) -> hPutStrLn stderr (openFailureText why)
-      LinkDid (SessionOpeningThrew what) -> hPutStrLn stderr what
-      LinkDid (SessionDropped why) -> hPutStrLn stderr (endingText why)
-      LinkDid (SessionRetired _ _) -> pure ()
+      LinkDid l -> linkEvent l
+
+-- | What the link did with its session, on stderr.
+linkEvent :: LinkEvent -> IO ()
+linkEvent l = case l of
+  SessionOpened v -> warn v
+  SessionNotOpened why -> hPutStrLn stderr (openFailureText why)
+  SessionOpeningThrew what -> hPutStrLn stderr what
+  SessionDropped why -> hPutStrLn stderr (endingText why)
+  SessionRetired _ _ -> pure ()
 
 failureText :: ReadFailure -> String
 failureText f = case f of

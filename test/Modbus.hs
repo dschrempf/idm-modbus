@@ -10,7 +10,7 @@ import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, 
 import Control.Exception (IOException, SomeException, bracket, fromException, try)
 import Control.Monad (void, when)
 import qualified Data.ByteString as B
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Quantity, Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Client (Poll (..), Unread (..), defaultPoll)
 import qualified IDM.Navigator.Client as Client

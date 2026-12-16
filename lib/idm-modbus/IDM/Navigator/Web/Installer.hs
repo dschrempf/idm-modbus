@@ -21,7 +21,8 @@
 -- leaves the level on exit only where it can take the lock exclusive
 -- (@doc/verification/2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it.md@).
 --
--- The hold reads the level in a thread of its own, every
+-- The hold reads the level and acts on it once before the action, and then
+-- in a thread of its own, every
 -- 'holdPeriod' and when a renewal or a try is due, through the
 -- program's web link, which other parts share, and acts through the link's
 -- writes of the level. What it decides has no IO and is private to the
@@ -219,11 +220,13 @@ withInstaller lock link = withInstallerOn (holdRequestsOn (fileLock lock) (isRig
 -- minutes began. At any other level, or on other software than the table
 -- describes, the action does not run, and 'NotHeld' says why.
 --
--- Then the action runs in the calling thread, so that an exception thrown
--- to that thread, a signal's, interrupts it, and the hold in a thread of its
--- own. A hold that throws interrupts the action with its exception, wrapped
--- in 'Async.ExceptionInLinkedThread'. A hold that gave up ends, and the
--- action reads on.
+-- The first round runs in the calling thread before the action, so that the
+-- action begins at installer level, or after a first try that did not take.
+-- Then the action runs in the calling thread, so that an exception thrown to
+-- that thread, a signal's, interrupts it, and the later rounds in a thread
+-- of their own. A hold that throws interrupts the action with its
+-- exception, wrapped in 'Async.ExceptionInLinkedThread'. A hold that gave up
+-- ends, and the action reads on.
 --
 -- On exit, the action's return or an exception, the hold's thread is ended
 -- first. Then the hold lets the shared lock go and tries it exclusive without
@@ -250,10 +253,11 @@ withInstallerOn rq report action = mask $ \restore -> do
     Left why -> Left why <$ unshare
     Right () -> do
       pending <- newIORef NonePending
-      r <-
-        try . restore $
-          Async.withAsync (holdLoop rq report pending (Holding (Tries 0) Unknown Unbarred)) $ \h ->
-            Async.link h >> action
+      r <- try . restore $ do
+        first <- holdClock rq >>= roundDue rq report pending (Holding (Tries 0) Unknown Unbarred)
+        case first of
+          Nothing -> action
+          Just next -> Async.withAsync (holdLoop rq report pending next) $ \h -> Async.link h >> action
       exitHold rq report pending unshare
       either (throwIO :: SomeException -> IO b) (pure . Right) r
 
@@ -305,18 +309,19 @@ lastFailure reply = case reverse [why | SessionNotOpened why <- replyBefore repl
   why : _ -> Just why
   [] -> Nothing
 
--- | The hold's rounds, the first at once, until it gives up.
-holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> Holding NominalDiffTime -> IO ()
-holdLoop rq report pending h0 = holdClock rq >>= go h0
-  where
-    go h due = do
-      now <- holdClock rq
-      holdSleep rq (max 0 (due - now))
-      holdRound rq report pending h >>= \case
-        Nothing -> pure ()
-        Just h' -> do
-          after <- holdClock rq
-          go h' (max after (nextDue due (due + holdPeriod) h'))
+-- | The hold's rounds after the first, each due when the one before says,
+-- until it gives up.
+holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> (Holding NominalDiffTime, NominalDiffTime) -> IO ()
+holdLoop rq report pending (h, due) = roundDue rq report pending h due >>= mapM_ (holdLoop rq report pending)
+
+-- | A round once the instant on the monotonic clock given has come: where
+-- the hold stands after it, and when the next round is due; 'Nothing' once
+-- the hold has given up.
+roundDue :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> Holding NominalDiffTime -> NominalDiffTime -> IO (Maybe (Holding NominalDiffTime, NominalDiffTime))
+roundDue rq report pending h due = do
+  now <- holdClock rq
+  holdSleep rq (max 0 (due - now))
+  holdRound rq report pending h >>= traverse (\h' -> (\after -> (h', max after (nextDue due (due + holdPeriod) h'))) <$> holdClock rq)
 
 -- | Read the level and act on it, where the hold stands at instants on the
 -- monotonic clock, and keep for the leave on exit whether a code may still

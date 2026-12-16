@@ -24,6 +24,8 @@ import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Text as T
 import Data.Time (LocalTime (..), NominalDiffTime, ZonedTime, defaultTimeLocale, fromGregorian, getZonedTime, midnight, parseTimeOrError)
 import IDM.Modbus.TCP (Host (..), Port (..))
+import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
+import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
@@ -38,7 +40,7 @@ import qualified IDM.Navigator.Web.Session as Session
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS
-import Support (json)
+import Support (fakeWaitClock, json)
 import System.Timeout (timeout)
 
 -- | What a fake web backend has seen, its sessions numbered from 1 in the
@@ -99,9 +101,13 @@ fakeRequests f answer writes =
             pacingSleep = delayFor,
             wallClock = getZonedTime
           },
-      WL.askOn = \s q -> asking f (answer s q),
+      WL.askOn = \s q -> asking f (answer s q) >>= traverse stamped,
       WL.writesOn = writes
     }
+
+-- | Messages, stamped as a session stamps them.
+stamped :: [A.Value] -> IO (Session.Timed ZonedTime)
+stamped ms = (\t -> Session.Timed t ms t) <$> getZonedTime
 
 -- | A status answer at the level given.
 statusMessage :: UserLevel -> A.Value
@@ -146,6 +152,7 @@ webLinkChecks = do
           beginningAtInstaller,
           refusedAtOtherSoftware,
           cancelledInRequest,
+          enteredBeforeAction,
           failedBeforeTheSave,
           pastDueBarred,
           pastDueUnread,
@@ -154,7 +161,10 @@ webLinkChecks = do
           holdDies,
           twoHolders,
           waitingForLeave,
-          lastOfTwo
+          lastOfTwo,
+          walkGoesOnPastNoReply,
+          walkStopsOnOtherSoftware,
+          walkStopsOnRefusedPin
         ]
   backend <- backendChecks
   pure $
@@ -291,6 +301,65 @@ reopened = do
         expect (replyBefore first) [SessionOpened 10]
         expect (replyBefore second) [SessionOpened 20]
         expect (answeredOn second) (Just 20)
+    )
+
+-- | A walk through a link records a request that got no reply and asks
+-- the next, which the link sends on a new session, of the same software.
+walkGoesOnPastNoReply :: IO Check
+walkGoesOnPastNoReply = do
+  f <- newFake 2
+  let answer s q
+        | s == 1, q == HomeOverview = Left (Ended NoAnswer) <$ endSession f s NoAnswer
+        | otherwise = answeringAfter 0 s q
+      rq = fakeRequests f answer (const Nothing)
+  link <- WL.newLink rq {WL.linkSessions = (WL.linkSessions rq) {viewOf = const (10 :: Int)}}
+  (clock, slept) <- fakeWaitClock
+  walked <- capture defaultTenacity clock (Walk.linkAsking (const (pure ())) link) (\walkAsk -> mapM_ walkAsk [StatusOverview, HomeOverview, StatusOverview])
+  pauses <- slept
+  opened <- readIORef (fakeOpened f)
+  pure
+    ( "a walk through a web link records a request that got no reply, pauses, and asks the next on a new session of the same software",
+      do
+        expect (map Walk.entryQuery (capturedRecords walked)) [StatusOverview, HomeOverview, StatusOverview]
+        expect [why | Walk.Entry _ _ (Walk.NoResponse why) <- capturedRecords walked] ["no answer in time"]
+        expect (capturedUnreplied walked) 1
+        expect (capturedSession walked) (Just 10)
+        expect (capturedIncomplete walked) Nothing
+        expect pauses [pauseAfterFailure defaultTenacity]
+        expect opened 2
+    )
+
+-- | A walk stops where a session runs other software than its first.
+walkStopsOnOtherSoftware :: IO Check
+walkStopsOnOtherSoftware = do
+  f <- newFake 2
+  let answer s q
+        | s == 1, q == HomeOverview = Left (Ended NoAnswer) <$ endSession f s NoAnswer
+        | otherwise = answeringAfter 0 s q
+  link <- WL.newLink (fakeRequests f answer (const Nothing))
+  (clock, _) <- fakeWaitClock
+  walked <- capture defaultTenacity clock (Walk.linkAsking (const (pure ())) link) (\walkAsk -> mapM_ walkAsk [StatusOverview, HomeOverview, HomeDetail])
+  pure
+    ( "a walk through a web link stops where a new session runs other software than its first, and keeps what it walked on the first",
+      do
+        expect (map Walk.entryQuery (capturedRecords walked)) [StatusOverview, HomeOverview]
+        expect (capturedIncomplete walked) (Just (Incomplete (Just HomeDetail) (SessionChanged 10 20)))
+    )
+
+-- | A walk stops at once where the controller refuses the PIN.
+walkStopsOnRefusedPin :: IO Check
+walkStopsOnRefusedPin = do
+  f <- newFake 0
+  link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing))
+  (clock, slept) <- fakeWaitClock
+  walked <- capture defaultTenacity clock (Walk.linkAsking (const (pure ())) link) (\walkAsk -> mapM_ walkAsk [StatusOverview, HomeOverview])
+  pauses <- slept
+  pure
+    ( "a walk through a web link stops at once, asking nothing again, where the controller refuses the PIN",
+      do
+        expect (map Walk.entryQuery (capturedRecords walked)) []
+        expect (capturedIncomplete walked) (Just (Incomplete (Just StatusOverview) (Fatally "the PIN was refused")))
+        expect pauses []
     )
 
 -- | No level write on a session the table does not describe, and nothing
@@ -679,20 +748,33 @@ cancelledInRequest :: IO Check
 cancelledInRequest = do
   c <- newController Customer True
   started <- newEmptyMVar
-  let rq = controllerRequests c
-      entering = do
+  tries <- newIORef (0 :: Int)
+  let entering = do
         logged c "enter"
-        putMVar started ()
-        threadDelay 10000000 `onException` logged c "interrupted"
-        holdEnter rq
-  r <- withInstallerOn rq {holdEnter = entering} (reportTo c) (takeMVar started)
+        n <- atomicModifyIORef' tries (\k -> (k + 1, k + 1))
+        -- the first round's, before the action, does not take; the thread's
+        -- is cut short
+        if n == 1
+          then pure (onSession (Right (EntrySent (LevelSent Customer (Right Customer) (Right [])))))
+          else do
+            putMVar started ()
+            threadDelay 10000000 `onException` logged c "interrupted"
+            holdEnter (controllerRequests c)
+  r <- withInstallerOn (controllerRequests c) {holdEnter = entering} (reportTo c) (takeMVar started)
   asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   pure
     ( "the hold's thread, cut short in an entry, ends before the leave on exit, which reads customer level again",
       do
         expect r (Right ())
-        expect asked ["enter", "interrupted", "leave", "leave"]
+        expect asked ["enter", "enter", "interrupted", "leave", "leave"]
     )
+
+-- | The first round enters the level before the action begins.
+enteredBeforeAction :: IO Check
+enteredBeforeAction = do
+  c <- newController Customer True
+  r <- withInstallerOn (controllerRequests c) (reportTo c) (readIORef (ctlLevel c))
+  pure ("the hold enters the level before the action begins", expect r (Right Installer))
 
 -- | An entry fails before its save, its status read unanswered, and a
 -- person enters installer level at the display meanwhile: the hold renews
@@ -735,11 +817,11 @@ pastDueBarred :: IO Check
 pastDueBarred = do
   c <- newController Customer False
   let rq = controllerRequests c
-      status = do
+      statusRead = do
         r <- holdStatus rq
         n <- length <$> statusTimes c
         pure (if n > 2 then r {replyResult = (\x -> x {exchangeSession = 2}) <$> replyResult r} else r)
-  r <- withInstallerOn rq {holdStatus = status, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 200)
+  r <- withInstallerOn rq {holdStatus = statusRead, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 200)
   reads' <- statusTimes c
   pure
     ( "a hold past the instant of its try, on a session that gives no Writable, reads the level once a period",
@@ -754,11 +836,11 @@ pastDueUnread :: IO Check
 pastDueUnread = do
   c <- newController Customer True
   let rq = controllerRequests c
-      status = do
+      statusRead = do
         r <- holdStatus rq
         now <- readIORef (ctlClock c)
         pure (if now < 3000 then r else Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession))
-  r <- withInstallerOn rq {holdStatus = status} (reportTo c) (untilClockOrReads c 3500)
+  r <- withInstallerOn rq {holdStatus = statusRead} (reportTo c) (untilClockOrReads c 3500)
   reads' <- filter (>= 3000) <$> statusTimes c
   pure
     ( "a hold past the instant of its renewal, without a session, reads the level once a period",
@@ -794,11 +876,11 @@ barredForAWhile :: IO Check
 barredForAWhile = do
   c <- newController Customer True
   let rq = controllerRequests c
-      status = do
+      statusRead = do
         r <- holdStatus rq
         now <- readIORef (ctlClock c)
         pure (if now >= 600 && now < 660 then r {replyResult = (\x -> x {exchangeSession = 2}) <$> replyResult r} else r)
-  r <- withInstallerOn rq {holdStatus = status, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 3400)
+  r <- withInstallerOn rq {holdStatus = statusRead, holdWritable = (/= 2)} (reportTo c) (untilClockOrReads c 3400)
   asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
   cs <- changes c
   pure
@@ -818,7 +900,8 @@ holdDies = do
   let rq = controllerRequests c
       failingStatus = do
         n <- atomicModifyIORef' reads' (\k -> (k + 1, k + 1))
-        if n > 1 then throwIO Boom else holdStatus rq
+        -- the third read is the first of the hold's thread
+        if n > 2 then throwIO Boom else holdStatus rq
   r <- timeout 2000000 (try (withInstallerOn rq {holdStatus = failingStatus} (reportTo c) (threadDelay 10000000)))
   pure
     ( "a hold that throws interrupts the action, and its exception comes out of withInstaller",

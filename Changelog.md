@@ -57,9 +57,9 @@ Nothing has been released yet; this is the package as it stands.
   registers that differ only in the letter or digit ending their name, or
   in a zone module's number, so `enumLabel` reaches every member. Where the
   manual and `N2_GLTMON` name the same address, the manual's row stands
-  unless the width measured contradicts its datatype. It refuses a scan or
-  webapi capture read on other software than the table describes, and
-  generates `IDM.Navigator.Target`. Where it refuses an input, a target
+  unless the width measured contradicts its datatype. It refuses a scan, a
+  widths or a webapi capture read on other software than the table
+  describes, or that stopped before its end, and generates `IDM.Navigator.Target`. Where it refuses an input, a target
   among them, it writes none of the three files. It prints each register
   whose name differs from the table it replaces. Without the PDF it carries
   the manual's rows and enumerations over from the two TSVs, so that a
@@ -143,8 +143,9 @@ Nothing has been released yet; this is the package as it stands.
   say of a session: the software it read, and by `viewWritable` whether a
   write may go out on it.
 - `IDM.Navigator.Link`, one session shared by every part of a program, from
-  any thread. `readAt` and `writeTo` each send under the link's lock, a read
-  one register, a write all its requests, so two threads never interleave on
+  any thread. `readAt`, `readRawAt` and `writeTo` each send under the
+  link's lock, a read one register, or so many from any address, a write
+  all its requests, so two threads never interleave on
   the socket. Before each request the link drops a session whose connection
   ended, retires one idle past its limit, opens one where none is held, and
   waits out what is left of the pause since the last answer, whoever asked
@@ -220,7 +221,16 @@ Nothing has been released yet; this is the package as it stands.
   line of a capture the executables print, written with aeson.
   `IDM.Navigator.Capture` holds the lines of a watch, `watchLine`, of a
   scan and of a widths probe, the fields the drive log shares with them,
-  `endingText` and `openFailureText`; `IDM.Navigator.Capture.Web` the
+  `endingText` and `openFailureText`, and what a read through a link came
+  to as a capture goes on past it, `sampleTry` and `widthTry`;
+  `IDM.Navigator.Capture.Tenacity` how a capture that reads once goes on
+  past a failed request: one that went out and got no reply is recorded,
+  counted, and never sent again, since its reply may still come and be
+  taken for the next one's, one that did not go out is asked again, and
+  after either it pauses `pauseAfterFailure`, ten seconds by default; it
+  gives up once nothing has replied for `giveUpAfter`, five minutes, and
+  stops at once on a refused PIN, a session on other software than its
+  first, and a signal, keeping what it captured; `IDM.Navigator.Capture.Web` the
   lines of a webwatch,
   and `failureText`, a web failure in words, which a webwatch's `error`
   records, and `unreadText`, why a version was not read, which its
@@ -266,18 +276,25 @@ Nothing has been released yet; this is the package as it stands.
   that the finals or the leave of the level go out under the ordinary mask.
   `ignoreSignals` ignores them for an exit that no signal began, and
   `interruptionExitCode` is the status a shell gives a process the signal
-  ended. The package builds on a POSIX system only.
+  ended, and `signalName` its name. The package builds on a POSIX system
+  only.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
   websocket on port 61220, `webPort`, which `open` and `withSession` take
   as the Modbus session takes 502, and which tries each address the host
-  resolves to in turn, as a Modbus connection does. `Query` has a constructor for each read,
-  `overview`, `detail` and `traverse`, and none for `save` or `execute`.
+  resolves to in turn, as a Modbus connection does. `Query` has a constructor for each read
+  the library needs, the walk's pages among them, a heating circuit's by
+  its `Circuit` (`circuitLetter`, `circuitOfLetter`) and a statistic's by
+  its `StatisticType`, all `overview`, `detail` or `traverse`, and none for
+  `save` or `execute`. A graph's `Span` reaches back `fromSecs` and, where
+  its `spanToSeconds` gives one, ends `toSecs` back from now.
   Settings arrive with the manufacturer's parameter identifier, a
   `ParameterId` from `IDM.Navigator.Register`, which `registerParameter`
   holds too, so that a setting joins the register table on it; and info
   pages parse to rows of designator, label, value and unit. `replyTo` reads
   a message as the `Response` to a query: `Answered`, or `Inaccessible`
   for a setting the user level does not reach, and the session goes on.
+  A heating circuit's page is the reply by the `id` it names and a
+  statistic's by its `type`.
   A graph's answer names its graph by the id its own list gives the name,
   and is taken on its span alone where the list leaves the name out, as
   for graph 2 at customer level. `status` reads the controller's user level, a
@@ -298,9 +315,8 @@ Nothing has been released yet; this is the package as it stands.
   their details and in the menus that list them, the serial's entry in
   its chooselist's `types` included, so that `setting` still reads the
   detail; the myiDM identifier and the MAC address, in either case and in
-  keys as well as values; and the session identifier at any depth, as `tools/webprobe.py`
-  does: the test suite and `tools/test_webprobe.py` redact the same
-  fixture, `tools/fixtures/redaction.json`. A session reads the
+  keys as well as values; and the session identifier at any depth, as the
+  test suite checks on `tools/fixtures/redaction.json`. A session reads the
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`
   the writes of the level and of the clock need. A version read that ends the
   connection, as one with no answer in time, fails the opening, so a
@@ -332,7 +348,9 @@ Nothing has been released yet; this is the package as it stands.
   program, from any thread, on the core of `IDM.Navigator.Link` and with
   the same `Reply`, `Exchange` and `LinkEventOn`: a web request takes what
   arrived before it off the session's one inbox, so two at once would take
-  each other's answers. `ask`, `askFor` and `askStatus` send a `Query`;
+  each other's answers. `ask`, `askFor` and `askStatus` send a `Query`,
+  and `askTimed` stamps its reply with when it was sent and when its
+  answer came, as the session's `askTimed` does;
   `enterInstaller`, `renewInstaller` and `leaveInstaller` change the level,
   and `setClock` sets the controller's clock, where the session runs the
   table's software, and skip with `NotWritableOn` otherwise; a
@@ -395,8 +413,9 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Web.Installer`, holding the installer level while a program
   reads. `withInstaller LOCK LINK REPORT ACTION` takes the host's lock of
   the installer level shared, waiting while another holder leaves the level
-  (`WaitingForLeave`), reads the level, and runs the action while a thread of
-  its own holds the level through the web link: it enters it, renews it,
+  (`WaitingForLeave`), reads the level, takes the hold's first round, so
+  that the action begins at installer level, and runs the action while a
+  thread of its own holds the level through the web link: it enters it, renews it,
   `renewInstaller`, which never leaves it, 55 minutes from each entry or
   renewal and at once where it finds the level open without an entry or a
   renewal of its own that took, whoever entered it, enters again where it
@@ -445,12 +464,12 @@ Nothing has been released yet; this is the package as it stands.
   `-- or -1.00`. The summary of the table counts a read that got
   no answer apart by why: absent, the `IllegalDataAddress` of hardware not
   fitted; refused, another exception; or failed, no answer or one that
-  does not read as the register. Where a read failed so, the table,
-  `--json` and `--widths` print all the same, then name on stderr how many
-  reads failed and exit with 1: they do not connect again, so a read that
-  ends the connection fails every read after it, and the output is partial.
-  Where no session opens it says why on stderr and exits with 1, as
-  `idm-write` does.
+  does not read as the register. The table, `--json` and `--widths` are
+  captures that read once, through a link, and go on past a failed read
+  as `idm-web --walk` does, with the same flags and exit status: a read
+  that ends the connection is recorded and the next goes out on a new
+  one, and SIGINT, SIGTERM and SIGHUP print what was read. A scan and a
+  widths capture end with `incomplete`, null where they got to their end.
 - `idm-write HOST ADDRESS VALUE`, which writes a target, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions.
@@ -468,7 +487,8 @@ Nothing has been released yet; this is the package as it stands.
   the settings. `--reason` asks the
   `system` overview first in every round. `--installer` holds the level for
   the watch with `withInstaller`, on the watch's web link: it reads the level
-  every 30 s, whatever the period, enters it, renews it 55 minutes from each
+  every 30 s, whatever the period, enters it before the first round,
+  renews it 55 minutes from each
   entry or renewal by sending the code again at installer level, which never
   leaves the level, and at once where it finds it open, enters again where it
   fell back, reads on at customer level after three tries in a row that did
@@ -479,7 +499,30 @@ Nothing has been released yet; this is the package as it stands.
   up the leave. Each change of level is a line of the webwatch. The watch asks
   through a web link and `IDM.Navigator.Web.Rounds`, and stamps a line with
   the time the link sent its request. A `SETTING` is a whole number, 0 or
-  more.
+  more. `--walk [--installer]` walks the web backend to a webapi capture,
+  sending only reads: the page of the software, the pages, a heating
+  circuit's after the system overview that lists it, every graph over the
+  last 30 hours and the last eight days, and the settings tree
+  depth-first, asking the `detail` only of the item types that hold a
+  value and opening no menu that acts on the machine. It goes on past a
+  failed request as `IDM.Navigator.Capture.Tenacity` says, recording one
+  that got no reply with its `error` and no `answered`, and stops where a
+  new session runs other software than its first; however it ends, also
+  on SIGINT, SIGTERM or SIGHUP, it is printed, its `incomplete` naming the
+  request in flight and why where it stopped. It exits 0 where it got to
+  its end, counting on stderr the requests that got no reply, 1 where it
+  stopped, and with the signal's status on one. `--give-up-after SECONDS`
+  and `--pause-after-failure SECONDS`, right after `HOST`, change how it
+  goes on. A capture that
+  holds graphs but not the log `N2_LOG_HISTORY`, which only the installer
+  level shows, draws a warning: a graph is exact only back to the
+  controller's last restart, and the capture cannot date it.
+  `--graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]...` captures the same
+  way the graphs given, or every graph, over the spans given, in seconds
+  back from now. With `--installer` both hold the level as a watch does,
+  and print its changes on stderr. The capture stands an entry to a line,
+  each with `answered` beside `captured`. Both are written by the private
+  sublibrary `capture`, the walk in `IDM.Navigator.Capture.Walk`.
 - `idm-drive [--control SOCKET] HOST SCHEDULE` runs a schedule of
   `schedules/` on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
   read every round, its writes of 74, 88 and 4108, 74 computed from 4122
@@ -528,20 +571,6 @@ Nothing has been released yet; this is the package as it stands.
   name carries it. `captures/README.md` names each kind, among them the
   text of `idm-dump HOST` with `idm-web HOST --status` and `--show`, as
   `navigator-10-dump-*.txt`.
-- `tools/webprobe.py`, which walks the web backend's pages, settings tree
-  and graphs to a webapi capture, sending only reads. It files an answer
-  under the request it answers, as `IDM.Navigator.Web` matches them, and a
-  heating circuit's page by its `id`, a statistic by its `type`, so a
-  late one is not taken for the next request's. A walk an error, SIGINT
-  or SIGTERM stops is written as far as it went, its `incomplete` naming
-  the request in flight and the error, and the script exits 1. A capture that holds
-  graphs but not the log `N2_LOG_HISTORY`, which only the installer level
-  shows, draws a warning: a graph is exact only back to the controller's
-  last restart, and the capture cannot date it. A refused PIN's greeting
-  is printed redacted, as a web session's is.
-- `tools/webprobe.py` asks the page of each heating circuit the system
-  overview lists, rather than of circuits A, C and D, so a walk covers the
-  circuits any controller has configured.
 - `tools/runtable.py`, which lines up a watch or a drive capture with a web
   watch by time, with the mean of 74 the controller weighs, and the
   columns `mode`, `info`, `level`, `export` and `written` where its inputs

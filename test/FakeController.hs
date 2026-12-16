@@ -169,6 +169,11 @@ fakeLink =
         a <- state (if isAlarmCode (registerAddress r) then alarm else answer)
         either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
         pure (sampleOf tableView r a),
+      readRaw = \s a _ -> do
+        requested (ReadOn s a)
+        r <- state answer
+        either (mapM_ (endedWith s) . endingOf) (const (pure ())) r
+        pure r,
       writerOn = const Nothing
     }
   where

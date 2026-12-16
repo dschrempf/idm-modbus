@@ -38,12 +38,11 @@ import IDM.Navigator.Schedule.Drive
 import IDM.Navigator.Schedule.Log
 import IDM.Navigator.Schedule.Parse (parseSchedule, parseSteer)
 import IDM.Navigator.Schedule.Step
-import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode)
+import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode, signalName)
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStr, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import System.Posix.Process (exitImmediately, getProcessID)
-import System.Posix.Signals (Signal, sigHUP, sigINT, sigTERM)
 
 main :: IO ()
 main = do
@@ -222,11 +221,3 @@ driveEvent output closing line emit e = do
 -- left, before it exits without them.
 outputGrace :: NominalDiffTime
 outputGrace = 10
-
--- | The name a @signal@ line gives a signal.
-signalName :: Signal -> String
-signalName signal
-  | signal == sigINT = "SIGINT"
-  | signal == sigTERM = "SIGTERM"
-  | signal == sigHUP = "SIGHUP"
-  | otherwise = show signal

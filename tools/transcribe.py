@@ -101,7 +101,32 @@ import sys
 import textwrap
 from pathlib import Path
 
-from webprobe import REDACTED, software_described, web_version
+# The marker a capture holds where it redacted what names the machine:
+# `redacted` of IDM.Navigator.Web, which writes it.
+REDACTED = "<redacted>"
+
+
+def software_described(path):
+    """The software the table describes, written by hand: series, major and
+    minor, and the patch, None where it is unknown."""
+    with path.open(newline="") as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    if len(rows) != 1:
+        sys.exit(f"{path}: one row expected, found {len(rows)}")
+    (r,) = rows
+    return {
+        "series": int(r["series"]),
+        "major": int(r["major"]),
+        "minor": int(r["minor"]),
+        "patch": None if r["patch"] == "unknown" else int(r["patch"]),
+    }
+
+
+def web_version(text):
+    """Series, major and minor of T_NAV10_20.24-2608-g0c686ed41, or None, as
+    `webVersion` of IDM.Navigator.Software reads it."""
+    m = re.fullmatch(r"(\d+)\.(\d+)-(\d+)(?:-.*)?", text.rsplit("_", 1)[-1])
+    return tuple(int(g) for g in m.groups()) if m else None
 
 ROW = re.compile(
     r"^\s*(?P<eeprom>\*?)(?P<addr>\d{1,4})\s+"
@@ -537,13 +562,21 @@ def system_info_version(frames):
     return None
 
 
+def refuse_incomplete(path, capture):
+    """Refuse a capture that stopped before its end: what it did not reach
+    would read as untested, or as absent from the walk."""
+    if capture.get("incomplete") is not None:
+        sys.exit(f"{path}: the capture stopped before its end: {capture['incomplete']}")
+
+
 def modbus_entries(path, capture, software):
     """The entries of a scan or a widths capture, once the software it
-    records is the table's. A capture from before captures recorded it is a
-    bare list, and is taken unchecked."""
+    records is the table's and it got to its end. A capture from before
+    captures recorded the software is a bare list, and is taken unchecked."""
     if isinstance(capture, list):
         print(f"{path}: records no software; not checked", file=sys.stderr)
         return capture
+    refuse_incomplete(path, capture)
     read = capture["software"]
     if read is None or read["status"] != "ok":
         sys.exit(f"{path}: the software could not be read: {read}")
@@ -574,15 +607,16 @@ def reads_of(entries):
 
 
 def webapi_entries(path, capture, software):
-    """The entries of a webapi capture, once the software it was read on is
-    the table's: as the capture records it, or, in a capture from before, as
-    its N2_SYSTEM_INFO page prints it."""
+    """The entries of a webapi capture that got to its end, once the
+    software it was read on is the table's: as the capture records it, or,
+    in a capture from before, as its N2_SYSTEM_INFO page prints it."""
     if isinstance(capture, list):
         frames, text = capture, system_info_version(capture)
         if text is None:
             print(f"{path}: names no software; not checked", file=sys.stderr)
             return frames
     else:
+        refuse_incomplete(path, capture)
         frames, text = capture["entries"], capture["software"]
         if not isinstance(text, str):
             sys.exit(f"{path}: the software could not be read: {text}")

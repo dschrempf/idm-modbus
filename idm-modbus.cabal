@@ -33,6 +33,7 @@ extra-source-files:
   tools/fixtures/redaction.json
   tools/fixtures/scan.json
   tools/fixtures/watch.jsonl
+  tools/fixtures/webapi.json
   tools/fixtures/webwatch.jsonl
   tools/fixtures/widths.json
 
@@ -158,16 +159,19 @@ library capture
   import:          lib
   exposed-modules:
     IDM.Navigator.Capture
+    IDM.Navigator.Capture.Tenacity
+    IDM.Navigator.Capture.Walk
     IDM.Navigator.Capture.Web
 
   hs-source-dirs:  lib/capture
   build-depends:
-    , aeson       <2.3
-    , base        >=4.7 && <5
-    , bytestring  <0.13
+    , aeson            <2.3
+    , base             >=4.7 && <5
+    , bytestring       <0.13
     , idm-modbus
-    , text        <2.2
-    , time        <1.15
+    , idm-modbus:core
+    , text             <2.2
+    , time             <1.15
 
 -- The schedule @idm-drive@ runs, and the socket that steers it: no
 -- interface, so a consumer does not reach it.
@@ -210,12 +214,13 @@ library cli
 
   hs-source-dirs:  lib/cli
   build-depends:
-    , base             >=4.7 && <5
+    , base                >=4.7 && <5
     , idm-modbus
+    , idm-modbus:capture
     , idm-modbus:core
-    , stm              <2.6
-    , text             <2.2
-    , time             <1.15
+    , stm                 <2.6
+    , text                <2.2
+    , time                <1.15
 
 executable idm-dump
   import:         exec

@@ -25,8 +25,12 @@ module IDM.Navigator.Capture
 
     -- * A scan and a widths probe
     scanCapture,
+    sampleTry,
+    WidthRequest (..),
     WidthRead (..),
     widthsCapture,
+    widthTry,
+    modbusViewText,
 
     -- * Fields
     stamp,
@@ -53,13 +57,16 @@ import Data.Bifunctor (first)
 import qualified Data.ByteString as B
 import Data.ByteString.Builder (Builder)
 import Data.List (intersperse)
+import Data.Maybe (fromMaybe)
+import qualified Data.Text as T
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
 import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Try (..), causeText, requests)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..))
-import IDM.Navigator.Link (SentAt (..))
+import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Asked, AskedOn (..))
-import IDM.Navigator.Software (ModbusVersion (..))
+import IDM.Navigator.Software (ModbusVersion (..), modbusVersionText)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web (redacted)
 import Numeric (showHex)
@@ -79,10 +86,30 @@ watchLineOn softwareOf a =
         : readFields (askedRegister a) (sampleResult . snd <$> askedSent a)
     )
 
--- | A scan: the software the session read, and a read per sample.
-scanCapture :: Either Unread ModbusVersion -> [Sample] -> Encoding
-scanCapture version samples =
-  document version [readFields (sampleRegister s) (Just (sampleResult s)) | s <- samples]
+-- | A scan: the software the session read, a read per sample, and where
+-- it stopped.
+scanCapture :: Captured Register SessionView Sample -> Encoding
+scanCapture c =
+  document
+    (requests request c)
+    [readFields (sampleRegister s) (Just (sampleResult s)) | s <- capturedRecords c]
+  where
+    request reg = let Address n = registerAddress reg in E.word16 n
+
+-- | What a read of a scan came to, as a capture goes on past it: a read
+-- that ended its connection got no reply, one sent on no connection, or
+-- that found no session, did not go out, and anything else is a reply,
+-- a refusal or a malformed answer too.
+sampleTry :: Reply v OpenFailure Ending Sample -> Try v Sample
+sampleTry = linkTry sampleResult id
+
+-- | A read of a width probe: so many registers from an address.
+data WidthRequest = WidthRequest
+  { widthRequestAddress :: Address,
+    -- | how many registers are asked for from the address
+    widthRequestQuantity :: Quantity
+  }
+  deriving (Show, Eq)
 
 -- | One read of a width probe.
 data WidthRead = WidthRead
@@ -92,29 +119,67 @@ data WidthRead = WidthRead
     widthResult :: Either (Failure 'Reading) B.ByteString
   }
 
--- | A widths capture: the software the session read, and its reads, bytes
--- and nothing else, since no datatype is known to spell them as a number.
-widthsCapture :: Either Unread ModbusVersion -> [WidthRead] -> Encoding
-widthsCapture version = document version . map fields
+-- | What a read of a width probe came to, as 'sampleTry' says.
+widthTry :: WidthRequest -> Reply v OpenFailure Ending (Either (Failure 'Reading) B.ByteString) -> Try v WidthRead
+widthTry (WidthRequest a q) = linkTry (first ReadFailed) (WidthRead a q)
+
+-- | What a read through a link came to, its failure as the read function
+-- given says.
+linkTry :: (a -> Either ReadFailure b) -> (a -> r) -> Reply v OpenFailure Ending a -> Try v r
+linkTry resultOf record reply = case replyResult reply of
+  Left NoSession -> NotSent (noSession (replyBefore reply))
+  Left (NotWritableOn _) -> Fatal "the link refused a read"
+  Right x ->
+    let v = exchangeSession x
+        a = exchangeResult x
+     in case resultOf a of
+          Left (ReadFailed (Unsent e)) -> NotSent ("not sent, the connection had ended: " <> endingText e)
+          Left (ReadFailed (Ended e)) -> NoReply v (record a) (endingText e)
+          _ -> Replied v (record a)
+  where
+    noSession events = case [openFailureText why | SessionNotOpened why <- events] of
+      why : _ -> "no session: " <> why
+      [] -> "no session"
+
+-- | A widths capture: the software the session read, its reads, bytes
+-- and nothing else, since no datatype is known to spell them as a number,
+-- and where it stopped.
+widthsCapture :: Captured WidthRequest SessionView WidthRead -> Encoding
+widthsCapture c = document (requests request c) (map fields (capturedRecords c))
   where
     fields (WidthRead a@(Address n) q r) =
       [("address", E.word16 n), ("quantity", E.word16 (quantityCount q))]
         <> statusFields (Just r)
         <> [("raw", either (const E.null_) (if Table.readsMyIdm a q then const redactedJSON else E.string . hex) r)]
+    request (WidthRequest (Address n) q) = object [("address", E.word16 n), ("quantity", E.word16 (quantityCount q))]
 
--- | The object of a scan or a widths capture, a field to a line.
-document :: Either Unread ModbusVersion -> [[(Key, Encoding)]] -> Encoding
-document version entries =
+-- | The software a session read, as a person reads it.
+modbusViewText :: SessionView -> String
+modbusViewText = either show (T.unpack . modbusVersionText) . viewSoftware
+
+-- | The object of a scan or a widths capture, a field to a line: the
+-- software, null where no read went out, the entries, and @incomplete@,
+-- null where the capture got to its end, else the @request@ in flight,
+-- null between two, and the @error@.
+document :: Captured Encoding SessionView r -> [[(Key, Encoding)]] -> Encoding
+document c entries =
   E.unsafeToEncoding $
     "{\n"
-      <> field ("software", software (Just version))
+      <> field ("software", software (viewSoftware <$> capturedSession c))
       <> ",\n"
       <> E.fromEncoding (E.text "entries")
       <> ": [\n"
       <> mconcat (intersperse ",\n" (map entry entries))
-      <> "\n]\n}"
+      <> "\n],\n"
+      <> field ("incomplete", maybe E.null_ incomplete (capturedIncomplete c))
+      <> "\n}"
   where
     entry fs = " {\n" <> mconcat (intersperse ",\n" (map (("  " <>) . field) fs)) <> "\n }"
+    incomplete i =
+      object
+        [ ("request", fromMaybe E.null_ (incompleteRequest i)),
+          ("error", E.string (causeText modbusViewText (incompleteCause i)))
+        ]
 
 -- | The local time a read was sent, or asked where it was not, to the
 -- millisecond, with its offset.

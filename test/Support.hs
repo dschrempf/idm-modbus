@@ -14,6 +14,7 @@ module Support
     limitOf,
     versionEnded,
     refusedConnect,
+    fakeWaitClock,
     Signalled (..),
   )
 where
@@ -23,10 +24,12 @@ import qualified Data.Aeson as A
 import qualified Data.Aeson.Encoding as E
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
+import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import Data.Time (ZonedTime, defaultTimeLocale, parseTimeOrError)
+import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, parseTimeOrError)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..))
+import IDM.Navigator.Capture.Tenacity (WaitClock (..))
 import IDM.Navigator.Client (OpenFailure (..))
 import IDM.Navigator.Drive (Command (..))
 import IDM.Navigator.Register
@@ -80,3 +83,12 @@ data Signalled = Signalled
   deriving (Show, Eq)
 
 instance Exception Signalled
+
+-- | A clock a capture waits by, which only its sleeps advance, from 0, and
+-- the sleeps it was asked for, in order.
+fakeWaitClock :: IO (WaitClock, IO [NominalDiffTime])
+fakeWaitClock = do
+  now <- newIORef 0
+  slept <- newIORef []
+  let sleep d = atomicModifyIORef' now (\t -> (t + d, ())) >> atomicModifyIORef' slept (\ds -> (d : ds, ()))
+  pure (WaitClock (readIORef now) sleep, reverse <$> readIORef slept)

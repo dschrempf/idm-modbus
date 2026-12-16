@@ -11,9 +11,9 @@ The kind of capture is in the name:
     navigator-10-watch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-dump HOST --watch SECONDS ADDRESS...
     navigator-10-widths-SOFTWARE-YYYY-MM-DD-HHMM.json     idm-dump HOST --widths ADDRESS...
     navigator-10-dump-SOFTWARE-YYYY-MM-DD-HHMM.txt        tools/capture-dump HOST [SETTING...]: idm-dump HOST as printed, then idm-web HOST --status and --show SETTING...
-    navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json     tools/webprobe.py HOST
+    navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json     idm-web HOST --walk [--installer]; before 2026-12-16 tools/webprobe.py HOST
     navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  idm-web HOST --watch SECONDS [--reason] SETTING...
-    navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   graph/detail of given spans, through tools/webprobe.py's Session
+    navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   idm-web HOST --graphs [--installer] [GRAPH...] --span SPAN...; before 2026-12-16 graph/detail of given spans, through tools/webprobe.py's Session
     navigator-10-webui-SOFTWARE-YYYY-MM-DD-HHMM/          curl, below
     navigator-10-level-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-web HOST --leave-installer, --enter-installer
     navigator-10-levelprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo whether-an-entry-at-fachmann-restarts-the-sixty-minutes
@@ -32,7 +32,9 @@ the fact, by the controller's log: `20.24-1574` before the restart of
 2026-11-05 at 16:09, `20.24-2608` after it.
 
 A capture also records the software as its session read it. A scan or a
-widths capture is an object, `software` beside `entries`, the list of reads;
+widths capture is an object, `software` beside `entries`, the list of reads,
+and since 2026-12-16 `incomplete` after them, as in a `webapi` capture, its
+`request` an address, or a widths read's `address` and `quantity`;
 its `software` is like a read, `status` and `exception`, with `major`,
 `minor` and `patch` where registers 522, 524 and 526 answered. A webapi
 capture is likewise `software` beside `entries`, and its `software` is the
@@ -59,11 +61,20 @@ cannot write.
 
 The entries of a `webapi` capture are requests with the responses they drew.
 It may hold only part of the walk, and it covers only what the user level
-exposed; its first `status` response names that level. Where an error or
-an interrupt stopped the walk, its `incomplete` names the request in flight,
-null between two, and the error, `KeyboardInterrupt: SIGTERM` for a SIGTERM;
-it is null where the walk finished, and absent from a capture from before
-2026-12-05.
+exposed; its first `status` response names that level. Where the walk
+stopped before its end, its `incomplete` names the request in flight, null
+between two, and why, `interrupted by SIGTERM` for a SIGTERM and before
+2026-12-16 `KeyboardInterrupt: SIGTERM`; since 2026-12-16 a walk goes on
+past a request that failed, and stops only where it gave up, the PIN was
+refused, a new session ran other software, or a signal came. `incomplete`
+is null where the walk finished, and absent from a capture from before
+2026-12-05. Since 2026-12-16 an entry holds `answered` beside `captured`,
+the local time to the millisecond its answer came, or, where it got no
+reply, an `error` and no responses; `captured` is to the millisecond too, and
+the capture stands an entry to a line. A `webgraph` capture is a `webapi`
+capture of the graphs alone: their overview, the channels, and a `detail`
+per graph and span; before 2026-12-16 the span's `detail`s alone, and the
+first of them a bare list.
 
 A graph in a `webapi` or `webgraph` capture is exact only back to the
 controller's last restart. The history from before it is laid out anew, and

@@ -148,7 +148,7 @@ holdChecks =
     ),
     ( "a session without a Writable for a while costs the hold nothing of its last try that took, and it renews once one gives one again",
       do
-        let barred = Holding (Tries 0) (Taken 0) Barred
+        let barred = Holding (Tries 0) (Taken (0 :: NominalDiffTime)) Barred
         expect (lifted CannotWrite barred) barred
         expect (lifted CanWrite barred) (held (Tries 0) (Taken 0))
         expect (decide CannotWrite (Just Installer) (held (Tries 0) (Taken (55 * 60)))) Unwritable

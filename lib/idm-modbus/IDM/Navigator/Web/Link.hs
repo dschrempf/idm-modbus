@@ -51,6 +51,7 @@ module IDM.Navigator.Web.Link
 
     -- * Reading
     ask,
+    askTimed,
     askFor,
     askStatus,
 
@@ -66,14 +67,14 @@ where
 
 import Control.Exception (IOException, bracket, try)
 import Data.Aeson (Value)
-import Data.Time (getZonedTime)
+import Data.Time (ZonedTime, getZonedTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web (Query (..), Status, status)
 import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
-import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, answerOf, close, ended, sessionView, writable)
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
 
 -- | What a web link did with its session: an opening fails as the session's
@@ -106,8 +107,8 @@ data Writes m = Writes
 -- @v@.
 data LinkRequests m s v = LinkRequests
   { linkSessions :: Sessions m s v Failure Ending,
-    -- | 'Session.ask'
-    askOn :: s -> Query -> m (Either Failure [Value]),
+    -- | 'Session.askTimed'
+    askOn :: s -> Query -> m (Either Failure (Timed ZonedTime)),
     -- | 'Nothing' on a session that runs other software than the table
     -- describes
     writesOn :: s -> Maybe (Writes m)
@@ -133,7 +134,7 @@ sessionRequests opening =
             pacingSleep = delayFor,
             wallClock = getZonedTime
           },
-      askOn = Session.ask,
+      askOn = Session.askTimed,
       writesOn = either (const Nothing) (Just . writes) . writable
     }
   where
@@ -152,7 +153,7 @@ sessionRequests opening =
 -- @s@, viewed as @v@.
 data LinkOn s v = Link
   { linkCore :: LinkCore s v Failure Ending,
-    linkAsk :: s -> Query -> IO (Either Failure [Value]),
+    linkAsk :: s -> Query -> IO (Either Failure (Timed ZonedTime)),
     linkWrites :: s -> Maybe (Writes IO)
   }
 
@@ -182,7 +183,11 @@ linkOpenings = coreOpenings . linkCore
 -- | Send a query through the link, and return every message that arrived
 -- until its reply, as 'Session.ask' does.
 ask :: LinkOn s v -> Query -> IO (WebReply v (Either Failure [Value]))
-ask link q = callIO (linkCore link) (\s -> Just (linkAsk link s q))
+ask link q = within (fmap timedMessages) <$> askTimed link q
+
+-- | 'ask', stamped as 'Session.askTimed' stamps it.
+askTimed :: LinkOn s v -> Query -> IO (WebReply v (Either Failure (Timed ZonedTime)))
+askTimed link q = callIO (linkCore link) (\s -> Just (linkAsk link s q))
 
 -- | Send a query through the link and read its answer; a refusal is a
 -- 'Session.Refused'.

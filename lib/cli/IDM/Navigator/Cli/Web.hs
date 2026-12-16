@@ -15,11 +15,14 @@ module IDM.Navigator.Cli.Web
   )
 where
 
+import Data.List (intercalate)
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Host (..))
-import IDM.Navigator.Cli (Unparsed (..), periodArg)
+import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
+import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags)
 import IDM.Navigator.Rounds (Period)
-import IDM.Navigator.Web (Query (..), SettingId (..))
+import IDM.Navigator.Web (GraphId (..), Query (..), SettingId (..), Span (..))
 import IDM.Navigator.Web.Clock (Force (..))
 import Text.Read (readMaybe)
 
@@ -32,6 +35,12 @@ data Mode
   | -- | the capture format of @captures\/navigator-10-webwatch-*.jsonl@:
     -- a line per query of a round
     Watch Period [Query] Hold
+  | -- | the capture format of @captures\/navigator-10-webapi-*.json@: every
+    -- page, the graphs and the settings tree
+    Walk Hold Tenacity
+  | -- | the webapi format of @captures\/navigator-10-webgraph-*.json@: the
+    -- graphs given, every graph where none is, over each span
+    Graphs [GraphId] [Span] Hold Tenacity
   | Enter
   | Leave LeaveLock
   | -- | the controller's clock to the host's
@@ -47,28 +56,42 @@ data LeaveLock
     Overridden
   deriving (Show, Eq)
 
--- | What a watch does about the user level.
+-- | What a watch, a walk or a read of the graphs does about the user level.
 data Hold
   = -- | nothing: it reads at whatever level the controller is at
     AsItIs
-  | -- | it enters the installer level, renews it, and leaves it on every exit
+  | -- | it enters the installer level, renews it, and leaves it on every
+    -- exit where it is the last holder on the host
     HoldInstaller
   deriving (Show, Eq)
 
--- | The host and the run the arguments ask for.
+-- | The host and the run the arguments ask for. The flags of
+-- 'tenacityArgs' come right after the host, for a walk and a read of the
+-- graphs only.
 webArguments :: [String] -> Either Unparsed (Host, Mode)
 webArguments args = case args of
-  (h : rest) -> (,) (Host h) <$> modeArg rest
+  (h : rest) -> do
+    (tenacity, rest') <- tenacityArgs rest
+    mode <- modeArg (fromMaybe defaultTenacity tenacity) rest'
+    case (tenacity, mode) of
+      (Just _, Walk {}) -> pure ()
+      (Just _, Graphs {}) -> pure ()
+      (Just _, _) -> Left (Invalid (intercalate " and " tenacityFlags <> ": for --walk and --graphs only"))
+      (Nothing, _) -> pure ()
+    pure (Host h, mode)
   [] -> Left Usage
 
-modeArg :: [String] -> Either Unparsed Mode
-modeArg args = case args of
+modeArg :: Tenacity -> [String] -> Either Unparsed Mode
+modeArg tenacity args = case args of
   ["--status"] -> Right Report
   ("--show" : ids@(_ : _)) -> Show <$> traverse settingArg ids
   ("--watch" : period : rest) -> do
     p <- periodArg period
     (queries, hold) <- watchArgs rest
     pure (Watch p queries hold)
+  ["--walk"] -> Right (Walk AsItIs tenacity)
+  ["--walk", "--installer"] -> Right (Walk HoldInstaller tenacity)
+  ("--graphs" : rest) -> ($ tenacity) <$> graphsArgs rest
   ["--enter-installer"] -> Right Enter
   ["--leave-installer"] -> Right (Leave Heeded)
   ["--leave-installer", "--force"] -> Right (Leave Overridden)
@@ -90,6 +113,42 @@ watchArgs = flags [] AsItIs
         | f : _ <- filter (`elem` watchFlags) ids -> Left (Invalid (f <> ": a flag goes before the settings"))
         | otherwise -> (\qs -> (reason <> qs, hold)) <$> traverse (fmap SettingDetail . settingArg) ids
     watchFlags = ["--reason", "--installer"]
+
+-- | @[--installer] [ID...] --span SPAN...@, a span at least.
+graphsArgs :: [String] -> Either Unparsed (Tenacity -> Mode)
+graphsArgs args = case args of
+  ("--installer" : rest) -> chosen HoldInstaller rest
+  _ -> chosen AsItIs args
+  where
+    chosen hold rest = case break (== "--span") rest of
+      (_, []) -> Left Usage
+      (_, [_]) -> Left Usage
+      (ids, _ : spans) -> Graphs <$> traverse graphArg ids <*> traverse spanArg spans <*> pure hold
+
+graphArg :: String -> Either Unparsed GraphId
+graphArg a = case readMaybe a of
+  Just n | n >= 0 -> Right (GraphId n)
+  _ -> Left (Invalid (a <> ": not a graph id"))
+
+-- | @FROM[:STEP[:TO]]@, in seconds back from now, as the controller takes
+-- them: a step of 0 where none is given, and the span ending now where no
+-- @TO@ is.
+spanArg :: String -> Either Unparsed Span
+spanArg a = case map readMaybe (splitOn ':' a) of
+  [Just from] -> valid from 0 Nothing
+  [Just from, Just step] -> valid from step Nothing
+  [Just from, Just step, Just to] -> valid from step (Just to)
+  _ -> invalid "not FROM[:STEP[:TO]] in seconds"
+  where
+    valid from step to
+      | from <= 0 = invalid "FROM is not positive"
+      | step < 0 = invalid "STEP is negative"
+      | maybe False (\t -> t < 0 || t >= from) to = invalid "TO is not from 0 to less than FROM"
+      | otherwise = Right (Span from step to)
+    invalid why = Left (Invalid (a <> ": " <> why))
+    splitOn c s = case break (== c) s of
+      (x, []) -> [x]
+      (x, _ : more) -> x : splitOn c more
 
 settingArg :: String -> Either Unparsed SettingId
 settingArg a = case readMaybe a :: Maybe Int of

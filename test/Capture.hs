@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE LambdaCase #-}
 
 -- |
 -- Module      :  Capture
@@ -7,8 +8,10 @@
 -- License     :  BSD-3-Clause
 module Capture (captureChecks) where
 
-import Check (Check, expect, inCase, that)
-import Control.Exception (toException)
+import Check (Check, Outcome, expect, inCase, that)
+import Control.Concurrent (myThreadId, threadDelay)
+import Control.Exception (finally, toException)
+import Control.Monad (when)
 import qualified Data.Aeson as A
 import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.Key as K
@@ -17,14 +20,18 @@ import Data.Aeson.Types (Parser, parseEither, (.:))
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy.Char8 as BL
-import Data.List (find)
+import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
+import Data.List (find, intercalate)
 import qualified Data.Text as T
+import Data.Time (NominalDiffTime)
 import FakeController (FakeSession (..))
 import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), UnitId (..), exceptionCode, registerPair, singleRegister)
 import IDM.Navigator.Capture (WidthRead (..), scanCapture, value, watchLineOn, widthsCapture)
+import IDM.Navigator.Capture.Tenacity
+import qualified IDM.Navigator.Capture.Walk as Walk
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Client (Sample, SessionView (..), Unread (..), sampleOf)
-import IDM.Navigator.Drive (DriveEventOn (RoundEvent, Skipped, Wrote), Finish (..), SkipReason (..))
+import IDM.Navigator.Drive (DriveEventOn (RoundEvent, Skipped, Wrote), Finish (Finished), SkipReason (..))
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Link (LinkEventOn (..))
 import qualified IDM.Navigator.Link as ML
@@ -35,7 +42,7 @@ import IDM.Navigator.Schedule.Drive (Steered (..))
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Schedule.Parse (parseSteer)
 import IDM.Navigator.Schedule.Step
-import IDM.Navigator.Signals (Interruption (..))
+import IDM.Navigator.Signals (Interruption (..), interruptOnSignals)
 import IDM.Navigator.Software
 import IDM.Navigator.Target
 import IDM.Navigator.Web
@@ -43,7 +50,9 @@ import IDM.Navigator.Web.Installer hiding (HoldEventOn (..))
 import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Write.Core
 import Link (tableView)
-import Support (limitOf, refusedConnect, register, rendered, surplusOf, targetOf, zoned)
+import Support (fakeWaitClock, json, limitOf, refusedConnect, register, rendered, surplusOf, targetOf, zoned)
+import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
+import System.Timeout (timeout)
 import Text.Read (readMaybe)
 
 -- | The checks of the lines the executables print, and of the fixtures of
@@ -52,7 +61,9 @@ captureChecks :: IO [Check]
 captureChecks = do
   logs <- logChecks
   fixtures <- fixtureChecks
-  pure (lineChecks <> logs <> fixtures)
+  walks <- walkChecks
+  tenacity <- tenacityChecks
+  pure (lineChecks <> logs <> fixtures <> walks <> tenacity)
 
 -- | The checks of a watch line, and of a drive log's line of a retirement.
 lineChecks :: [Check]
@@ -143,8 +154,8 @@ entryOf name fields = Log.Entry name [(K.fromString k, E.unsafeToEncoding (BB.st
 -- @tools/transcribe.py@ are tested on, against what the executables print:
 -- each line of a watch, rebuilt from the values it states and printed again,
 -- is the line, as JSON, and a scan and a widths capture are the capture of
--- the reads they were written from. The redaction fixture, which
--- @tools/test_webprobe.py@ checks too, keeps the two redactions in step.
+-- the reads they were written from. The redaction fixture holds every kind
+-- of thing that names the machine, and its redacted form.
 fixtureChecks :: IO [Check]
 fixtureChecks = do
   watch <- fixture "watch.jsonl"
@@ -162,12 +173,12 @@ fixtureChecks = do
         mapM_ (againstFixture webLineIn) web
       ),
       ( "the scan fixture is the scan capture of its reads: a value, a code, the redacted myiDM identifier, a refusal, a NaN and an error",
-        sameJSON (scanCapture (Right fixtureVersion) scanReads) scan
+        sameJSON (scanCapture (Captured (Just (SessionView (Right fixtureVersion))) scanReads 0 Nothing)) scan
       ),
       ( "the widths fixture is the widths capture of its reads, on a software that was not read",
-        sameJSON (widthsCapture (Left (UnreadRefused IllegalDataAddress)) widthReads) widths
+        sameJSON (widthsCapture (Captured (Just (SessionView (Left (UnreadRefused IllegalDataAddress)))) widthReads 0 Nothing)) widths
       ),
-      ( "the redaction fixture's message redacts to its redacted form, as tools/webprobe.py redacts it",
+      ( "the redaction fixture's message redacts to its redacted form",
         do
           pair <- A.eitherDecode redaction
           (message, expected) <- parseEither (\o -> (,) <$> o .: K.fromString "message" <*> o .: K.fromString "redacted") pair
@@ -181,6 +192,230 @@ fixtureChecks = do
       o <- A.eitherDecode l
       e <- parseEither rebuild o
       expect (A.eitherDecode (E.encodingToLazyByteString e)) (Right (A.Object o))
+
+-- | The checks of a walk of a fake backend, whose answers are made up in
+-- the shapes the controller sends, and of the capture it prints, which is
+-- @tools/fixtures/webapi.json@, which @tools/test_transcribe.py@ hands to
+-- @transcribe.py@.
+walkChecks :: IO [Check]
+walkChecks = do
+  warnings <- newIORef []
+  (clock, _) <- fakeWaitClock
+  let capturing = capture defaultTenacity clock (pure . fakeStep)
+  walked <- capturing (Walk.walk (\w -> modifyIORef' warnings (w :)))
+  warned <- reverse <$> readIORef warnings
+  webapi <- BL.readFile "tools/fixtures/webapi.json"
+  graphed <- capturing (Walk.graphs [Span 7200 0 Nothing, Span 86400 0 (Just 79200)] [GraphId 102])
+  stopped <- sigtermWalk
+  let asked = map Walk.entryQuery . capturedRecords
+      settingOf = SettingId . T.pack
+  pure
+    [ ( "a walk asks the software's page, the pages, each circuit the system page lists after it, the graphs over its spans, and the settings depth-first",
+        do
+          expect
+            (asked walked)
+            ( [SettingDetail n2SystemInfo, StatusOverview, HomeOverview, HomeDetail, SystemOverview, HeatingCircuitDetail CircuitA, HeatingCircuitDetail CircuitC]
+                <> [FreshwaterDetail, PerformanceDetail, EnergyFlowOverview, StatisticOverview]
+                <> map (StatisticDetail . StatisticType) [6, 0, 3]
+                <> [NotificationOverview, WeatherDetail, GraphOverview, GraphTraverse]
+                <> [GraphDetail (GraphId g) sp | g <- [1, 100], sp <- Walk.walkSpans]
+                <> [SettingOverview settingsRoot, SettingOverview (settingOf "10"), SettingDetail (settingOf "20"), SettingDetail (settingOf "21"), SettingDetail (settingOf "22"), SettingDetail (settingOf "13")]
+            )
+          expect warned ["the system overview lists a heating circuit X, not one of A to G: not asked"]
+          expect (capturedIncomplete walked) Nothing
+      ),
+      ( "a walk opens a menu but those that act on the machine, reads an item of the types that hold a value, and asks nothing of any other",
+        do
+          let item kind name = Walk.itemStep (Walk.Item (settingOf "7") (T.pack kind) (Just (T.pack name)))
+          expect (item "sub" "N2_SERVICEDATA") (Walk.OpenMenu (settingOf "7"))
+          expect (map (item "sub") ["N2_RELAY_TEST", "N2_RESET_DATA"]) [Walk.LeaveUnasked, Walk.LeaveUnasked]
+          expect (map (\k -> item k "N2_X") ["iparam", "hparam", "info"]) (replicate 3 (Walk.ReadValue (settingOf "7")))
+          expect (map (\k -> item k "N2_X") ["action", "execute", "relaytest", "treeview", "vparam", "frwaparam", "new"]) (replicate 7 Walk.LeaveUnasked)
+      ),
+      ( "the webapi fixture is the capture of the walk of the fake backend, an entry per line",
+        do
+          expect (A.eitherDecode (Walk.webapiCapture walked) :: Either String A.Value) (A.eitherDecode webapi)
+          expect (length (BL.lines (Walk.webapiCapture walked))) (length (capturedRecords walked) + 2)
+      ),
+      ( "a walk whose graphs come without N2_LOG_HISTORY, refused at customer level, dates no restart",
+        that "it dates one" (Walk.datesNoRestart (capturedRecords walked))
+      ),
+      ( "graphs are read after the overview and the channels, each graph given over each span, toSecs where given",
+        expect
+          (asked graphed)
+          [GraphOverview, GraphTraverse, GraphDetail (GraphId 102) (Span 7200 0 Nothing), GraphDetail (GraphId 102) (Span 86400 0 (Just 79200))]
+      ),
+      ( "a walk SIGTERM stops keeps what it walked, names the request in flight, and ignores the signals from then on",
+        stopped
+      )
+    ]
+
+-- | How a capture goes on past a failed request, and when it gives up, on
+-- a scripted trying and a clock only its pauses advance.
+tenacityChecks :: IO [Check]
+tenacityChecks = do
+  let quick = Tenacity {giveUpAfter = 30, pauseAfterFailure = 10}
+  notSent <- scripted quick (repeat (NotSent "no session")) ["q"]
+  retried <- scripted quick [NotSent "no session", Replied 1 "r"] ["q"]
+  noReply <- scripted quick [NoReply 1 "q unreplied" "no answer", Replied 1 "r"] ["q", "p"]
+  fatal <- scripted quick [Replied 1 "r", Fatal "PIN refused", Replied 1 "never"] ["q", "p", "o"]
+  silence <- scripted quick ([Replied 1 "r", NotSent "a", NotSent "b", Replied 1 "s"] <> repeat (NotSent "c")) ["q", "p", "o"]
+  changed <- scripted quick [Replied 1 "r", Replied 2 "other"] ["q", "p"]
+  threw <- do
+    (clock, _) <- fakeWaitClock
+    c <- capture quick clock (\q -> pure (Replied (1 :: Int) q)) (\ask -> ask "q" >> ioError (userError "body"))
+    pure (c :: Captured String Int String)
+  pure
+    [ ( "a capture gives up once nothing has replied for giveUpAfter, and pauses after a failure until then",
+        do
+          expect (afterFailure quick 29) PauseAndGoOn
+          expect (afterFailure quick 30) GiveUpNow
+          expect (afterFailure quick 31) GiveUpNow
+      ),
+      ( "a request that did not go out is asked again after each pause, until nothing has replied for giveUpAfter",
+        do
+          let (tries, pauses, c) = notSent
+          expect tries ["q", "q", "q", "q"]
+          expect pauses [10, 10, 10]
+          expect (capturedRecords c) []
+          expect (capturedSession c) Nothing
+          expect (capturedIncomplete c) (Just (Incomplete (Just "q") (GaveUp 30 "no session")))
+      ),
+      ( "a request that did not go out and is then replied to is recorded once",
+        do
+          let (tries, pauses, c) = retried
+          expect tries ["q", "q"]
+          expect pauses [10]
+          expect (capturedRecords c) ["r"]
+          expect (capturedSession c) (Just 1)
+          expect (capturedIncomplete c) Nothing
+      ),
+      ( "a request that got no reply is recorded, counted and not sent again, and the capture pauses and goes on",
+        do
+          let (tries, pauses, c) = noReply
+          expect tries ["q", "p"]
+          expect pauses [10]
+          expect (capturedRecords c) ["q unreplied", "r"]
+          expect (capturedUnreplied c) 1
+          expect (capturedIncomplete c) Nothing
+      ),
+      ( "a capture the controller refuses outright stops at once, without a pause",
+        do
+          let (tries, pauses, c) = fatal
+          expect tries ["q", "p"]
+          expect pauses []
+          expect (capturedRecords c) ["r"]
+          expect (capturedIncomplete c) (Just (Incomplete (Just "p") (Fatally "PIN refused")))
+      ),
+      ( "a reply starts the time to give up anew",
+        do
+          let (tries, pauses, c) = silence
+          expect tries (["q", "p", "p", "p"] <> replicate 4 "o")
+          expect pauses (replicate 5 10)
+          expect (capturedRecords c) ["r", "s"]
+          expect (capturedIncomplete c) (Just (Incomplete (Just "o") (GaveUp 30 "c")))
+      ),
+      ( "a capture stops where a session runs other software than its first, and keeps nothing of the other",
+        do
+          let (_, _, c) = changed
+          expect (capturedRecords c) ["r"]
+          expect (capturedSession c) (Just 1)
+          expect (capturedIncomplete c) (Just (Incomplete (Just "p") (SessionChanged 1 2)))
+      ),
+      ( "a capture its body ends with an exception keeps what it captured, and names no request between two",
+        do
+          expect (capturedRecords threw) ["q"]
+          expect (capturedIncomplete threw) (Just (Incomplete Nothing (Threw "user error (body)")))
+      )
+    ]
+  where
+    -- the requests the body asks in turn, each tried as the script's next
+    -- try says: what was tried, the pauses, and what was captured
+    scripted :: Tenacity -> [Try Int String] -> [String] -> IO ([String], [NominalDiffTime], Captured String Int String)
+    scripted t script asks = do
+      left <- newIORef script
+      tried <- newIORef []
+      (clock, slept) <- fakeWaitClock
+      let trying q = do
+            modifyIORef' tried (q :)
+            atomicModifyIORef' left (\case x : xs -> (xs, x); [] -> ([], Fatal "the script is done"))
+      c <- capture t clock trying (\ask -> mapM_ ask asks)
+      (,,) <$> (reverse <$> readIORef tried) <*> slept <*> pure c
+
+-- | A walk the process's own SIGTERM stops at its second request; the
+-- handlers are the defaults again afterwards.
+sigtermWalk :: IO Check.Outcome
+sigtermWalk = flip finally restore $ do
+  myThreadId >>= interruptOnSignals (const (pure ()))
+  count <- newIORef (0 :: Int)
+  let asking q = do
+        n <- atomicModifyIORef' count (\k -> (k + 1, k + 1))
+        when (n == 2) (raiseSignal sigTERM >> threadDelay 2000000)
+        pure (fakeStep q)
+  (clock, _) <- fakeWaitClock
+  walked <- timeout 3000000 (capture defaultTenacity clock asking (Walk.walk (const (pure ()))))
+  after <- installHandler sigTERM Default Nothing
+  pure $ case walked of
+    Nothing -> Left "the walk was not interrupted"
+    Just w -> do
+      expect (map Walk.entryQuery (capturedRecords w)) [SettingDetail n2SystemInfo]
+      expect (capturedIncomplete w) (Just (Incomplete (Just StatusOverview) (Interrupted (Interruption sigTERM))))
+      expect (causeText Walk.viewText (Interrupted (Interruption sigTERM))) "interrupted by SIGTERM"
+      that "SIGTERM is not ignored after the walk" (case after of Ignore -> True; _ -> False)
+  where
+    restore = mapM_ (\signal -> installHandler signal Default Nothing) [sigINT, sigTERM, sigHUP]
+
+-- | The answer of the fake backend, on the software the table describes,
+-- at one time, to the millisecond, as the capture prints it.
+fakeStep :: Query -> Try Web.SessionView Walk.Entry
+fakeStep q = Replied (Web.SessionView (Right fakeVersion)) (Walk.Entry q t (Walk.Responses t [fakeAnswer q]))
+  where
+    t = zoned "2026-12-16T09:30:00.250+01:00"
+    fakeVersion = case webVersion (T.pack "T_NAV10_20.24-2608-g0c686ed41") of
+      Just v -> v
+      Nothing -> error "the version does not read"
+
+-- | The fake backend's answer to a query: a system with circuits A, C and
+-- X, two graphs, and a settings tree of a menu, a closed menu, a control
+-- and a value at its root, and in the menu the register page, the log,
+-- refused, and a value of the parameter list.
+fakeAnswer :: Query -> A.Value
+fakeAnswer q = case q of
+  SettingDetail (SettingId i) -> case T.unpack i of
+    "4754" -> detail "4754" "N2_SYSTEM_INFO" "\"type\":\"info\",\"value\":\"<table><tr><td>Software Version</td><td>T_NAV10_20.24-2608-g0c686ed41</td></tr></table>\""
+    "13" -> detail "13" "N2_LOGFREQ" "\"type\":\"iparam\",\"value\":15"
+    "20" -> detail "20" "N2_GLTMON" "\"type\":\"info\",\"value\":\"<table><tr><td>1000</td><td>Au\\u00dfentemperatur (\\u00b0C)</td><td>R</td><td>4.5</td></tr><tr><td>500</td><td>myiDM</td><td>R</td><td><redacted></td></tr></table>\""
+    "21" -> json "{\"setting\":{\"note\":{\"text\":\"setting item [21] is not accessible!\"}}}"
+    "22" -> detail "22" "N2_HEATING_LIMIT" "\"param\":\"FW030\",\"type\":\"float\",\"value\":1.5"
+    other -> error ("not in the fake's tree: " <> other)
+  SettingOverview (SettingId i) -> case T.unpack i of
+    "-1" -> menu "-1" [("10", "N2_MENU", "sub"), ("11", "N2_RELAY_TEST", "sub"), ("12", "N2_SYSTEM_REBOOT", "action"), ("13", "N2_LOGFREQ", "iparam")]
+    "10" -> menu "10" [("20", "N2_GLTMON", "info"), ("21", "N2_LOG_HISTORY", "info"), ("22", "N2_HEATING_LIMIT", "hparam")]
+    other -> error ("not a menu of the fake's tree: " <> other)
+  StatusOverview -> json "{\"status\":{\"jsonVersion\":11,\"timestamp\":1797409800000,\"userlevel\":0}}"
+  SystemOverview -> json "{\"system\":{\"heatingcircuit\":[{\"id\":\"A\"},{\"id\":\"C\"},{\"id\":\"X\"}]}}"
+  HeatingCircuitDetail c -> json ("{\"heatingcircuitDetail\":{\"id\":\"" <> T.unpack (circuitLetter c) <> "\"}}")
+  StatisticDetail (StatisticType n) -> json ("{\"statisticDetail\":{\"type\":" <> show n <> "}}")
+  GraphOverview -> json "{\"graph\":{\"graphs\":[{\"id\":100,\"name\":\"WW\"},{\"id\":1,\"name\":\"System\"}]}}"
+  GraphDetail (GraphId g) (Span from stepSecs to) ->
+    json $
+      "{\"graphDetail\":{\"channels\":[{\"id\":1}],\"graphs\":[{\"id\":1,\"name\":\"System\"},{\"id\":100,\"name\":\"WW\"},{\"id\":102,\"name\":\"PV\"}],\"name\":\""
+        <> (case g of 1 -> "System"; 100 -> "WW"; _ -> "PV")
+        <> "\",\"navigation\":{\"from\":0,\"step\":"
+        <> show stepSecs
+        <> ",\"to\":"
+        <> show (from - maybe 0 id to)
+        <> "}}}"
+  _ -> A.object [(answerKey q, A.object [])]
+  where
+    detail i name rest = json ("{\"settingDetail\":{\"id\":\"" <> i <> "\",\"name\":\"" <> name <> "\"," <> rest <> "}}")
+    menu i entries =
+      json $
+        "{\"setting\":{\"id\":\""
+          <> i
+          <> "\",\"items\":["
+          <> intercalate "," ["{\"id\":\"" <> j <> "\",\"name\":\"" <> n <> "\",\"type\":\"" <> k <> "\"}" | (j, n, k) <- entries]
+          <> "]}}"
 
 -- | The software the scan fixture was read on.
 fixtureVersion :: ModbusVersion
@@ -395,8 +630,8 @@ logChecks = do
           event Drive.Finals >>= exactly (t' "01:11.500")
           exactly (t' "01:11.900") (Log.endEntry (Finished Stopped))
           expect (Log.endEntry (Finished ScheduleDone)) (entryOf "end" [("why", "\"schedule\""), ("detail", "null")])
-          expect (Log.endEntry (Interrupted (toException (Interruption 15)))) (entryOf "end" [("why", "\"signal\""), ("detail", "null")])
-          expect (Log.endEntry (Interrupted (toException (userError "step")))) (entryOf "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
+          expect (Log.endEntry (Drive.Interrupted (toException (Interruption 15)))) (entryOf "end" [("why", "\"signal\""), ("detail", "null")])
+          expect (Log.endEntry (Drive.Interrupted (toException (userError "step")))) (entryOf "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
       ),
       ( "a capture's and idm-drive's JSON strings read back as the text they escape",
         let line = E.encodingToLazyByteString (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 escaped Nothing (T.pack escaped)))

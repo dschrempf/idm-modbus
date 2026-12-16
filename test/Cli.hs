@@ -12,7 +12,8 @@ import qualified Data.ByteString as B
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
-import IDM.Navigator.Cli (Unparsed (..))
+import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), defaultTenacity)
+import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityArgs)
 import qualified IDM.Navigator.Cli.Dump as Dump
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import qualified IDM.Navigator.Cli.Web as WebCli
@@ -21,11 +22,14 @@ import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
+import IDM.Navigator.Signals (Interruption (..))
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (Force (..))
 import Support (register)
+import System.Exit (ExitCode (..))
+import System.Posix.Signals (sigINT, sigTERM)
 
 -- | The checks of the executables' arguments.
 cliChecks :: [Check]
@@ -78,12 +82,12 @@ readArguments :: [Check]
 readArguments =
   [ ( "idm-dump reads a host and a mode",
       do
-        expect (Dump.dumpArguments ["h"]) (Right (Host "h", Dump.Report Dump.Fitted))
-        expect (Dump.dumpArguments ["h", "--all"]) (Right (Host "h", Dump.Report Dump.Documented))
-        expect (Dump.dumpArguments ["h", "1090", "1012"]) (Right (Host "h", Dump.Report (Dump.Named [register 1090, register 1012])))
-        expect (Dump.dumpArguments ["h", "--json"]) (Right (Host "h", Dump.Capture))
+        expect (Dump.dumpArguments ["h"]) (Right (Host "h", Dump.Report Dump.Fitted defaultTenacity))
+        expect (Dump.dumpArguments ["h", "--all"]) (Right (Host "h", Dump.Report Dump.Documented defaultTenacity))
+        expect (Dump.dumpArguments ["h", "1090", "1012"]) (Right (Host "h", Dump.Report (Dump.Named [register 1090, register 1012]) defaultTenacity))
+        expect (Dump.dumpArguments ["h", "--json"]) (Right (Host "h", Dump.Capture defaultTenacity))
         expect (Dump.dumpArguments ["h", "--watch", "10", "1066", "1012"]) (Right (Host "h", Dump.Watch (Period 10) [register 1066, register 1012]))
-        expect (Dump.dumpArguments ["h", "--widths", "1534", "65534"]) (Right (Host "h", Dump.Widths [Address 1534, Address 65534]))
+        expect (Dump.dumpArguments ["h", "--widths", "1534", "65534"]) (Right (Host "h", Dump.Widths [Address 1534, Address 65534] defaultTenacity))
     ),
     ( "idm-dump refuses what fits no form, a period that is not positive, an address it cannot read",
       do
@@ -97,17 +101,67 @@ readArguments =
         expect (Dump.dumpArguments ["h", "1090", "1"]) (Left (Invalid "1: not an address in the parameter list"))
         expect (Dump.dumpArguments ["h", "--widths", "65535"]) (Left (Invalid "65535: not an address below 65535"))
     ),
-    ( "idm-dump fails a run where a read got no answer, or one that does not read as the register, and not where the controller refused one",
+    ( "idm-dump counts an absent address and a refusal apart from a read that failed",
       let ended = ReadFailed (Ended NoAnswer)
           unsent = ReadFailed (Unsent NoAnswer)
           absent = ReadFailed (DeviceException IllegalDataAddress)
           refused = ReadFailed (DeviceException IllegalDataValue)
+       in expect (map Dump.miss [absent, refused, ended, unsent, WidthDiffers (B.pack [0])]) [Dump.AbsentAddress, Dump.Refused, Dump.Failed, Dump.Failed, Dump.Failed]
+    ),
+    ( "a capture that reads once exits 0 where it got to its end, counting what got no reply, 1 where it stopped, and 128 and the signal on one",
+      let ended unreplied incomplete = captureEnding id id (Captured (Just "v") ([] :: [()]) unreplied incomplete)
+          stoppedAt q c = Just (Incomplete q c)
        in do
-            expect (map Dump.miss [absent, refused, ended, unsent, WidthDiffers (B.pack [0])]) [Dump.AbsentAddress, Dump.Refused, Dump.Failed, Dump.Failed, Dump.Failed]
-            expect (Dump.completeness []) Dump.Complete
-            expect (Dump.completeness [absent, refused]) Dump.Complete
-            expect (Dump.completeness [absent, ended, unsent, refused, unsent]) (Dump.Incomplete 3)
-            expect (Dump.completeness [WidthDiffers (B.pack [0, 1])]) (Dump.Incomplete 1)
+            expect (ended 0 Nothing) ([], ExitSuccess)
+            expect (ended 1 Nothing) (["1 request got no reply; the capture records each"], ExitSuccess)
+            expect (ended 3 Nothing) (["3 requests got no reply; the capture records each"], ExitSuccess)
+            expect
+              (ended 2 (stoppedAt (Just "q") (GaveUp 300 "no answer")))
+              ( [ "2 requests got no reply; the capture records each",
+                  "the capture stopped at q: nothing replied for 300 s, the last failure: no answer; it holds what it read before"
+                ],
+                ExitFailure 1
+              )
+            expect
+              (ended 0 (stoppedAt Nothing (SessionChanged "a" "b")))
+              (["the capture stopped at no request: a session runs b, the capture began on a; it holds what it read before"], ExitFailure 1)
+            expect (snd (ended 0 (stoppedAt (Just "q") (Fatally "PIN refused")))) (ExitFailure 1)
+            expect (snd (ended 0 (stoppedAt (Just "q") (Threw "boom")))) (ExitFailure 1)
+            expect (snd (ended 0 (stoppedAt (Just "q") (Interrupted (Interruption sigTERM))))) (ExitFailure (128 + fromIntegral sigTERM))
+            expect (snd (ended 0 (stoppedAt Nothing (Interrupted (Interruption sigINT))))) (ExitFailure (128 + fromIntegral sigINT))
+    ),
+    ( "the flags of a capture that reads once come right after the host, each once, in either order, the default's field where one is not given",
+      do
+        expect (tenacityArgs ["--all"]) (Right (Nothing, ["--all"]))
+        expect (tenacityArgs ["--give-up-after", "60", "--all"]) (Right (Just defaultTenacity {giveUpAfter = 60}, ["--all"]))
+        expect (tenacityArgs ["--pause-after-failure", "0"]) (Right (Just defaultTenacity {pauseAfterFailure = 0}, []))
+        let both = Right (Just (Tenacity {giveUpAfter = 60, pauseAfterFailure = 2}), ["--walk"])
+        expect (tenacityArgs ["--give-up-after", "60", "--pause-after-failure", "2", "--walk"]) both
+        expect (tenacityArgs ["--pause-after-failure", "2", "--give-up-after", "60", "--walk"]) both
+        expect (tenacityArgs ["--give-up-after", "60", "--give-up-after", "60"]) (Left (Invalid "--give-up-after: given twice, or without SECONDS"))
+        expect (tenacityArgs ["--pause-after-failure"]) (Left (Invalid "--pause-after-failure: given twice, or without SECONDS"))
+        expect (tenacityArgs ["--give-up-after", "-1"]) (Left (Invalid "--give-up-after -1: not a whole number of seconds"))
+        expect (tenacityArgs ["--give-up-after", "x"]) (Left (Invalid "--give-up-after x: not a whole number of seconds"))
+    ),
+    ( "idm-dump takes those flags for every run but a watch",
+      do
+        let quick = defaultTenacity {giveUpAfter = 30}
+        expect (Dump.dumpArguments ["h", "--give-up-after", "30"]) (Right (Host "h", Dump.Report Dump.Fitted quick))
+        expect (Dump.dumpArguments ["h", "--give-up-after", "30", "--json"]) (Right (Host "h", Dump.Capture quick))
+        expect (Dump.dumpArguments ["h", "--give-up-after", "30", "--widths", "1534"]) (Right (Host "h", Dump.Widths [Address 1534] quick))
+        expect (Dump.dumpArguments ["h", "--give-up-after", "30", "--watch", "10", "1066"]) (Left (Invalid "--give-up-after and --pause-after-failure: not for --watch"))
+        expect (Dump.dumpArguments ["h", "--json", "--give-up-after", "30"]) (Left Usage)
+    ),
+    ( "idm-web takes those flags for --walk and --graphs only",
+      do
+        let quick = defaultTenacity {pauseAfterFailure = 1}
+        expect (WebCli.webArguments ["h", "--pause-after-failure", "1", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller quick))
+        expect
+          (WebCli.webArguments ["h", "--pause-after-failure", "1", "--graphs", "--span", "7200"])
+          (Right (Host "h", WebCli.Graphs [] [Span 7200 0 Nothing] WebCli.AsItIs quick))
+        let refused = Left (Invalid "--give-up-after and --pause-after-failure: for --walk and --graphs only")
+        mapM_ (\mode -> expect (WebCli.webArguments (["h", "--pause-after-failure", "1"] <> mode)) refused) [["--status"], ["--show", "4768"], ["--watch", "10", "4768"], ["--enter-installer"], ["--leave-installer"], ["--set-clock"]]
+        expect (WebCli.webArguments ["h", "--walk", "--pause-after-failure", "1"]) (Left Usage)
     ),
     ( "idm-web reads a host and a mode",
       do
@@ -141,6 +195,20 @@ readArguments =
         expect (WebCli.webArguments ["h", "--watch", "-1", "4768"]) (Left (Invalid "-1: not a positive whole number of seconds"))
         expect (WebCli.webArguments ["h", "--show", "-1"]) (Left (Invalid "-1: not a setting id"))
         expect (WebCli.webArguments ["h", "--watch", "10", "--reason", "x"]) (Left (Invalid "x: not a setting id"))
+    ),
+    ( "idm-web --walk takes --installer, and --graphs the graphs, none for every graph, and a span at least, FROM[:STEP[:TO]]",
+      do
+        expect (WebCli.webArguments ["h", "--walk"]) (Right (Host "h", WebCli.Walk WebCli.AsItIs defaultTenacity))
+        expect (WebCli.webArguments ["h", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller defaultTenacity))
+        expect (WebCli.webArguments ["h", "--graphs", "--span", "7200"]) (Right (Host "h", WebCli.Graphs [] [Span 7200 0 Nothing] WebCli.AsItIs defaultTenacity))
+        expect
+          (WebCli.webArguments ["h", "--graphs", "--installer", "102", "106", "--span", "7200", "86400:0:79200", "691200:15"])
+          (Right (Host "h", WebCli.Graphs [GraphId 102, GraphId 106] [Span 7200 0 Nothing, Span 86400 0 (Just 79200), Span 691200 15 Nothing] WebCli.HoldInstaller defaultTenacity))
+        mapM_ (\args -> expect (WebCli.webArguments ("h" : args)) (Left Usage)) [["--walk", "--reason"], ["--graphs"], ["--graphs", "102"], ["--graphs", "102", "--span"], ["--installer", "--walk"]]
+        expect (WebCli.webArguments ["h", "--graphs", "x", "--span", "7200"]) (Left (Invalid "x: not a graph id"))
+        expect (WebCli.webArguments ["h", "--graphs", "--span", "7200:0:7200"]) (Left (Invalid "7200:0:7200: TO is not from 0 to less than FROM"))
+        expect (WebCli.webArguments ["h", "--graphs", "--span", "0"]) (Left (Invalid "0: FROM is not positive"))
+        expect (WebCli.webArguments ["h", "--graphs", "--span", "1:2:3:4"]) (Left (Invalid "1:2:3:4: not FROM[:STEP[:TO]] in seconds"))
     )
   ]
   where
@@ -173,8 +241,8 @@ outputChecks = do
       ( "a print that waits holds back neither the program nor its exit past the grace, and what is left is dropped",
         case stalled of
           Nothing -> timedOut
-          Just (returned, printed) -> do
-            expect printed Dropped
+          Just (returned, drained) -> do
+            expect drained Dropped
             that "the program waited for the print" (returned - started < 0.1)
             that "the exit did not wait for the grace" (ended - started >= 0.2)
             expect dropped []

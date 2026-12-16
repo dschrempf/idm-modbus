@@ -16,16 +16,19 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
 import Data.Time (NominalDiffTime, diffUTCTime, getZonedTime, zonedTimeToUTC)
 import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..))
-import IDM.Navigator.Client (SessionView (..), sampleOf)
+import IDM.Navigator.Capture (sampleTry)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Tenacity (..), capture, causeText, defaultTenacity)
+import IDM.Navigator.Client (SessionView (..), sampleOf, sampleRegister)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
-import IDM.Navigator.Register (Register (..), Value (..))
+import IDM.Navigator.Register (Register (..), Value (..), isReadable)
 import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, restrict, roundRequestsOn)
 import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..))
 import IDM.Navigator.Table (navigator10, navigator10Software)
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
+import Support (fakeWaitClock)
 import System.Timeout (timeout)
 
 -- | What a fake controller has seen, its sessions numbered from 1 in the
@@ -93,6 +96,7 @@ fakeRequests f pause answers =
             wallClock = getZonedTime
           },
       readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
+      readRaw = \s _ _ -> asking f s (readAnswer answers s),
       writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
     }
 
@@ -140,10 +144,41 @@ register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
 
 linkChecks :: IO [Check]
 linkChecks = do
-  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest])
+  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest, scanPastEnded])
   pure $ case results of
     Just cs -> cs
     Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
+
+-- | A scan through a link records a read that ended its connection, and
+-- reads the next on a new session.
+scanPastEnded :: IO Check
+scanPastEnded = do
+  f <- newFake
+  count <- newIORef (0 :: Int)
+  let answers =
+        (answering 0)
+          { readAnswer = \_ -> do
+              n <- atomicModifyIORef' count (\k -> (k + 1, k + 1))
+              pure (if n == 2 then Left (Ended NoAnswer) else Right (B.pack [0, 1]))
+          }
+      regs = take 3 (filter (isReadable . registerAccess) navigator10)
+      rq = fakeRequests f 0 answers
+  link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = const (10 :: Int)}}
+  (clock, slept) <- fakeWaitClock
+  scanned <- capture defaultTenacity clock (\r -> sampleTry <$> readAt link r) (\ask -> mapM_ ask regs)
+  pauses <- slept
+  opened <- readIORef (fakeOpened f)
+  pure
+    ( "a scan through a link records a read that ended its connection, pauses, and reads the next on a new session",
+      do
+        expect ((\i -> (registerAddress <$> incompleteRequest i, causeText show (incompleteCause i))) <$> capturedIncomplete scanned) Nothing
+        expect (map (registerAddress . sampleRegister) (capturedRecords scanned)) (map registerAddress regs)
+        expect (capturedUnreplied scanned) 1
+        expect (capturedSession scanned) (Just 10)
+        expect (capturedIncomplete scanned) Nothing
+        expect pauses [pauseAfterFailure defaultTenacity]
+        expect opened 2
+    )
 
 -- | A reply and an event carry the view of a session, not the session.
 viewed :: IO Check

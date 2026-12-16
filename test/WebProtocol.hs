@@ -112,7 +112,7 @@ protocolChecks =
                 <> ",\"to\":"
                 <> show (to :: Int)
                 <> ",\"step\":0}}}"
-          asked = GraphDetail (GraphId 1) (Span 108000 0)
+          asked = GraphDetail (GraphId 1) (Span 108000 0 Nothing)
        in do
             that "the graph's own answer is no reply" (replyTo asked (detail "System" 844063227 844171227) /= Nothing)
             expect (replyTo asked (detail "WW" 844063227 844171227)) Nothing
@@ -132,13 +132,31 @@ protocolChecks =
                 <> "},\"userLevel\":2}}"
           listed = [(1, "System"), (100, "Warmwasser"), (106, "Temperatures (Installer)"), (107, "Pressures and actuators (Installer)")]
           kaeltewerte = "K\\u00e4ltewerte"
-          hour g = GraphDetail (GraphId g) (Span 3600 0)
+          hour g = GraphDetail (GraphId g) (Span 3600 0 Nothing)
        in do
             that "graph 2 answers as a name its list leaves out" (replyTo (hour 2) (detail kaeltewerte listed 847661857) /= Nothing)
             expect (replyTo (hour 2) (detail kaeltewerte listed 847665457)) Nothing
             expect (replyTo (hour 2) (detail "System" listed 847661857)) Nothing
             that "either of two graphs of one name" (all (\g -> replyTo (hour g) (detail "PV" [(1, "System"), (100, "PV"), (101, "PV")] 847661857) /= Nothing) [100, 101])
             expect (replyTo (hour 1) (detail "PV" [(1, "System"), (100, "PV"), (101, "PV")] 847661857)) Nothing
+    ),
+    ( "a circuit's page and a statistic are their own only if they name the circuit and the type, and a graph over a span with toSecs by its length",
+      do
+        let graph to = json ("{\"graphDetail\":{\"graphs\":[{\"id\":102,\"name\":\"PV\"}],\"name\":\"PV\",\"navigation\":{\"from\":847478207,\"step\":0,\"to\":" <> show (to :: Int) <> "}}}")
+            ended = GraphDetail (GraphId 102) (Span 86400 0 (Just 79200))
+        that "circuit C's page is no reply" (replyTo (HeatingCircuitDetail CircuitC) (json "{\"heatingcircuitDetail\":{\"id\":\"C\"}}") /= Nothing)
+        expect (replyTo (HeatingCircuitDetail CircuitA) (json "{\"heatingcircuitDetail\":{\"id\":\"C\"}}")) Nothing
+        that "statistic 6 is no reply" (replyTo (StatisticDetail (StatisticType 6)) (json "{\"statisticDetail\":{\"type\":6}}") /= Nothing)
+        expect (replyTo (StatisticDetail (StatisticType 0)) (json "{\"statisticDetail\":{\"type\":6}}")) Nothing
+        that "the span's own length is no reply" (replyTo ended (graph 847485407) /= Nothing)
+        expect (replyTo ended (graph 847564607)) Nothing
+    ),
+    ( "the walk's pages are asked as the web interface asks them, by the controller's dotted name",
+      do
+        expect (queryJSON (HeatingCircuitDetail CircuitA)) (json "{\"controller\":\"system.heatingcircuit\",\"command\":\"detail\",\"data\":{\"hcId\":\"A\"}}")
+        expect (queryJSON PerformanceDetail) (json "{\"controller\":\"system.heatpump.performance\",\"command\":\"detail\"}")
+        expect (queryJSON (StatisticDetail (StatisticType 6))) (json "{\"controller\":\"statistic\",\"command\":\"detail\",\"data\":{\"statisticType\":6,\"periodType\":0,\"statisticSubType\":null}}")
+        expect (queryJSON (GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)))) (json "{\"controller\":\"graph\",\"command\":\"detail\",\"data\":{\"id\":102,\"fromSecs\":86400,\"toSecs\":79200,\"stepSecs\":0}}")
     ),
     ( "a setting's answer is its own only if it names the setting",
       do

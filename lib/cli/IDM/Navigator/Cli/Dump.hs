@@ -5,7 +5,7 @@
 -- License     :  BSD-3-Clause
 --
 -- The arguments of @idm-dump@ as the run they ask for, or why they ask for
--- none, and whether a run that reads once got its answers, without IO, so
+-- none, and how the table counts a read that got no value, without IO, so
 -- that the test suite reaches them.
 module IDM.Navigator.Cli.Dump
   ( Mode (..),
@@ -13,14 +13,14 @@ module IDM.Navigator.Cli.Dump
     dumpArguments,
     Miss (..),
     miss,
-    Completeness (..),
-    completeness,
   )
 where
 
-import Data.List (isPrefixOf)
+import Data.List (intercalate, isPrefixOf)
+import Data.Maybe (fromMaybe)
 import IDM.Modbus.TCP (Address (..), ExceptionCode (..), Failure (..), Host (..))
-import IDM.Navigator.Cli (Unparsed (..), periodArg)
+import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
+import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags)
 import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period)
@@ -30,15 +30,15 @@ import Text.Read (readMaybe)
 -- | What a run produces.
 data Mode
   = -- | a line per register, for a person
-    Report Scope
+    Report Scope Tenacity
   | -- | the capture format of @captures\/navigator-10-scan-*.json@
-    Capture
+    Capture Tenacity
   | -- | the capture format of @captures\/navigator-10-watch-*.jsonl@: the
     -- same registers, round after round, until interrupted
     Watch Period [Register]
   | -- | the capture format of @captures\/navigator-10-widths-*.json@: how
     -- wide the registers at addresses the parameter list does not name are
-    Widths [Address]
+    Widths [Address] Tenacity
   deriving (Show, Eq)
 
 -- | Which registers to ask.
@@ -51,18 +51,27 @@ data Scope
     Named [Register]
   deriving (Show, Eq)
 
--- | The host and the run the arguments ask for.
+-- | The host and the run the arguments ask for. The flags of
+-- 'tenacityArgs' come right after the host, for every run but a watch.
 dumpArguments :: [String] -> Either Unparsed (Host, Mode)
 dumpArguments args = case args of
-  [host] -> Right (Host host, Report Fitted)
-  [host, "--all"] -> Right (Host host, Report Documented)
-  [host, "--json"] -> Right (Host host, Capture)
-  (host : "--watch" : period : addrs@(_ : _)) ->
-    (,) (Host host) <$> (Watch <$> periodArg period <*> traverse registerArg addrs)
-  (host : "--widths" : addrs@(_ : _)) ->
-    (,) (Host host) . Widths <$> traverse addressArg addrs
-  (host : addrs@(first : _))
-    | not ("-" `isPrefixOf` first) -> (,) (Host host) . Report . Named <$> traverse registerArg addrs
+  (host : rest) -> do
+    (tenacity, rest') <- tenacityArgs rest
+    mode <- modeArg (fromMaybe defaultTenacity tenacity) rest'
+    case (tenacity, mode) of
+      (Just _, Watch {}) -> Left (Invalid (intercalate " and " tenacityFlags <> ": not for --watch"))
+      _ -> pure (Host host, mode)
+  [] -> Left Usage
+
+modeArg :: Tenacity -> [String] -> Either Unparsed Mode
+modeArg tenacity args = case args of
+  [] -> Right (Report Fitted tenacity)
+  ["--all"] -> Right (Report Documented tenacity)
+  ["--json"] -> Right (Capture tenacity)
+  ("--watch" : period : addrs@(_ : _)) -> Watch <$> periodArg period <*> traverse registerArg addrs
+  ("--widths" : addrs@(_ : _)) -> (`Widths` tenacity) <$> traverse addressArg addrs
+  addrs@(first : _)
+    | not ("-" `isPrefixOf` first) -> (\rs -> Report (Named rs) tenacity) <$> traverse registerArg addrs
   _ -> Left Usage
 
 registerArg :: String -> Either Unparsed Register
@@ -94,19 +103,3 @@ miss f = case f of
   ReadFailed (DeviceException IllegalDataAddress) -> AbsentAddress
   ReadFailed (DeviceException _) -> Refused
   _ -> Failed
-
--- | Whether a run that reads once, the table, a scan or a widths probe, has
--- what the machine says of every address it asked: a refusal says
--- something, a read that 'Failed' nothing. A run on a bare session reads
--- through to the end, and a read that ends its connection leaves every
--- later one failed, so a run with a failed read is partial.
-data Completeness
-  = Complete
-  | -- | this many reads failed
-    Incomplete Int
-  deriving (Show, Eq)
-
-completeness :: [ReadFailure] -> Completeness
-completeness fs = case length (filter ((== Failed) . miss) fs) of
-  0 -> Complete
-  n -> Incomplete n

@@ -33,6 +33,7 @@ module IDM.Navigator.Signals
     interruptOnSignals,
     firstLimit,
     ignoreSignals,
+    signalName,
   )
 where
 
@@ -92,6 +93,14 @@ firstLimit = 1
 -- | Ignore SIGINT, SIGTERM and SIGHUP from now on.
 ignoreSignals :: IO ()
 ignoreSignals = mapM_ (\signal -> void (installHandler signal Ignore Nothing)) signals
+
+-- | The name a person and a capture give a signal: @SIGTERM@.
+signalName :: Signal -> String
+signalName signal
+  | signal == sigINT = "SIGINT"
+  | signal == sigTERM = "SIGTERM"
+  | signal == sigHUP = "SIGHUP"
+  | otherwise = show signal
 
 signals :: [Signal]
 signals = [sigINT, sigTERM, sigHUP]

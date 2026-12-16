@@ -48,6 +48,8 @@ module IDM.Navigator.Web.Session
     writableSession,
     writable,
     ask,
+    Timed (..),
+    askTimed,
     askFor,
     answerOf,
     askStatus,
@@ -60,11 +62,12 @@ where
 import Control.Exception (bracket, onException)
 import Data.Aeson (Value)
 import Data.Maybe (isJust)
+import Data.Time (ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, WebVersion, checked, webAgreement, webVersion)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Ending (..), Failure (..), Pace (..), Pin (..), andThen, defaultPace, exchange, webPort)
+import IDM.Navigator.Web.Connection (Ending (..), Failure (..), Pace (..), Pin (..), Timed (..), andThen, defaultPace, exchangeTimed, webPort)
 import qualified IDM.Navigator.Web.Connection as C
 import IDM.Navigator.Web.Session.Internal (Session (..), Unread (..))
 
@@ -147,8 +150,16 @@ writable s = Writable s <$ viewWritable (sessionView s)
 ask :: Session -> Query -> IO (Either Failure [Value])
 ask = askOn . sessionLink
 
+-- | 'ask', stamped with the local time just before the query was sent and
+-- just after its reply arrived, before the pause after it.
+askTimed :: Session -> Query -> IO (Either Failure (Timed ZonedTime))
+askTimed = askTimedOn . sessionLink
+
 askOn :: C.Session -> Query -> IO (Either Failure [Value])
-askOn l q = exchange l (queryJSON q) (isJust . replyTo q)
+askOn l q = fmap timedMessages <$> askTimedOn l q
+
+askTimedOn :: C.Session -> Query -> IO (Either Failure (Timed ZonedTime))
+askTimedOn l q = exchangeTimed getZonedTime l (queryJSON q) (isJust . replyTo q)
 
 -- | Send a query and read its answer; a refusal is a 'Refused'.
 askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)

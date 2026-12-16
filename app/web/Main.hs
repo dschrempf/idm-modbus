@@ -18,9 +18,11 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime, getZonedTime)
 import IDM.Modbus.TCP (Host (..))
+import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture, waitClockIO)
+import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter, unreadText)
 import qualified IDM.Navigator.Capture.Web as Capture
-import IDM.Navigator.Cli (Unparsed (..))
+import IDM.Navigator.Cli (Unparsed (..), captureEnding)
 import qualified IDM.Navigator.Cli as Cli
 import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), webArguments)
 import IDM.Navigator.Duration (delayFor)
@@ -31,14 +33,14 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (LinkEvent, LinkEventOn (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (Link, LinkEvent, LinkEventOn (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
 import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period (..))
 import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
 import System.Environment (getArgs, getProgName, lookupEnv)
-import System.Exit (exitFailure, exitWith)
-import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
+import System.Exit (ExitCode (..), exitFailure, exitWith)
+import System.IO (BufferMode (..), Handle, hFlush, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
 
 -- | Where the PIN comes from, so that it stays out of the shell history and
@@ -64,6 +66,8 @@ usage = do
   hPutStrLn stderr $ "usage: " <> name <> " HOST --status"
   hPutStrLn stderr $ "       " <> name <> " HOST --show SETTING..."
   hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS [--reason] [--installer] SETTING..."
+  hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --walk [--installer]"
+  hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]..."
   hPutStrLn stderr $ "       " <> name <> " HOST --enter-installer | --leave-installer [--force]"
   hPutStrLn stderr $ "       " <> name <> " HOST --set-clock [--force]"
   hPutStrLn stderr ""
@@ -88,6 +92,20 @@ usage = do
   hPutStrLn stderr "  and reads on."
   hPutStrLn stderr "  The holders on this host share a lock in $XDG_RUNTIME_DIR, which must"
   hPutStrLn stderr "  be set."
+  hPutStrLn stderr "  --walk asks every page of the web interface, every graph over the last"
+  hPutStrLn stderr "  30 hours and the last eight days, and the settings tree, of which it"
+  hPutStrLn stderr "  reads only the items that hold a value and opens no menu that acts on"
+  hPutStrLn stderr "  the machine, and prints a JSON object: the software, an entry per"
+  hPutStrLn stderr "  request with the responses, verbatim but for what names the machine,"
+  hPutStrLn stderr "  and where the walk stopped, if it did."
+  hPutStrLn stderr "  --graphs asks the graphs given, or every graph the controller lists,"
+  hPutStrLn stderr "  over each span, its seconds back from now as the controller takes them:"
+  hPutStrLn stderr "  FROM, STEP 0 where not given, which lets the controller choose, and TO,"
+  hPutStrLn stderr "  where given, where the span ends; it prints as --walk does. A graph"
+  hPutStrLn stderr "  answers only its channels of the current level. --installer holds the"
+  hPutStrLn stderr "  level as for --watch, its changes printed on stderr."
+  hPutStrLn stderr "  --walk and --graphs are captures that read once."
+  mapM_ (hPutStrLn stderr) Cli.tenacityUsage
   hPutStrLn stderr "  --enter-installer sends the code of the controller's clock, from"
   hPutStrLn stderr "  customer level only; --leave-installer acknowledges the notice that"
   hPutStrLn stderr "  level raises, from installer level only, and refuses where a holder"
@@ -112,6 +130,8 @@ usage = do
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
   Watch period ids hold -> watch host pin period ids hold
+  Walk hold tenacity -> walkCapture host pin hold tenacity Walk.walk
+  Graphs ids spans hold tenacity -> walkCapture host pin hold tenacity (\_ -> Walk.graphs spans ids)
   Leave heed ->
     installerLock host >>= \case
       Nothing -> case heed of
@@ -146,6 +166,8 @@ run host pin mode = case mode of
         Leave _ -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportLeave
         SetClock force -> writableOrDie s >>= settingClock force >>= reportClock
         Watch {} -> pure ()
+        Walk {} -> pure ()
+        Graphs {} -> pure ()
     codeText (NotificationCode c) = c
 
 -- | The lock of the holders of the installer level at the host, or why
@@ -304,28 +326,70 @@ watch host pin period queries hold = do
   lock <- case hold of
     AsItIs -> pure Nothing
     HoldInstaller -> Just <$> lockOrDie host
-  let opening = open defaultPace host webPort pin
-  -- a PIN that is refused now will be refused at every round
-  first <- opening
-  case (first, hold) of
-    (Left e@(NotAuthorized _), _) -> die (failureText e)
-    (Left e, AsItIs) -> complain (failureText e)
-    -- the level must be read before anything is sent
-    (Left e, HoldInstaller) -> die (failureText e)
-    (Right _, _) -> pure ()
-  -- the link's first opening takes the session opened here, and warns where
-  -- it runs other software
-  pending <- newIORef (either (const Nothing) Just first)
-  let handedOver = atomicModifyIORef' pending (\s -> (Nothing, s)) >>= maybe opening (pure . Right)
-  link <- newLink (sessionRequests handedOver)
+  link <- firstLink host pin hold
   let reading :: IO ()
       reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
   flip finally (closeLink link) $ case lock of
     Nothing -> reading
     Just l -> handle (exitWith . interruptionExitCode) $ do
       myThreadId >>= interruptOnSignals (const (pure ()))
-      withInstaller l link holdEvent (reading `onException` ignoreSignals)
+      withInstaller l link (holdEvent stdout) (reading `onException` ignoreSignals)
         >>= either (die . notHeldText) pure
+
+-- | A link whose first session is opened now: a PIN refused now would be
+-- refused at every request, and at 'HoldInstaller' the level must be read
+-- before anything is sent, so either failure ends the program; any other is
+-- reported, and the link opens a session when first asked. The link's first
+-- opening takes the session opened here, and warns where it runs other
+-- software.
+firstLink :: Host -> Pin -> Hold -> IO Link
+firstLink host pin hold = do
+  let opening = open defaultPace host webPort pin
+  first <- opening
+  case (first, hold) of
+    (Left e@(NotAuthorized _), _) -> die (failureText e)
+    (Left e, AsItIs) -> complain (failureText e)
+    (Left e, HoldInstaller) -> die (failureText e)
+    (Right _, _) -> pure ()
+  pending <- newIORef (either (const Nothing) Just first)
+  let handedOver = atomicModifyIORef' pending (\s -> (Nothing, s)) >>= maybe opening (pure . Right)
+  newLink (sessionRequests handedOver)
+
+-- | Walk the backend as the body says, through a link, going on past a
+-- failed request as the tenacity says, and print the capture,
+-- 'Walk.webapiCapture', however the walk ended, SIGINT, SIGTERM and SIGHUP
+-- among the ways. At 'HoldInstaller', 'withInstaller' holds the level while
+-- it walks, its changes printed on stderr, and the capture is printed before
+-- the level is left. Then it says what the walk came to and exits as
+-- 'captureEnding' says.
+walkCapture :: Host -> Pin -> Hold -> Tenacity -> ((String -> IO ()) -> (Query -> IO (Maybe Walk.Entry)) -> IO ()) -> IO ()
+walkCapture host pin hold tenacity body = do
+  lock <- case hold of
+    AsItIs -> pure Nothing
+    HoldInstaller -> Just <$> lockOrDie host
+  link <- firstLink host pin hold
+  let walking = do
+        walked <- capture tenacity waitClockIO (Walk.linkAsking linkEvent link) (body (complain . ("warning: " <>)))
+        -- nothing cuts the capture short
+        ignoreSignals
+        BL.putStr (Walk.webapiCapture walked)
+        hFlush stdout
+        if Walk.datesNoRestart (capturedRecords walked)
+          then
+            complain $
+              "warning: the capture holds graphs but not "
+                <> T.unpack Walk.logHistory
+                <> ", which only the installer level shows, so it cannot date the controller's last restart; a graph is exact only back to it (doc/web-backend.md, \"Graphs\")"
+          else pure ()
+        pure walked
+  walked <- flip finally (closeLink link) . handle (exitWith . interruptionExitCode) $ do
+    myThreadId >>= interruptOnSignals (const (pure ()))
+    case lock of
+      Nothing -> walking
+      Just l -> withInstaller l link (holdEvent stderr) walking >>= either (die . notHeldText) pure
+  let (lines', code) = captureEnding (BL.unpack . encode . queryJSON) Walk.viewText walked
+  mapM_ complain lines'
+  if code == ExitSuccess then pure () else exitWith code
 
 -- | A query of a round, or what the link did for it.
 roundEvent :: Rounds.RoundEvent -> IO ()
@@ -348,10 +412,11 @@ linkEvent l = case l of
   SessionDropped _ -> pure ()
   SessionRetired _ _ -> pure ()
 
--- | What the hold of the level did.
-holdEvent :: HoldEvent -> IO ()
-holdEvent e = case e of
-  LevelChanged v change level -> levelLine (Just v) change level
+-- | What the hold of the level did, a change of level printed on the handle
+-- given.
+holdEvent :: Handle -> HoldEvent -> IO ()
+holdEvent h e = case e of
+  LevelChanged v change level -> levelLine h (Just v) change level
   LevelUnread failure -> complain (failureText failure)
   RenewalNotSent why -> complain ("the renewal sent nothing: " <> notRenewedText why)
   WaitingForLeave -> complain "waiting for another program on this host to leave the installer level"
@@ -386,10 +451,10 @@ notHeldText n = case n of
   UnheldAt o -> declined o
 
 -- | Print 'Capture.levelLine', stamped now.
-levelLine :: Maybe SessionView -> Change -> Maybe UserLevel -> IO ()
-levelLine v change level = do
+levelLine :: Handle -> Maybe SessionView -> Change -> Maybe UserLevel -> IO ()
+levelLine h v change level = do
   t <- getZonedTime
-  BL.putStrLn (encodingToLazyByteString (Capture.levelLine t v change level))
+  BL.hPutStrLn h (encodingToLazyByteString (Capture.levelLine t v change level))
 
 complain :: String -> IO ()
 complain = hPutStrLn stderr
