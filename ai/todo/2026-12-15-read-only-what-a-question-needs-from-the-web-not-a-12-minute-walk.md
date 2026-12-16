@@ -45,11 +45,10 @@ register table's `observed` column.
 As agreed with Dominik on 2026-12-16: first the lock of
 `share-the-installer-level-between-programs-since-any-leave-drops-it-for-all`,
 which every holder of the level below goes through; then the notices,
-which the weekly outage count waits on; then the walk in Haskell, which
-`tools/webprobe.py` duplicates the library for, and the parts of a walk
-as its arguments. What talks to the machine is then Haskell, and Python
-reads only files: `transcribe.py` and `runtable.py` stay, and a capture's
-format is all the two share.
+which the weekly outage count waits on; then the parts of a walk as its
+arguments. The walk in Haskell, this todo's step 2 until 2026-12-16, is
+`the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`, which
+goes before the notices: they need nothing of it, and it nothing of them.
 
 1. **The notices and the installer level's settings in `idm-web`, the
    level implicit.**
@@ -93,67 +92,16 @@ format is all the two share.
      did beside each other: the machine run the lock's todo left to it.
    - Done when the outage count since a date takes under a minute,
      entering and leaving included.
-2. **The walk in `idm-web`**: `idm-web HOST --walk [--installer]`, and
-   `tools/webprobe.py` and `tools/test_webprobe.py` go. The probe
-   duplicates the library's websocket and pacing, the matching of an
-   answer to its request (`answers` against `replyTo` and `naming`), the
-   read of the software from `N2_SYSTEM_INFO`, the redaction, which has
-   drifted already
-   (`redaction-of-two-redacting-keys-differs-between-haskell-and-python`),
-   and the fence of the three reads.
-   - `Query` gains the walk's reads, each an `overview` or a `detail`:
-     `home` both, `system.freshwater`, `system.heatpump.performance`,
-     `energyflow`, `statistic` overview and detail by type,
-     `system.heatingcircuit` by `hcId`, `weather`, and `graph` detail
-     over the walk's two spans. `naming` takes the circuit's and the
-     statistic's answers, which name themselves, as the probe's
-     `answers` does.
-   - The walk as the probe's: the software first, warning on other
-     software; the pages, a circuit's page after the system overview
-     that lists it; the graphs; the settings depth-first, `detail` only
-     of `VALUE_ITEMS` and never into `CLOSED_MENUS`, a pure decision
-     on the item's type and name that the suite checks, so that a new
-     type stays unasked;
-     the warning where graphs come without `N2_LOG_HISTORY`; SIGINT and
-     SIGTERM keep what was walked, with `incomplete`; a refused greeting
-     is redacted. `--installer` holds the level as `--watch --installer`
-     does, through the lock, which ends the hand-run
-     `--enter-installer`, walk, `--leave-installer`.
-   - The capture keeps the webapi format, which `transcribe.py` reads:
-     `software`, `entries` of `request`, `captured` and `responses`, then
-     `incomplete`, written by the private sublibrary `capture` and checked
-     against a fixture; the indentation may differ. Beside `captured`, an
-     `answered` stamp per entry, which readers ignore, says how fast the
-     controller answers.
-   - The pace is `defaultPace`'s, 0.5 s after the answer, where the probe
-     listens until 2 s after the request. The captures settle that
-     nothing is lost: in the 36 webapi captures that parse (2026-12-16),
-     each of the 6,992 entries holds exactly one message, none came
-     unasked (no entry without a request), and no stderr warns
-     `no answer in time`. A message after the 2 s would have been filed
-     under the next request as a second one, so listening past the
-     answer has caught nothing, ever.
-   - What `tools/test_webprobe.py` checks moves into the suite, the
-     redaction of `tools/fixtures/` there already: the refused greeting,
-     and a walk SIGTERM stops is written. The matching gets the cases
-     `webprobe-answers-has-no-python-test` asks for.
-   - On the machine: a full walk at installer level against
-     `…-2026-12-15-0820`: the same requests answered, none without an
-     answer in time, nothing filed under the wrong request; its time in
-     `doc/verification/`. `CLAUDE.md`'s commands,
-     `captures/README.md`, `ai/doc/web-backend-and-captures.md` ("What
-     `tools/webprobe.py` may send"), `doc/web-backend.md`,
-     `doc/software-versions.md`, `Readme.md` and `Changelog.md` name the
-     walk's new command; a measurement in `doc/verification/` stays as
-     it was taken.
-3. **A walk of a part**: `--walk` takes what to walk, `pages`, `graphs`,
-   or the settings below an id, all of it the default, and the capture
+2. **A walk of a part**: `--walk` takes what to walk, `pages`, `graphs`,
+   or the settings below an id, all of it the default (`graphs` over
+   spans of one's choosing is that todo's `--graphs`), and the capture
    names the parts it holds, so that a missing request is not read as a
    missing answer; a capture without the field holds them all.
    `transcribe.py` refuses a setting id its walk of the settings lacks,
    so it refuses a capture without the whole settings tree. Decide after
-   step 2 whether a full walk, at its new length, leaves this worth
-   building.
+   the walk of
+   `the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`
+   whether a full walk, at its new length, leaves this worth building.
 
 Record the timings of each step in `doc/verification/`, and change the
 weekly walk in `find-what-drops-the-link-between-display-and-central-unit`

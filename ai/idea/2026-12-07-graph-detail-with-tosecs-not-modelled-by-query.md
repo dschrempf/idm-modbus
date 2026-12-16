@@ -8,3 +8,9 @@ graph `detail` requests with `toSecs`. Neither `Query` in
 `IDM.Navigator.Web` nor the probe's matching of an answer models them. By
 the decision on `Query`'s coverage, a read becomes a constructor when a
 consumer needs it; due then.
+
+Due with step 1 of
+`the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`:
+deleting the probe deletes the `Session` the webgraph captures were made
+with, and the `--graphs` it proposes gives `Span` its `toSecs`. Close this
+with it.

@@ -17,3 +17,8 @@ Also left, from `runtable-shows-stale-web-values-after-a-failed-request`:
 the hold's `LevelUnread` goes to stderr only (`app/web/Main.hs`), so a
 failed read of the user level leaves the `level` column at the last one;
 fixing it is a new line of a webwatch.
+
+Step 2 of
+`the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`
+ports `runtable.py` to `idm-runtable` with its output unchanged, and
+builds this after; build it there, not in the script.
