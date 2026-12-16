@@ -23,6 +23,12 @@ writeCoreChecks =
         (writeAgainst [Right (B.pack [0, 46])] [] SEepromCycle (register 1032) (Count 46))
         (Unchanged, [ReadOf (Address 1032) singleRegister])
     ),
+    ( "an EEPROM write of -0.0 sends nothing to a FLOAT that holds 0",
+      -- the decision is the same over any register; 74 is a FLOAT with no range
+      expect
+        (writeAgainst [Right (B.pack [0, 0, 0, 0])] [] SEepromCycle (register 74) (Real (-0.0)))
+        (Unchanged, [ReadOf (Address 74) registerPair])
+    ),
     ( "an EEPROM write that changes the value reads, writes and reads back, pausing between",
       expect
         (writeAgainst [Right (B.pack [0, 45]), Right (B.pack [0, 46])] [Right ()] SEepromCycle (register 1032) (Count 46))

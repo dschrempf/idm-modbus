@@ -232,6 +232,9 @@ tableChecks =
     ( "a FLOAT is written low word first",
       expect (encode (register 74) (Real 3.0)) (Right (Two 0 0x4040))
     ),
+    ( "-0.0 is written as 0.0",
+      expect (encode (register 74) (Real (-0.0))) (Right (Two 0 0))
+    ),
     ( "every writable register reads back what encode writes",
       mapM_ roundTrips (filter ((/= ReadOnly) . registerAccess) Table.navigator10)
     ),

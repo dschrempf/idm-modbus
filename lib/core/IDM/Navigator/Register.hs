@@ -471,7 +471,9 @@ represent reg v = case (registerDatatype reg, v) of
         let w = castFloatToWord32 f
         Right (Two (fromIntegral w) (fromIntegral (w `shiftR` 16)))
     where
-      f = double2Float x
+      -- -0.0, which a clamp such as @max 0@ makes, as 0.0, so that it
+      -- matches a 0 the register holds
+      f = double2Float (if x == 0 then 0 else x)
   (DWord, Count n) -> do
     w <- whole 0 0xFFFFFFFF n
     Right (Two (fromIntegral w) (fromIntegral (w `shiftR` 16)))
