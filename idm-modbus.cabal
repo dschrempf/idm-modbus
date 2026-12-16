@@ -305,6 +305,7 @@ executable idm-web
   import:         exec
   main-is:        Main.hs
   hs-source-dirs: app/web
+  other-modules:  Texts
   build-depends:
     , aeson               <2.3
     , base                >=4.7 && <5

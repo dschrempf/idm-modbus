@@ -15,25 +15,22 @@ import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef)
 import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
-import Data.Time (NominalDiffTime, getZonedTime)
+import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture, waitClockIO)
 import qualified IDM.Navigator.Capture.Walk as Walk
-import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter, unreadText)
+import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Cli (Unparsed (..), captureEnding)
 import qualified IDM.Navigator.Cli as Cli
 import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), webArguments)
 import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
-import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
-import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), closeLink, newLink, sessionRequests)
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period (..))
@@ -43,6 +40,7 @@ import System.Environment (getArgs, getProgName, lookupEnv)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), Handle, hFlush, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
 import Text.Printf (printf)
+import Texts
 
 -- | Where the PIN comes from, so that it stays out of the shell history and
 -- the process list.
@@ -192,12 +190,6 @@ run host pin mode = case mode of
 lockOrDie :: Host -> IO InstallerLock
 lockOrDie host = installerLock host >>= maybe (die noLock) pure
 
-noLock :: String
-noLock = "XDG_RUNTIME_DIR is not set: no place for the lock of the installer level"
-
-heldByOthers :: String
-heldByOthers = "another program on this host holds the installer level"
-
 -- | Read once through a link, at whatever level the controller is at, and
 -- what the level refused once more at installer level, 'readAtInstaller',
 -- its changes of level printed on the handle given. SIGINT, SIGTERM and
@@ -275,12 +267,6 @@ noticesCapture host pin = do
       Right (_, _, Left failure) -> die (failureText failure)
       Left why -> die why
 
-softwareLine :: Either Unread WebVersion -> String
-softwareLine = either (("not read: " <>) . unreadText) (T.unpack . webVersionText)
-
-mismatch :: Mismatch Unread WebVersion -> String
-mismatch = T.unpack . mismatchText (T.pack . unreadText) webVersionText navigator10Software
-
 writableOrDie :: Session -> IO Writable
 writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . writable
 
@@ -295,11 +281,6 @@ reportLeave x = case x of
   LeaveAtCustomer -> reportLevel Customer
   LeaveDeclined u -> die (unleavableText u)
   LeaveSent sent -> reportSent Customer sent
-
-unleavableText :: Unleavable -> String
-unleavableText u = case u of
-  UnleavableAt o -> "user level " <> levelText (OtherLevel o) <> ": only " <> levelText Installer <> " is left"
-  NoNotice -> "user level " <> levelText Installer <> ", but no " <> T.unpack userLevelNotice <> " notice to acknowledge"
 
 -- | Nothing was sent.
 reportLevel :: UserLevel -> IO ()
@@ -347,48 +328,6 @@ reportClock c = case c of
         case judged Judged after of
           Just (ClockWithin _) -> pure ()
           _ -> die "the clock is still off"
-
-offsetText :: Offset -> String
-offsetText o = printf "%+.2f to %+.2f s" (double (offsetLow o)) (double (offsetHigh o))
-  where
-    double = realToFrac :: NominalDiffTime -> Double
-
-seconds :: NominalDiffTime -> String
-seconds t = show (round t :: Int) <> " s"
-
-minutes :: NominalDiffTime -> String
-minutes t = show (round (t / 60) :: Int) <> " min"
-
-renderSetting :: Setting -> String
-renderSetting st = header <> body (settingValue st)
-  where
-    SettingId i = settingId st
-    header = printf "%s %s%s\n" i (settingName st) (maybe "" (\(ParameterId p) -> " " <> T.unpack p) (settingParameter st))
-    body v = case v of
-      SettingFloat x -> printf "  %s\n" (show x)
-      SettingInt n -> printf "  %d\n" n
-      SettingBool b -> printf "  %s\n" (show b)
-      SettingChoice (ChoiceIndex n) -> printf "  choice %d\n" n
-      SettingChoice (ChoiceKey k) -> printf "  choice %s\n" k
-      SettingInfo rows -> concatMap row rows
-      -- the whole detail, so a type can be read before it has a parser
-      SettingOther kind whole -> printf "  (type %s, not read)\n  %s\n" kind (T.unpack (TE.decodeUtf8 (BL.toStrict (encode whole))))
-    row r = case r of
-      InfoReading d l x u -> printf "  %-9s %-40s %10s %s\n" (maybe "" T.unpack d) l (infoText x) u
-      InfoCells cs -> "  " <> T.unpack (T.intercalate " | " cs) <> "\n"
-    infoText (InfoNumber x) = show x
-    infoText (InfoText t) = T.unpack t
-
-modeText :: OperationMode -> String
-modeText m = case m of
-  OtherMode n -> "mode " <> show n
-  _ -> show m
-
--- | The key, or the value of a bit that has none.
-reasonText :: Reason -> String
-reasonText r = case r of
-  Unnamed b -> "bit " <> show b
-  _ -> maybe (show r) T.unpack (reasonKey r)
 
 -- | Ask the same queries round after round, a line per request, until
 -- interrupted, through a link ("IDM.Navigator.Web.Link") that opens a
@@ -480,16 +419,6 @@ walkCapture host pin hold tenacity below body = do
   mapM_ complain lines'
   if code == ExitSuccess then pure () else exitWith code
 
--- | The warning where a capture's graphs cannot be read to the minute.
-undatedWarning :: Walk.RestartDating -> Maybe String
-undatedWarning d = case d of
-  Walk.NoGraphHistory -> Nothing
-  Walk.RestartDated -> Nothing
-  Walk.LogRefused -> Just (warning "the controller refused N2_LOG_HISTORY, which it shows at installer level only")
-  Walk.LogMissing -> Just (warning "no reply of N2_LOG_HISTORY")
-  where
-    warning why = "warning: the capture holds graphs but " <> why <> ", so it cannot date the controller's last restart; a graph is exact only back to it (doc/web-backend.md, \"Graphs\")"
-
 -- | A query of a round, or what the link did for it.
 roundEvent :: Rounds.RoundEvent -> IO ()
 roundEvent e = case e of
@@ -525,33 +454,6 @@ holdEvent h e = case e of
   LeaveWaits t -> complain ("waiting " <> seconds t <> " to leave the installer level, since a leave sooner after its code does not take")
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
   LinkDid l -> linkEvent l
-
-notRenewedText :: NotRenewed SessionView -> String
-notRenewedText n = case n of
-  RenewalSkipped why -> skipText why
-  RenewalUnread failure -> failureText failure
-
-notLeftText :: NotLeft SessionView -> String
-notLeftText n = case n of
-  LeaveToOthers -> heldByOthers
-  LeaveSkipped why -> skipText why
-  Unleavable u -> unleavableText u
-  LeaveFailed failure -> nothingSent failure
-  LeaveUnreadAfter failure -> unreadAfter failure
-  LeaveUnchanged level -> "user level " <> levelText level <> ", the level did not change"
-
-skipText :: SkipReason SessionView -> String
-skipText why = case why of
-  NoSession -> "no session"
-  NotWritableOn v -> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
-
-notHeldText :: NotHeld SessionView -> String
-notHeldText n = case n of
-  UnheldNotOpened failure -> "no session: " <> failureText failure
-  UnheldNoSession -> "no session"
-  UnheldUnread failure -> failureText failure
-  UnheldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
-  UnheldAt o -> declined o
 
 -- | Print 'Capture.levelLine', stamped now.
 levelLine :: Handle -> Maybe SessionView -> Change -> Maybe UserLevel -> IO ()
