@@ -392,7 +392,10 @@ Nothing has been released yet; this is the package as it stands.
   `enterInstaller`, `renewInstaller` and `leaveInstaller` change the level,
   and `setClock` sets the controller's clock, where the session runs the
   table's software, and skip with `NotWritableOn` otherwise; a
-  `LinkRequests` gives them as `Writes`. A write holds the lock for all
+  `LinkRequests` gives them as `Writes`, which runs a `WebWrite`: an
+  `HourWrite`, `EnterLevel`, `RenewLevel` or `SetClock`, in either of its
+  steps, `Once` and `AfterTheHour`, or `LeaveLevel`, so that a fake logs
+  what it was asked as data. A write holds the lock for all
   its requests, but an entry, a renewal or a write of the clock near the
   hour waits for it to turn with the lock released. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a

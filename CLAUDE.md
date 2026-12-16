@@ -263,7 +263,8 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   thread, on the core of `IDM.Navigator.Link`: a request takes what arrived
   before it off the session's one inbox, so the session needs the lock as
   much as a Modbus one. It sends a `Query`, and the writes of the level
-  and of the clock where the session runs the table's software; an entry,
+  and of the clock where the session runs the table's software, each a
+  `WebWrite` that one interpreter, `Writes`, runs; an entry,
   a renewal or a write of the clock waits for the hour to turn with the
   lock released.
 - `IDM.Navigator.Web.Rounds` — asking what each part of a program needs,
