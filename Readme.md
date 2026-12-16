@@ -101,6 +101,16 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
 - `--show SETTING...` reads settings by their ID in the settings tree. For
   example, 4768 holds the sensor values the web interface lists, including
   the refrigerant side, which Modbus does not expose.
+- `--notices` prints the display's log of notices, its last 100, one JSON
+  line per notice, newest first. Its 20101 and 20999 date each time the
+  display lost the central unit.
+- `--show` and `--notices` read at whatever level the controller is at.
+  Where the level refuses something, as customer level refuses the log, they
+  enter the installer level, read it once more, and leave the level on
+  exit, also on Ctrl-C, SIGTERM or SIGHUP; that takes about 37 s, since a
+  leave sooner than 30 s after the entry does not take. Under an
+  installer level another program holds, they read at it and change
+  nothing, in about a second.
 - `--watch SECONDS [--reason] [--installer] SETTING...` polls the given
   settings repeatedly and prints one line per request. The answers are
   printed as received, except that anything identifying the machine is

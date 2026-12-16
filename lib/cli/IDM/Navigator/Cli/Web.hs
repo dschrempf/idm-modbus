@@ -32,8 +32,13 @@ import Text.Read (readMaybe)
 data Mode
   = -- | the user level, the controller's clock, the notices standing
     Report
-  | -- | settings, read for a person
+  | -- | settings, read for a person, at installer level where the level
+    -- refuses one
     Show [SettingId]
+  | -- | the capture format of @captures\/navigator-10-notices-*.jsonl@: a
+    -- line per notice of the display's log, which the installer level
+    -- shows only
+    Notices
   | -- | the capture format of @captures\/navigator-10-webwatch-*.jsonl@:
     -- a line per query of a round
     Watch Period [Query] Hold
@@ -87,6 +92,7 @@ modeArg :: Tenacity -> [String] -> Either Unparsed Mode
 modeArg tenacity args = case args of
   ["--status"] -> Right Report
   ("--show" : ids@(_ : _)) -> Show <$> traverse settingArg ids
+  ["--notices"] -> Right Notices
   ("--watch" : period : rest) -> do
     p <- periodArg period
     (queries, hold) <- watchArgs rest

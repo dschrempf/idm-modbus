@@ -235,7 +235,7 @@ readArguments =
           (WebCli.webArguments ["h", "--pause-after-failure", "1", "--graphs", "--span", "7200"])
           (Right (Host "h", WebCli.Graphs [] [spanOf 7200 0 Nothing] WebCli.AsItIs quick))
         let refused = Left (Invalid "--give-up-after and --pause-after-failure: for --walk and --graphs only")
-        mapM_ (\mode -> expect (WebCli.webArguments (["h", "--pause-after-failure", "1"] <> mode)) refused) [["--status"], ["--show", "4768"], ["--watch", "10", "4768"], ["--enter-installer"], ["--leave-installer"], ["--set-clock"]]
+        mapM_ (\mode -> expect (WebCli.webArguments (["h", "--pause-after-failure", "1"] <> mode)) refused) [["--status"], ["--show", "4768"], ["--notices"], ["--watch", "10", "4768"], ["--enter-installer"], ["--leave-installer"], ["--set-clock"]]
         expect (WebCli.webArguments ["h", "--walk", "--pause-after-failure", "1"]) (Left Usage)
     ),
     ( "idm-web reads a host and a mode",
@@ -243,6 +243,7 @@ readArguments =
         expect (WebCli.webArguments ["h", "--status"]) (Right (Host "h", WebCli.Report))
         expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [idOf "4768", idOf "5888"]))
         expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.AsItIs))
+        expect (WebCli.webArguments ["h", "--notices"]) (Right (Host "h", WebCli.Notices))
         expect (WebCli.webArguments ["h", "--enter-installer"]) (Right (Host "h", WebCli.Enter))
         expect (WebCli.webArguments ["h", "--leave-installer"]) (Right (Host "h", WebCli.Leave WebCli.Heeded))
         expect (WebCli.webArguments ["h", "--leave-installer", "--force"]) (Right (Host "h", WebCli.Leave WebCli.Overridden))

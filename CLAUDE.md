@@ -21,7 +21,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     IDM_PIN=... cabal run idm-web -- HOST --walk --installer > captures/navigator-10-webapi-SOFTWARE-YYYY-MM-DD-HHMM.json   # --installer optional, and for --graphs too
     IDM_PIN=... cabal run idm-web -- HOST --graphs --installer 102 --span 7200 86400:0:79200 > captures/navigator-10-webgraph-SOFTWARE-YYYY-MM-DD-HHMM.json   # no id: every graph
     IDM_PIN=... cabal run idm-web -- HOST --status      # user level, clock, notices
-    IDM_PIN=... cabal run idm-web -- HOST --show 4768   # a setting, read for a person
+    IDM_PIN=... cabal run idm-web -- HOST --show 4768   # a setting, read for a person; enters and leaves the installer level where it is refused
+    IDM_PIN=... cabal run idm-web -- HOST --notices > captures/navigator-10-notices-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # the display's log of notices, as --show reads
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 > captures/navigator-10-webwatch-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # holds the installer level
     IDM_PIN=... cabal run idm-web -- HOST --enter-installer   # and --leave-installer [--force], refused while a holder on the host holds the lock
@@ -288,7 +289,12 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   three tries that did not take, through the web link, its first round
   before the action begins, so that the action begins at installer level,
   and the later ones in a thread of its own, and leaves it on every exit where it is the last
-  holder on the host. Its decisions have no IO and are
+  holder on the host, no sooner than `tryGap` after its last code, since a
+  leave seconds after an entry takes the notice and leaves the level
+  standing. `readAtInstaller` reads once instead, for `idm-web --show`
+  and `--notices`: at whatever level it finds, and what was refused once
+  more after an entry, which it leaves as a hold does; a level it finds it
+  neither renews nor leaves. Its decisions have no IO and are
   `IDM.Navigator.Web.Installer.Core`, in the
   private sublibrary `internal` too, with the web backend's types they
   need, `IDM.Navigator.Web.Types`, which the library re-exports from the
@@ -309,7 +315,8 @@ parser beside its writer rather than a second statement of the format;
 an older form a capture holds is a constructor. `IDM.Navigator.Capture` holds the
 lines of a watch, a scan and a widths probe, and the fields the drive log,
 `IDM.Navigator.Schedule.Log`, shares with them; `IDM.Navigator.Capture.Web`
-a webwatch's line of a request and of a change of level;
+a webwatch's line of a request and of a change of level, and a notices
+capture's line of a notice;
 `IDM.Navigator.Capture.Walk` the walk of `idm-web --walk` and `--graphs`,
 which asks only through a web link, its decision of which items of the
 settings tree to ask, and the webapi capture it prints;

@@ -168,6 +168,12 @@ webLinkChecks = do
           twoHolders,
           waitingForLeave,
           lastOfTwo,
+          onceEntered,
+          onceWhole,
+          onceUnderAnother,
+          onceUntaken,
+          onceLeftToOthers,
+          onceThrown,
           walkGoesOnPastNoReply,
           walkStopsOnOtherSoftware,
           walkStopsOnRefusedPin
@@ -499,7 +505,10 @@ holdThrough f = do
         case e of
           LevelChanged _ LevelEntered _ -> putMVar entered ()
           _ -> pure ()
-  r <- withInstallerOn (holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link) report (takeMVar entered)
+  -- a clock the hold's sleeps advance, so that the leave's wait costs nothing
+  clock <- newIORef 0
+  let rq = (holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link) {holdClock = readIORef clock, holdSleep = \t -> modifyIORef' clock (+ t)}
+  r <- withInstallerOn rq report (takeMVar entered)
   (,) r . reverse <$> readIORef events
 
 -- | W1: the leave on exit fails on the link's session, and the new session
@@ -517,6 +526,7 @@ exitGivesUpOnUnreadSoftware = do
         expect
           [e | e <- events, notLink e]
           [ LevelChanged 10 LevelEntered (Just Installer),
+            LeaveWaits tryGap,
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveSkipped (NotWritableOn 20))
           ]
@@ -535,6 +545,7 @@ exitGivesUpWithoutSession = do
         expect
           [e | e <- events, notLink e]
           [ LevelChanged 10 LevelEntered (Just Installer),
+            LeaveWaits tryGap,
             ExitNotLeft (LeaveFailed (Ended NoAnswer)),
             ExitNotLeft (LeaveSkipped NoSession)
           ]
@@ -1022,6 +1033,101 @@ lastOfTwo = do
         expect r (Right ())
         expect leftWith (Just (0, True))
         expect after (0, False)
+    )
+
+-- | A one-shot on the controller given whose first read is refused: the
+-- result, and what was asked or done, in order, but the reads of the level.
+-- The exit is logged as @exit@, and the reads as @first@ and @again@.
+refusedOnce :: Controller -> HoldRequests IO Int Ending -> IO String -> IO (String, [String])
+refusedOnce c rq again = do
+  r <- readAtInstallerOn rq (reportTo c) (logged c "exit") (logged c "first" >> pure (SomeRefused "first" (logged c "again" >> again)))
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  pure (r, asked)
+
+onceEntered :: IO Check
+onceEntered = do
+  c <- newController Customer True
+  (r, asked) <- refusedOnce c (controllerRequests c) (pure "again")
+  cs <- changes c
+  waits <- (\es -> [w | (_, LeaveWaits w) <- reverse es]) <$> readIORef (ctlEvents c)
+  lock <- let FakeLock l = ctlLock c in readIORef l
+  pure
+    ( "a one-shot refused at customer level enters, reads again what was refused, and leaves the level after its exit's action, 30 s after the entry",
+      do
+        expect r "again"
+        expect asked ["first", "enter", "again", "exit", "leave"]
+        expect cs [(0, LevelEntered), (tryGap, LevelLeft)]
+        expect waits [tryGap]
+        expect lock (0, False)
+    )
+
+onceWhole :: IO Check
+onceWhole = do
+  c <- newController Customer True
+  r <- readAtInstallerOn (controllerRequests c) (reportTo c) (logged c "exit") (logged c "first" >> pure (AllRead "first"))
+  asked <- map snd . reverse <$> readIORef (ctlLog c)
+  pure
+    ( "a one-shot whose first read is whole sends nothing else, not even a read of the level",
+      do
+        expect r "first"
+        expect asked ["first", "exit"]
+    )
+
+onceUnderAnother :: IO Check
+onceUnderAnother = do
+  c <- newController Installer True
+  other <- tryFakeLock (ctlLock c) Shared
+  (r, asked) <- refusedOnce c (controllerRequests c) (pure "again")
+  sequence_ other
+  pure
+    ( "a one-shot under an installer level another holds reads again at once, and neither renews nor leaves it",
+      do
+        that "the other holder took the lock" (not (null other))
+        expect r "again"
+        expect asked ["first", "again", "exit"]
+    )
+
+onceUntaken :: IO Check
+onceUntaken = do
+  c <- newController Customer False
+  (r, asked) <- refusedOnce c (controllerRequests c) (pure "again")
+  cs <- changes c
+  let failed = LevelFailed (AnsweredAt Customer)
+  pure
+    ( "a one-shot whose entry does not take tries 30 s apart, gives up after three tries with what it read first, and leaves where a code may take late",
+      do
+        expect r "first"
+        expect cs [(0, failed), (30, failed), (60, failed), (90, LevelGaveUp)]
+        expect asked ["first", "enter", "enter", "enter", "exit", "leave", "leave"]
+    )
+
+onceLeftToOthers :: IO Check
+onceLeftToOthers = do
+  c <- newController Customer True
+  let rq = controllerRequests c
+  -- another holder begins once the entry took
+  other <- newIORef Nothing
+  (r, asked) <- refusedOnce c rq (tryFakeLock (ctlLock c) Shared >>= writeIORef other >> pure "again")
+  readIORef other >>= sequence_
+  es <- map snd . reverse <$> readIORef (ctlEvents c)
+  pure
+    ( "a one-shot that entered leaves nothing where another holder took the lock since",
+      do
+        expect r "again"
+        expect asked ["first", "enter", "again", "exit"]
+        that "the one-shot said that it left the level to others" (ExitNotLeft LeaveToOthers `elem` es)
+    )
+
+onceThrown :: IO Check
+onceThrown = do
+  c <- newController Customer True
+  r <- try (refusedOnce c (controllerRequests c) (throwIO (userError "cut")))
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  pure
+    ( "a one-shot cut short in its read again runs its exit's action, leaves the level, and throws again",
+      do
+        expect (either (Just . show) (const Nothing) (r :: Either IOError (String, [String]))) (Just (show (userError "cut")))
+        expect asked ["first", "enter", "again", "exit", "leave"]
     )
 
 -- | Checks of a web round, read off a fake in 'State'.

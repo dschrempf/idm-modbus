@@ -40,6 +40,13 @@ module IDM.Navigator.Web.Installer
   ( -- * Holding the level
     withInstaller,
     withInstallerOn,
+
+    -- * Reading once
+    FirstRead (..),
+    readAtInstaller,
+    readAtInstallerOn,
+
+    -- * The requests
     HoldRequests (..),
     HoldLock (..),
     holdRequestsOn,
@@ -63,7 +70,7 @@ where
 
 import qualified Control.Concurrent.Async as Async
 import Control.Exception (SomeException, finally, mask, onException, throwIO, try)
-import Control.Monad (unless, void)
+import Control.Monad (unless, void, when)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
@@ -128,6 +135,9 @@ data HoldEventOn v e
   | -- | another holder on the host is leaving the level: the hold waits for
     -- it before it reads the level
     WaitingForLeave
+  | -- | the leave on exit waits the time given, so that it comes 'tryGap'
+    -- after the hold's last code: a leave sooner leaves the level standing
+    LeaveWaits NominalDiffTime
   | -- | the leave on exit did not leave the level
     ExitNotLeft (NotLeft v)
   | -- | what the link did with its session for the hold, as
@@ -238,7 +248,10 @@ withInstaller lock link = withInstallerOn (holdRequestsOn (fileLock lock) (writa
 -- waiting: where another holder holds it, the hold sends nothing and says so
 -- by 'LeaveToOthers', and otherwise it leaves the level, holding the lock
 -- exclusive until it is done, on the link's session, or, where that fails, on
--- a new one. Only the installer level is left: at customer level, or at
+-- a new one. Where the hold's last code went out less than 'tryGap' before,
+-- the leave waits for it first, and says so by 'LeaveWaits': a leave seconds
+-- after an entry acknowledges the notice and leaves the level standing, with
+-- no notice left to acknowledge. Only the installer level is left: at customer level, or at
 -- another level, nothing is sent. After an entry or a renewal that did not
 -- read at installer level, the level is read again once 'settleTime' has
 -- passed, since the controller may not have applied the code yet. Two holders
@@ -257,14 +270,95 @@ withInstallerOn rq report action = mask $ \restore -> do
   (restore (begin rq report) `onException` unshare) >>= \case
     Left why -> Left why <$ unshare
     Right () -> do
-      pending <- newIORef NonePending
+      code <- newIORef NoCode
       r <- try . restore $ do
-        first <- holdClock rq >>= roundDue rq report pending (Holding (Tries 0) Unknown Unbarred WasRead)
+        first <- holdClock rq >>= roundDue rq (holdRound rq report code) fresh
         case first of
-          Nothing -> action
-          Just next -> Async.withAsync (holdLoop rq report pending next) $ \h -> Async.link h >> action
-      exitHold rq report pending unshare
+          Left () -> action
+          Right next -> Async.withAsync (holdLoop rq report code next) $ \h -> Async.link h >> action
+      exitHold rq report code unshare
       either (throwIO :: SomeException -> IO b) (pure . Right) r
+
+-- | Where a hold or an entry stands before its first round.
+fresh :: Holding t
+fresh = Holding (Tries 0) Unknown Unbarred WasRead
+
+-- | What a read at whatever level the controller is at came to.
+data FirstRead a
+  = -- | nothing was refused
+    AllRead a
+  | -- | the level refused some of it: what was read, and the read again of
+    -- what was refused, to run at installer level, which comes to the whole
+    SomeRefused a (IO a)
+
+-- | 'readAtInstallerOn' the web link given, under the lock given, the level
+-- changed only on a session on the software the table describes.
+readAtInstaller :: InstallerLock -> LinkOn s SessionView -> (HoldEvent -> IO ()) -> IO () -> IO (FirstRead a) -> IO a
+readAtInstaller lock link = readAtInstallerOn (holdRequestsOn (fileLock lock) (writability . viewWritable) link)
+
+-- | Read once at whatever level the controller is at, and what the level
+-- refused once more at installer level: a read of seconds, where a hold
+-- would renew the sixty minutes and need a thread.
+--
+-- The host's lock is held shared from before the first read to the exit, as
+-- 'withInstallerOn' holds it, so that no holder leaves the level in between.
+-- Where the first read is 'AllRead', nothing is sent but the read: under
+-- an installer level someone else holds, the level is never touched. Where
+-- it is 'SomeRefused', the level is entered as a hold enters it, in the
+-- calling thread, round after round, 'tryGap' after a try that did not take,
+-- until the level reads Installer, or the tries are spent, the level reads
+-- neither customer nor installer level or is not read, or the session runs
+-- other software than the table describes, each a 'HoldEvent' as of a hold.
+-- At installer level the read again runs; otherwise what the first read came
+-- to is returned. An installer level found standing is not renewed.
+--
+-- On exit, the reads' return or an exception, the action given runs first,
+-- where a program ignores its signals. Then, where a code of the entry went
+-- out, or may have, the level is left as 'withInstallerOn' leaves it, where
+-- no other holder on the host holds the lock, 'tryGap' after the entry at the
+-- earliest; otherwise the lock is let go. An entry and a leave make a one-shot
+-- take 'tryGap' and some seconds.
+readAtInstallerOn :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IO () -> IO (FirstRead a) -> IO a
+readAtInstallerOn rq report beforeExit firstRead = mask $ \restore -> do
+  unshare <- share rq report
+  code <- newIORef NoCode
+  r <-
+    try . restore $
+      firstRead >>= \case
+        AllRead a -> pure a
+        SomeRefused a again ->
+          entering rq report code >>= \case
+            Arrived -> again
+            _ -> pure a
+  beforeExit
+  readIORef code >>= \case
+    NoCode -> unshare
+    _ -> exitHold rq report code unshare
+  either (throwIO :: SomeException -> IO b) pure r
+
+-- | The one-shot's entry: rounds until the level reads Installer, or the
+-- entry ends; see 'readAtInstallerOn'. 'Arrived' where it reads Installer.
+entering :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> IO EntryStep
+entering rq report code = holdClock rq >>= go fresh
+  where
+    go h due = roundDue rq (entryRound rq report code) h due >>= either pure (uncurry go)
+
+-- | A round of the one-shot's entry: where it stands after it, or how it
+-- ended.
+entryRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> Holding NominalDiffTime -> IO (Either EntryStep (Holding NominalDiffTime))
+entryRound rq report code h =
+  readLevel rq report h >>= \case
+    Nothing -> pure (Left (Ending Wait))
+    Just r ->
+      decided rq r entryStep >>= \case
+        Arrived -> pure (Left Arrived)
+        Ending d -> Left (Ending d) <$ actOn rq report code r d
+        Going d ->
+          actOn rq report code r d >>= \case
+            Nothing -> pure (Left (Ending d))
+            Just h''
+              | Taken _ <- holdingSince h'' -> pure (Left Arrived)
+              | otherwise -> pure (Right h'')
 
 -- | Take the host's lock shared, waiting while another holder leaves the
 -- level: the action that lets it go.
@@ -276,12 +370,12 @@ share rq report =
 
 -- | Let the shared lock go, and leave the level where the hold takes the
 -- lock exclusive; see 'withInstallerOn'.
-exitHold :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> IO () -> IO ()
-exitHold rq report pending unshare = do
+exitHold :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> IO () -> IO ()
+exitHold rq report code unshare = do
   unshare
   lockTry (holdLock rq) Exclusive >>= \case
     Nothing -> report (ExitNotLeft LeaveToOthers)
-    Just unlock -> leaveAtExit rq report pending `finally` unlock
+    Just unlock -> leaveAtExit rq report code `finally` unlock
 
 -- | What the link did with its session in a call, as the hold reports it.
 linked :: (HoldEventOn v e -> IO ()) -> Reply v Failure e a -> IO ()
@@ -316,28 +410,56 @@ lastFailure reply = case reverse [why | SessionNotOpened why <- replyBefore repl
 
 -- | The hold's rounds after the first, each due when the one before says,
 -- until it gives up.
-holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> (Holding NominalDiffTime, NominalDiffTime) -> IO ()
-holdLoop rq report pending (h, due) = roundDue rq report pending h due >>= mapM_ (holdLoop rq report pending)
+holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> (Holding NominalDiffTime, NominalDiffTime) -> IO ()
+holdLoop rq report code (h, due) = roundDue rq (holdRound rq report code) h due >>= either pure (holdLoop rq report code)
 
--- | A round once the instant on the monotonic clock given has come: where
--- the hold stands after it, and when the next round is due; 'Nothing' once
--- the hold has given up.
-roundDue :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> Holding NominalDiffTime -> NominalDiffTime -> IO (Maybe (Holding NominalDiffTime, NominalDiffTime))
-roundDue rq report pending h due = do
+-- | The round given once the instant on the monotonic clock given has come:
+-- where it stands after it, and when the next round is due, or how it ended.
+roundDue :: HoldRequests IO v e -> (Holding NominalDiffTime -> IO (Either r (Holding NominalDiffTime))) -> Holding NominalDiffTime -> NominalDiffTime -> IO (Either r (Holding NominalDiffTime, NominalDiffTime))
+roundDue rq act h due = do
   now <- holdClock rq
   holdSleep rq (max 0 (due - now))
-  holdRound rq report pending h >>= traverse (\h' -> (\after -> (h', max after (nextDue due (due + holdPeriod) h'))) <$> holdClock rq)
+  act h >>= traverse (\h' -> (\after -> (h', max after (nextDue due (due + holdPeriod) h'))) <$> holdClock rq)
 
 -- | Read the level and act on it, where the hold stands at instants on the
--- monotonic clock, and keep for the leave on exit whether a code may still
--- take. 'Nothing' once the hold has given up.
-holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> Holding NominalDiffTime -> IO (Maybe (Holding NominalDiffTime))
-holdRound rq report pending h = do
+-- monotonic clock, and keep for the leave on exit what came of its last
+-- code. 'Left' once the hold has given up.
+holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> Holding NominalDiffTime -> IO (Either () (Holding NominalDiffTime))
+holdRound rq report code h =
+  readLevel rq report h >>= \case
+    -- no level read: nothing to decide on
+    Nothing -> pure (Right h)
+    Just r -> decided rq r decide >>= fmap (maybe (Left ()) Right) . actOn rq report code r
+
+-- | What the decision function given makes of a round's read, given the time
+-- since what the hold did last.
+decided :: HoldRequests IO v e -> LevelRead -> (Writability -> Maybe UserLevel -> Holding NominalDiffTime -> d) -> IO d
+decided rq r f = (\now -> f (readWritability r) (readUserLevel r) (fmap (now -) (readHolding r))) <$> holdClock rq
+
+-- | 'holdAct' on a round's read.
+actOn :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> LevelRead -> Decision -> IO (Maybe (Holding NominalDiffTime))
+actOn rq report code r d = holdAct rq report code (lifted (readWritability r) (readHolding r)) d (readNoted r)
+
+-- | What a round's read of the level came to, where a session answered.
+data LevelRead = LevelRead
+  { -- | whether the level may be changed on the round's session
+    readWritability :: Writability,
+    -- | the level, where it was read
+    readUserLevel :: Maybe UserLevel,
+    -- | where the hold stands after the read
+    readHolding :: Holding NominalDiffTime,
+    -- | report a change on the round's session, with the level it read
+    readNoted :: Change -> IO ()
+  }
+
+-- | Read the level, reporting what the read says beside it; 'Nothing' where
+-- no session answered.
+readLevel :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> Holding NominalDiffTime -> IO (Maybe LevelRead)
+readLevel rq report h = do
   reply <- holdStatus rq
   linked report reply
   case replyResult reply of
-    -- no level read: nothing to decide on
-    Left _ -> pure (Just h)
+    Left _ -> pure Nothing
     Right x -> do
       dropped report x
       let v = exchangeSession x
@@ -345,9 +467,7 @@ holdRound rq report pending h = do
           (h', read') = afterRead (exchangeResult x) h
           noted change = report (LevelChanged v change level)
       mapM_ (noted . readChange) read'
-      now <- holdClock rq
-      let w = holdWritable rq v
-      holdAct rq report pending (lifted w h') (decide w level (fmap (now -) h')) noted
+      pure (Just (LevelRead (holdWritable rq v) level h' noted))
   where
     readChange r = case r of
       ReportUnread e -> LevelUnread e
@@ -358,35 +478,36 @@ holdRound rq report pending h = do
 holdAct ::
   HoldRequests IO v e ->
   (HoldEventOn v e -> IO ()) ->
-  IORef Pending ->
+  IORef (LastCode NominalDiffTime) ->
   Holding NominalDiffTime ->
   Decision ->
   -- | report a change on the round's session, with the level it read
   (Change -> IO ()) ->
   IO (Maybe (Holding NominalDiffTime))
-holdAct rq report pending h decision noted =
+holdAct rq report code h decision noted =
   case decision of
     Wait -> pure (Just h)
     Unwritable -> Just h {holdingBar = Barred} <$ noted LevelNotWritable
     GiveUp -> Nothing <$ noted LevelGaveUp
-    FellBack -> Just h {holdingSince = Unknown} <$ (writeIORef pending NonePending >> noted LevelFellBack)
+    FellBack -> Just h {holdingSince = Unknown} <$ (writeIORef code NoCode >> noted LevelFellBack)
     Enter -> Just <$> entry
     Renew -> Just <$> renewal
   where
     entry = do
       started <- holdClock rq
-      before <- readIORef pending
+      before <- readIORef code
       -- an entry interrupted in flight may have gone out
-      writeIORef pending CodePending
+      writeIORef code (CodePending started)
       reply <- holdEnter rq
+      answered <- holdClock rq
       linked report reply
       case replyResult reply of
         -- nothing was sent
-        Left _ -> h <$ writeIORef pending before
+        Left _ -> h <$ writeIORef code before
         Right x -> do
           let a = attempt (exchangeResult x)
               v = exchangeSession x
-          writeIORef pending (pendingAfter before a)
+          writeIORef code (codeAfter answered before a)
           case a of
             Took -> report (LevelChanged v LevelEntered (Just Installer))
             Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
@@ -400,8 +521,9 @@ holdAct rq report pending h decision noted =
       UnreadAfter _ -> Nothing
     renewal = do
       started <- holdClock rq
-      before <- readIORef pending
+      before <- readIORef code
       reply <- holdRenew rq
+      answered <- holdClock rq
       linked report reply
       case replyResult reply of
         Left why -> h <$ report (RenewalNotSent (RenewalSkipped why))
@@ -409,14 +531,14 @@ holdAct rq report pending h decision noted =
           let v = exchangeSession x
           h' <- case renewalAttempt (exchangeResult x) of
             RenewalTried a -> do
-              writeIORef pending (pendingAfter before a)
+              writeIORef code (codeAfter answered before a)
               case a of
                 Took -> report (LevelChanged v LevelRenewed (Just Installer))
                 Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
                 FoundInstaller -> pure ()
               pure (afterTry started h a)
             RenewalFoundCustomer -> do
-              writeIORef pending NonePending
+              writeIORef code NoCode
               report (LevelChanged v LevelFellBack (Just Customer))
               pure h {holdingSince = Unknown}
             RenewalUnsent e -> h <$ report (RenewalNotSent (RenewalUnread e))
@@ -434,15 +556,24 @@ data LeaveTry
     Finished
 
 -- | The leave on exit; see 'withInstallerOn'.
-leaveAtExit :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef Pending -> IO ()
-leaveAtExit rq report pending =
-  readIORef pending >>= \case
-    NonePending -> void leaving
-    CodePending ->
-      leaving >>= \case
-        FoundCustomer -> holdSleep rq settleTime >> void leaving
-        _ -> pure ()
+leaveAtExit :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> IO ()
+leaveAtExit rq report code =
+  readIORef code >>= \last' ->
+    settled last' >> case last' of
+      CodePending _ ->
+        leaving >>= \case
+          FoundCustomer -> holdSleep rq settleTime >> void leaving
+          _ -> pure ()
+      _ -> void leaving
   where
+    settled last' = case last' of
+      NoCode -> pure ()
+      CodePending t -> waitFrom t
+      CodeTaken t -> waitFrom t
+    waitFrom t = do
+      now <- holdClock rq
+      let wait = t + tryGap - now
+      when (wait > 0) (report (LeaveWaits wait) >> holdSleep rq wait)
     leaving =
       leaveOnce >>= \case
         TryAnother -> holdReopen rq >> leaveOnce

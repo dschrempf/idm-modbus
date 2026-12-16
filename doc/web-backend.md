@@ -116,6 +116,17 @@ were no shorter timeout: a watch on the same software held sixty minutes. An
 entry sent seconds after a leave answers success and leaves the level at
 customer level; sent again 20 s to 1.5 min later it takes
 ([2026-10-16-charge-pump](verification/2026-10-16-charge-pump.md)).
+The other way round too: a leave 3.6 s after an entry answers and
+acknowledges the notice, but the level stays at installer level, and with
+the notice gone nothing through the web leaves it but a renewal, which
+raises the notice again. A leave 33 s after an entry or a renewal takes
+([2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone](verification/2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone.md)),
+so a holder leaves no sooner than 30 s after its last code.
+
+The display's log of notices, the `history` of `notification` `overview`,
+its last 100, newest first, answers at installer level only; at customer
+level the answer holds the notices standing, `current`, alone. Its 20101
+and 20999 date each time the display lost the central unit.
 
 `withInstaller` of `IDM.Navigator.Web.Installer`, and `idm-web --watch
 --installer` on it, hold the level beside a program's reads: in a thread of
@@ -139,6 +150,15 @@ renewal, which its webwatch captures name as `captures/README.md` says; a
 70-minute watch on 2026-11-11 held it so, the entry took, and in
 the pause 5888 and 6245 answered "not accessible" at once
 ([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
+
+`readAtInstaller`, and `idm-web --show` and `--notices` on it, read once
+rather than hold: at whatever level the controller is at, and what the
+level refused once more after an entry, which they leave on exit as a hold
+does, under the same lock; an installer level they find they read at, and
+neither renew nor leave. From customer level a read of the log takes 37 s,
+30 of them the wait before the leave; under a level another program holds,
+1.1 s
+([2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone](verification/2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone.md)).
 
 ## The request reason
 

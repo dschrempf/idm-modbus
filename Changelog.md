@@ -507,7 +507,9 @@ Nothing has been released yet; this is the package as it stands.
   thread first, then lets the shared lock go and tries it exclusive without
   waiting: where another holder on the host holds it, it sends nothing and
   says so, `ExitNotLeft LeaveToOthers`; otherwise it leaves the level, holding
-  the lock until it is done, on a new session where the link's fails, and
+  the lock until it is done, on a new session where the link's fails,
+  `tryGap` after its last code at the earliest, since a leave seconds after
+  an entry takes the notice and leaves the level standing (`LeaveWaits`), and
   after an entry or a renewal it did not see take, reads customer level again
   a second later before it gives up the leave. On a session that gives no
   `Writable` it sends nothing and says so once, and renews the level once a
@@ -529,7 +531,15 @@ Nothing has been released yet; this is the package as it stands.
   no IO and are in a private sublibrary, which the test suite reaches, and
   `withInstallerOn` runs it on any `HoldRequests`, the lock's two requests a
   `HoldLock` among them and the `Writability` of a session by its view, for
-  the test suite.
+  the test suite. `readAtInstaller LOCK LINK REPORT BEFOREEXIT READ` reads
+  once, a read of seconds rather than a hold: under the lock held shared, it
+  reads at whatever level the controller is at, and where the read says what
+  the level refused, `SomeRefused`, enters the level as a hold does, in the
+  calling thread, reads that once more, and on exit runs `BEFOREEXIT` and
+  leaves the level as a hold does, where its own code went out and no other
+  holder holds the lock. An installer level it finds it reads at, and
+  neither renews nor leaves. `readAtInstallerOn` runs it on any
+  `HoldRequests`.
 - `IDM.Navigator.Web.Lock`, the lock the holders of the installer level on a
   host share, since a leave ends the level for every session: one file per
   controller, `installerLock HOST`, in `$XDG_RUNTIME_DIR/idm-modbus/`,
@@ -560,8 +570,16 @@ Nothing has been released yet; this is the package as it stands.
   checks.
 - `idm-web`: `--status` prints the user level, the controller's clock, the
   notices, and the heat pump's mode and request reasons;
-  `--show SETTING...` reads settings for a person, naming the user level
-  beside one it does not reach; `--enter-installer` and `--leave-installer`
+  `--show SETTING...` reads settings for a person, and `--notices` the
+  display's log of notices, a line per notice, to
+  `captures/navigator-10-notices-*.jsonl`, each with `readAtInstaller`: at
+  whatever level the controller is at, and what it refused once more at
+  installer level, entering and leaving it, with SIGINT, SIGTERM and SIGHUP
+  ignored from the first of them on, which from customer level takes about
+  37 s, 30 of them the wait before the leave; a change of level is a line,
+  on stderr for `--show`, a webwatch's level line among the notices for
+  `--notices`; a setting still refused is named on stderr, and the exit
+  status is 1; `--enter-installer` and `--leave-installer`
   change the level, on the table's software only, and `--leave-installer`
   refuses where a holder on the host holds the lock of the installer level,
   unless `--force`; `--set-clock [--force]`

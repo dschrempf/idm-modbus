@@ -8,8 +8,9 @@
 --
 -- The decisions of "IDM.Navigator.Web.Installer": what a round does after it
 -- read the level, what a try came to, where the hold stands after it, and
--- whether a code of the hold may still take, which the leave on exit waits
--- for. A try sends the code of the installer level: an entry, from customer
+-- what came of the hold's last code: whether it may still take, which the
+-- leave on exit waits for, and whether it stands, which the one-shot of
+-- "IDM.Navigator.Web.Installer" leaves where it does. A try sends the code of the installer level: an entry, from customer
 -- level, or a renewal, at installer level, which never leaves the level.
 -- Either starts the sixty minutes anew where it takes.
 -- They have no IO, so that the test suite reaches them. The package
@@ -28,6 +29,8 @@ module IDM.Navigator.Web.Installer.Core
     Decision (..),
     decide,
     nextDue,
+    EntryStep (..),
+    entryStep,
 
     -- * What a try came to
     Attempt (..),
@@ -36,8 +39,8 @@ module IDM.Navigator.Web.Installer.Core
     afterTry,
     RenewalAttempt (..),
     renewalAttempt,
-    Pending (..),
-    pendingAfter,
+    LastCode (..),
+    codeAfter,
 
     -- * Timings
     renewAfter,
@@ -188,6 +191,36 @@ nextDue began latest (Holding _ since _ _) = case since of
   where
     sooner i = if i > began then min latest i else latest
 
+-- | What the one-shot's entry does in a round, after reading the level. It
+-- enters as the hold does, and never renews.
+data EntryStep
+  = -- | the level is Installer: the entry is done
+    Arrived
+  | -- | act on 'decide''s decision, an entry or a wait for 'tryGap', at
+    -- customer level, and read the level again
+    Going Decision
+  | -- | act on 'decide''s decision, and end: the level was not read, it is
+    -- neither customer nor installer, where an entry declines and sends
+    -- nothing, the session gives no 'IDM.Navigator.Web.Session.Writable', or
+    -- the tries are spent
+    Ending Decision
+  deriving (Show, Eq)
+
+-- | The one-shot entry's step for a round.
+entryStep ::
+  Writability ->
+  -- | the level the round read, if it did
+  Maybe UserLevel ->
+  -- | with the time since what the entry did last
+  Holding NominalDiffTime ->
+  EntryStep
+entryStep writability level h = case level of
+  Just Installer -> Arrived
+  Just Customer | d == Enter || d == Wait -> Going d
+  _ -> Ending d
+  where
+    d = decide writability level h
+
 -- | What a try came to.
 data Attempt
   = -- | the level is Installer now
@@ -268,36 +301,42 @@ afterTry t h@(Holding (Tries n) since _ _) a = case a of
   where
     failed s = h {holdingTries = Tries (n + 1), holdingSince = s}
 
--- | Whether a code of the hold may still take, so that the leave on exit,
--- finding customer level, reads the level again before it gives up.
-data Pending
-  = -- | none: the hold sent none, its last code took, or it saw the level fall
-    -- back since
-    NonePending
+-- | What came of the hold's last code, an entry or a renewal, and when it
+-- went out, an instant @t@: the leave on exit waits 'tryGap' from it.
+data LastCode t
+  = -- | none stands, or may still take: the hold sent none, its last try
+    -- sent nothing, or it saw the level fall back since
+    NoCode
   | -- | a code of the hold went out, or may have, and the level did not
-    -- read at installer level after it. The hold counts an entry as one from
-    -- before it is sent.
-    CodePending
-  deriving (Show, Eq)
+    -- read at installer level after it, so that the leave on exit, finding
+    -- customer level, reads the level again before it gives up. The hold
+    -- counts an entry as one from before it is sent.
+    CodePending t
+  | -- | the hold's last code took, and the level has not been seen to fall
+    -- back since
+    CodeTaken t
+  deriving (Show, Eq, Functor)
 
--- | Whether a code may still take after a try. A code that answered but
+-- | What came of the hold's last code after a try. A code that answered but
 -- left the level at customer level may still take, and one whose level was
 -- not read after it may have gone out. A try that failed before it was
 -- sent leaves none: the round's read found the level not at installer level,
 -- 'tryGap' or more after the hold's last try. One that found the level at
 -- installer level leaves it as it was.
-pendingAfter ::
+codeAfter ::
+  -- | when the try's answer came, by which its code had gone out
+  t ->
   -- | before the try
-  Pending ->
+  LastCode t ->
   Attempt ->
-  Pending
-pendingAfter before a = case a of
-  Took -> NonePending
-  Untaken (AnsweredAt _) -> CodePending
-  Untaken (UnreadAfter _) -> CodePending
+  LastCode t
+codeAfter t before a = case a of
+  Took -> CodeTaken t
+  Untaken (AnsweredAt _) -> CodePending t
+  Untaken (UnreadAfter _) -> CodePending t
   -- nothing was sent
-  Untaken (FailedWith _) -> NonePending
-  Untaken (Declined _) -> NonePending
+  Untaken (FailedWith _) -> NoCode
+  Untaken (Declined _) -> NoCode
   FoundInstaller -> before
 
 -- | The time from a try that took, an entry or a renewal, to the next renewal,
@@ -322,10 +361,14 @@ periodFits :: NominalDiffTime -> Bool
 periodFits period = period < renewalMargin
 
 -- | The time from a try that did not take to the next, as from a leave to
--- the entry after it. An entry sent seconds after a leave answered success and
--- left the level at customer level; sent again 20 s later it took
--- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@). 30 s
--- leave a margin.
+-- the entry after it, and from a code to the leave after it. An entry sent
+-- seconds after a leave answered success and left the level at customer
+-- level; sent again 20 s later it took
+-- (@captures/navigator-10-level-20.24-2608-2026-11-10-2056.log@). A leave
+-- 3.6 s after an entry acknowledged the notice and left the level at
+-- installer level; one 34 s after a renewal took
+-- (@doc/verification/2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone.md@).
+-- 30 s leave a margin.
 tryGap :: NominalDiffTime
 tryGap = 30
 

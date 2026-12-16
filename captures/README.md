@@ -19,6 +19,7 @@ The kind of capture is in the name:
     navigator-10-levelprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo whether-an-entry-at-fachmann-restarts-the-sixty-minutes
     navigator-10-clockprobe-SOFTWARE-YYYY-MM-DD-HHMM.jsonl  the probe of the todo set-the-controllers-clock-it-gains-half-a-second-a-day
     navigator-10-show-SOFTWARE-YYYY-MM-DD-HHMM.txt        idm-web HOST --show SETTING...
+    navigator-10-notices-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   idm-web HOST --notices
     navigator-10-status-SOFTWARE-YYYY-MM-DD-HHMM.log      idm-web HOST --status, repeated, each run after a line `=== TIME`
     navigator-10-write-SOFTWARE-YYYY-MM-DD-HHMM.log       idm-write HOST ADDRESS VALUE, or tools/drivepv.py
     navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl     idm-drive [--control SOCKET] HOST SCHEDULE
@@ -148,7 +149,20 @@ capture was left at a hidden `captures/.capture-dump-*`.
 
 A `show` capture is what `idm-web --show` printed, after the laptop's
 time: the settings as they stood before, during and after an experiment that
-changed them.
+changed them. Since 2026-12-16 it enters the installer level where the level
+refuses a setting; a capture that took in its stderr holds the changes of
+level as a webwatch's level lines, before the `software` line.
+
+A `notices` capture is the display's log of notices, its last 100, a line
+per notice, newest first, as the controller orders them: `captured`, the
+time the log was asked, `software`, spelled as a webwatch's, and then the
+notice's fields as the controller names them, `code`, a number, `textEnum`,
+`textEnum2` and `info`, null where it gives none, and `dateTime`, the
+controller's local time. On 999 and 20999 `info` names the code they close.
+The changes of level the read took, from customer level an `entered` and a
+`left`, are a webwatch's level lines and come first. A webapi capture at
+installer level holds the same log, the `history` of its `notification`
+`overview`.
 
 A `write` log is what `idm-write` printed, a line per write, each after the
 laptop's time. The write logs of the PV runs before `idm-drive` are what

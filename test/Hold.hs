@@ -109,23 +109,35 @@ holdChecks =
                 let h = Holding (Tries n) s b WasRead
               ]
     ),
-    ( "an entry that went out, or may have, and did not take may still take, and one that took or was not sent leaves none pending",
+    ( "an entry that went out, or may have, and did not take may still take, one that took stands, and one not sent leaves none",
       let sent after = Right (EntrySent (Level.LevelSent Customer after (Right [])))
        in do
-            expect (map (pendingAfter CodePending . attempt) [sent (Right Installer), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [NonePending, CodePending, CodePending]
+            expect (map (codeAfter (60 :: Int) (CodePending 0) . attempt) [sent (Right Installer), sent (Right Customer), sent (Left (Web.Ended Web.NoAnswer))]) [CodeTaken 60, CodePending 60, CodePending 60]
             -- a failure before the save, as a status read that got no answer
-            expect (map (pendingAfter CodePending . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel)]) (replicate 2 NonePending)
+            expect (map (codeAfter (60 :: Int) (CodePending 0) . attempt) [Left (Web.Ended Web.NoAnswer), Right (EntryDeclined otherLevel)]) (replicate 2 NoCode)
     ),
     ( "an entry that finds the installer level keeps the hold's code that may still take, and the hold renews the level either way",
       let tried = held (Tries 1) (Tried (30 :: NominalDiffTime))
        in do
             expect (attempt (Right EntryAtInstaller)) FoundInstaller
             expect (afterTry 60 tried FoundInstaller) tried
-            mapM_ (\p -> inCase (show p) (expect (pendingAfter p FoundInstaller) p)) [NonePending, CodePending]
+            mapM_ (\p -> inCase (show p) (expect (codeAfter (60 :: Int) p FoundInstaller) p)) [NoCode, CodePending 0, CodeTaken 0]
             expect (afterTry (60 :: NominalDiffTime) (held (Tries 1) Unknown) FoundInstaller) (held (Tries 1) Unknown)
             mapM_
               (\h -> inCase (show h) (expect (decide CanWrite (Just Installer) (fmap (60 -) (afterTry 60 h FoundInstaller))) Renew))
               [tried, held (Tries 1) Unknown]
+    ),
+    ( "the one-shot's entry arrives at installer level, which it never renews, enters at customer level, waits there for the gap, and ends otherwise",
+      let step w level = entryStep w level . held (Tries 0)
+       in do
+            mapM_ (\s -> inCase (show s) (expect (step CanWrite (Just Installer) s) Arrived)) [Unknown, Tried 10, Taken 3400]
+            expect (step CanWrite (Just Customer) Unknown) (Going Enter)
+            expect (step CanWrite (Just Customer) (Tried 10)) (Going Wait)
+            expect (step CanWrite Nothing Unknown) (Ending Wait)
+            -- an entry declines, sending nothing
+            expect (step CanWrite (Just (OtherLevel otherLevel)) Unknown) (Ending Enter)
+            expect (step CannotWrite (Just Customer) Unknown) (Ending Unwritable)
+            expect (entryStep CanWrite (Just Customer) (held maxTries (Tried 60))) (Ending GiveUp)
     ),
     ( "the hold decides to try nothing without a Writable, to say so once, and to see its level fall back",
       let sinces = [Unknown, Taken 0, Taken 4000, Tried 0, Tried 40]

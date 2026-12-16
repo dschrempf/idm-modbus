@@ -10,7 +10,7 @@ module Main (main) where
 
 import Control.Concurrent (myThreadId)
 import Control.Exception (finally, handle, onException)
-import Data.Aeson (encode)
+import Data.Aeson (Value, encode)
 import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef)
@@ -33,7 +33,8 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (Link, LinkEvent, LinkEventOn (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), closeLink, newLink, sessionRequests)
+import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period (..))
 import qualified IDM.Navigator.Web.Rounds as Rounds
@@ -65,6 +66,7 @@ usage = do
   name <- getProgName
   hPutStrLn stderr $ "usage: " <> name <> " HOST --status"
   hPutStrLn stderr $ "       " <> name <> " HOST --show SETTING..."
+  hPutStrLn stderr $ "       " <> name <> " HOST --notices"
   hPutStrLn stderr $ "       " <> name <> " HOST --watch SECONDS [--reason] [--installer] SETTING..."
   hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --walk [--installer]"
   hPutStrLn stderr $ "       " <> name <> " HOST [TENACITY] --graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]..."
@@ -76,7 +78,16 @@ usage = do
   hPutStrLn stderr "  notices standing, and what the heat pump does and at whose"
   hPutStrLn stderr "  request, by the keys the web interface translates. --show reads"
   hPutStrLn stderr "  settings by the id the settings tree gives them, e.g. 4768 for the"
-  hPutStrLn stderr "  sensor values, and names the user level where it does not reach one."
+  hPutStrLn stderr "  sensor values, and says where the user level does not reach one."
+  hPutStrLn stderr "  --notices prints the display's log of notices, its last 100, a line"
+  hPutStrLn stderr "  per notice, newest first, each with the software and the time it was"
+  hPutStrLn stderr "  asked; the controller shows it at installer level only."
+  hPutStrLn stderr "  --show and --notices read at whatever level the controller is at, and"
+  hPutStrLn stderr "  what it refused once more at installer level: they enter it, trying"
+  hPutStrLn stderr "  as --installer does, and leave it on exit where they entered it and no"
+  hPutStrLn stderr "  other holder on this host holds it; an installer level standing they"
+  hPutStrLn stderr "  read at, and neither renew nor leave. A change of level is a line, on"
+  hPutStrLn stderr "  stderr for --show, among the notices for --notices."
   hPutStrLn stderr "  --watch asks the given settings every SECONDS until interrupted,"
   hPutStrLn stderr "  and prints a line per request: the request, the local time it was"
   hPutStrLn stderr "  asked, and the responses, verbatim but for what names the machine."
@@ -135,6 +146,8 @@ run host pin mode = case mode of
   Watch period ids hold -> watch host pin period ids hold
   Walk hold tenacity -> walkCapture host pin hold tenacity Walk.walk
   Graphs ids spans hold tenacity -> walkCapture host pin hold tenacity (\_ -> Walk.graphs spans ids)
+  Show ids -> showSettings host pin ids
+  Notices -> noticesCapture host pin
   Leave heed ->
     installerLock host >>= \case
       Nothing -> case heed of
@@ -161,16 +174,14 @@ run host pin mode = case mode of
           case operationReasons op of
             [] -> putStrLn "reason      none"
             rs -> mapM_ (printf "reason      %s\n" . reasonText) rs
-        Show ids -> do
-          Cli.warnWeb (sessionView s)
-          refused <- concat <$> traverse (showSetting s) ids
-          if null refused then pure () else exitFailure
         Enter -> writableOrDie s >>= enterInstaller >>= either (die . nothingSent) pure >>= reportEntry
         Leave _ -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportLeave
         SetClock force -> writableOrDie s >>= settingClock force >>= reportClock
         Watch {} -> pure ()
         Walk {} -> pure ()
         Graphs {} -> pure ()
+        Show {} -> pure ()
+        Notices -> pure ()
     codeText (NotificationCode c) = c
 
 -- | The lock of the holders of the installer level at the host, or why
@@ -184,17 +195,82 @@ noLock = "XDG_RUNTIME_DIR is not set: no place for the lock of the installer lev
 heldByOthers :: String
 heldByOthers = "another program on this host holds the installer level"
 
--- | Print a setting, or that the user level does not reach it; the
--- setting, if so.
-showSetting :: Session -> SettingId -> IO [SettingId]
-showSetting s i =
-  askSetting s i >>= \case
-    Left (Refused r) -> do
-      st <- askStatus s >>= orDie
-      let SettingId t = r
-      printf "%s not accessible at user level %s\n" t (levelText (statusUserLevel st))
-      pure [r]
-    r -> [] <$ (orDie r >>= putStr . renderSetting)
+-- | Read once through a link, at whatever level the controller is at, and
+-- what the level refused once more at installer level, 'readAtInstaller',
+-- its changes of level printed on the handle given. SIGINT, SIGTERM and
+-- SIGHUP interrupt the reads, and are ignored from the first of them on, or
+-- from the reads' end, so that nothing cuts the leave short.
+once :: Host -> Pin -> Handle -> (Link -> IO (FirstRead a)) -> IO a
+once host pin h firstRead = do
+  lock <- lockOrDie host
+  link <- firstLink host pin Dies
+  flip finally (closeLink link) . handle (exitWith . interruptionExitCode) $ do
+    myThreadId >>= interruptOnSignals (const (pure ()))
+    readAtInstaller lock link (holdEvent h) ignoreSignals (firstRead link)
+
+-- | What a read through the link came to: the session it went out on, when
+-- it was sent, and its result; or why it went out on none.
+type Asked a = Either String (SessionView, SentAt, Either Failure a)
+
+-- | Read through the link, saying what the link did with its session.
+askOn :: (Value -> Maybe a) -> Link -> Query -> IO (Asked a)
+askOn parse link q = do
+  reply <- WL.askFor parse link q
+  mapM_ linkEvent (replyBefore reply)
+  pure $ case replyResult reply of
+    Left why -> Left (skipText why)
+    Right x -> Right (exchangeSession x, exchangeSent x, exchangeResult x)
+
+-- | Print settings for a person, read as 'once' reads. Exit with failure
+-- where a setting was not printed.
+showSettings :: Host -> Pin -> [SettingId] -> IO ()
+showSettings host pin ids = do
+  shown <- once host pin stderr $ \link -> do
+    let reading i = (,) i <$> askOn setting link (SettingDetail i)
+        refused (_, r) = case r of
+          Right (_, _, Left (Refused _)) -> True
+          _ -> False
+    first <- traverse reading ids
+    pure $
+      if any refused first
+        then SomeRefused first (traverse (\r -> if refused r then reading (fst r) else pure r) first)
+        else AllRead first
+  case [v | (_, Right (v, _, _)) <- shown] of
+    v : _ -> printf "software    %s\n" (softwareLine (viewSoftware v))
+    [] -> pure ()
+  printed <- traverse (uncurry showSetting) shown
+  if and printed then pure () else exitFailure
+
+-- | Print a setting, or why not on stderr. Whether it was printed.
+showSetting :: SettingId -> Asked Setting -> IO Bool
+showSetting (SettingId t) r = case r of
+  Right (_, _, Right st) -> True <$ putStr (renderSetting st)
+  Right (_, _, Left failure) -> False <$ complain (failureText failure)
+  Left why -> False <$ complain (T.unpack t <> ": " <> why)
+
+-- | Print the display's log of notices, read as 'once' reads, a line per
+-- notice, 'Capture.noticeLine', beside the lines of the changes of level,
+-- newest first as the controller orders them. Exit with failure where it
+-- was not printed.
+noticesCapture :: Host -> Pin -> IO ()
+noticesCapture host pin = do
+  hSetBuffering stdout LineBuffering
+  done <- once host pin stdout $ \link -> do
+    let reading = askOn noticeLog link NotificationOverview
+    first <- reading
+    case first of
+      Right (_, _, Right LogWithheld) -> pure (SomeRefused (printedLog first) (printedLog <$> reading))
+      _ -> pure (AllRead (printedLog first))
+  done
+  where
+    -- printed once the one-shot has exited, with the level left
+    printedLog :: Asked NoticeLog -> IO ()
+    printedLog r = case r of
+      Right (v, sent, Right (Logged ns)) ->
+        mapM_ (BL.putStrLn . encodingToLazyByteString . Capture.noticeLine . Capture.NoticeLine (sentLocal sent) (Capture.webSoftware (viewSoftware v))) ns
+      Right (_, _, Right LogWithheld) -> die ("the controller withheld the log of notices, which it shows at " <> levelText Installer <> " only")
+      Right (_, _, Left failure) -> die (failureText failure)
+      Left why -> die why
 
 softwareLine :: Either Unread WebVersion -> String
 softwareLine = either (("not read: " <>) . unreadText) (T.unpack . webVersionText)
@@ -329,7 +405,7 @@ watch host pin period queries hold = do
   lock <- case hold of
     AsItIs -> pure Nothing
     HoldInstaller -> Just <$> lockOrDie host
-  link <- firstLink host pin hold
+  link <- firstLink host pin (openingFails hold)
   let reading :: IO ()
       reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
   flip finally (closeLink link) $ case lock of
@@ -339,20 +415,33 @@ watch host pin period queries hold = do
       withInstaller l link (holdEvent stdout) (reading `onException` ignoreSignals)
         >>= either (die . notHeldText) pure
 
+-- | What a failure to open the first session does to a program.
+data OpeningFails
+  = -- | it is reported, and the link opens a session when first asked
+    Complains
+  | -- | it ends the program
+    Dies
+
+-- | What a failure to open the first session does to a watch or a walk: at
+-- 'HoldInstaller' the level must be read before anything is sent.
+openingFails :: Hold -> OpeningFails
+openingFails hold = case hold of
+  AsItIs -> Complains
+  HoldInstaller -> Dies
+
 -- | A link whose first session is opened now: a PIN refused now would be
--- refused at every request, and at 'HoldInstaller' the level must be read
--- before anything is sent, so either failure ends the program; any other is
--- reported, and the link opens a session when first asked. The link's first
+-- refused at every request, so it ends the program, and any other failure
+-- as the second argument says. The link's first
 -- opening takes the session opened here, and warns where it runs other
 -- software.
-firstLink :: Host -> Pin -> Hold -> IO Link
-firstLink host pin hold = do
+firstLink :: Host -> Pin -> OpeningFails -> IO Link
+firstLink host pin fails = do
   let opening = open defaultPace host webPort pin
   first <- opening
-  case (first, hold) of
+  case (first, fails) of
     (Left e@(NotAuthorized _), _) -> die (failureText e)
-    (Left e, AsItIs) -> complain (failureText e)
-    (Left e, HoldInstaller) -> die (failureText e)
+    (Left e, Complains) -> complain (failureText e)
+    (Left e, Dies) -> die (failureText e)
     (Right _, _) -> pure ()
   pending <- newIORef (either (const Nothing) Just first)
   let handedOver = atomicModifyIORef' pending (\s -> (Nothing, s)) >>= maybe opening (pure . Right)
@@ -370,7 +459,7 @@ walkCapture host pin hold tenacity body = do
   lock <- case hold of
     AsItIs -> pure Nothing
     HoldInstaller -> Just <$> lockOrDie host
-  link <- firstLink host pin hold
+  link <- firstLink host pin (openingFails hold)
   let walking = do
         walked <- capture tenacity waitClockIO (Walk.linkAsking linkEvent link) (body (complain . ("warning: " <>)))
         -- nothing cuts the capture short
@@ -430,6 +519,7 @@ holdEvent h e = case e of
     levelLine h (Just v) change level
   RenewalNotSent why -> complain ("the renewal sent nothing: " <> notRenewedText why)
   WaitingForLeave -> complain "waiting for another program on this host to leave the installer level"
+  LeaveWaits t -> complain ("waiting " <> seconds t <> " to leave the installer level, since a leave sooner after its code does not take")
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)
   LinkDid l -> linkEvent l
 
