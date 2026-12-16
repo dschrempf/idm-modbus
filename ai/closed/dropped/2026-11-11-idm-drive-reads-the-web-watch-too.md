@@ -36,3 +36,11 @@ read the web watch's settings, and the drive holds the installer level.
 - `idm-drive-replaces-drivepv`, done.
 - The runs of `pv-control-of-74-and-88` do not wait for this: they
   run the two processes.
+
+## Dropped 2026-12-16
+
+Two processes serve every run: the lock on the host lets
+`idm-web --watch --installer` hold the level beside any other holder, and
+`idm-runtable --web`, rewritten in Haskell on 2026-12-16, lines the two
+captures up. One process would save a command line and cost a design of
+its own.

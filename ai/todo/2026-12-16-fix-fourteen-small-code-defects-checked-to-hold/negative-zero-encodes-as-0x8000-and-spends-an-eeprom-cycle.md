@@ -1,8 +1,8 @@
 # `-0.0` encodes as `0x8000` and spends an EEPROM cycle
 
-An idea since 2026-12-14, left from
-`review-of-idm-drive-and-the-repository-in-fix-order` (M4), not checked in
-the code; check it before building a fix.
+An idea from 2026-12-14 to 2026-12-16, left from
+`review-of-idm-drive-and-the-repository-in-fix-order` (M4). Checked in the
+code on 2026-12-16: it holds.
 
 `"-0"` parses, and `max 0 (-0.0)` is `-0.0`, so a consumer's clamp makes
 one; it encodes as `0x8000` (`lib/core/IDM/Navigator/Register.hs`,

@@ -26,3 +26,9 @@ and from 2026-11-30 on it shows 51 to 54 s again. It is the first start
 after the switch-off of 2026-11-28 21:27 to 21:33: whether the first start
 after a power-on waits longer is a question of its own. The same walk's
 starts before that restart, at 31 s, do not count.
+
+## Dropped 2026-12-16
+
+A question of the heat pump's behavior that no consumer needs: a start a
+minute or two later changes nothing a manager decides. One charge is the
+evidence, kept above.

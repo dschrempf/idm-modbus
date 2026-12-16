@@ -1,8 +1,8 @@
 # The clock write's hour check holds only for a controller ahead of the host
 
-An idea since 2026-12-14, left from
-`review-of-idm-drive-and-the-repository-in-fix-order` (W4), not checked in
-the code; check it before building a fix.
+An idea from 2026-12-14 to 2026-12-16, left from
+`review-of-idm-drive-and-the-repository-in-fix-order` (W4). Checked in the
+code on 2026-12-16: it holds.
 
 The clock write's hour check (`lib/idm-modbus/IDM/Navigator/Web/Clock.hs`)
 gives `hourMargin`, 10.5 s, at the status answer, but the write itself

@@ -1,8 +1,8 @@
 # Without the PDF, measured ranges pass for the manual's
 
-An idea since 2026-12-14, left from
-`review-of-idm-drive-and-the-repository-in-fix-order` (T4), not checked in
-the code; check it before building a fix.
+An idea from 2026-12-14 to 2026-12-16, left from
+`review-of-idm-drive-and-the-repository-in-fix-order` (T4). Checked in the
+code on 2026-12-16: it holds.
 
 `carried_manual` (`tools/transcribe.py`) carries `min` and `max` as the TSV
 holds them, already narrowed or widened by the measured files. The

@@ -1,8 +1,8 @@
 # A malformed Modbus frame is printed unredacted
 
-An idea since 2026-12-14, left from
-`review-of-idm-drive-and-the-repository-in-fix-order` (M6), not checked in
-the code; check it before building a fix.
+An idea from 2026-12-14 to 2026-12-16, left from
+`review-of-idm-drive-and-the-repository-in-fix-order` (M6). Checked in the
+code on 2026-12-16: it holds.
 
 A `Malformed` frame is printed as hex as it arrived: by `endingText`
 (`lib/capture/IDM/Navigator/Capture.hs`) into a drive's `lost` line, and

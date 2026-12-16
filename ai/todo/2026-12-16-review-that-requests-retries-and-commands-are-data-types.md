@@ -20,5 +20,11 @@ What to look at, at least:
 - Outcomes: whether a failure, a refusal and a stop are constructors, so
   that a caller cannot treat one as another.
 
+Two ideas are instances already, for the list:
+`target-values-typed-per-register`, a write's value typed per target
+rather than refused at run time, and
+`web-query-failure-could-exclude-notauthorized`, a query's failure that
+cannot hold what only an opening meets.
+
 Outcome: a list of the places that are not, each with what its type would
 be, to settle with Dominik before changing them.

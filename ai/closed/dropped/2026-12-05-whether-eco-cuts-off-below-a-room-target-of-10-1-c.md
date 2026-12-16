@@ -20,3 +20,10 @@ that day; nothing explains it yet.
 What settles it: `HKD05` set to 10.1 °C, then 10 °C, each for an Eco
 window, under a watch of D's set flow and pump. A setting written at the
 display costs an EEPROM cycle each way.
+
+## Dropped 2026-12-16
+
+`doc/heat-pump.md`, "A circuit's Eco", keeps the cutoff between 10 and
+10.5 °C as its open question; settling it costs EEPROM cycles at the
+display, and no consumer sets an Eco target. The lead of 10.1 °C is kept
+above.

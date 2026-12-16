@@ -38,3 +38,11 @@ The 2026-11-09 run as a schedule for `idm-drive`,
     IDM_PIN=... cabal run idm-web -- HOST --watch 10 --reason --installer 4768 5888 6245 10263 12763 > webwatch.jsonl
     cabal run idm-drive -- HOST schedules/pv-limit-1-0.toml > drive.jsonl
     IDM_PIN=... cabal run idm-web -- HOST --walk > webapi.json
+
+## Dropped 2026-12-16
+
+No consumer holds a run by 4108: idm-manager's first version holds one by
+74. The run is recorded in
+`doc/verification/2026-11-09-power-limit-held-at-1-0.md`, and
+`doc/pv-control.md` keeps the question among its open ones. What 4108 does
+beyond a PV run is `power-limit-4108-outside-pv-and-locks-4110-to-4114`.

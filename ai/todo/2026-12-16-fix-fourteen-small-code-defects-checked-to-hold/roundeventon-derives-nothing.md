@@ -1,7 +1,8 @@
 # `RoundEventOn` derives nothing
 
-An idea since 2026-12-07, found while building
-`review-of-modularity-and-types-with-four-defects` (T9).
+An idea from 2026-12-07 to 2026-12-16, found while building
+`review-of-modularity-and-types-with-four-defects` (T9). Checked in the
+code on 2026-12-16: it holds.
 
 A read and a round derive `Show` and `Eq` on both channels, but
 `RoundEventOn` in `IDM.Navigator.Rounds` and `IDM.Navigator.Web.Rounds`

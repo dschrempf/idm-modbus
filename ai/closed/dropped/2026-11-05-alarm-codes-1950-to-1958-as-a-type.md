@@ -13,3 +13,10 @@ one-register rows, decoded as counts.
   whether the web interface's JavaScript holds the whole list.
 - 0 reads where no alarm is held; whether that is a code or no value is part
   of the type.
+
+## Dropped 2026-12-16
+
+The one code a consumer acts on, 20101, is a constructor of the rounds'
+`Outage` since 2026-12-14, and nothing asks for the others' names. A type
+joining every code to its notice needs a source not in hand, and a
+consumer that wants a name reads the web's notices.

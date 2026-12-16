@@ -1,8 +1,8 @@
 # An integer argument wraps, and a long duration overflows
 
-An idea since 2026-12-14, left from
-`review-of-idm-drive-and-the-repository-in-fix-order` (M2, M7), not checked
-in the code; check it before building a fix.
+An idea from 2026-12-14 to 2026-12-16, left from
+`review-of-idm-drive-and-the-repository-in-fix-order` (M2, M7). Checked in
+the code on 2026-12-16: it holds.
 
 - `parseValue` reads `Count` and `Code` as `Int`
   (`lib/core/IDM/Navigator/Register.hs`), and `readMaybe

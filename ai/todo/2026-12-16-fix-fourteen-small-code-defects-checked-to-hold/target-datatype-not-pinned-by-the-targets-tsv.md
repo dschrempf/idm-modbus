@@ -1,7 +1,8 @@
 # A target's datatype is not pinned by the targets TSV
 
-An idea since 2026-12-07, found while building
-`review-of-modularity-and-types-with-four-defects` (M2.3).
+An idea from 2026-12-07 to 2026-12-16, found while building
+`review-of-modularity-and-types-with-four-defects` (M2.3). Checked in the
+code on 2026-12-16: it holds.
 
 `data/navigator-10-targets.tsv` pins a target to the register's name, so a
 renamed register fails the transcription. A datatype the manual corrects

@@ -1,8 +1,8 @@
 # `encode` refuses a bound that single precision rounds outward
 
-An idea since 2026-12-14, left from
-`review-of-idm-drive-and-the-repository-in-fix-order` (M3), not checked in
-the code; check it before building a fix.
+An idea from 2026-12-14 to 2026-12-16, left from
+`review-of-idm-drive-and-the-repository-in-fix-order` (M3). Checked in the
+code on 2026-12-16: it holds.
 
 `encode` (`lib/core/IDM/Navigator/Register.hs`) compares `float2Double
 (double2Float x)` with bounds held as `Double`. A bound of 0.7 is refused,
