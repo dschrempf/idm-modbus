@@ -7,7 +7,8 @@ of them is ideas, which idm-manager's first version waits on none of. Two
 tracks run beside each other, since each waits on something different:
 the outage questions on an outage or an answer, the writes beyond PV on
 the machine. The walk and `runtable.py` in Haskell, which went first,
-closed on 2026-12-16; the desk work of section 4 is next.
+closed on 2026-12-16, as did the data types of the review of that day;
+section 4 is next.
 
 ## 1. A write during a 20101
 
@@ -42,10 +43,3 @@ The walk in `idm-web` it waited on is done, and the lock on the host that
 every holder of the level goes through is built and held on the machine
 since 2026-12-16. Until the notices are in, the weekly outage count is a
 whole walk, `idm-web --walk --installer`, about three minutes.
-
-## 5. Desk work on the code
-
-`settle-and-build-the-data-types-for-requests-retries-commands-and-outcomes`:
-thirteen places the review of 2026-12-16 found, each waiting for Dominik
-to settle it before anything is built, beside section 4. The fourteen
-code defects the ideas held were fixed on 2026-12-16.
