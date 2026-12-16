@@ -54,7 +54,7 @@ at 12:13:40.6, read installer level.
 ## Across the captures
 
 Of the 40 webapi captures, 39 parse; the one that does not,
-`…-2026-11-10-2108`, was cut short. Their 9,755 entries each hold exactly
+`…-2026-11-10-2108`, is empty. Their 9,755 entries each hold exactly
 one message, and none is a message that came unasked, so listening until
 2 s after a request, as the script did, never caught a message after the
 answer.
