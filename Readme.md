@@ -87,7 +87,8 @@ that got no reply is recorded and not sent again, one that found no
 connection is asked again, and after either it waits 10 s. It gives up once
 nothing has replied for 5 minutes, so that it outlasts a restart of the
 controller, and `--give-up-after SECONDS` and `--pause-after-failure SECONDS`,
-right after `HOST`, change the two. However it ends, Ctrl-C, SIGTERM and
+right after `HOST`, change the two. A host down from the start is not
+waited for: where the first read finds no connection, it stops at once. However it ends, Ctrl-C, SIGTERM and
 SIGHUP included, it prints what it read, and it exits with 0 where it got to
 its end, also with reads that got no reply, which it counts on stderr.
 

@@ -126,6 +126,7 @@ readArguments =
               (ended 0 (stoppedAt Nothing (SessionChanged "a" "b")))
               (["the capture stopped at no request: a session runs b, the capture began on a; it holds what it read before"], ExitFailure 1)
             expect (snd (ended 0 (stoppedAt (Just "q") (Fatally "PIN refused")))) (ExitFailure 1)
+            expect (snd (ended 0 (stoppedAt (Just "q") (NeverSent "no session")))) (ExitFailure 1)
             expect (snd (ended 0 (stoppedAt (Just "q") (Threw "boom")))) (ExitFailure 1)
             expect (snd (ended 0 (stoppedAt (Just "q") (Interrupted (Interruption sigTERM))))) (ExitFailure (128 + fromIntegral sigTERM))
             expect (snd (ended 0 (stoppedAt Nothing (Interrupted (Interruption sigINT))))) (ExitFailure (128 + fromIntegral sigINT))

@@ -16,10 +16,11 @@
 -- * one that did not go out, the link holding no session, is asked again.
 --
 -- After either it pauses 'pauseAfterFailure', and it gives up once nothing
--- has replied for 'giveUpAfter'. It stops at once where the controller
--- refuses it outright, as a PIN, where a session runs other software than
--- the capture's first, and on an exception, a signal's among them. What it
--- captured is kept, however it ends.
+-- has replied for 'giveUpAfter'. It stops at once where its first request
+-- does not go out, so that a host down from the start is not waited for,
+-- where the controller refuses it outright, as a PIN, where a session runs
+-- other software than the capture's first, and on an exception, a signal's
+-- among them. What it captured is kept, however it ends.
 module IDM.Navigator.Capture.Tenacity
   ( -- * Going on past a failure
     Tenacity (..),
@@ -100,7 +101,10 @@ waitClockIO = WaitClock monotonicNow delayFor
 
 -- | Why a capture stopped before its end, on sessions viewed as @v@.
 data Cause v
-  = -- | as 'Fatal' says
+  = -- | the first request did not go out, nothing having gone out before:
+    -- why
+    NeverSent String
+  | -- | as 'Fatal' says
     Fatally String
   | -- | nothing replied for the time given; the last failure
     GaveUp NominalDiffTime String
@@ -117,6 +121,7 @@ data Cause v
 -- session's view reads.
 causeText :: (v -> String) -> Cause v -> String
 causeText viewText c = case c of
+  NeverSent why -> "nothing went out: " <> why
   Fatally why -> why
   GaveUp silent why -> printf "nothing replied for %.0f s, the last failure: %s" (realToFrac silent :: Double) why
   SessionChanged from to -> "a session runs " <> viewText to <> ", the capture began on " <> viewText from
@@ -185,7 +190,10 @@ capture t clock trying body = do
         writeIORef inFlight (Just q)
         trying q >>= \case
           Fatal why -> stop (Fatally why)
-          NotSent why -> failed why (ask q)
+          NotSent why ->
+            readIORef first >>= \case
+              Nothing -> stop (NeverSent why)
+              Just _ -> failed why (ask q)
           Replied v r -> do
             keep v r
             waitClock clock >>= writeIORef lastReply

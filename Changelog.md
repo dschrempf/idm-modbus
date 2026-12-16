@@ -229,8 +229,10 @@ Nothing has been released yet; this is the package as it stands.
   taken for the next one's, one that did not go out is asked again, and
   after either it pauses `pauseAfterFailure`, ten seconds by default; it
   gives up once nothing has replied for `giveUpAfter`, five minutes, and
-  stops at once on a refused PIN, a session on other software than its
-  first, and a signal, keeping what it captured; `IDM.Navigator.Capture.Web` the
+  stops at once where its first request does not go out, `NeverSent`, so
+  that a host down from the start is not waited for, on a refused PIN, a
+  session on other software than its first, and a signal, keeping what it
+  captured; `IDM.Navigator.Capture.Web` the
   lines of a webwatch,
   and `failureText`, a web failure in words, which a webwatch's `error`
   records, and `unreadText`, why a version was not read, which its

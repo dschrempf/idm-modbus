@@ -267,8 +267,10 @@ walkChecks = do
 tenacityChecks :: IO [Check]
 tenacityChecks = do
   let quick = Tenacity {giveUpAfter = 30, pauseAfterFailure = 10}
-  notSent <- scripted quick (repeat (NotSent "no session")) ["q"]
-  retried <- scripted quick [NotSent "no session", Replied 1 "r"] ["q"]
+  neverSent <- scripted quick (repeat (NotSent "no session")) ["q", "p"]
+  notSent <- scripted quick (Replied 1 "r" : repeat (NotSent "no session")) ["p", "q"]
+  afterNoReply <- scripted quick [NoReply 1 "p unreplied" "no answer", NotSent "no session", Replied 1 "r"] ["p", "q"]
+  retried <- scripted quick [Replied 1 "r", NotSent "no session", Replied 1 "s"] ["p", "q"]
   noReply <- scripted quick [NoReply 1 "q unreplied" "no answer", Replied 1 "r"] ["q", "p"]
   fatal <- scripted quick [Replied 1 "r", Fatal "PIN refused", Replied 1 "never"] ["q", "p", "o"]
   silence <- scripted quick ([Replied 1 "r", NotSent "a", NotSent "b", Replied 1 "s"] <> repeat (NotSent "c")) ["q", "p", "o"]
@@ -284,21 +286,39 @@ tenacityChecks = do
           expect (afterFailure quick 30) GiveUpNow
           expect (afterFailure quick 31) GiveUpNow
       ),
-      ( "a request that did not go out is asked again after each pause, until nothing has replied for giveUpAfter",
+      ( "a capture whose first request does not go out stops at once, without a pause: a host down from the start is not waited for",
         do
-          let (tries, pauses, c) = notSent
-          expect tries ["q", "q", "q", "q"]
-          expect pauses [10, 10, 10]
+          let (tries, pauses, c) = neverSent
+          expect tries ["q"]
+          expect pauses []
           expect (capturedRecords c) []
           expect (capturedSession c) Nothing
+          expect (capturedIncomplete c) (Just (Incomplete (Just "q") (NeverSent "no session")))
+          expect (causeText show (NeverSent "no session" :: Cause Int)) "nothing went out: no session"
+      ),
+      ( "after a request went out, one that did not go out is asked again after each pause, until nothing has replied for giveUpAfter",
+        do
+          let (tries, pauses, c) = notSent
+          expect tries ["p", "q", "q", "q", "q"]
+          expect pauses [10, 10, 10]
+          expect (capturedRecords c) ["r"]
+          expect (capturedSession c) (Just 1)
           expect (capturedIncomplete c) (Just (Incomplete (Just "q") (GaveUp 30 "no session")))
+      ),
+      ( "a first request that got no reply went out, so one after it that did not go out is asked again",
+        do
+          let (tries, pauses, c) = afterNoReply
+          expect tries ["p", "q", "q"]
+          expect pauses [10, 10]
+          expect (capturedRecords c) ["p unreplied", "r"]
+          expect (capturedIncomplete c) Nothing
       ),
       ( "a request that did not go out and is then replied to is recorded once",
         do
           let (tries, pauses, c) = retried
-          expect tries ["q", "q"]
+          expect tries ["p", "q", "q"]
           expect pauses [10]
-          expect (capturedRecords c) ["r"]
+          expect (capturedRecords c) ["r", "s"]
           expect (capturedSession c) (Just 1)
           expect (capturedIncomplete c) Nothing
       ),

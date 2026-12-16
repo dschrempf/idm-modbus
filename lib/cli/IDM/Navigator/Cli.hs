@@ -93,11 +93,13 @@ tenacityUsage =
       <> " s, or as "
       <> pauseFlag,
     "  says. It gives up once nothing has replied for " <> seconds (giveUpAfter defaultTenacity) <> " s, or as",
-    "  " <> giveUpFlag <> " says, and stops where the controller refuses the PIN",
-    "  of the web interface, where a new session runs other software, and on",
-    "  SIGINT, SIGTERM or SIGHUP. However it ends, it prints what it read,",
-    "  counts on stderr the requests that got no reply, and exits with 0 where",
-    "  it got to its end, else with 1, or 128 and the signal."
+    "  " <> giveUpFlag <> " says, and stops where its first request does not go",
+    "  out, so that a host down from the start is not waited for, where the",
+    "  controller refuses the PIN of the web interface, where a new session",
+    "  runs other software, and on SIGINT, SIGTERM or SIGHUP. However it",
+    "  ends, it prints what it read, counts on stderr the requests that got no",
+    "  reply, and exits with 0 where it got to its end, else with 1, or 128",
+    "  and the signal."
   ]
   where
     seconds d = show (round d :: Int)
