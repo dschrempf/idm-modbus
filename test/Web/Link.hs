@@ -26,8 +26,8 @@ module Web.Link
 where
 
 import Check (Check, expect, that)
-import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
-import Control.Monad (replicateM)
+import Control.Concurrent (forkIO, myThreadId, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
+import Control.Monad (forever, replicateM)
 import qualified Data.Aeson as A
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Fatal (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
@@ -273,9 +273,14 @@ holdThrough f = do
         case e of
           LevelChanged _ LevelEntered _ -> putMVar entered ()
           _ -> pure ()
-  -- a clock the hold's sleeps advance, so that the leave's wait costs nothing
+  -- a clock the sleeps of this thread advance, so that the leave's wait
+  -- costs nothing; the rounds after the first, in the hold's thread, sleep
+  -- until the exit cancels them, so that the clock the leave reads does not
+  -- depend on how far that thread got
   clock <- newIORef 0
-  let rq = (holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link) {holdClock = readIORef clock, holdSleep = \t -> modifyIORef' clock (+ t)}
+  caller <- myThreadId
+  let sleep t = myThreadId >>= \me -> if me == caller then modifyIORef' clock (+ t) else forever (threadDelay maxBound)
+      rq = (holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link) {holdClock = readIORef clock, holdSleep = sleep}
   r <- withInstallerOn rq report (takeMVar entered)
   (,) r . reverse <$> readIORef events
 
