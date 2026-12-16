@@ -66,8 +66,9 @@ the three read commands the controller's own JavaScript names, `overview`,
 `detail` and `traverse`. The fence is a type: a `Query` renders its command
 only through `IDM.Navigator.Web`'s private `Command`, which has a constructor
 for each of the three reads and none other, and no `Query` opens the relay
-test or asks for user level 4; the level's `save`s are spelled only in
-`IDM.Navigator.Web.Level`, the clock's in `IDM.Navigator.Web.Clock`. Until
+test or asks for user level 4; every `save` is a `Change` of the hidden
+`IDM.Navigator.Web.Change`, rendered through its private `Save`, which only
+`IDM.Navigator.Web.Level` and `IDM.Navigator.Web.Clock` send. Until
 2026-12-16 `tools/webprobe.py` walked, with the same fence as a list.
 
 What the capture contains depends on the user level; without `--installer`
