@@ -7,8 +7,8 @@ of them is ideas, which idm-manager's first version waits on none of. Two
 tracks run beside each other, since each waits on something different:
 the outage questions on an outage or an answer, the writes beyond PV on
 the machine. The walk and `runtable.py` in Haskell, which went first,
-closed on 2026-12-16, as did the data types of the review of that day;
-section 4 is next.
+closed on 2026-12-16, as did the data types of the review of that day and
+the faster, narrower reads of the web.
 
 ## 1. A write during a 20101
 
@@ -33,10 +33,3 @@ computer's network cable out for a day, and the cable and the building's
 network after, each a week of the display's log. The heat pump's operation
 is ruled out since 2026-12-14. It runs beside the rest, and a PV run that
 meets an outage is void either way.
-
-## 4. Faster, narrower reads of the web
-
-`walk-a-part-of-the-web-and-find-which-reads-need-a-fast-command-graphs-first`:
-which reads are asked often enough for a command of their own, the graphs
-first, and a walk of a part. The notices, which track 3's weekly outage
-count needed, are in since 2026-12-16, `idm-web --notices`, 37 s.

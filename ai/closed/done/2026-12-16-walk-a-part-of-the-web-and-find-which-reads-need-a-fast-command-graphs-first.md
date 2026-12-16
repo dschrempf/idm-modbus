@@ -49,3 +49,36 @@ seconds: the hold renews the sixty minutes and needs a thread, which
 
 Record the timings of each command built in `doc/verification/`, and
 point the todos that run a walk or `--graphs` at the faster command.
+
+## Outcome
+
+Done 2026-12-16.
+
+1. **Which reads are asked.** By where each capture since 2026-11-24 is
+   cited, in `doc/`, the closed notes and the house's notes: the graphs,
+   in seven walks and four `--graphs` captures, five with the log; the
+   display's log of notices in six walks, which `--notices` serves since;
+   one menu of settings, the PV, the hot water or a circuit's, in eight
+   walks; the pages in none but a reviewer's check of their format.
+2. **The graphs on the one-shot: dropped**, by Dominik's decision. The
+   level stays explicit: which graphs need the installer level is known
+   to whoever asks them, so `--installer` says it. The one argument for
+   an implicit level, that only the log at installer level dates a
+   restart, is the caller's to weigh, and the warning without it stays.
+   With the level explicit, `--graphs --installer` on the hold already
+   enters before the first read and leaves `tryGap` after the entry, so
+   the one-shot would spare only a thread; `--graphs` is unchanged.
+3. **A walk of a part**, scoped by 1 to the settings: `idm-web --walk
+   [--installer] SETTING...` walks below each menu given, after the
+   status, finding each breadth-first from the root by `itemStep`, so
+   that it opens nothing the whole walk does not, and warns of an id that
+   is a value, a control, a closed menu or not listed. The capture names
+   the menus in `below`; `transcribe.py` refuses it. `pages` and `graphs`
+   as parts were left out: no question needed the pages, and the graphs
+   over spans of one's choosing are `--graphs`.
+
+Timings in
+`doc/verification/2026-12-16-a-walk-of-two-menus-takes-15-s-and-asks-what-the-whole-walk-asks-below-them.md`:
+the PV and hot water menus at installer level in 15.4 s of requests, 38 s
+as a command with the entry and the leave, against the whole walk's three
+minutes. No open todo ran a walk for what a part now serves.

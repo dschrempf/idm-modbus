@@ -81,7 +81,10 @@ a `save` or `execute`, but of the controls only `N2_PING` has been asked
 its `detail`, so the walk asks `detail` only of the item types in
 `valueItems` and never opens the menus in `closedMenus`, by `itemStep` of
 `IDM.Navigator.Capture.Walk`, which the suite checks; a new item type stays
-unasked until someone has seen what its `detail` does. `idm-web --show`
+unasked until someone has seen what its `detail` does. A walk of a part, `idm-web --walk SETTING...`,
+opens a menu given only where its search, breadth-first from the root by the
+same `itemStep`, finds it listed as a menu the whole walk opens
+(`settingsBelow`), so a typo cannot open the relay test. `idm-web --show`
 asks whatever id it is given.
 
 ## The user level
