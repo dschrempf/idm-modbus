@@ -23,6 +23,9 @@
 -- what the line holds, typed where it reads back, so that the format is
 -- stated once, by the two side by side, and a reader of a capture is a
 -- parser of this module rather than a second statement of it.
+-- An older form a capture holds is a constructor of its record. Every line
+-- is written with aeson, in the field order and spacing @tools\/@ reads,
+-- and the test suite checks every line of @tools\/fixtures\/@ against it.
 module IDM.Navigator.Capture
   ( -- * A watch
     WatchLine (..),

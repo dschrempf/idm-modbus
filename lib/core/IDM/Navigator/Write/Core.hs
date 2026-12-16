@@ -13,6 +13,9 @@
 -- 'writeWith' writes any register it is given, at the cost it is given, so
 -- the package does not expose it: @IDM.Navigator.Write@ applies it to a
 -- target and a connection.
+--
+-- It runs in any monad, so that the test suite runs it against a fake
+-- controller in @State@.
 module IDM.Navigator.Write.Core
   ( Outcome (..),
     Confirmation (..),

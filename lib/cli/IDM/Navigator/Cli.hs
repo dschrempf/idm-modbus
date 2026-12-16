@@ -7,6 +7,11 @@
 -- Why arguments ask for no run, the period of a watch, how a capture that
 -- reads once goes on past a failure, and the warning a session on other
 -- software than the table describes prints.
+--
+-- The sublibrary @cli@ reads the arguments of every executable, which
+-- services and scripts call, so that a change to them fails a check, and
+-- decides that @idm-write@ refuses an EEPROM target without @--eeprom@,
+-- where the test suite reaches it.
 module IDM.Navigator.Cli
   ( Unparsed (..),
     periodArg,
