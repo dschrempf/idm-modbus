@@ -228,9 +228,12 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
 
 - `IDM.Navigator.Web` — the protocol's vocabulary: `Query`, which has a
   constructor for each read the library needs and none for `save` or
-  `execute`, rendered through a private type of the three read commands, and
-  parsers that hand back an answer they do not recognize rather than read it
-  as empty.
+  `execute`, rendered through a private type of the three read commands, its
+  controller, command and data stated once for `queryJSON`, `parseQuery`
+  and `answerKey`, and parsers that hand back an answer they do not
+  recognize rather than read it as empty. The envelope every request
+  travels in, the controllers by their dotted names and the rule of an
+  answer's key, is the hidden `IDM.Navigator.Web.Envelope`.
 - `IDM.Navigator.Web.Connection` — the websocket; sends any JSON, so the
   package does not expose it.
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the

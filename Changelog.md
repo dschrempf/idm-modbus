@@ -315,7 +315,9 @@ Nothing has been released yet; this is the package as it stands.
   the library needs, the walk's pages among them, a heating circuit's by
   its `Circuit` (`circuitLetter`, `circuitOfLetter`) and a statistic's by
   its `StatisticType`, all `overview`, `detail` or `traverse`, and none for
-  `save` or `execute`. A graph's `Span` reaches back `fromSecs` and, where
+  `save` or `execute`; `queryJSON` renders a query's request, `parseQuery`
+  reads one back, as a webwatch's line holds it, and `answerKey` is the key
+  its answer arrives under. A graph's `Span` reaches back `fromSecs` and, where
   its `spanToSeconds` gives one, ends `toSecs` back from now.
   Settings arrive with the manufacturer's parameter identifier, a
   `ParameterId` from `IDM.Navigator.Register`, which `registerParameter`

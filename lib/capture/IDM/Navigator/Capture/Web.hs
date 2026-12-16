@@ -27,7 +27,6 @@ module IDM.Navigator.Capture.Web
     parseWebLine,
 
     -- * Fields
-    parseQuery,
     failureText,
     unreadText,
     nothingSent,
@@ -44,8 +43,7 @@ module IDM.Navigator.Capture.Web
 where
 
 import Control.Applicative ((<|>))
-import Control.Monad (unless)
-import Data.Aeson (Object, Value, (.:), (.:?), (.=))
+import Data.Aeson (Object, Value, (.:), (.=))
 import qualified Data.Aeson as A
 import Data.Aeson.Encoding (Encoding)
 import qualified Data.Aeson.Encoding as E
@@ -54,13 +52,12 @@ import Data.Aeson.Text (encodeToLazyText)
 import Data.Aeson.Types (Parser)
 import Data.Bifunctor (first)
 import Data.List (find)
-import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (LineSoftware (..), lineSoftwareField, parseLineSoftware, parseStamp, stamp)
 import IDM.Navigator.Software (WebVersion (..), webVersion)
-import IDM.Navigator.Web (GraphId (..), OtherLevel, Query (..), Setting (..), SettingId (..), Span (..), StatisticType (..), UserLevel (..), circuitOfLetter, queryJSON, userLevel, userLevelNumber)
+import IDM.Navigator.Web (OtherLevel, Query, Setting (..), SettingId (..), UserLevel (..), parseQuery, queryJSON, userLevel, userLevelNumber)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread (..))
 
@@ -217,36 +214,6 @@ webLine l = case l of
 parseWebLine :: Value -> Parser WebLine
 parseWebLine = A.withObject "webwatch line" $ \o ->
   if KM.member "level" o then WebLevel <$> parseLevelLine o else WebRequest <$> parseRequestLine o
-
--- | Read a request as 'queryJSON' writes it, and only so.
-parseQuery :: Value -> Parser Query
-parseQuery v = do
-  q <- flip (A.withObject "request") v $ \o -> do
-    controller <- o .: "controller"
-    command <- o .: "command"
-    d <- o .:? "data" >>= maybe (pure KM.empty) pure
-    let field k = d .: k
-    case (controller :: Text, command :: Text) of
-      ("status", "overview") -> pure StatusOverview
-      ("notification", "overview") -> pure NotificationOverview
-      ("setting", "overview") -> SettingOverview . SettingId <$> field "settingId"
-      ("setting", "detail") -> SettingDetail . SettingId <$> field "settingId"
-      ("graph", "overview") -> pure GraphOverview
-      ("graph", "traverse") -> pure GraphTraverse
-      ("graph", "detail") -> GraphDetail <$> (GraphId <$> field "id") <*> (Span <$> field "fromSecs" <*> field "stepSecs" <*> d .:? "toSecs")
-      ("system", "overview") -> pure SystemOverview
-      ("system.heatingcircuit", "detail") -> field "hcId" >>= maybe (fail "not a circuit") (pure . HeatingCircuitDetail) . circuitOfLetter
-      ("home", "overview") -> pure HomeOverview
-      ("home", "detail") -> pure HomeDetail
-      ("system.freshwater", "detail") -> pure FreshwaterDetail
-      ("system.heatpump.performance", "detail") -> pure PerformanceDetail
-      ("energyflow", "overview") -> pure EnergyFlowOverview
-      ("statistic", "overview") -> pure StatisticOverview
-      ("statistic", "detail") -> StatisticDetail . StatisticType <$> field "statisticType"
-      ("weather", "detail") -> pure WeatherDetail
-      _ -> fail ("not a query: " <> T.unpack controller <> " " <> T.unpack command)
-  unless (queryJSON q == v) (fail ("a request otherwise than the query writes it: " <> show v))
-  pure q
 
 -- | Why a change of level failed before anything was sent.
 nothingSent :: Failure -> String

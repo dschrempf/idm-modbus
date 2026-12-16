@@ -15,6 +15,7 @@ import qualified Data.Aeson as A
 import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
+import Data.Aeson.Types (parseMaybe)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (group, intercalate, nub, sort)
@@ -160,6 +161,36 @@ protocolChecks =
         expect (queryJSON PerformanceDetail) (json "{\"controller\":\"system.heatpump.performance\",\"command\":\"detail\"}")
         expect (queryJSON (StatisticDetail (StatisticType 6))) (json "{\"controller\":\"statistic\",\"command\":\"detail\",\"data\":{\"statisticType\":6,\"periodType\":0,\"statisticSubType\":null}}")
         expect (queryJSON (GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)))) (json "{\"controller\":\"graph\",\"command\":\"detail\",\"data\":{\"id\":102,\"fromSecs\":86400,\"toSecs\":79200,\"stepSecs\":0}}")
+    ),
+    ( "every query reads back from the request it renders, and a request of no query's controller and command, or of a circuit not lettered, reads as none",
+      do
+        mapM_ (\q -> inCase (show q) (expect (parseMaybe parseQuery (queryJSON q)) (Just q))) everyQuery
+        expect (parseMaybe parseQuery (json "{\"controller\":\"status\",\"command\":\"detail\"}")) Nothing
+        expect (parseMaybe parseQuery (json "{\"controller\":\"setting\",\"command\":\"save\",\"data\":{\"settingId\":\"4537\"}}")) Nothing
+        expect (parseMaybe parseQuery (json "{\"controller\":\"system.heatingcircuit\",\"command\":\"detail\",\"data\":{\"hcId\":\"X\"}}")) Nothing
+    ),
+    ( "a query's answer arrives under the controller's last dotted segment and the command, capitalized unless it is overview",
+      expect
+        (map (K.toString . answerKey) everyQuery)
+        [ "status",
+          "notification",
+          "setting",
+          "settingDetail",
+          "graph",
+          "graphTraverse",
+          "graphDetail",
+          "graphDetail",
+          "system",
+          "heatingcircuitDetail",
+          "home",
+          "homeDetail",
+          "freshwaterDetail",
+          "performanceDetail",
+          "energyflow",
+          "statistic",
+          "statisticDetail",
+          "weatherDetail"
+        ]
     ),
     ( "a setting's answer is its own only if it names the setting",
       do
@@ -433,6 +464,29 @@ webChecks = do
             m <- WS.receiveData conn
             when (T.pack "\"notification\"" `T.isInfixOf` m) (WS.sendTextData conn (BL.pack garbage))
       forever (WS.receiveDataMessage conn)
+
+-- | A query of each constructor, a graph's with and without its end.
+everyQuery :: [Query]
+everyQuery =
+  [ StatusOverview,
+    NotificationOverview,
+    SettingOverview settingsRoot,
+    SettingDetail (SettingId (T.pack "4768")),
+    GraphOverview,
+    GraphTraverse,
+    GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)),
+    GraphDetail (GraphId 1) (Span 3600 60 Nothing),
+    SystemOverview,
+    HeatingCircuitDetail CircuitC,
+    HomeOverview,
+    HomeDetail,
+    FreshwaterDetail,
+    PerformanceDetail,
+    EnergyFlowOverview,
+    StatisticOverview,
+    StatisticDetail (StatisticType 6),
+    WeatherDetail
+  ]
 
 -- | A local time, to the picosecond.
 localAt :: String -> LocalTime

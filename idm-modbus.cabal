@@ -131,6 +131,7 @@ library
     IDM.Navigator.Table.Parse
     IDM.Navigator.Target.Splice
     IDM.Navigator.Web.Connection
+    IDM.Navigator.Web.Envelope
     IDM.Navigator.Web.Hour
     IDM.Navigator.Web.Session.Internal
 
