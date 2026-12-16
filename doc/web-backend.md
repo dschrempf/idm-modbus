@@ -34,6 +34,9 @@ unasked. A walk of every page, the graphs and the settings tree at installer
 level, 356 requests each sent half a second after the answer before it,
 takes about three minutes
 ([2026-12-16-a-walk-of-the-web-backend-takes-three-minutes-and-every-answer-comes-within-a-third-of-a-second](verification/2026-12-16-a-walk-of-the-web-backend-takes-three-minutes-and-every-answer-comes-within-a-third-of-a-second.md)).
+A walk of the settings below two menus takes about 15 s, and asks below them
+what the whole walk asks
+([2026-12-16-a-walk-of-two-menus-takes-15-s-and-asks-what-the-whole-walk-asks-below-them](verification/2026-12-16-a-walk-of-two-menus-takes-15-s-and-asks-what-the-whole-walk-asks-below-them.md)).
 
 Timestamps are seconds since 2000-01-01 in the controller's local time; the
 status page's `timestamp` is milliseconds since 1970, also local. The
