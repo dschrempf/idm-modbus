@@ -119,6 +119,16 @@ walk of a part waits on this todo's first step.
   spelled `Fachmann (2)` before 2026-12-11, and whatever else the
   comparison below finds. The `drivepv.py` write log of `--writes` is
   text, read where the table is.
+- Settled with Dominik on 2026-12-16: each writer and each parser is
+  stated once. A line kind is one record, a watch's read, a webwatch's
+  request and its level line, each of a drive file's events, and its
+  writer and its parser both take that record: the writers
+  (`watchLine`, `watchLineOn`, `Capture.Web`'s `watchLine` and
+  `levelLine`, `Schedule.Log`'s `Entry` of a name and loose fields) are
+  changed to take it, and the parser returns it. No second reader type
+  beside a writer. The field names appear in both directions, kept in
+  step by the check that every fixture line reads and writes back to
+  itself.
 - A drive's `write` event that did not stick is read through
   `decode`, not a second statement of the low word first.
 - The table, pure, in a module the suite reaches: it needs `capture` and
