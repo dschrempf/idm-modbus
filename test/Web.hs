@@ -1,3 +1,4 @@
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
@@ -387,16 +388,11 @@ levelOnTableSoftware = do
 entryWaitsUnlocked :: IO Check
 entryWaitsUnlocked = do
   f <- newFake 1
-  let writes =
-        WL.Writes
-          { WL.writeEntryOnce = said f "once" >> pure (Right (HourTurnsIn 0.3)),
-            WL.writeEntryAfterTheHour = said f "after the hour" >> pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))),
-            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
-            WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
-            WL.writeLeave = pure (Right LeaveAtCustomer),
-            WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
-            WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
-          }
+  let writes = WL.Writes $ \w ->
+        said f (show w) >> case w of
+          WL.Once WL.EnterLevel -> pure (Right (HourTurnsIn 0.3))
+          WL.AfterTheHour WL.EnterLevel -> pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right []))))
+          _ -> unexpected
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
@@ -409,7 +405,7 @@ entryWaitsUnlocked = do
     ( "an entry near the hour waits for it to turn with the web link's lock released",
       do
         that "a request waited for the entry's wait" (maybe False (const True) asked)
-        expect order ["once", "status", "after the hour"]
+        expect order ["Once EnterLevel", "status", "AfterTheHour EnterLevel"]
         expect (replyBefore entry) [SessionOpened 10]
         expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
     )
@@ -420,17 +416,10 @@ entryLossReported :: IO Check
 entryLossReported = do
   f <- newFake 2
   let entered = EntrySent (LevelSent Customer (Right Installer) (Right []))
-      writes s =
-        Just
-          WL.Writes
-            { WL.writeEntryOnce = endSession f s NoAnswer >> pure (Right (HourTurnsIn 0.05)),
-              WL.writeEntryAfterTheHour = pure (Right entered),
-              WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
-              WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
-              WL.writeLeave = pure (Right LeaveAtCustomer),
-              WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
-              WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
-            }
+      writes s = Just $ WL.Writes $ \case
+        WL.Once WL.EnterLevel -> endSession f s NoAnswer >> pure (Right (HourTurnsIn 0.05))
+        WL.AfterTheHour WL.EnterLevel -> pure (Right entered)
+        _ -> unexpected
   link <- WL.newLink (fakeRequests f (answeringAfter 0) writes)
   entry <- WL.enterInstaller link
   pure
@@ -446,16 +435,11 @@ clockWaitsUnlocked :: IO Check
 clockWaitsUnlocked = do
   f <- newFake 1
   let written = ClockWithin (Offset 0 1)
-      writes =
-        WL.Writes
-          { WL.writeEntryOnce = pure (Right (StepDone EntryAtInstaller)),
-            WL.writeEntryAfterTheHour = pure (Right EntryAtInstaller),
-            WL.writeRenewalOnce = pure (Right (StepDone RenewalAtCustomer)),
-            WL.writeRenewalAfterTheHour = pure (Right RenewalAtCustomer),
-            WL.writeLeave = pure (Right LeaveAtCustomer),
-            WL.writeClockOnce = \force -> said f ("once " <> show force) >> pure (Right (HourTurnsIn 0.3)),
-            WL.writeClockAfterTheHour = \force -> said f ("after the hour " <> show force) >> pure (Right written)
-          }
+      writes = WL.Writes $ \w ->
+        said f (show w) >> case w of
+          WL.Once (WL.SetClock _) -> pure (Right (HourTurnsIn 0.3))
+          WL.AfterTheHour (WL.SetClock _) -> pure (Right written)
+          _ -> unexpected
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
@@ -468,7 +452,7 @@ clockWaitsUnlocked = do
     ( "a write of the clock near the hour waits for it to turn with the web link's lock released",
       do
         that "a request waited for the clock's wait" (maybe False (const True) asked)
-        expect order ["once Forced", "status", "after the hour Forced"]
+        expect order ["Once (SetClock Forced)", "status", "AfterTheHour (SetClock Forced)"]
         expect (replyBefore clock) [SessionOpened 10]
         expect (fmap exchangeResult (replyResult clock)) (Right (Right written))
     )
@@ -478,21 +462,26 @@ clockWaitsUnlocked = do
 failingLeave :: Fake -> Int -> Maybe (WL.Writes IO)
 failingLeave f s
   | s == 1 =
-      Just
-        WL.Writes
-          { WL.writeEntryOnce = pure (Right (StepDone (EntrySent (LevelSent Customer (Right Installer) (Right []))))),
-            WL.writeEntryAfterTheHour = pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))),
-            WL.writeRenewalOnce = pure (Right (StepDone (RenewalSent (LevelSent Installer (Right Installer) (Right []))))),
-            WL.writeRenewalAfterTheHour = pure (Right (RenewalSent (LevelSent Installer (Right Installer) (Right [])))),
-            WL.writeLeave = do
-              said f "leave"
-              endSession f s NoAnswer
-              pure (Left (Ended NoAnswer)),
-            WL.writeClockOnce = const (pure (Right (StepDone (ClockWithin (Offset 0 1))))),
-            WL.writeClockAfterTheHour = const (pure (Right (ClockWithin (Offset 0 1))))
-          }
+      Just $ WL.Writes $ \case
+        WL.Once WL.EnterLevel -> pure (Right (StepDone entered))
+        WL.AfterTheHour WL.EnterLevel -> pure (Right entered)
+        WL.Once WL.RenewLevel -> pure (Right (StepDone renewed))
+        WL.AfterTheHour WL.RenewLevel -> pure (Right renewed)
+        WL.LeaveLevel -> do
+          said f "leave"
+          endSession f s NoAnswer
+          pure (Left (Ended NoAnswer))
+        _ -> unexpected
   -- the sessions after the first could not read the software
   | otherwise = Nothing
+  where
+    entered = EntrySent (LevelSent Customer (Right Installer) (Right []))
+    renewed = RenewalSent (LevelSent Installer (Right Installer) (Right []))
+
+-- | What a fake's writes answer to a write the check does not expect: a
+-- failure, so that the check sees it.
+unexpected :: IO (Either Failure a)
+unexpected = pure (Left (Unrecognized A.Null))
 
 -- | A hold through a link of the fake, whose action returns once the entry
 -- took; the events it reported.

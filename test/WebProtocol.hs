@@ -15,6 +15,7 @@ import qualified Data.Aeson as A
 import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
+import Data.Aeson.Types (parseMaybe)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (group, intercalate, nub, sort)
@@ -28,7 +29,7 @@ import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
-import IDM.Navigator.Web.Level (installerCode)
+import IDM.Navigator.Web.Level (InstallerCode (..), codeRequest, installerCode, leaveRequest)
 import qualified IDM.Navigator.Web.Session as Web
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -46,6 +47,23 @@ protocolChecks =
       expect
         (clockRequest (localAt "2026-12-10 12:54:41"))
         (json "{\"controller\":\"setting\",\"command\":\"save\",\"data\":{\"settingId\":\"4537\",\"value\":\"2026-12-10T12:54:41.000Z\"}}")
+    ),
+    ( "the code is saved into N2_CODE_ENTRY_EXPERT as a number",
+      expect
+        (codeRequest (InstallerCode 1294))
+        (json "{\"controller\":\"setting\",\"command\":\"save\",\"data\":{\"settingId\":\"12503\",\"value\":1294}}")
+    ),
+    ( "a notice is acknowledged by its code, with remindMeLater set for quitType 2 only",
+      do
+        expect
+          (leaveRequest (Notification (NotificationCode (T.pack "20005")) userLevelNotice RemindMeLater))
+          (json "{\"controller\":\"notification\",\"command\":\"save\",\"data\":{\"code\":\"20005\",\"remindMeLater\":true}}")
+        expect
+          (leaveRequest (Notification (NotificationCode (T.pack "20005")) userLevelNotice (OtherQuitType 4)))
+          (json "{\"controller\":\"notification\",\"command\":\"save\",\"data\":{\"code\":\"20005\",\"remindMeLater\":false}}")
+        expect
+          (fmap (map notificationQuitType) (notifications (json "{\"current\":[{\"code\":\"1\",\"quitType\":4,\"textEnum\":\"X\"}]}")))
+          (Just [OtherQuitType 4])
     ),
     ( "a status read bounds the offset between its second less the answer's time and the next second less the request's",
       expect
@@ -161,6 +179,40 @@ protocolChecks =
         expect (queryJSON (StatisticDetail (StatisticType 6))) (json "{\"controller\":\"statistic\",\"command\":\"detail\",\"data\":{\"statisticType\":6,\"periodType\":0,\"statisticSubType\":null}}")
         expect (queryJSON (GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)))) (json "{\"controller\":\"graph\",\"command\":\"detail\",\"data\":{\"id\":102,\"fromSecs\":86400,\"toSecs\":79200,\"stepSecs\":0}}")
     ),
+    ( "every query reads back from the request it renders, and a request it does not render reads as none",
+      do
+        mapM_ (\q -> inCase (show q) (expect (parseMaybe parseQuery (queryJSON q)) (Just q))) everyQuery
+        expect (parseMaybe parseQuery (json "{\"controller\":\"status\",\"command\":\"detail\"}")) Nothing
+        expect (parseMaybe parseQuery (json "{\"controller\":\"setting\",\"command\":\"save\",\"data\":{\"settingId\":\"4537\"}}")) Nothing
+        expect (parseMaybe parseQuery (json "{\"controller\":\"system.heatingcircuit\",\"command\":\"detail\",\"data\":{\"hcId\":\"X\"}}")) Nothing
+        inCase "a field the query does not write" $
+          expect (parseMaybe parseQuery (json "{\"controller\":\"setting\",\"command\":\"detail\",\"data\":{\"settingId\":\"4768\",\"extra\":1}}")) Nothing
+        inCase "a statistic of another period" $
+          expect (parseMaybe parseQuery (json "{\"controller\":\"statistic\",\"command\":\"detail\",\"data\":{\"statisticType\":6,\"periodType\":1,\"statisticSubType\":null}}")) Nothing
+    ),
+    ( "a query's answer arrives under the controller's last dotted segment and the command, capitalized unless it is overview",
+      expect
+        (map (K.toString . answerKey) everyQuery)
+        [ "status",
+          "notification",
+          "setting",
+          "settingDetail",
+          "graph",
+          "graphTraverse",
+          "graphDetail",
+          "graphDetail",
+          "system",
+          "heatingcircuitDetail",
+          "home",
+          "homeDetail",
+          "freshwaterDetail",
+          "performanceDetail",
+          "energyflow",
+          "statistic",
+          "statisticDetail",
+          "weatherDetail"
+        ]
+    ),
     ( "a setting's answer is its own only if it names the setting",
       do
         expect (replyTo (SettingDetail (SettingId (T.pack "4768"))) (json "{\"settingDetail\":{\"id\":\"5888\"}}")) Nothing
@@ -178,14 +230,14 @@ protocolChecks =
     ( "the code is spelled from the controller's clock",
       do
         -- the two examples of the house document, and the code of 2026-09-29 15:52
-        expect (map (fmap (installerCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000]) [Just 31314, Just 51699]
+        expect (map (fmap (installerCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000]) (map (Just . InstallerCode) [31314, 51699])
         -- a number, as the web interface sends it: 01294
-        expect (installerCode . statusClock <$> status (clockedAt 1663150560000)) (Just 1294)
+        expect (installerCode . statusClock <$> status (clockedAt 1663150560000)) (Just (InstallerCode 1294))
     ),
     ( "the notice of an open level is found by its text",
       expect
         (notifications (json "{\"current\":[{\"code\":\"20005\",\"dateTime\":\"2026-09-29 13:34:19\",\"index\":0,\"level\":1,\"quitType\":2,\"textEnum\":\"N2_USERLEVELACTIVE\",\"textEnum2\":\"\"}]}"))
-        (Just [Notification (NotificationCode (T.pack "20005")) userLevelNotice 2])
+        (Just [Notification (NotificationCode (T.pack "20005")) userLevelNotice RemindMeLater])
     ),
     ( "the system overview names a PV request, and keeps the bit it does not name",
       -- the heat pump of the system overview during the PV run of 2026-11-09
@@ -433,6 +485,29 @@ webChecks = do
             m <- WS.receiveData conn
             when (T.pack "\"notification\"" `T.isInfixOf` m) (WS.sendTextData conn (BL.pack garbage))
       forever (WS.receiveDataMessage conn)
+
+-- | A query of each constructor, a graph's with and without its end.
+everyQuery :: [Query]
+everyQuery =
+  [ StatusOverview,
+    NotificationOverview,
+    SettingOverview settingsRoot,
+    SettingDetail (SettingId (T.pack "4768")),
+    GraphOverview,
+    GraphTraverse,
+    GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)),
+    GraphDetail (GraphId 1) (Span 3600 60 Nothing),
+    SystemOverview,
+    HeatingCircuitDetail CircuitC,
+    HomeOverview,
+    HomeDetail,
+    FreshwaterDetail,
+    PerformanceDetail,
+    EnergyFlowOverview,
+    StatisticOverview,
+    StatisticDetail (StatisticType 6),
+    WeatherDetail
+  ]
 
 -- | A local time, to the picosecond.
 localAt :: String -> LocalTime

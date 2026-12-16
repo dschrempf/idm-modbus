@@ -8,9 +8,11 @@
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- Sends any JSON it is given, which is why the package does not expose it:
--- "IDM.Navigator.Web.Session" sends only a 'IDM.Navigator.Web.Query', and
--- "IDM.Navigator.Web.Level" the requests that open, renew and close a code
+-- Sends a 'Request', a 'IDM.Navigator.Web.Query' or a
+-- 'IDM.Navigator.Web.Change.Change', and nothing else, and tells its reply
+-- by what the request is. The package does not expose it, since a change
+-- writes: "IDM.Navigator.Web.Session" sends only a query, and
+-- "IDM.Navigator.Web.Level" the changes that open, renew and close a code
 -- level, and "IDM.Navigator.Web.Clock" the one that sets the controller's
 -- clock.
 module IDM.Navigator.Web.Connection
@@ -20,6 +22,7 @@ module IDM.Navigator.Web.Connection
     Failure (..),
     Ending (..),
     Session,
+    Request (..),
     webPort,
     paceOf,
     open,
@@ -28,7 +31,6 @@ module IDM.Navigator.Web.Connection
     exchange,
     Timed (..),
     exchangeTimed,
-    drain,
     andThen,
   )
 where
@@ -41,13 +43,15 @@ import Control.Monad (forever, void)
 import Data.Aeson (Value (..), decodeStrict, encode)
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
-import IDM.Navigator.Web (redact, redacted)
+import IDM.Navigator.Web (Query, queryJSON, redact, redacted, replyTo)
+import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
+import IDM.Navigator.Web.Envelope (Awaited (..))
 import IDM.Navigator.Web.Types (Ending (..), Failure (..))
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -157,11 +161,29 @@ ended = readTVarIO . sessionLost
 loseWith :: TVar (Maybe Ending) -> Ending -> IO ()
 loseWith lost reason = atomically (modifyTVar' lost (<|> Just reason))
 
--- | Send a request and collect the messages that arrive until one satisfies
--- the predicate, which is last in the list. What arrived before the request
--- was sent comes first and is not tested. Every message is redacted.
-exchange :: Session -> Value -> (Value -> Bool) -> IO (Either Failure [Value])
-exchange s request done = fmap timedMessages <$> exchangeTimed (pure ()) s request done
+-- | What a session sends: a read, or a write.
+data Request
+  = Ask Query
+  | Make Change
+
+requestJSON :: Request -> Value
+requestJSON r = case r of
+  Ask q -> queryJSON q
+  Make c -> changeJSON c
+
+-- | How the request's reply is told: a query's is the message 'replyTo'
+-- reads as its reply, a change's as 'changeAwaited' says.
+awaited :: Request -> Awaited
+awaited r = case r of
+  Ask q -> Until (isJust . replyTo q)
+  Make c -> changeAwaited c
+
+-- | Send a request and collect the messages that arrive until its reply,
+-- which is last in the list, or, where its reply is not known, for the time
+-- its 'Awaited' gives. What arrived before the request was sent comes first
+-- and is not tested. Every message is redacted.
+exchange :: Session -> Request -> IO (Either Failure [Value])
+exchange s request = fmap timedMessages <$> exchangeTimed (pure ()) s request
 
 -- | What 'exchangeTimed' returned, stamped on a clock of type @t@.
 data Timed t = Timed
@@ -169,34 +191,28 @@ data Timed t = Timed
     timedSent :: t,
     -- | as 'exchange' returns them
     timedMessages :: [Value],
-    -- | just after the answer arrived, before the pause after it
+    -- | just after the answer arrived, or the time to collect it ran out,
+    -- before the pause after it
     timedAnswered :: t
   }
 
 -- | 'exchange', stamped by the clock given.
-exchangeTimed :: IO t -> Session -> Value -> (Value -> Bool) -> IO (Either Failure (Timed t))
-exchangeTimed clock s request done = do
+exchangeTimed :: IO t -> Session -> Request -> IO (Either Failure (Timed t))
+exchangeTimed clock s request = do
   started <- monotonicNow
-  let deadline = started + pacePatience (sessionPace s)
+  let (deadline, done, ranOut) = case awaited request of
+        Until p -> (started + pacePatience (sessionPace s), p, const (Left (Ended NoAnswer)))
+        Collecting listening -> (started + listening, const False, Right)
   paced s $
     traverse decoded <$> atomically (flushTQueue (sessionInbox s)) >>= \case
       Left e -> pure (Left (Unsent e))
       Right earlier -> do
         sent <- clock
-        andThen (send s request) $ \() ->
+        andThen (send s (requestJSON request)) $ \() ->
           collect s deadline done (map redact earlier) >>= \case
             Right (ms, True) -> Right . Timed sent ms <$> clock
-            Right (_, False) -> pure (Left (Ended NoAnswer))
+            Right (ms, False) -> traverse (\m -> Timed sent m <$> clock) (ranOut ms)
             Left e -> pure (Left e)
-
--- | Send a request and collect whatever arrives for a while. For a request
--- whose answer is not known in advance.
-drain :: Session -> Value -> NominalDiffTime -> IO (Either Failure [Value])
-drain s request listening = do
-  started <- monotonicNow
-  paced s $
-    andThen (send s request) $ \() ->
-      fmap fst <$> collect s (started + listening) (const False) []
 
 -- | A send cut short leaves half a frame on the wire, after which the
 -- controller cannot read another.

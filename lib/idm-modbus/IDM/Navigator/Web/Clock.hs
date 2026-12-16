@@ -60,17 +60,14 @@ module IDM.Navigator.Web.Clock
   )
 where
 
-import Data.Aeson (Value (..), object, (.=))
-import qualified Data.Aeson.KeyMap as KM
-import Data.Maybe (isJust)
-import Data.Text (Text)
-import qualified Data.Text as T
-import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), addLocalTime, defaultTimeLocale, diffLocalTime, formatTime, getZonedTime, zonedTimeToLocalTime)
+import Data.Aeson (Value)
+import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), addLocalTime, diffLocalTime, getZonedTime, zonedTimeToLocalTime)
 import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Timed (..), andThen, exchange, exchangeTimed, paceOf)
+import IDM.Navigator.Web.Change (Change (..), changeJSON, clockText)
+import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Request (..), Timed (..), andThen, exchange, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
-import IDM.Navigator.Web.Session (Writable, answerOf, writableSession)
+import IDM.Navigator.Web.Session (Writable, answerOf, askTimedWith, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
 
 -- | The controller's clock less the host's local time, as a status read
@@ -102,7 +99,7 @@ offsetOf r = Offset (diffLocalTime c (readAnswered r)) (diffLocalTime c (readSen
 -- | Read the status, stamped. Needs no 'Writable'.
 readOffset :: Session -> IO (Either Failure ClockRead)
 readOffset s =
-  andThen (exchangeTimed localNow (sessionLink s) (queryJSON StatusOverview) (isJust . replyTo StatusOverview)) $ \t ->
+  andThen (askTimedWith localNow s StatusOverview) $ \t ->
     pure ((\st -> ClockRead st (timedSent t) (timedAnswered t)) <$> answerOf status StatusOverview (timedMessages t))
 
 localNow :: IO LocalTime
@@ -232,16 +229,12 @@ writeClock s before = do
   now <- localNow
   let target = nextSecond now
   delayFor (diffLocalTime target now)
-  exchange (sessionLink s) (clockRequest target) saved >>= \case
+  exchange (sessionLink s) (Make (SaveDateTime target)) >>= \case
     Left f@(Unsent _) -> pure (Left f)
     responses -> do
       -- after a request that ended the session, this fails unsent at once
       after <- fmap offsetOf <$> readOffset s
       pure (Right (ClockSent before target responses after))
-  where
-    saved = \case
-      Object o -> KM.member "settingSave" o
-      _ -> False
 
 -- | The first whole second at or after the time given.
 nextSecond :: LocalTime -> LocalTime
@@ -249,19 +242,7 @@ nextSecond t = addLocalTime (realToFrac (fromInteger (ceiling secs) - secs)) t
   where
     secs = todSec (localTimeOfDay t)
 
--- | The request that sets the clock to the local time given.
+-- | The request that sets the clock to the local time given, answered
+-- under @settingSave@.
 clockRequest :: LocalTime -> Value
-clockRequest t =
-  object
-    [ "controller" .= ("setting" :: Text),
-      "command" .= ("save" :: Text),
-      "data" .= object ["settingId" .= i, "value" .= clockText t]
-    ]
-  where
-    SettingId i = n2SetDateTime
-
--- | A local time as the web interface's date picker sends it: to the
--- millisecond, which it leaves at zero, and a literal @Z@ that does not
--- mean UTC.
-clockText :: LocalTime -> Text
-clockText = T.pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S.000Z"
+clockRequest = changeJSON . SaveDateTime

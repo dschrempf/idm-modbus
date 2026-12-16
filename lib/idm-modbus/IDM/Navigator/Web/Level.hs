@@ -33,7 +33,9 @@
 -- Once the request is tried, the result is a 'LevelSent', which says what came
 -- of it, a failure included.
 module IDM.Navigator.Web.Level
-  ( installerCode,
+  ( InstallerCode (..),
+    installerCode,
+    codeRequest,
     Entry (..),
     Renewal (..),
     Leave (..),
@@ -47,16 +49,17 @@ module IDM.Navigator.Web.Level
     renewOnce,
     renewAfterTheHour,
     leaveInstaller,
+    leaveRequest,
     settleTime,
   )
 where
 
-import Data.Aeson (Value, object, (.=))
+import Data.Aeson (Value)
 import Data.List (find)
-import Data.Text (Text)
-import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), toGregorian)
+import Data.Time (LocalTime (..), TimeOfDay (..), toGregorian)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Failure (..), andThen, drain, paceOf)
+import IDM.Navigator.Web.Change (Change (..), InstallerCode (..), changeJSON, settleTime)
+import IDM.Navigator.Web.Connection (Failure (..), Request (..), andThen, exchange, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
@@ -67,8 +70,8 @@ import IDM.Navigator.Web.Types (Entry (..), Leave (..), LevelSent (..), Renewal 
 -- year, the month and the day. 2026-09-29 15:52 gives 51699. The web interface
 -- sends it as a number, so a leading zero is lost: 10:16 on 2022-09-14 gives
 -- 1294. The code changes on the hour.
-installerCode :: LocalTime -> Int
-installerCode t = foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 10, fromInteger (y `mod` 10), m `mod` 10, d `mod` 10]
+installerCode :: LocalTime -> InstallerCode
+installerCode t = InstallerCode $ foldl (\acc digit -> acc * 10 + digit) 0 [h `mod` 10, h `div` 10, fromInteger (y `mod` 10), m `mod` 10, d `mod` 10]
   where
     (y, m, d) = toGregorian (localDay t)
     h = todHour (localTimeOfDay t)
@@ -137,18 +140,11 @@ renewAt s before =
 
 -- | Send the code of the status given, at the level it read.
 sendCode :: Session -> Status -> IO (Either Failure LevelSent)
-sendCode s before =
-  change
-    s
-    (statusUserLevel before)
-    ( object
-        [ "controller" .= ("setting" :: Text),
-          "command" .= ("save" :: Text),
-          "data" .= object ["settingId" .= codeEntry, "value" .= installerCode (statusClock before)]
-        ]
-    )
-  where
-    SettingId codeEntry = n2CodeEntryExpert
+sendCode s before = change s (statusUserLevel before) (SaveCode (installerCode (statusClock before)))
+
+-- | The request that saves the code, as the settings page sends it.
+codeRequest :: InstallerCode -> Value
+codeRequest = changeJSON . SaveCode
 
 -- | Leave the installer level by acknowledging its notice, as the notices page
 -- does, from installer level only. Only that notice: acknowledging all of
@@ -161,37 +157,24 @@ leaveInstaller w = andThen (askStatus s) $ \before ->
     Installer -> andThen (askNotifications s) $ \standing ->
       case find ((== userLevelNotice) . notificationText) standing of
         Nothing -> pure (Right (LeaveDeclined NoNotice))
-        Just notice ->
-          fmap LeaveSent
-            <$> change
-              s
-              Installer
-              ( object
-                  [ "controller" .= ("notification" :: Text),
-                    "command" .= ("save" :: Text),
-                    "data"
-                      .= object
-                        [ "code" .= code (notificationCode notice),
-                          "remindMeLater" .= (notificationQuitType notice == 2)
-                        ]
-                  ]
-              )
+        Just notice -> fmap LeaveSent <$> change s Installer (acknowledging notice)
   where
     s = writableSession w
-    code (NotificationCode c) = c
 
--- | Send a request whose answer is not known, and ask for the level after.
+acknowledging :: Notification -> Change
+acknowledging notice = AcknowledgeNotice (notificationCode notice) (notificationQuitType notice)
+
+-- | The request that acknowledges the notice, as the notices page sends it.
+leaveRequest :: Notification -> Value
+leaveRequest = changeJSON . acknowledging
+
+-- | Send a change whose answer is not known, and ask for the level after.
 -- 'Left' only where the request did not go out.
-change :: Session -> UserLevel -> Value -> IO (Either Failure LevelSent)
-change s before request =
-  drain (sessionLink s) request settleTime >>= \case
+change :: Session -> UserLevel -> Change -> IO (Either Failure LevelSent)
+change s before c =
+  exchange (sessionLink s) (Make c) >>= \case
     Left f@(Unsent _) -> pure (Left f)
     responses -> do
       -- after a request that ended the session, this fails unsent at once
       after <- fmap statusUserLevel <$> askStatus s
       pure (Right (LevelSent before after responses))
-
--- | How long to listen after a change before asking for the level. The web
--- interface asks for the notifications a second after acknowledging one.
-settleTime :: NominalDiffTime
-settleTime = 1

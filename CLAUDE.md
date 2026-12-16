@@ -232,11 +232,20 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
 
 - `IDM.Navigator.Web` — the protocol's vocabulary: `Query`, which has a
   constructor for each read the library needs and none for `save` or
-  `execute`, rendered through a private type of the three read commands, and
-  parsers that hand back an answer they do not recognize rather than read it
-  as empty.
-- `IDM.Navigator.Web.Connection` — the websocket; sends any JSON, so the
-  package does not expose it.
+  `execute`, rendered through a private type of the three read commands, its
+  controller, command and data stated once for `queryJSON`, `parseQuery`
+  and `answerKey`, and parsers that hand back an answer they do not
+  recognize rather than read it as empty. The envelope every request
+  travels in, the controllers by their dotted names and the rule of an
+  answer's key, is the hidden `IDM.Navigator.Web.Envelope`.
+- `IDM.Navigator.Web.Change` — hidden: the writes as data, a `Change`
+  each, the code of the installer level saved, a notice acknowledged and
+  the clock saved, rendered by `changeJSON` from a private command whose
+  one constructor is `save`, and how the reply to each is told.
+- `IDM.Navigator.Web.Connection` — the websocket; sends a `Request`, a
+  `Query` asked or a `Change` made, and nothing else, and tells its reply
+  by what the request is. The package does not expose it, since a change
+  writes.
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the
   software when it opens, and gives the `Writable` the writes of the
   level and of the clock need.
@@ -258,7 +267,8 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   thread, on the core of `IDM.Navigator.Link`: a request takes what arrived
   before it off the session's one inbox, so the session needs the lock as
   much as a Modbus one. It sends a `Query`, and the writes of the level
-  and of the clock where the session runs the table's software; an entry,
+  and of the clock where the session runs the table's software, each a
+  `WebWrite` that one interpreter, `Writes`, runs; an entry,
   a renewal or a write of the clock waits for the hour to turn with the
   lock released.
 - `IDM.Navigator.Web.Rounds` — asking what each part of a program needs,

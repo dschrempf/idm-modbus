@@ -17,9 +17,13 @@
 -- @overview@, @detail@ and @traverse@, and 'Query' can express nothing else:
 -- 'queryJSON' spells a command only from a type private to this module, with
 -- a constructor for each of the three, so that a new 'Query' cannot render
--- @save@ or @execute@. The writes of "IDM.Navigator.Web.Level" and
--- "IDM.Navigator.Web.Clock" spell their JSON there, and only the hidden
--- "IDM.Navigator.Web.Connection" sends it.
+-- @save@ or @execute@. Each query states its controller, its command and
+-- their data once, from which 'queryJSON' renders its request, 'parseQuery'
+-- reads one back, and 'answerKey' spells the key of its answer. The writes,
+-- which "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" send, are
+-- each a change of the hidden "IDM.Navigator.Web.Change", rendered there
+-- from a command of its own, @save@, and only the hidden
+-- "IDM.Navigator.Web.Connection" sends a query or a change.
 -- A response is an object with a single key, the controller's last dotted
 -- segment followed by the command, capitalized, unless the command is
 -- @overview@: @settingDetail@, @graphTraverse@, @status@.
@@ -50,6 +54,7 @@ module IDM.Navigator.Web
     StatisticType (..),
     Query (..),
     queryJSON,
+    parseQuery,
     answerKey,
     Response (..),
     replyTo,
@@ -66,6 +71,7 @@ module IDM.Navigator.Web
     -- * Notifications
     NotificationCode (..),
     Notification (..),
+    QuitType (..),
     notifications,
     userLevelNotice,
 
@@ -99,11 +105,11 @@ module IDM.Navigator.Web
 where
 
 import Control.Applicative ((<|>))
-import Control.Monad (guard)
-import Data.Aeson (FromJSON, Value (..), object, (.:), (.:?), (.=))
+import Control.Monad (guard, unless)
+import Data.Aeson (FromJSON, Value (..), (.:), (.:?), (.=))
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
-import Data.Aeson.Types (Parser, parseMaybe, withObject)
+import Data.Aeson.Types (Pair, Parser, parseMaybe, withObject)
 import Data.Bits (bit, finiteBitSize, testBit)
 import Data.Char (chr, isDigit, isHexDigit)
 import Data.List (find)
@@ -117,6 +123,7 @@ import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Register (ParameterId (..))
 import IDM.Navigator.Table (myIdmAddress)
 import IDM.Navigator.Table.Parse (settingIdOf)
+import IDM.Navigator.Web.Envelope (Controller (..), Envelope (..), answerKeyOf, controllerName, parseEnvelope, request)
 import IDM.Navigator.Web.Types (OtherLevel (..), SettingId (..), UserLevel (..), otherLevelNumber)
 import Text.Read (readMaybe)
 
@@ -232,30 +239,85 @@ data Query
   | WeatherDetail
   deriving (Show, Eq)
 
-queryJSON :: Query -> Value
-queryJSON q = case q of
-  StatusOverview -> request "status" Overview []
-  NotificationOverview -> request "notification" Overview []
-  SettingOverview i -> request "setting" Overview (onSetting i)
-  SettingDetail i -> request "setting" Detail (onSetting i)
-  GraphOverview -> request "graph" Overview []
-  GraphTraverse -> request "graph" Traverse []
+-- | A query as its request spells it: the controller, the command and its
+-- data. 'queryJSON' renders it, 'answerKey' spells its answer's key from it,
+-- and 'parseQuery' reads it back.
+data Shape = Shape
+  { shapeController :: Controller,
+    shapeCommand :: Command,
+    shapeData :: [Pair]
+  }
+
+queryShape :: Query -> Shape
+queryShape q = case q of
+  StatusOverview -> Shape StatusController Overview []
+  NotificationOverview -> Shape NotificationController Overview []
+  SettingOverview i -> Shape SettingController Overview (onSetting i)
+  SettingDetail i -> Shape SettingController Detail (onSetting i)
+  GraphOverview -> Shape GraphController Overview []
+  GraphTraverse -> Shape GraphController Traverse []
   GraphDetail (GraphId g) (Span from step to) ->
-    request "graph" Detail (["id" .= g, "fromSecs" .= from, "stepSecs" .= step] <> maybe [] (\t -> ["toSecs" .= t]) to)
-  SystemOverview -> request "system" Overview []
-  HeatingCircuitDetail c -> request "system.heatingcircuit" Detail ["hcId" .= circuitLetter c]
-  HomeOverview -> request "home" Overview []
-  HomeDetail -> request "home" Detail []
-  FreshwaterDetail -> request "system.freshwater" Detail []
-  PerformanceDetail -> request "system.heatpump.performance" Detail []
-  EnergyFlowOverview -> request "energyflow" Overview []
-  StatisticOverview -> request "statistic" Overview []
-  -- period 0 answers with every period at once
-  StatisticDetail (StatisticType t) ->
-    request "statistic" Detail ["statisticType" .= t, "periodType" .= (0 :: Int), "statisticSubType" .= Null]
-  WeatherDetail -> request "weather" Detail []
+    Shape GraphController Detail (["id" .= g, "fromSecs" .= from, "stepSecs" .= step] <> maybe [] (\t -> ["toSecs" .= t]) to)
+  SystemOverview -> Shape SystemController Overview []
+  HeatingCircuitDetail c -> Shape HeatingCircuitController Detail ["hcId" .= circuitLetter c]
+  HomeOverview -> Shape HomeController Overview []
+  HomeDetail -> Shape HomeController Detail []
+  FreshwaterDetail -> Shape FreshwaterController Detail []
+  PerformanceDetail -> Shape PerformanceController Detail []
+  EnergyFlowOverview -> Shape EnergyFlowController Overview []
+  StatisticOverview -> Shape StatisticController Overview []
+  StatisticDetail (StatisticType t) -> Shape StatisticController Detail (["statisticType" .= t] <> everyPeriod)
+  WeatherDetail -> Shape WeatherController Detail []
   where
     onSetting (SettingId i) = ["settingId" .= i]
+
+-- | What a statistic's detail asks besides its type: period 0 answers with
+-- every period at once.
+everyPeriod :: [Pair]
+everyPeriod = ["periodType" .= (0 :: Int), "statisticSubType" .= Null]
+
+-- | The request of a query, the only way this module builds one.
+queryJSON :: Query -> Value
+queryJSON q = request (shapeController s) (commandText (shapeCommand s)) (shapeData s)
+  where
+    s = queryShape q
+
+-- | Read a request as 'queryJSON' writes it, and only so: its controller
+-- and command name the query, and its data the query's arguments; a request
+-- that holds more, or other than the query writes, is none.
+parseQuery :: Value -> Parser Query
+parseQuery v = do
+  q <- readQuery v
+  q <$ unless (queryJSON q == v) (fail ("a request otherwise than the query writes it: " <> show v))
+
+-- | The query a request's controller and command name, with the arguments
+-- its data gives.
+readQuery :: Value -> Parser Query
+readQuery v = do
+  e <- parseEnvelope v
+  let d = envelopeData e
+      field k = d .: k
+      name = T.unpack (controllerName (envelopeController e)) <> " " <> T.unpack (envelopeCommand e)
+  command <- maybe (fail ("not a command of a query: " <> name)) pure (find ((== envelopeCommand e) . commandText) [minBound .. maxBound])
+  case (envelopeController e, command) of
+    (StatusController, Overview) -> pure StatusOverview
+    (NotificationController, Overview) -> pure NotificationOverview
+    (SettingController, Overview) -> SettingOverview . SettingId <$> field "settingId"
+    (SettingController, Detail) -> SettingDetail . SettingId <$> field "settingId"
+    (GraphController, Overview) -> pure GraphOverview
+    (GraphController, Traverse) -> pure GraphTraverse
+    (GraphController, Detail) -> GraphDetail <$> (GraphId <$> field "id") <*> (Span <$> field "fromSecs" <*> field "stepSecs" <*> d .:? "toSecs")
+    (SystemController, Overview) -> pure SystemOverview
+    (HeatingCircuitController, Detail) -> field "hcId" >>= maybe (fail "not a circuit") (pure . HeatingCircuitDetail) . circuitOfLetter
+    (HomeController, Overview) -> pure HomeOverview
+    (HomeController, Detail) -> pure HomeDetail
+    (FreshwaterController, Detail) -> pure FreshwaterDetail
+    (PerformanceController, Detail) -> pure PerformanceDetail
+    (EnergyFlowController, Overview) -> pure EnergyFlowOverview
+    (StatisticController, Overview) -> pure StatisticOverview
+    (StatisticController, Detail) -> StatisticDetail . StatisticType <$> field "statisticType"
+    (WeatherController, Detail) -> pure WeatherDetail
+    _ -> fail ("not a query: " <> name)
 
 -- | The commands a request of this module may name: the three reads, and no
 -- @save@ or @execute@.
@@ -263,42 +325,20 @@ data Command
   = Overview
   | Detail
   | Traverse
+  deriving (Eq, Enum, Bounded)
 
--- | A request to a controller, by its dotted name, with a command and its
--- data. The only way this module builds one.
-request :: Text -> Command -> [(K.Key, Value)] -> Value
-request controller command d =
-  object $
-    ["controller" .= controller, "command" .= commandText]
-      <> ["data" .= object d | not (null d)]
-  where
-    commandText :: Text
-    commandText = case command of
-      Overview -> "overview"
-      Detail -> "detail"
-      Traverse -> "traverse"
+commandText :: Command -> Text
+commandText command = case command of
+  Overview -> "overview"
+  Detail -> "detail"
+  Traverse -> "traverse"
 
--- | The key the answer to a query arrives under: the controller's last dotted
--- segment, followed by the command, capitalized, unless it is @overview@.
+-- | The key the answer to a query arrives under, by the rule of
+-- 'answerKeyOf': @settingDetail@, @graphTraverse@, @status@.
 answerKey :: Query -> K.Key
-answerKey q = case q of
-  StatusOverview -> "status"
-  NotificationOverview -> "notification"
-  SettingOverview _ -> "setting"
-  SettingDetail _ -> "settingDetail"
-  GraphOverview -> "graph"
-  GraphTraverse -> "graphTraverse"
-  GraphDetail _ _ -> "graphDetail"
-  SystemOverview -> "system"
-  HeatingCircuitDetail _ -> "heatingcircuitDetail"
-  HomeOverview -> "home"
-  HomeDetail -> "homeDetail"
-  FreshwaterDetail -> "freshwaterDetail"
-  PerformanceDetail -> "performanceDetail"
-  EnergyFlowOverview -> "energyflow"
-  StatisticOverview -> "statistic"
-  StatisticDetail _ -> "statisticDetail"
-  WeatherDetail -> "weatherDetail"
+answerKey q = answerKeyOf (shapeController s) (commandText (shapeCommand s))
+  where
+    s = queryShape q
 
 -- | What a message says to the query it answers.
 data Response
@@ -414,11 +454,22 @@ data Notification = Notification
   { notificationCode :: NotificationCode,
     -- | the translation key, e.g. @N2_USERLEVELACTIVE@
     notificationText :: Text,
-    -- | @quitType@. The web interface acknowledges a notification of type 2
-    -- with @remindMeLater@ set; the captures have seen 2 and 4.
-    notificationQuitType :: Int
+    notificationQuitType :: QuitType
   }
   deriving (Show, Eq)
+
+-- | How a notification is acknowledged, by its @quitType@; the captures
+-- have seen 2 and 4.
+data QuitType
+  = -- | 2: the web interface acknowledges it with @remindMeLater@ set
+    RemindMeLater
+  | -- | another type, by its number, acknowledged here with @remindMeLater@
+    -- cleared
+    OtherQuitType Int
+  deriving (Show, Eq)
+
+quitTypeOf :: Int -> QuitType
+quitTypeOf n = if n == 2 then RemindMeLater else OtherQuitType n
 
 -- | Read the payload of a @notification@ answer: the notifications standing,
 -- not the history.
@@ -431,7 +482,7 @@ notifications = parseMaybe $ withObject "notification" $ \o -> do
       Notification
         <$> (NotificationCode <$> n .: "code")
         <*> n .: "textEnum"
-        <*> n .: "quitType"
+        <*> (quitTypeOf <$> n .: "quitType")
 
 -- | The notice the controller raises while a code level is open. Acknowledging
 -- it is how the web interface leaves the level.
