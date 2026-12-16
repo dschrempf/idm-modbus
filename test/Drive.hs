@@ -41,25 +41,25 @@ import Support (Signalled (..), refusedConnect, register, surplusOf, versionEnde
 -- | The checks of a drive against the fake controller.
 driveChecks :: IO [Check]
 driveChecks = do
-  (ended, c0) <- driveAgainst [s1] [] ein [] [register 1100] [pure (Left "done")] exampleFinals
-  (thrown, c1) <- driveAgainst [s1] [] ein [] [register 1100] [pure (Right [surplusOf 1]), throwIO (userError "step")] exampleFinals
+  (ended, c0) <- driveAgainst [s1] [] compressorOnReads [] [register 1100] [pure (Left "done")] exampleFinals
+  (thrown, c1) <- driveAgainst [s1] [] compressorOnReads [] [register 1100] [pure (Right [surplusOf 1]), throwIO (userError "step")] exampleFinals
   (unopened, c2) <- driveAgainst [] (replicate 5 (Left refusedConnect)) [] [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
-  (other, c3) <- driveAgainst [] [] ein [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
-  (_, c4) <- driveAgainst [s1, s2] [] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
+  (other, c3) <- driveAgainst [] [] compressorOnReads [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
+  (_, c4) <- driveAgainst [s1, s2] [] compressorOnReads [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
   let firstFinal = SawWrote (Command PvTarget (Real 0)) (Sent Confirmed)
       signalled = toException Signalled
       throwing = Rigged [] (const False) [Left signalled] [Nothing, Just signalled, Just signalled] []
       done = [pure (Left "done")]
-  (reported, c5) <- driveRigged (Rigged [] (\e -> e == SawFinals || e == firstFinal) [] [] []) [s1] [] ein [register 1100] done exampleFinals
-  (interrupted, c6) <- driveRigged (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] ein [register 1100] done exampleFinals
-  (reopened, c7) <- driveRigged throwing [s1, s2] [] ein [register 1100] done exampleFinals
-  (_, c8) <- driveRigged throwing {riggedOpenings = Nothing : replicate 3 (Just signalled)} [s1] [] ein [register 1100] done exampleFinals
-  (idled, c9) <- driveRigged (Rigged [] (const False) [] [] [s1]) [s1, s2] [] ein [register 1100] done exampleFinals
+  (reported, c5) <- driveRigged (Rigged [] (\e -> e == SawFinals || e == firstFinal) [] [] []) [s1] [] compressorOnReads [register 1100] done exampleFinals
+  (interrupted, c6) <- driveRigged (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] compressorOnReads [register 1100] done exampleFinals
+  (reopened, c7) <- driveRigged throwing [s1, s2] [] compressorOnReads [register 1100] done exampleFinals
+  (_, c8) <- driveRigged throwing {riggedOpenings = Nothing : replicate 3 (Just signalled)} [s1] [] compressorOnReads [register 1100] done exampleFinals
+  (idled, c9) <- driveRigged (Rigged [] (const False) [] [] [s1]) [s1, s2] [] compressorOnReads [register 1100] done exampleFinals
   let twoRounds = [pure (Right []), pure (Right [])]
-  (_, c11) <- driveRigged (Rigged [] (== SawRetired s1 11) [] [] [s1]) [s1, s2] [] ein [register 1100] twoRounds exampleFinals
+  (_, c11) <- driveRigged (Rigged [] (== SawRetired s1 11) [] [] [s1]) [s1, s2] [] compressorOnReads [register 1100] twoRounds exampleFinals
   (_, c12) <- driveRigged (Rigged [] (== SawDropped NoAnswer) [] [] []) [s1, s2] [] [Left (Ended NoAnswer)] [register 1100] twoRounds exampleFinals
-  (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] ein [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
-  (_, c13) <- driveAgainst [s1, s2] [] ein [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
+  (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] compressorOnReads [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
+  (_, c13) <- driveAgainst [s1, s2] [] compressorOnReads [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
   (readNothing, c18) <- driveAgainst [s1] [] [] [] [] [pure (Right [surplusOf 1]), pure (Left "done")] exampleFinals
   let zero = Right (B.pack [0, 0])
       lost20101 = Right (B.pack [0x4e, 0x85])
@@ -84,13 +84,13 @@ driveChecks = do
   let twoPhases =
         either (error . unlines) id . parseSchedule . T.pack $
           withPhases [["target = 1.0", "surplus = 1.0", "until = \"start\""], ["target = -0.5", "surplus = 2.0", "until = \"stop\""]]
-      aus = Right (B.pack [0, 0])
-      ein1 = Right (B.pack [0, 1])
+      compressorOffRead = Right (B.pack [0, 0])
+      compressorOnRead = Right (B.pack [0, 1])
       drawn = Right (B.pack [0, 0, 0, 0])
   steps <- newIORef []
   -- the second round reads Ein, then loses the session on 4122
   (scheduled, c19) <-
-    rig (Rigged [] (const False) [] [] []) [s1, s2] [] [aus, drawn, ein1, Left (Ended NoAnswer), ein1, drawn, aus, drawn] $ \run rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1, s2] [] [compressorOffRead, drawn, compressorOnRead, Left (Ended NoAnswer), compressorOnRead, drawn, compressorOffRead, drawn] $ \run rq report -> do
       begun <- run (gets controllerClock)
       (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
       (,) begun <$> driveWith rq report (roundPeriod twoPhases) [] d
@@ -98,14 +98,14 @@ driveChecks = do
   othersSteps <- newIORef []
   -- on other software, until the report of a second session stops the drive
   (_, c20) <-
-    rig (Rigged [] (== SawOpened s2) [] [] []) [] [] [aus, drawn, ein1, drawn] $ \_ rq report -> do
+    rig (Rigged [] (== SawOpened s2) [] [] []) [] [] [compressorOffRead, drawn, compressorOnRead, drawn] $ \_ rq report -> do
       (d, _) <- scheduleDrive (const False) (driveMonotonicClock rq) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
       driveWith rq report (roundPeriod twoPhases) [] d
   steppedOnOthers <- readIORef othersSteps
   steers <- newIORef []
   -- the report of the first round steers in a phase, the next round begins it
   (steeredAfter, c21) <-
-    rig (Rigged [] (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1] [] [compressorOffRead, drawn, compressorOnRead, drawn, compressorOffRead, drawn] $ \_ rq report -> do
       rec' <- newIORef Nothing
       let steerOnce st = do
             when (BeganPhase 0 (NE.head (phaseList (schedulePhases twoPhases))) `elem` steppedEvents st) $
@@ -120,7 +120,7 @@ driveChecks = do
   -- that would end on arrival
   refusals <- newIORef []
   (_, c25) <-
-    rig (Rigged [] (const False) [] [] []) [s1] [] [aus, drawn, ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1] [] [compressorOffRead, drawn, compressorOnRead, drawn, compressorOnRead, drawn, compressorOffRead, drawn] $ \_ rq report -> do
       rec' <- newIORef Nothing
       let steerAtStart st =
             when (CompressorStarted `elem` steppedEvents st) $
@@ -145,7 +145,7 @@ driveChecks = do
   recorded <- reverse <$> readIORef records
   let targeted = either (error . unlines) id . parseSchedule . T.pack $ withPhases [["target = 1.0", "surplus = 1.0", "until = \"stop\""]]
       againAfter outcomes =
-        rig (Rigged [] (const False) (map Right outcomes) [] []) [s1, s2] [] [ein1, drawn, ein1, drawn, aus, drawn] $ \_ rq report -> do
+        rig (Rigged [] (const False) (map Right outcomes) [] []) [s1, s2] [] [compressorOnRead, drawn, compressorOnRead, drawn, compressorOffRead, drawn] $ \_ rq report -> do
           (d, _) <- scheduleDrive (`elem` [s1, s2]) (driveMonotonicClock rq) (const (pure ())) targeted
           driveWith rq report (roundPeriod targeted) [] d
   -- 88's write ends the session, and 74 is skipped
@@ -158,7 +158,7 @@ driveChecks = do
   let signalStep _ _ = join (atomicModifyIORef' signalSteps (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
   queued <-
     timeoutAfter 5 . withOutput 0.1 $ \output ->
-      rig (Rigged [] (const False) [] [] []) [s1] [] ein $ \_ rq _ ->
+      rig (Rigged [] (const False) [] [] []) [s1] [] compressorOnReads $ \_ rq _ ->
         driveWith rq (const (output (delayFor 10))) (Period 10) [] (Drive [register 1100] signalStep exampleFinals defaultReopening)
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
@@ -353,7 +353,7 @@ driveChecks = do
   where
     s1 = FakeSession 1
     s2 = FakeSession 2
-    ein = replicate 2 (Right (B.pack [0, 1]))
+    compressorOnReads = replicate 2 (Right (B.pack [0, 1]))
     finalsOn s = [(s, 88, Real 0), (s, 4108, Real (-1)), (s, 74, Real (-0.5))]
     reason f = case f of
       Finished r -> Just r
