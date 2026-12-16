@@ -98,7 +98,7 @@ and, given the webapi capture, refuses a join the capture contradicts.
 
 The ids of the web settings `IDM.Navigator.Web` names, among them the code
 entry 12503 that the level's `save` goes to, are a hand-written input,
-`data/navigator-10-settings.tsv`, id and name, spliced into `Web.hs` when the
+`data/navigator-10-settings.tsv`, id and name, spliced into `Web/Query.hs` when the
 library is compiled. Given a webapi capture, the script refuses an id its
 walk of the settings tree does not reach, or names otherwise. 12503 shows
 only as an item of the root overview at installer level, so the check needs
