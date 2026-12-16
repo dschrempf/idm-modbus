@@ -147,6 +147,10 @@ The modules stack, each refusing to know the next one's business:
   `presentOnReference`, what the reference machine answered for,
   `enumLabel`, `navigator10Software`, the software the table describes, and
   `myIdmAddress`, the register no capture holds.
+- `IDM.Navigator.Named` — the registers the package reads by name, the
+  software's, the alarm codes, 1100 and 4122, each spliced from the table
+  at compile time, as a target's register is, so that a table without one
+  fails the build; and `NoticeCode`, what an alarm code holds.
 - `IDM.Navigator.Software` — a version as the table states it and as each
   channel reads it, and whether the two agree.
 - `IDM.Navigator.Client` — sessions, pacing, and pairing a read with its enum

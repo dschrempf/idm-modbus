@@ -10,7 +10,7 @@ module WriteCore (writeCoreChecks) where
 import Check (Check, expect)
 import Control.Monad.Trans.State.Strict (State, modify, runState, state)
 import qualified Data.ByteString as B
-import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), Quantity, Registers (..), Write (..), registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), ReadRequest (..), Registers (..), Write (..), registerPair, singleRegister)
 import IDM.Navigator.Register
 import IDM.Navigator.Write.Core
 import Support (register)
@@ -21,36 +21,36 @@ writeCoreChecks =
   [ ( "an EEPROM write sends nothing to a register that holds the value already",
       expect
         (writeAgainst [Right (B.pack [0, 46])] [] SEepromCycle (register 1032) (Count 46))
-        (Unchanged, [ReadOf (Address 1032) singleRegister])
+        (Unchanged, [ReadOf (ReadRequest (Address 1032) singleRegister)])
     ),
     ( "an EEPROM write of -0.0 sends nothing to a FLOAT that holds 0",
       -- the decision is the same over any register; 74 is a FLOAT with no range
       expect
         (writeAgainst [Right (B.pack [0, 0, 0, 0])] [] SEepromCycle (register 74) (Real (-0.0)))
-        (Unchanged, [ReadOf (Address 74) registerPair])
+        (Unchanged, [ReadOf (ReadRequest (Address 74) registerPair)])
     ),
     ( "an EEPROM write that changes the value reads, writes and reads back, pausing between",
       expect
         (writeAgainst [Right (B.pack [0, 45]), Right (B.pack [0, 46])] [Right ()] SEepromCycle (register 1032) (Count 46))
         ( Sent Confirmed,
-          [ ReadOf (Address 1032) singleRegister,
+          [ ReadOf (ReadRequest (Address 1032) singleRegister),
             Pause,
             WriteOf (Write (Address 1032) (One 46)),
             Pause,
-            ReadOf (Address 1032) singleRegister
+            ReadOf (ReadRequest (Address 1032) singleRegister)
           ]
         )
     ),
     ( "an EEPROM write whose check fails sends nothing",
       expect
         (writeAgainst [Left (DeviceException ServerDeviceFailure)] [] SEepromCycle (register 1032) (Count 46))
-        (CheckFailed (DeviceException ServerDeviceFailure), [ReadOf (Address 1032) singleRegister])
+        (CheckFailed (DeviceException ServerDeviceFailure), [ReadOf (ReadRequest (Address 1032) singleRegister)])
     ),
     ( "a volatile write is sent without a check, and read back",
       expect
         (writeAgainst [Right (B.pack [0, 0, 0x40, 0x40])] [Right ()] SFree (register 74) (Real 3.0))
         ( Sent Confirmed,
-          [WriteOf (Write (Address 74) (Two 0 0x4040)), Pause, ReadOf (Address 74) registerPair]
+          [WriteOf (Write (Address 74) (Two 0 0x4040)), Pause, ReadOf (ReadRequest (Address 74) registerPair)]
         )
     ),
     ( "a read-back tells another value from a failure",
@@ -81,7 +81,7 @@ writeCoreChecks =
 
 -- | A request a write made of the fake.
 data Request
-  = ReadOf Address Quantity
+  = ReadOf ReadRequest
   | WriteOf Write
   | Pause
   deriving (Show, Eq)
@@ -103,7 +103,7 @@ writeAgainst readAnswers writeAnswers cost reg v =
     fake :: Requests (State Fake)
     fake =
       Requests
-        { requestRead = \a q -> logged (ReadOf a q) >> state (next fakeReads (\rs f -> f {fakeReads = rs})),
+        { requestRead = \rq -> logged (ReadOf rq) >> state (next fakeReads (\rs f -> f {fakeReads = rs})),
           requestWrite = \w -> logged (WriteOf w) >> state (next fakeWrites (\ws f -> f {fakeWrites = ws})),
           requestPause = logged Pause
         }

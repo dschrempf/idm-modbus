@@ -79,10 +79,10 @@ import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (Answer (..), OpenFailure, Sample (..), SessionView)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
+import IDM.Navigator.Named (NoticeCode (..), alarmCodes, centralUnitLost)
 import IDM.Navigator.Register (Register (..), Value (..))
 import IDM.Navigator.Rounds.Core (Every (..), Period (..))
 import qualified IDM.Navigator.Rounds.Core as Core
-import qualified IDM.Navigator.Table as Table
 
 -- | One read of a round: what was asked, when, on which session, and what
 -- came back. A session is seen as its view, of type @v@, a parameter so that
@@ -139,28 +139,18 @@ data Outage
     OutageUnknown
   deriving (Show, Eq)
 
--- | The registers every round reads besides the needs: 1950 to 1958,
--- \"Alarm Code 1\" to \"5\", which hold the numbers of the notices that
--- stand, the web backend's @N2_…@, and 0 where a slot holds none.
-alarmCodes :: [Register]
-alarmCodes = [r | Right r <- map Table.readableAt [1950, 1952 .. 1958]]
-
--- | The notice of a display that has lost the central unit.
-centralUnitLost :: Int
-centralUnitLost = 20101
-
 -- | The mark of a round of the reads given.
 outageOf :: [AskedOn v] -> Outage
 outageOf asked = outageFrom codeAt
   where
     codeAt r = case find ((== registerAddress r) . registerAddress . askedRegister) asked >>= askedSent of
-      Just (_, sample) | Right a <- sampleResult sample, Count n <- answerWritten a -> Just n
+      Just (_, sample) | Right a <- sampleResult sample, Count n <- answerWritten a -> Just (NoticeCode n)
       _ -> Nothing
 
 -- | The mark of the 'alarmCodes' as the function given reads each:
 -- 'Nothing' where it did not answer a number. A round's mark, and what a
 -- capture's reads of the alarm codes say of their round.
-outageFrom :: (Register -> Maybe Int) -> Outage
+outageFrom :: (Register -> Maybe NoticeCode) -> Outage
 outageFrom codeAt
   | Just centralUnitLost `elem` codes = InOutage
   | all isJust codes = NoOutage

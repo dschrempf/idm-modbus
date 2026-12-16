@@ -13,7 +13,7 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (WidthRequest (..), endingText, modbusViewText, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
+import IDM.Navigator.Capture (endingText, modbusViewText, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
 import IDM.Navigator.Capture.Tenacity (Captured (..), capture, waitClockIO)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
@@ -97,9 +97,9 @@ run host mode = case mode of
     finish (\r -> show (addressNumber (registerAddress r))) c
   Watch period regs -> watch opening period regs
   Widths addrs tenacity -> do
-    c <- sweep tenacity (\link w -> readRawAt link (widthRequestAddress w) (widthRequestQuantity w) >>= reported (widthTry w)) (concatMap widths addrs)
+    c <- sweep tenacity (\link w -> readRawAt link w >>= reported (widthTry w)) (concatMap widths addrs)
     putCapture (widthsCapture c)
-    finish (\(WidthRequest a q) -> show (addressNumber a) <> " for " <> show (quantityCount q)) c
+    finish (\(ReadRequest a q) -> show (addressNumber a) <> " for " <> show (quantityCount q)) c
   where
     opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
     registers Fitted = Table.presentOnReference
@@ -165,8 +165,8 @@ putCapture = BL.putStrLn . encodingToLazyByteString
 -- asked for two, while the address inside it refuses on its own. A register
 -- followed by another answers for two as well, which is why the address after
 -- it is read too.
-widths :: Address -> [WidthRequest]
-widths a@(Address n) = [WidthRequest a singleRegister, WidthRequest a registerPair, WidthRequest (Address (n + 1)) singleRegister]
+widths :: Address -> [ReadRequest]
+widths a@(Address n) = [ReadRequest a singleRegister, ReadRequest a registerPair, ReadRequest (Address (n + 1)) singleRegister]
 
 -- | Read the same registers round after round, a line per read, until
 -- interrupted. Every round reads the alarm codes first

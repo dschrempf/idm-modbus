@@ -2,22 +2,24 @@
 
 -- |
 -- Module      :  IDM.Navigator.Target.Splice
--- Description :  Taking a target's register from the table at compile time
+-- Description :  Taking a register from the table at compile time
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- Apart from "IDM.Navigator.Target" because a splice cannot run a function of
--- the module it splices into.
+-- A target's register for "IDM.Navigator.Target", and a register read by
+-- name for "IDM.Navigator.Named", apart from them because a splice cannot
+-- run a function of the module it splices into.
 module IDM.Navigator.Target.Splice
   ( registerOf,
     costAt,
+    readableOf,
   )
 where
 
 import qualified Data.Map.Strict as M
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Register
-import IDM.Navigator.Table (byAddress)
+import IDM.Navigator.Table (byAddress, readableAt)
 import Language.Haskell.TH.Syntax (Code, Exp, Q, liftTyped, unsafeCodeCoerce)
 
 -- | The register at an address, as the table has it.
@@ -45,3 +47,10 @@ target addr@(Address a) = case M.lookup addr byAddress of
     | otherwise -> Right r
   where
     refuse why = Left ("target " <> show a <> ": " <> why)
+
+-- | The register at an address, as the table has it, or the build fails
+-- where a read may not ask it.
+readableOf :: Address -> Code Q Register
+readableOf (Address a) = either (unsafeCodeCoerce . fail . refuse) liftTyped (readableAt (toInteger a))
+  where
+    refuse why = "register " <> show a <> ": " <> show why

@@ -10,7 +10,7 @@ import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, 
 import Control.Exception (IOException, SomeException, bracket, fromException, try)
 import Control.Monad (void, when)
 import qualified Data.ByteString as B
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), ReadRequest (..), Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Client (Poll (..), Unread (..), defaultPoll)
 import qualified IDM.Navigator.Client as Client
@@ -131,7 +131,7 @@ connectionChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
     let open p = connect (Patience p) (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)
-        ask conn = readRegisters conn ReadHoldingRegisters (Address 1100) singleRegister
+        ask conn = readRegisters conn ReadHoldingRegisters (ReadRequest (Address 1100) singleRegister)
     interrupted <- serving lsock $ \(request, rest) -> bracket (open 10) disconnect $ \conn -> do
       done <- newEmptyMVar
       reader <- forkIO (try (ask conn) >>= putMVar done)

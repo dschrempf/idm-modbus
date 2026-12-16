@@ -16,7 +16,7 @@ import Data.Maybe (listToMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import GHC.Float (double2Float, float2Double)
-import IDM.Modbus.TCP.Internal (Address (..), Registers (..), registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), ReadRequest (..), Registers (..), registerPair, singleRegister)
 import IDM.Navigator.Register
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
@@ -217,6 +217,11 @@ tableChecks =
       do
         expect (registerWidth Float32) registerPair
         expect (registerWidth UChar) singleRegister
+    ),
+    ( "a register's read asks from its address for as many registers as its datatype occupies",
+      do
+        expect (registerRead (register 4122)) (ReadRequest (Address 4122) registerPair)
+        expect (registerRead (register 1100)) (ReadRequest (Address 1100) singleRegister)
     ),
     ( "presence was recorded for every register",
       expect [registerAddress r | r <- Table.navigator10, registerPresence r == Untested] []

@@ -55,7 +55,7 @@ module IDM.Navigator.Client
     Sample (..),
     sampleOf,
     readOne,
-    readAddress,
+    readRaw,
     readMany,
     probe,
   )
@@ -69,6 +69,7 @@ import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client.Internal
 import IDM.Navigator.Duration (delayFor)
+import IDM.Navigator.Named (softwareMajor, softwareMinor, softwarePatch)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), checked, modbusAgreement)
 import IDM.Navigator.Table (enumLabel, navigator10Software)
@@ -144,18 +145,18 @@ withSession patience poll host port unit action =
   bracket (open patience poll host port unit) (either (const (pure ())) close) $
     either (pure . Left) (fmap Right . action)
 
--- | Major, minor and patch, at 522, 524 and 526, each a register of its own:
--- asked for two, each refuses. 'Left' where a read ended the connection,
--- the first that did.
+-- | Major, minor and patch, 'softwareMajor', 'softwareMinor' and
+-- 'softwarePatch'. 'Left' where a read ended the connection, the first that
+-- did.
 readSoftware :: Connection -> Poll -> IO (Either Ending (Either Unread ModbusVersion))
 readSoftware conn poll = do
-  major <- part 522
-  minor <- part 524
-  patch <- part 526
+  major <- part softwareMajor
+  minor <- part softwareMinor
+  patch <- part softwarePatch
   pure (liftA3 (liftA3 ModbusVersion) major minor patch)
   where
-    part a = do
-      r <- readRegisters conn (pollFunctionCode poll) (Address a) singleRegister
+    part reg = do
+      r <- readRegisters conn (pollFunctionCode poll) (registerRead reg)
       case r of
         Left (Unsent _) -> pure ()
         _ -> delayFor (pollInterval poll)
@@ -225,13 +226,13 @@ data Sample = Sample
   deriving (Show, Eq)
 
 readOne :: Session -> Register -> IO Sample
-readOne s reg = sampleOf (sessionView s) reg <$> readAddress s (registerAddress reg) (registerWidth (registerDatatype reg))
+readOne s reg = sampleOf (sessionView s) reg <$> readRaw s (registerRead reg)
 
--- | Read the registers at an address, the table's or not, by the session's
--- function code: the bytes in wire order, or the failure. What tells the
--- width of a register the parameter list does not name.
-readAddress :: Session -> Address -> Quantity -> IO (Either (Failure 'Reading) B.ByteString)
-readAddress s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
+-- | Read registers, the table's or not, by the session's function code: the
+-- bytes in wire order, or the failure. What tells the width of a register
+-- the parameter list does not name.
+readRaw :: Session -> ReadRequest -> IO (Either (Failure 'Reading) B.ByteString)
+readRaw s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
 
 -- | What a register said, from what its read returned on a session of the
 -- view given: the bytes in wire order, or the failure. A replay builds the

@@ -34,6 +34,7 @@ module IDM.Navigator.Register
     Presence (..),
     ParameterId (..),
     Register (..),
+    registerRead,
     Reading (..),
     reading,
     DriveSignal (..),
@@ -55,7 +56,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Word (Word16, Word32)
 import GHC.Float (castFloatToWord32, castWord32ToFloat, double2Float, float2Double)
-import IDM.Modbus.TCP (Address, Quantity, Registers (..), registerPair, singleRegister)
+import IDM.Modbus.TCP (Address, Quantity, ReadRequest (..), Registers (..), registerPair, singleRegister)
 import Language.Haskell.TH.Syntax (Lift)
 import Text.Read (readMaybe)
 
@@ -250,6 +251,10 @@ data Register = Register
     registerPresence :: Presence
   }
   deriving (Show, Eq, Lift)
+
+-- | The read of a register: every register its datatype occupies.
+registerRead :: Register -> ReadRequest
+registerRead reg = ReadRequest (registerAddress reg) (registerWidth (registerDatatype reg))
 
 -- | A register that holds no value answers with a datatype-specific sentinel.
 -- That is not a measurement, and this type refuses to let it be mistaken for

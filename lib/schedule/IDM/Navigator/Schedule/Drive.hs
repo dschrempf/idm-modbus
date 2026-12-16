@@ -21,17 +21,15 @@ where
 import Control.Concurrent.MVar (modifyMVar, modifyMVar_, newMVar)
 import Data.List (find)
 import Data.List.NonEmpty (NonEmpty)
-import Data.Maybe (mapMaybe)
 import Data.Time (NominalDiffTime)
-import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Client (Answer (..), Sample (..))
 import IDM.Navigator.Drive (DriveOn (..), defaultReopening)
 import IDM.Navigator.Link (SentAt (..))
+import IDM.Navigator.Named (compressor1Status, heatPumpElectricPower)
 import IDM.Navigator.Register (Register (..))
 import IDM.Navigator.Rounds (AskedOn (..), RoundOn (..), roundSample)
 import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Step
-import qualified IDM.Navigator.Table as Table
 
 -- | A round the schedule stepped in, on sessions viewed as @v@.
 data SteppedOn v = Stepped
@@ -46,11 +44,11 @@ data SteppedOn v = Stepped
 -- | The registers the step reads every round, beside the schedule's watch:
 -- 1100 and 4122.
 observedRegisters :: [Register]
-observedRegisters = mapMaybe (either (const Nothing) Just . Table.readableAt) [1100, 4122]
+observedRegisters = [compressor1Status, heatPumpElectricPower]
 
 -- | When the round's read of 1100 went out, where it asked 1100.
 compressorSent :: RoundOn v -> Maybe SentAt
-compressorSent r = askedTime <$> find ((== Address 1100) . registerAddress . askedRegister) (roundReads r)
+compressorSent r = askedTime <$> find ((== registerAddress compressor1Status) . registerAddress . askedRegister) (roundReads r)
 
 -- | Changing the phases of a running schedule, from any thread.
 data Steering = Steering
@@ -146,8 +144,8 @@ observation clock begun r = do
   pure
     Observation
       { observedAt = Instant (at - begun),
-        observedCompressor = compressorOf =<< readingAt 1100,
-        observedDraw = drawOf =<< readingAt 4122
+        observedCompressor = compressorOf =<< readingAt compressor1Status,
+        observedDraw = drawOf =<< readingAt heatPumpElectricPower
       }
   where
-    readingAt a = either (const Nothing) (Just . answerReading) . sampleResult =<< roundSample r (Address a)
+    readingAt reg = either (const Nothing) (Just . answerReading) . sampleResult =<< roundSample r (registerAddress reg)

@@ -41,6 +41,7 @@ module IDM.Modbus.TCP.Internal
     Failure (..),
     Ending (..),
     TransactionId (..),
+    ReadRequest (..),
     readRegisters,
     parseResponse,
     Registers (..),
@@ -286,18 +287,26 @@ idleTime conn = (-) <$> monotonicNow <*> readIORef (connectionLastAnswer conn)
 endedWith :: Connection -> IO (Maybe Ending)
 endedWith = readIORef . connectionEnded
 
--- | Read @quantity@ consecutive registers, returning their raw bytes in wire
--- order. Interpreting them is not this module's business.
+-- | What a read asks for, by either 'FunctionCode', which a session holds
+-- rather than each read.
+data ReadRequest = ReadRequest
+  { readAddress :: Address,
+    -- | how many consecutive registers, from the address
+    readQuantity :: Quantity
+  }
+  deriving (Show, Eq)
+
+-- | Read consecutive registers, returning their raw bytes in wire order.
+-- Interpreting them is not this module's business.
 --
 -- A request that ends the connection closes its socket, and every later
 -- request on it fails unsent; 'disconnect' may still be called.
 readRegisters ::
   Connection ->
   FunctionCode ->
-  Address ->
-  Quantity ->
+  ReadRequest ->
   IO (Either (Failure 'Reading) B.ByteString)
-readRegisters conn fc (Address addr) q@(Quantity n) =
+readRegisters conn fc (ReadRequest (Address addr) q@(Quantity n)) =
   transact conn pdu (\tid -> parseResponse tid (connectionUnitId conn) fc q)
   where
     pdu = B.pack [functionCodeByte fc] <> word16BE addr <> word16BE n

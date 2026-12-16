@@ -110,6 +110,7 @@ library
     IDM.Navigator.Client
     IDM.Navigator.Drive
     IDM.Navigator.Link
+    IDM.Navigator.Named
     IDM.Navigator.Rounds
     IDM.Navigator.Signals
     IDM.Navigator.Software

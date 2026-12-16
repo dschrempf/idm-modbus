@@ -134,7 +134,6 @@ outageChecks =
   [ ( "a round reads the alarm codes 1950 to 1958 first, each once where it names one, and is marked NoOutage where all read and none 20101",
       let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0])] (Just s0) [[register 1952, register 74]]
        in do
-            expect (map registerAddress alarmCodes) (map Address [1950, 1952 .. 1958])
             expect [a | ReadOn _ (Address a) <- requestsOf c] [1950, 1952, 1954, 1956, 1958, 74]
             expect (map roundOutage rs) [NoOutage]
     ),

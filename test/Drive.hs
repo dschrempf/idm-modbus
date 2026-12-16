@@ -292,7 +292,6 @@ driveChecks = do
       ),
       ( "a schedule steps only in a round that can write, so a phase's 88 waits for one, and none on other software; its observation is stamped with the send time of 1100",
         do
-          expect (map registerAddress observedRegisters) [Address 1100, Address 4122]
           expect (either (const Nothing) (reason . snd) scheduled) (Just Stopped)
           expect (writesOf c19) ([(s1, 88, Real 1), (s1, 74, Real 1), (s2, 88, Real (-0.5)), (s2, 74, Real 2)] <> finalsOn s2)
           expect (skipped c19) []
@@ -484,7 +483,7 @@ rig rigged writables openings answers act = do
                   wallClock = run (wallClock fake)
                 },
             readSample = \s r -> run (readSample fakeLink s r),
-            readRaw = \s a q -> run (readRaw fakeLink s a q),
+            readRaw = \s rq -> run (readRaw fakeLink s rq),
             writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing
           }
       requests link = DriveRequests link (run fakeLocalClock) (run fakeMonotonicClock) (run . requested . SleepFor)
