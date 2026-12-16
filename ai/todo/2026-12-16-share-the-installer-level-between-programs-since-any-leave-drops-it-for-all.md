@@ -11,10 +11,10 @@ whose one-shot and walk hold the level through it.
 Steps 1 and 2 built on 2026-12-16, the suite green; step 3, on the
 machine, is open. Decided with Dominik while building:
 
-- A hold renews every installer level it did not see its own entry take
+- A hold renews every installer level it did not see a try of its own take
   to, whoever entered it, not only one it finds as it begins: "if I need
   installer, I ensure it". So two holds that both try after a fall-back,
-  one `Preempted`, both renew. `Claim` went with it: the last holder
+  one `FoundInstaller`, both renew. `Claim` went with it: the last holder
   leaves whatever installer level stands, and `Pending` keeps only
   whether an entry may still take, for the re-read after `settleTime`.
 - `XDG_RUNTIME_DIR` unset or empty: `--watch --installer` and
@@ -23,7 +23,8 @@ machine, is open. Decided with Dominik while building:
   `HoldRequests`; the one-shot takes it from there. magix's
   `withBuildLock` was not at hand (no `magix`); its points
   listed below were followed from this note.
-- The names stay: `reassess-the-names-of-the-level-s-actions-renew-enter-leave-and-others`.
+- The names were reassessed after it:
+  `reassess-the-names-of-the-level-s-actions-renew-enter-leave-and-others`.
 
 ## The problem
 

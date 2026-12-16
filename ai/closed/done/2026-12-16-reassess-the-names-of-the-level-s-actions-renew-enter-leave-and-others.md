@@ -28,3 +28,32 @@ Kept as it is for now. Reassess:
 A rename of a capture's text, `"renewed"` or another, changes the capture
 format: old captures keep the old text, so `tools/` and the test of
 `tools/fixtures/` read both or the captures are left as they are.
+
+## Outcome, 2026-12-16
+
+Decided with Dominik, the capture format unchanged:
+
+- "renew" stays, for the code sent again at installer level: a renewal of
+  a timed grant starts a new term from now without a gap, as the sixty
+  minutes restart, where "extend" would add to the end. Every place that
+  defines it says that it never leaves the level, and `captures/README.md`
+  says what `renewed` meant before 2026-12-10, after a line `leaving`.
+- "hold" stays for the whole: it spans the action, the leave on exit and
+  the lock, and gives "holder". "Ensure" would name a one-shot enter or
+  renew, which nothing needs yet.
+- "entry" is the code from customer level only. What starts the sixty
+  minutes is "an entry or a renewal", a "try" either of them, a "code" one
+  that may still take: `Since` is `Unknown`, `Taken t`, `Tried t`;
+  `Pending`'s `CodePending`; `tryGap`; `Decision`'s `Wait`, `Enter`,
+  `Renew`, since "hold" names the whole.
+- A result found at the other level is named by its action, as `…Declined`
+  and `…Sent` are: `EntryAtInstaller`, `RenewalAtCustomer`,
+  `LeaveAtCustomer`; `Attempt`'s `Preempted` is `FoundInstaller`.
+- `Exit`, the result of `leaveInstaller`, is `Leave`, since "exit" is the
+  hold's end; its two refusals are an `Unleavable`, `UnleavableAt` and
+  `NoNotice`, which `NotLeft` carries as `Unleavable` instead of copying
+  them; `NotLeft`'s `LeaveUnsent` is `LeaveSkipped`, as `RenewalSkipped`.
+- `NotHeld`'s constructors are `Unheld…`, since `HeldAt` read as success.
+- Kept: `Change`, `NotLeft`, `NotHeld`, `Bar`, `Tries`, `HoldRequests`,
+  `HoldEvent`, the `Hold` group, `withInstaller`, the flags of `idm-web`
+  and every text of a webwatch.

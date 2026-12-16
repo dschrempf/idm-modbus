@@ -40,8 +40,3 @@ notices' history in `idm-web` first, which serves track 3, whose outage
 count is a 12-minute walk at installer level for one request, and then
 the walk in Haskell. The lock and the notices go before the next weekly
 walk where nothing on the machine competes.
-
-## 5. Names
-
-`reassess-the-names-of-the-level-s-actions-renew-enter-leave-and-others`:
-whenever the level's code is next touched; nothing waits on it.
