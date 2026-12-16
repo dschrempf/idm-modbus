@@ -234,8 +234,14 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
   recognize rather than read it as empty. The envelope every request
   travels in, the controllers by their dotted names and the rule of an
   answer's key, is the hidden `IDM.Navigator.Web.Envelope`.
-- `IDM.Navigator.Web.Connection` — the websocket; sends any JSON, so the
-  package does not expose it.
+- `IDM.Navigator.Web.Change` — hidden: the writes as data, a `Change`
+  each, the code of the installer level saved, a notice acknowledged and
+  the clock saved, rendered by `changeJSON` from a private command whose
+  one constructor is `save`, and how the reply to each is told.
+- `IDM.Navigator.Web.Connection` — the websocket; sends a `Request`, a
+  `Query` asked or a `Change` made, and nothing else, and tells its reply
+  by what the request is. The package does not expose it, since a change
+  writes.
 - `IDM.Navigator.Web.Session` — sends a `Query` and nothing else. Reads the
   software when it opens, and gives the `Writable` the writes of the
   level and of the clock need.

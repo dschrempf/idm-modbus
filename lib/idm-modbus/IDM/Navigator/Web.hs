@@ -19,9 +19,11 @@
 -- a constructor for each of the three, so that a new 'Query' cannot render
 -- @save@ or @execute@. Each query states its controller, its command and
 -- their data once, from which 'queryJSON' renders its request, 'parseQuery'
--- reads one back, and 'answerKey' spells the key of its answer. The writes
--- of "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" spell their
--- JSON there, and only the hidden "IDM.Navigator.Web.Connection" sends it.
+-- reads one back, and 'answerKey' spells the key of its answer. The writes,
+-- which "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" send, are
+-- each a change of the hidden "IDM.Navigator.Web.Change", rendered there
+-- from a command of its own, @save@, and only the hidden
+-- "IDM.Navigator.Web.Connection" sends a query or a change.
 -- A response is an object with a single key, the controller's last dotted
 -- segment followed by the command, capitalized, unless the command is
 -- @overview@: @settingDetail@, @graphTraverse@, @status@.
@@ -69,6 +71,7 @@ module IDM.Navigator.Web
     -- * Notifications
     NotificationCode (..),
     Notification (..),
+    QuitType (..),
     notifications,
     userLevelNotice,
 
@@ -443,11 +446,22 @@ data Notification = Notification
   { notificationCode :: NotificationCode,
     -- | the translation key, e.g. @N2_USERLEVELACTIVE@
     notificationText :: Text,
-    -- | @quitType@. The web interface acknowledges a notification of type 2
-    -- with @remindMeLater@ set; the captures have seen 2 and 4.
-    notificationQuitType :: Int
+    notificationQuitType :: QuitType
   }
   deriving (Show, Eq)
+
+-- | How a notification is acknowledged, by its @quitType@; the captures
+-- have seen 2 and 4.
+data QuitType
+  = -- | 2: the web interface acknowledges it with @remindMeLater@ set
+    RemindMeLater
+  | -- | another type, by its number, acknowledged here with @remindMeLater@
+    -- cleared
+    OtherQuitType Int
+  deriving (Show, Eq)
+
+quitTypeOf :: Int -> QuitType
+quitTypeOf n = if n == 2 then RemindMeLater else OtherQuitType n
 
 -- | Read the payload of a @notification@ answer: the notifications standing,
 -- not the history.
@@ -460,7 +474,7 @@ notifications = parseMaybe $ withObject "notification" $ \o -> do
       Notification
         <$> (NotificationCode <$> n .: "code")
         <*> n .: "textEnum"
-        <*> n .: "quitType"
+        <*> (quitTypeOf <$> n .: "quitType")
 
 -- | The notice the controller raises while a code level is open. Acknowledging
 -- it is how the web interface leaves the level.

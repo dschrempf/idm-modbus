@@ -329,7 +329,10 @@ Nothing has been released yet; this is the package as it stands.
   statistic's by its `type`.
   A graph's answer names its graph by the id its own list gives the name,
   and is taken on its span alone where the list leaves the name out, as
-  for graph 2 at customer level. `status` reads the controller's user level, a
+  for graph 2 at customer level. `notifications` reads the notices
+  standing, each a `Notification` with its `QuitType`, `RemindMeLater` for
+  the type 2 the web interface acknowledges with `remindMeLater` set.
+  `status` reads the controller's user level, a
   `UserLevel`, `Customer`, `Installer` or an `OtherLevel`, which only
   `userLevel` builds and `otherLevelNumber` reads, and `userLevelNumber`
   gives the number the controller sends for a level. `operation` reads the `system` overview's `heatpump` to an `Operation`:
@@ -376,7 +379,9 @@ Nothing has been released yet; this is the package as it stands.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
   whether the level may be changed on it. `answerOf` reads the answer to a
-  query off the messages `ask` returned for it.
+  query off the messages `ask` returned for it, and `askTimed` stamps them
+  with the local time the query was sent and its answer came,
+  `askTimedWith` with the clock given.
 - `IDM.Navigator.Web.Link`, one web session shared by every part of a
   program, from any thread, on the core of `IDM.Navigator.Link` and with
   the same `Reply`, `Exchange` and `LinkEventOn`: a web request takes what
@@ -422,7 +427,10 @@ Nothing has been released yet; this is the package as it stands.
   `OtherLevel`, and `LeaveDeclined` with an `Unleavable`, `UnleavableAt`,
   which a leave at installer level without the notice is too, `NoNotice`;
   where the level is not the one it goes from, each sends nothing either,
-  `EntryAtInstaller`, `RenewalAtCustomer` and `LeaveAtCustomer`. A `Left` says that nothing was sent; once the request is
+  `EntryAtInstaller`, `RenewalAtCustomer` and `LeaveAtCustomer`.
+  `installerCode` spells the code from the controller's clock, an
+  `InstallerCode`, and `codeRequest` and `leaveRequest` are the requests
+  of the code and of the leave as they are sent. A `Left` says that nothing was sent; once the request is
   tried, the result is a `LevelSent`, whose `sentAfter` is the level read
   after it or why it was not, and whose `sentResponses` are what arrived or
   the failure that ended the session. `settleTime` is how long each listens

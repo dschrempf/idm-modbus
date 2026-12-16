@@ -29,7 +29,7 @@ import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
-import IDM.Navigator.Web.Level (installerCode)
+import IDM.Navigator.Web.Level (InstallerCode (..), codeRequest, installerCode, leaveRequest)
 import qualified IDM.Navigator.Web.Session as Web
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -47,6 +47,23 @@ protocolChecks =
       expect
         (clockRequest (localAt "2026-12-10 12:54:41"))
         (json "{\"controller\":\"setting\",\"command\":\"save\",\"data\":{\"settingId\":\"4537\",\"value\":\"2026-12-10T12:54:41.000Z\"}}")
+    ),
+    ( "the code is saved into N2_CODE_ENTRY_EXPERT as a number",
+      expect
+        (codeRequest (InstallerCode 1294))
+        (json "{\"controller\":\"setting\",\"command\":\"save\",\"data\":{\"settingId\":\"12503\",\"value\":1294}}")
+    ),
+    ( "a notice is acknowledged by its code, with remindMeLater set for quitType 2 only",
+      do
+        expect
+          (leaveRequest (Notification (NotificationCode (T.pack "20005")) userLevelNotice RemindMeLater))
+          (json "{\"controller\":\"notification\",\"command\":\"save\",\"data\":{\"code\":\"20005\",\"remindMeLater\":true}}")
+        expect
+          (leaveRequest (Notification (NotificationCode (T.pack "20005")) userLevelNotice (OtherQuitType 4)))
+          (json "{\"controller\":\"notification\",\"command\":\"save\",\"data\":{\"code\":\"20005\",\"remindMeLater\":false}}")
+        expect
+          (fmap (map notificationQuitType) (notifications (json "{\"current\":[{\"code\":\"1\",\"quitType\":4,\"textEnum\":\"X\"}]}")))
+          (Just [OtherQuitType 4])
     ),
     ( "a status read bounds the offset between its second less the answer's time and the next second less the request's",
       expect
@@ -209,14 +226,14 @@ protocolChecks =
     ( "the code is spelled from the controller's clock",
       do
         -- the two examples of the house document, and the code of 2026-09-29 15:52
-        expect (map (fmap (installerCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000]) [Just 31314, Just 51699]
+        expect (map (fmap (installerCode . statusClock) . status . clockedAt) [1700832180000, 1790697120000]) (map (Just . InstallerCode) [31314, 51699])
         -- a number, as the web interface sends it: 01294
-        expect (installerCode . statusClock <$> status (clockedAt 1663150560000)) (Just 1294)
+        expect (installerCode . statusClock <$> status (clockedAt 1663150560000)) (Just (InstallerCode 1294))
     ),
     ( "the notice of an open level is found by its text",
       expect
         (notifications (json "{\"current\":[{\"code\":\"20005\",\"dateTime\":\"2026-09-29 13:34:19\",\"index\":0,\"level\":1,\"quitType\":2,\"textEnum\":\"N2_USERLEVELACTIVE\",\"textEnum2\":\"\"}]}"))
-        (Just [Notification (NotificationCode (T.pack "20005")) userLevelNotice 2])
+        (Just [Notification (NotificationCode (T.pack "20005")) userLevelNotice RemindMeLater])
     ),
     ( "the system overview names a PV request, and keeps the bit it does not name",
       -- the heat pump of the system overview during the PV run of 2026-11-09

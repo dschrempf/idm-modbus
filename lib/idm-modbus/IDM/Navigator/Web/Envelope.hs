@@ -10,7 +10,8 @@
 -- carries the command's data; its answer arrives under a key spelled from
 -- the two. This module spells any command it is given, which is why the
 -- package does not expose it: "IDM.Navigator.Web" spells only the three
--- reads, from a type private to it.
+-- reads, from a type private to it, and "IDM.Navigator.Web.Change" only
+-- @save@.
 module IDM.Navigator.Web.Envelope
   ( Controller (..),
     controllerName,
@@ -18,6 +19,7 @@ module IDM.Navigator.Web.Envelope
     Envelope (..),
     parseEnvelope,
     answerKeyOf,
+    Awaited (..),
   )
 where
 
@@ -30,6 +32,7 @@ import Data.List (find)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
+import Data.Time (NominalDiffTime)
 
 -- | A controller of the web backend, a request's addressee.
 data Controller
@@ -97,3 +100,13 @@ answerKeyOf controller command = K.fromText (lastSegment <> named)
     named
       | command == "overview" = ""
       | otherwise = maybe "" (\(c, rest) -> T.cons (toUpper c) rest) (T.uncons command)
+
+-- | How the reply to a request is told among the messages that arrive after
+-- it.
+data Awaited
+  = -- | the first message the predicate accepts, within the session's
+    -- patience; none is no answer
+    Until (Value -> Bool)
+  | -- | whatever arrives in the time given: a request whose answer is not
+    -- known
+    Collecting NominalDiffTime

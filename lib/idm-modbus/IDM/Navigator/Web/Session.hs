@@ -50,6 +50,7 @@ module IDM.Navigator.Web.Session
     ask,
     Timed (..),
     askTimed,
+    askTimedWith,
     askFor,
     answerOf,
     askStatus,
@@ -61,7 +62,6 @@ where
 
 import Control.Exception (bracket, onException)
 import Data.Aeson (Value)
-import Data.Maybe (isJust)
 import Data.Time (ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, WebVersion, checked, webAgreement, webVersion)
@@ -153,13 +153,17 @@ ask = askOn . sessionLink
 -- | 'ask', stamped with the local time just before the query was sent and
 -- just after its reply arrived, before the pause after it.
 askTimed :: Session -> Query -> IO (Either Failure (Timed ZonedTime))
-askTimed = askTimedOn . sessionLink
+askTimed = askTimedWith getZonedTime
+
+-- | 'askTimed', stamped by the clock given.
+askTimedWith :: IO t -> Session -> Query -> IO (Either Failure (Timed t))
+askTimedWith clock = askTimedOn clock . sessionLink
 
 askOn :: C.Session -> Query -> IO (Either Failure [Value])
-askOn l q = fmap timedMessages <$> askTimedOn l q
+askOn l q = fmap timedMessages <$> askTimedOn (pure ()) l q
 
-askTimedOn :: C.Session -> Query -> IO (Either Failure (Timed ZonedTime))
-askTimedOn l q = exchangeTimed getZonedTime l (queryJSON q) (isJust . replyTo q)
+askTimedOn :: IO t -> C.Session -> Query -> IO (Either Failure (Timed t))
+askTimedOn clock l = exchangeTimed clock l . C.Ask
 
 -- | Send a query and read its answer; a refusal is a 'Refused'.
 askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)
