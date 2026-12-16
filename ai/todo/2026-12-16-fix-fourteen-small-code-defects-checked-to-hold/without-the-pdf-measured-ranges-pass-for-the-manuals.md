@@ -18,3 +18,15 @@ So the identity with and without the PDF that the note
 `table-transcription` states holds only while the hand-written inputs stay
 as they are. Carry the manual's own values, or refuse a measured file that
 changed without the PDF.
+
+## Decided
+
+Dominik, 2026-12-16: the TSVs record what the manual itself says, so
+that both runs apply the measured files to the same base.
+`data/navigator-10-registers.tsv` gets the manual's own range in two new
+columns, and `data/navigator-10-enums.tsv` a `source` column, `manual`
+or `measured`; `carried_manual` carries those, and drops the `measured`
+labels rather than reading `navigator-10-measured-enums.tsv` to find
+them. `IDM.Navigator.Table.Parse` reads or skips the new columns. Update
+the note `table-transcription`, its "Without the manual", and check that
+the output with and without the PDF is still byte-identical.

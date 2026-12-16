@@ -8,3 +8,10 @@ A read and a round derive `Show` and `Eq` on both channels, but
 `RoundEventOn` in `IDM.Navigator.Rounds` and `IDM.Navigator.Web.Rounds`
 derives neither, so a consumer's test cannot compare or print an event.
 Derive both where the link's event allows it.
+
+## How
+
+`LinkEventOn` derives `Show` and `Eq` already, so `deriving (Show, Eq)`
+on `RoundEventOn` in both `IDM.Navigator.Rounds` and
+`IDM.Navigator.Web.Rounds` should compile as is; say it in
+`Changelog.md`.
