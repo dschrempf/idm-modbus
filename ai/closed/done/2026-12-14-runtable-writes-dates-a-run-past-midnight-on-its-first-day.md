@@ -14,3 +14,13 @@ of daylight saving time.
 this included
 (`the-web-walk-and-runtable-in-haskell-so-python-only-transcribes`); fix
 it there, with its check in the suite's `Runtable` group.
+
+## Outcome (2026-12-16)
+
+The daylight saving part is fixed: `--from` and `--to` compare a row by
+what its clock showed, in its own offset (`nextAt` over `LocalTime`), with
+a check in the `Runtable` group over a run across the change to summer
+time, which the old code left empty. The midnight part is dropped, with
+Dominik on 2026-12-16: only a `drivepv.py` write log has it, the script
+is gone since commit 7bc8367d7f42, and none of the 15 logs in `captures/`
+passes midnight, the latest ending at 22:18, so no input can meet it.
