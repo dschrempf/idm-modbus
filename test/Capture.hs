@@ -164,6 +164,8 @@ fixtureChecks = do
   watch <- fixture "watch.jsonl"
   drive <- fixture "drive.jsonl"
   web <- fixture "webwatch.jsonl"
+  notices <- fixture "notices.jsonl"
+  notification <- BL.readFile "tools/fixtures/notification.json"
   scan <- BL.readFile "tools/fixtures/scan.json"
   widths <- BL.readFile "tools/fixtures/widths.json"
   redaction <- BL.readFile "tools/fixtures/redaction.json"
@@ -173,6 +175,23 @@ fixtureChecks = do
       ),
       ( "every line of the webwatch fixture reads, and its record writes it back",
         mapM_ (writtenBack CaptureWeb.parseWebLine CaptureWeb.webLine) web
+      ),
+      ( "every line of the notices fixture reads, and its record writes it back",
+        mapM_ (writtenBack CaptureWeb.parseNoticesLine CaptureWeb.noticesLine) notices
+      ),
+      ( "the notices fixture's notices are the lines of the display's log in its notification answer, of the walk of 2026-12-15 08:20, newest first",
+        do
+          answer <- A.eitherDecode notification
+          payload <- maybe (Left "no notification payload") Right (parseMaybe (A.withObject "answer" (.: K.fromString "notification")) answer)
+          logged <- maybe (Left "the log does not read") Right (noticeLog payload)
+          sw <- maybe (Left "not a version") (Right . Right) (webVersion (T.pack "T_NAV10_20.24-2608-g0c686ed41"))
+          case logged of
+            LogWithheld -> Left "the answer holds no history"
+            Logged ns -> do
+              let written = [E.encodingToLazyByteString (CaptureWeb.noticeLine (CaptureWeb.NoticeLine (zoned "2026-12-15T08:21:33.000+01:00") sw n)) | n <- ns]
+                  isNotice l = either (const True) (not . KM.member (K.fromString "level")) (A.eitherDecode l :: Either String A.Object)
+              expect (length ns) 100
+              expect (map decoded written) (map decoded (filter isNotice notices))
       ),
       ( "a line in a form older than its writer's reads: a read without software of an address the table no longer lists, a begin without a socket, a leave, and a level spelled in German",
         olderForms
@@ -192,6 +211,7 @@ fixtureChecks = do
     ]
   where
     fixture name = BL.lines <$> BL.readFile ("tools/fixtures/" <> name)
+    decoded l = A.eitherDecode l :: Either String A.Value
     sameJSON e file = expect (A.eitherDecode (E.encodingToLazyByteString e) :: Either String A.Value) (A.eitherDecode file)
     writtenBack parse write l = inCase (BL.unpack l) $ do
       v <- A.eitherDecode l

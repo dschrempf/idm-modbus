@@ -22,10 +22,11 @@ import Data.List (group, intercalate, nub, sort)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import Data.Time (LocalTime, defaultTimeLocale, parseTimeOrError)
+import Data.Time (LocalTime (..), TimeOfDay (..), defaultTimeLocale, fromGregorian, parseTimeOrError)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..))
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
+import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
@@ -242,6 +243,22 @@ protocolChecks =
       expect
         (notifications (json "{\"current\":[{\"code\":\"20005\",\"dateTime\":\"2026-09-29 13:34:19\",\"index\":0,\"level\":1,\"quitType\":2,\"textEnum\":\"N2_USERLEVELACTIVE\",\"textEnum2\":\"\"}]}"))
         (Just [Notification (NotificationCode (T.pack "20005")) userLevelNotice RemindMeLater])
+    ),
+    ( "an answer without a history withholds the display's log, which is not an empty one, and a logged notice gives its second text and its info where it has them",
+      do
+        let current = "\"current\":[]"
+        expect (noticeLog (json ("{" <> current <> "}"))) (Just LogWithheld)
+        expect (noticeLog (json ("{" <> current <> ",\"history\":[]}"))) (Just (Logged []))
+        expect
+          (noticeLog (json ("{" <> current <> ",\"history\":[{\"code\":20999,\"dateTime\":\"2026-12-15 01:52:40\",\"idx\":0,\"info\":\"20101\",\"textEnum\":\"N2_ERR_999\"},{\"code\":33,\"dateTime\":\"2026-12-08 12:05:52\",\"idx\":1,\"textEnum\":\"T31ERR_DEFROST_TEMP\",\"textEnum2\":\"T20ERR_DEFROST_TEMP_2\"}]}")))
+          ( Just
+              ( Logged
+                  [ LoggedNotice (NoticeCode 20999) (T.pack "N2_ERR_999") Nothing (Just (T.pack "20101")) (LocalTime (fromGregorian 2026 12 15) (TimeOfDay 1 52 40)),
+                    LoggedNotice (NoticeCode 33) (T.pack "T31ERR_DEFROST_TEMP") (Just (T.pack "T20ERR_DEFROST_TEMP_2")) Nothing (LocalTime (fromGregorian 2026 12 8) (TimeOfDay 12 5 52))
+                  ]
+              )
+          )
+        expect (noticeTimeText (LocalTime (fromGregorian 2026 12 8) (TimeOfDay 12 5 52))) (T.pack "2026-12-08 12:05:52")
     ),
     ( "the system overview names a PV request, and keeps the bit it does not name",
       -- the heat pump of the system overview during the PV run of 2026-11-09

@@ -87,6 +87,13 @@ module IDM.Navigator.Web
     notifications,
     userLevelNotice,
 
+    -- ** The display's log
+    NoticeLog (..),
+    LoggedNotice (..),
+    noticeLog,
+    noticeTimeText,
+    parseNoticeTime,
+
     -- * The heat pump's request
     Operation (..),
     OperationMode (..),
@@ -129,10 +136,11 @@ import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR
-import Data.Time (LocalTime, utc, utcToLocalTime)
+import Data.Time (LocalTime, defaultTimeLocale, formatTime, parseTimeM, utc, utcToLocalTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Duration (NonNegativeSeconds, PositiveSeconds, WholeSeconds (..), nonNegativeSeconds, nonNegativeSecondsOf, positiveSeconds, positiveSecondsOf, toDuration)
+import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Register (ParameterId (..))
 import IDM.Navigator.Table (myIdmAddress)
 import IDM.Navigator.Table.Parse (settingIdOf)
@@ -491,8 +499,8 @@ data QuitType
 quitTypeOf :: Int -> QuitType
 quitTypeOf n = if n == 2 then RemindMeLater else OtherQuitType n
 
--- | Read the payload of a @notification@ answer: the notifications standing,
--- not the history.
+-- | Read the payload of a @notification@ answer: the notifications standing;
+-- 'noticeLog' reads the history.
 notifications :: Value -> Maybe [Notification]
 notifications = parseMaybe $ withObject "notification" $ \o -> do
   current <- o .: "current"
@@ -503,6 +511,57 @@ notifications = parseMaybe $ withObject "notification" $ \o -> do
         <$> (NotificationCode <$> n .: "code")
         <*> n .: "textEnum"
         <*> (quitTypeOf <$> n .: "quitType")
+
+-- | The display's log of notices, the @history@ of a @notification@ answer,
+-- its last 100.
+data NoticeLog
+  = -- | the answer holds no @history@: the level did not reach it, which only
+    -- the installer level does. It does not say that the log is empty.
+    LogWithheld
+  | -- | the notices, newest first, as the answer orders them
+    Logged [LoggedNotice]
+  deriving (Show, Eq)
+
+-- | A notice of the display's log.
+data LoggedNotice = LoggedNotice
+  { -- | @code@, a number here where 'Notification' holds a string
+    loggedCode :: NoticeCode,
+    -- | @textEnum@, the translation key, e.g. @N2_ZENOTCONN@
+    loggedText :: Text,
+    -- | @textEnum2@, where given
+    loggedText2 :: Maybe Text,
+    -- | @info@, where given: on 999 and 20999 the code of the notice they
+    -- close
+    loggedInfo :: Maybe Text,
+    -- | @dateTime@, the controller's local time, to the second
+    loggedAt :: LocalTime
+  }
+  deriving (Show, Eq)
+
+-- | Read the payload of a @notification@ answer: the display's log.
+noticeLog :: Value -> Maybe NoticeLog
+noticeLog = parseMaybe $ withObject "notification" $ \o ->
+  o .:? "history" >>= maybe (pure LogWithheld) (fmap Logged . traverse one)
+  where
+    one = withObject "history" $ \n ->
+      LoggedNotice
+        <$> (NoticeCode <$> n .: "code")
+        <*> n .: "textEnum"
+        <*> n .:? "textEnum2"
+        <*> n .:? "info"
+        <*> (n .: "dateTime" >>= parseNoticeTime)
+
+-- | A logged notice's time, as the controller writes it.
+noticeTimeText :: LocalTime -> Text
+noticeTimeText = T.pack . formatTime defaultTimeLocale noticeTimeFormat
+
+-- | Read what 'noticeTimeText' writes.
+parseNoticeTime :: (MonadFail m) => Text -> m LocalTime
+parseNoticeTime t = maybe (fail ("not a time of a notice: " <> T.unpack t)) pure (parseTimeM False defaultTimeLocale noticeTimeFormat (T.unpack t))
+
+-- | @2026-12-15 01:52:40@.
+noticeTimeFormat :: String
+noticeTimeFormat = "%Y-%m-%d %H:%M:%S"
 
 -- | The notice the controller raises while a code level is open. Acknowledging
 -- it is how the web interface leaves the level.

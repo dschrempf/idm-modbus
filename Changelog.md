@@ -259,7 +259,9 @@ Nothing has been released yet; this is the package as it stands.
   spelled `Kunde (0)` and `Fachmann (2)` before 2026-12-11 as the
   `UserLevel`; a drive file's `DriveLine`, a read or an `Entry`, a
   constructor per event, by `driveLine` and `parseDriveLine` in
-  `IDM.Navigator.Schedule.Log`. A form the writers no longer write, a line
+  `IDM.Navigator.Schedule.Log`; a notices capture's `NoticeLine` and its
+  `LevelLine`, a `NoticesLine` either, by `noticesLine` and
+  `parseNoticesLine`. A form the writers no longer write, a line
   without `software` or a `begin` without `control`, is a constructor too.
   `IDM.Navigator.Capture` holds the lines of a watch, of a
   scan and of a widths probe, the fields the drive log shares with them,
@@ -285,8 +287,10 @@ Nothing has been released yet; this is the package as it stands.
   Every line is JSON: a NaN or an infinity is `null`, and a string is
   escaped, a character beyond ASCII written as UTF-8 where the lines
   before 2026-12-07 escape it as `\u`. The test suite checks that every
-  line of the watch, drive and webwatch fixtures of `tools/fixtures/` reads
-  and its record writes it back, and a scan and a widths capture
+  line of the watch, drive, webwatch and notices fixtures of
+  `tools/fixtures/` reads and its record writes it back, the notices as
+  `noticeLog` reads them from the answer in `notification.json`, and a
+  scan and a widths capture
   there as the capture of the reads they were written from;
   `tools/test_transcribe.py` hands those two to `tools/transcribe.py`.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
@@ -355,6 +359,11 @@ Nothing has been released yet; this is the package as it stands.
   for graph 2 at customer level. `notifications` reads the notices
   standing, each a `Notification` with its `QuitType`, `RemindMeLater` for
   the type 2 the web interface acknowledges with `remindMeLater` set.
+  `noticeLog` reads the display's log of notices, its last 100, newest
+  first, a `LoggedNotice` each, with its `NoticeCode`, its keys, its `info`,
+  which on 999 and 20999 names the code they close, and its time, which
+  `noticeTimeText` writes and `parseNoticeTime` reads; an answer without
+  the log, as at customer level, is `LogWithheld`, not an empty log.
   `status` reads the controller's user level, a
   `UserLevel`, `Customer`, `Installer` or an `OtherLevel`, which only
   `userLevel` builds and `otherLevelNumber` reads, and `userLevelNumber`

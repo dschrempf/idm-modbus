@@ -1,0 +1,688 @@
+{
+  "notification": {
+    "current": [
+      {
+        "code": "20005",
+        "dateTime": "2026-12-15 08:21:03",
+        "index": 0,
+        "level": 1,
+        "quitType": 2,
+        "textEnum": "N2_USERLEVELACTIVE",
+        "textEnum2": ""
+      }
+    ],
+    "history": [
+      {
+        "code": 20999,
+        "dateTime": "2026-12-15 01:52:40",
+        "idx": 0,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-15 01:52:40",
+        "idx": 1,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-14 21:42:21",
+        "idx": 2,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-14 21:42:21",
+        "idx": 3,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-14 15:06:39",
+        "idx": 4,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-14 15:06:39",
+        "idx": 5,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-14 13:06:58",
+        "idx": 6,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-14 13:06:58",
+        "idx": 7,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-14 08:18:47",
+        "idx": 8,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-14 08:18:47",
+        "idx": 9,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-14 02:33:31",
+        "idx": 10,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-14 02:33:31",
+        "idx": 11,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 23:02:25",
+        "idx": 12,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-13 23:02:25",
+        "idx": 13,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 21:49:23",
+        "idx": 14,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-13 21:49:23",
+        "idx": 15,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 20:50:13",
+        "idx": 16,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-13 20:50:13",
+        "idx": 17,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 15:29:56",
+        "idx": 18,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-13 15:29:56",
+        "idx": 19,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 09:12:45",
+        "idx": 20,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-13 09:12:45",
+        "idx": 21,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 09:05:42",
+        "idx": 22,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-13 09:05:42",
+        "idx": 23,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 08:14:26",
+        "idx": 24,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-13 08:14:26",
+        "idx": 25,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-13 07:18:19",
+        "idx": 26,
+        "info": "20017",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20017,
+        "dateTime": "2026-12-13 00:05:34",
+        "idx": 27,
+        "textEnum": "N2_MYIDM_NO_CONNECTION"
+      },
+      {
+        "code": 997,
+        "dateTime": "2026-12-12 20:52:44",
+        "idx": 28,
+        "textEnum": "T20ERR_NEUSTART_1"
+      },
+      {
+        "code": 996,
+        "dateTime": "2026-12-12 20:52:31",
+        "idx": 29,
+        "textEnum": "T20ERR_USER_SHUTDOWN",
+        "textEnum2": "T20ERR_USER_SHUTDOWN_2"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-12 18:34:55",
+        "idx": 30,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-12 18:30:22",
+        "idx": 31,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-12 06:58:09",
+        "idx": 32,
+        "info": "20017",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20017,
+        "dateTime": "2026-12-12 01:22:24",
+        "idx": 33,
+        "textEnum": "N2_MYIDM_NO_CONNECTION"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-11 06:38:44",
+        "idx": 34,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-11 06:38:44",
+        "idx": 35,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-11 03:23:41",
+        "idx": 36,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-11 03:23:41",
+        "idx": 37,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 22:40:20",
+        "idx": 38,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 22:40:20",
+        "idx": 39,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 18:38:41",
+        "idx": 40,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 18:38:41",
+        "idx": 41,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 17:56:51",
+        "idx": 42,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 17:56:51",
+        "idx": 43,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 17:13:46",
+        "idx": 44,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 17:13:46",
+        "idx": 45,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 16:35:24",
+        "idx": 46,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 16:35:24",
+        "idx": 47,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 16:10:30",
+        "idx": 48,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 16:05:57",
+        "idx": 49,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 09:39:45",
+        "idx": 50,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 09:35:11",
+        "idx": 51,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-10 06:26:21",
+        "idx": 52,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-10 06:26:21",
+        "idx": 53,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 23:15:42",
+        "idx": 54,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 23:15:42",
+        "idx": 55,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 21:51:29",
+        "idx": 56,
+        "info": "20016",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 21:46:31",
+        "idx": 57,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 21:41:58",
+        "idx": 58,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 17:03:02",
+        "idx": 59,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 17:03:02",
+        "idx": 60,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 16:11:13",
+        "idx": 61,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 16:11:13",
+        "idx": 62,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 15:40:49",
+        "idx": 63,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 15:36:21",
+        "idx": 64,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 15:31:15",
+        "idx": 65,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 15:31:15",
+        "idx": 66,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-09 14:17:30",
+        "idx": 67,
+        "info": "271",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 271,
+        "dateTime": "2026-12-09 14:16:46",
+        "idx": 68,
+        "textEnum": "N2_ERR_BIVALENTMANUAL_1",
+        "textEnum2": "N2_ERR_BIVALENTMANUAL_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-09 14:16:44",
+        "idx": 69,
+        "info": "271",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 271,
+        "dateTime": "2026-12-09 14:16:40",
+        "idx": 70,
+        "textEnum": "N2_ERR_BIVALENTMANUAL_1",
+        "textEnum2": "N2_ERR_BIVALENTMANUAL_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-09 14:16:39",
+        "idx": 71,
+        "info": "271",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 271,
+        "dateTime": "2026-12-09 14:16:36",
+        "idx": 72,
+        "textEnum": "N2_ERR_BIVALENTMANUAL_1",
+        "textEnum2": "N2_ERR_BIVALENTMANUAL_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-09 14:16:35",
+        "idx": 73,
+        "info": "271",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 271,
+        "dateTime": "2026-12-09 14:16:31",
+        "idx": 74,
+        "textEnum": "N2_ERR_BIVALENTMANUAL_1",
+        "textEnum2": "N2_ERR_BIVALENTMANUAL_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-09 14:16:30",
+        "idx": 75,
+        "info": "271",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-09 14:16:30",
+        "idx": 76,
+        "info": "56",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-09 14:16:30",
+        "idx": 77,
+        "info": "36",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 11:16:39",
+        "idx": 78,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 11:16:39",
+        "idx": 79,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 08:36:37",
+        "idx": 80,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 08:36:37",
+        "idx": 81,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-09 01:55:48",
+        "idx": 82,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-09 01:55:48",
+        "idx": 83,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-08 17:24:58",
+        "idx": 84,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-08 17:24:58",
+        "idx": 85,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-08 14:40:03",
+        "idx": 86,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-08 14:40:03",
+        "idx": 87,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-08 13:51:44",
+        "idx": 88,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-08 13:51:44",
+        "idx": 89,
+        "textEnum": "N2_ZENOTCONN"
+      },
+      {
+        "code": 271,
+        "dateTime": "2026-12-08 13:10:13",
+        "idx": 90,
+        "textEnum": "N2_ERR_BIVALENTMANUAL_1",
+        "textEnum2": "N2_ERR_BIVALENTMANUAL_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-08 13:03:58",
+        "idx": 91,
+        "info": "33",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 56,
+        "dateTime": "2026-12-08 13:03:56",
+        "idx": 92,
+        "textEnum": "T31ERR_DEFROST_TEMP",
+        "textEnum2": "T31ERR_HOTGAS2_LOCK_2"
+      },
+      {
+        "code": 33,
+        "dateTime": "2026-12-08 13:03:56",
+        "idx": 93,
+        "textEnum": "T31ERR_DEFROST_TEMP",
+        "textEnum2": "T20ERR_DEFROST_TEMP_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-08 12:05:54",
+        "idx": 94,
+        "info": "33",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 33,
+        "dateTime": "2026-12-08 12:05:52",
+        "idx": 95,
+        "textEnum": "T31ERR_DEFROST_TEMP",
+        "textEnum2": "T20ERR_DEFROST_TEMP_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-08 10:47:08",
+        "idx": 96,
+        "info": "272",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 999,
+        "dateTime": "2026-12-08 10:47:06",
+        "idx": 97,
+        "info": "56",
+        "textEnum": "T20ERR_QUIT_1",
+        "textEnum2": "T20ERR_QUIT_2"
+      },
+      {
+        "code": 20999,
+        "dateTime": "2026-12-08 05:50:09",
+        "idx": 98,
+        "info": "20101",
+        "textEnum": "N2_ERR_999"
+      },
+      {
+        "code": 20101,
+        "dateTime": "2026-12-08 05:45:36",
+        "idx": 99,
+        "textEnum": "N2_ZENOTCONN"
+      }
+    ]
+  }
+}

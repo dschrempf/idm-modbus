@@ -7,7 +7,9 @@
 -- License     :  BSD-3-Clause
 --
 -- The format of @captures\/navigator-10-webwatch-*.jsonl@: a line per
--- request, and a line per change of the user level beside them. The
+-- request, and a line per change of the user level beside them; and of
+-- @captures\/navigator-10-notices-*.jsonl@: a line per notice of the
+-- display's log, and a line per change of the user level beside them. The
 -- responses are what the session handed over, which
 -- "IDM.Navigator.Web.Connection" redacted as they arrived. Each line is a
 -- record, which its writer takes and its parser returns, as
@@ -25,6 +27,12 @@ module IDM.Navigator.Capture.Web
     WebLine (..),
     webLine,
     parseWebLine,
+    NoticeLine (..),
+    noticeLine,
+    parseNoticeLine,
+    NoticesLine (..),
+    noticesLine,
+    parseNoticesLine,
 
     -- * Fields
     failureText,
@@ -56,8 +64,9 @@ import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (LineSoftware (..), lineSoftwareField, parseLineSoftware, parseStamp, stamp)
+import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Software (WebVersion (..), webVersion)
-import IDM.Navigator.Web (OtherLevel, Query, Setting (..), SettingId (..), UserLevel (..), parseQuery, queryJSON, userLevel, userLevelNumber)
+import IDM.Navigator.Web (LoggedNotice (..), OtherLevel, Query, Setting (..), SettingId (..), UserLevel (..), noticeTimeText, parseNoticeTime, parseQuery, queryJSON, userLevel, userLevelNumber)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread (..))
 
@@ -214,6 +223,63 @@ webLine l = case l of
 parseWebLine :: Value -> Parser WebLine
 parseWebLine = A.withObject "webwatch line" $ \o ->
   if KM.member "level" o then WebLevel <$> parseLevelLine o else WebRequest <$> parseRequestLine o
+
+-- | A notice of the display's log, as a line of a notices capture holds it.
+data NoticeLine = NoticeLine
+  { -- | when the log was asked
+    noticeCaptured :: ZonedTime,
+    -- | the software of the session the log was asked on
+    noticeSoftware :: WebSoftware,
+    noticeLogged :: LoggedNotice
+  }
+  deriving (Show)
+
+-- | A notice's line: the stamp and the software, then the notice's fields
+-- as the controller names them, @null@ where it gives none.
+noticeLine :: NoticeLine -> Encoding
+noticeLine l =
+  E.pairs $
+    E.pair "captured" (stamp (noticeCaptured l))
+      <> E.pair "software" (software (noticeSoftware l))
+      <> "code" .= code
+      <> "textEnum" .= loggedText n
+      <> "textEnum2" .= loggedText2 n
+      <> "info" .= loggedInfo n
+      <> "dateTime" .= noticeTimeText (loggedAt n)
+  where
+    n = noticeLogged l
+    NoticeCode code = loggedCode n
+
+-- | Read what 'noticeLine' writes.
+parseNoticeLine :: Object -> Parser NoticeLine
+parseNoticeLine o =
+  NoticeLine
+    <$> (o .: "captured" >>= parseStamp)
+    <*> (o .: "software" >>= parseWebSoftware)
+    <*> ( LoggedNotice
+            <$> (NoticeCode <$> o .: "code")
+            <*> o .: "textEnum"
+            <*> o .: "textEnum2"
+            <*> o .: "info"
+            <*> (o .: "dateTime" >>= parseNoticeTime)
+        )
+
+-- | A line of a notices capture.
+data NoticesLine
+  = NoticesNotice NoticeLine
+  | NoticesLevel LevelLine
+  deriving (Show)
+
+-- | A line of a notices capture.
+noticesLine :: NoticesLine -> Encoding
+noticesLine l = case l of
+  NoticesNotice n -> noticeLine n
+  NoticesLevel v -> levelLine v
+
+-- | Read what 'noticesLine' writes: a change of level has a @level@.
+parseNoticesLine :: Value -> Parser NoticesLine
+parseNoticesLine = A.withObject "notices line" $ \o ->
+  if KM.member "level" o then NoticesLevel <$> parseLevelLine o else NoticesNotice <$> parseNoticeLine o
 
 -- | Why a change of level failed before anything was sent.
 nothingSent :: Failure -> String
