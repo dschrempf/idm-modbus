@@ -20,13 +20,20 @@ controller's JavaScript names five commands: three read, `overview`,
 menu yields its children, `detail` on a leaf its value, unit, limits and
 `param`. `IDM.Navigator.Web` has a constructor for each read the library
 needs and none for a write; the writes of `IDM.Navigator.Web.Level` and
-`IDM.Navigator.Web.Clock` are the exception. Nor does it, or `tools/webprobe.py`, send two reads:
+`IDM.Navigator.Web.Clock` are the exception. Nor does it send two reads:
 `relaytest`/`overview`, which opens the relay test, and
 `authentication`/`overview`, which asks with `userlevel` 4.
 
 Unlike Modbus TCP, the websocket stays open while idle: a watch every 60 s,
 with nothing sent between rounds, read every round on one connection
 ([2026-11-24-modbus-closes-a-connection-idle-for-12-s](verification/2026-11-24-modbus-closes-a-connection-idle-for-12-s.md)).
+
+The controller answers a read in milliseconds, the median 10 to 13 ms and
+none slower than a third of a second, one message per request and none
+unasked. A walk of every page, the graphs and the settings tree at installer
+level, 356 requests each sent half a second after the answer before it,
+takes about three minutes
+([2026-12-16-a-walk-of-the-web-backend-takes-three-minutes-and-every-answer-comes-within-a-third-of-a-second](verification/2026-12-16-a-walk-of-the-web-backend-takes-three-minutes-and-every-answer-comes-within-a-third-of-a-second.md)).
 
 Timestamps are seconds since 2000-01-01 in the controller's local time; the
 status page's `timestamp` is milliseconds since 1970, also local. The
