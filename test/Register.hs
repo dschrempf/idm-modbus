@@ -273,7 +273,8 @@ tableChecks =
 -- added without running the script fails here.
 targetsListed :: IO [Check]
 targetsListed = do
-  rows <- map (T.splitOn (T.pack "\t")) . T.lines <$> T.readFile "data/navigator-10-targets.tsv"
+  rows <- tsv "data/navigator-10-targets.tsv"
+  table <- tsv "data/navigator-10-registers.tsv"
   pure
     [ ( "the targets of data/navigator-10-targets.tsv are the constructors of IDM.Navigator.Target",
         case rows of
@@ -284,9 +285,21 @@ targetsListed = do
               (sort [(cellAt n r, cellAt a r) | r <- listed])
               (sort [(show t, show (let Address x = registerAddress (targetRegister t) in x)) | SomeTarget t <- targets])
           [] -> Left "data/navigator-10-targets.tsv is empty"
+      ),
+      ( "each target of data/navigator-10-targets.tsv is of the datatype the table gives its register",
+        case (rows, table) of
+          (header : listed, tableHeader : registers) -> do
+            a <- column header "address"
+            d <- column header "datatype"
+            ta <- column tableHeader "address"
+            td <- column tableHeader "datatype"
+            let typed = [(cellAt ta r, cellAt td r) | r <- registers]
+            mapM_ (\r -> inCase (cellAt a r) (expect (Just (cellAt d r)) (lookup (cellAt a r) typed))) listed
+          _ -> Left "a TSV is empty"
       )
     ]
   where
+    tsv path = map (T.splitOn (T.pack "\t")) . T.lines <$> T.readFile path
     column header name =
       maybe (Left ("no column " <> name)) Right (lookup (T.pack name) (zip header [0 ..]))
     cellAt i r = maybe "" T.unpack (listToMaybe (drop i r))

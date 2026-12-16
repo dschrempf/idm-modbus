@@ -76,8 +76,8 @@ unchecked, with a note.
 
 Of the writable registers, those listed in data/navigator-10-targets.tsv,
 which this script reads and never writes, are the ones a write may go to. The
-file gives each an English name and the register's name in the table, which
-must match, and the script writes them as the type
+file gives each an English name and the register's name and datatype in the
+table, which must match, and the script writes them as the type
 lib/idm-modbus/IDM/Navigator/Target.hs, with what a write to each costs taken
 from the table.
 
@@ -872,14 +872,14 @@ def read_targets(path, registers):
     """The hand-written names of the registers a write may go to.
 
     Refused: an address the table lacks or nothing may write, a register the
-    table names otherwise than the file does, a write-only register whose
+    table names or types otherwise than the file does, a write-only register whose
     write costs an EEPROM cycle, which a write saves only by reading first, a
     name that is no constructor or names two registers, and a member of a
     family, which would need a circuit or a zone module as an argument and is
     not written yet, and a target without a note of what the machine showed.
-    The register's name pins the row the write was tried on: a revision or a
-    measurement that puts another row at the address asks for the write to
-    be tried again.
+    The register's name and datatype pin the row the write was tried on: a
+    revision or a measurement that puts another row at the address, or
+    corrects the datatype of the same, asks for the write to be tried again.
     """
     with path.open(newline="") as fh:
         listed = list(csv.DictReader(fh, delimiter="\t"))
@@ -895,6 +895,11 @@ def read_targets(path, registers):
             sys.exit(
                 f"target {n} at {a}: the table names the register {r['name']!r}, "
                 f"the targets {row['register']!r}; try the write on the machine again"
+            )
+        if r["datatype"] != row["datatype"]:
+            sys.exit(
+                f"target {n} at {a}: the table types the register {r['datatype']}, "
+                f"the targets {row['datatype']}; try the write on the machine again"
             )
         if r["access"] == "RO":
             sys.exit(f"target {n} at {a}: the register is read-only")

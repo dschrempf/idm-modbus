@@ -8,12 +8,13 @@ software of the controller.
 
 The targets, the registers a write may go to, are a hand-written list,
 `data/navigator-10-targets.tsv`: an address, an English constructor name,
-the register's German name in the table, and a `note` of what the machine
-showed, which the script renders, escaped and wrapped, into the
-constructor's Haddock. The name pins the target to the row it was tried on:
-a revision or a width measured anew that puts another row at the address is
-refused, which forces the re-test. A datatype corrected under the same name
-is not caught. The suite checks the file against the generated constructors,
+the register's German name and its datatype in the table, and a `note` of
+what the machine showed, which the script renders, escaped and wrapped, into
+the constructor's Haddock. The name and the datatype pin the target to the
+row it was tried on: a revision or a width measured anew that puts another
+row at the address, or corrects the datatype under the same name, is
+refused, which forces the re-test. The suite checks the file against the
+generated constructors and the table's datatypes,
 so a row added without running the script fails it. Only listed registers can be written, and listing one goes with trying
 on the machine that a write to it takes effect. Two kinds of target ask for
 more, each in an idea that says how:
@@ -26,7 +27,8 @@ more, each in an idea that says how:
   cycle rests, `eeprom-guard-needs-exact-round-trip`.
 
 The script refuses an address
-the table lacks or nothing may write, a name other than the table's, an
+the table lacks or nothing may write, a name or a datatype other than the
+table's, an
 empty note, a write-only register whose write costs
 an EEPROM cycle, and a member of a heating circuit or zone module family,
 which would need the circuit or module as an argument and is not generated

@@ -66,9 +66,10 @@ Nothing has been released yet; this is the package as it stands.
   target, a measured code or a join can be added where the manual is not at
   hand.
 - The hand-written inputs: `data/navigator-10-targets.tsv`, the registers a
-  write may go to, each with the name the table gives the register, which
-  `tools/transcribe.py` refuses to generate a target on where the table
-  names it otherwise, so that another row at the address is tried anew,
+  write may go to, each with the name and the datatype the table gives the
+  register, which `tools/transcribe.py` refuses to generate a target on
+  where the table names or types it otherwise, so that another row at the
+  address, or a datatype corrected, is tried anew,
   and a note of what the machine showed, which becomes the constructor's
   Haddock; `data/navigator-10-gltmon-parameters.tsv`, the parameter
   identifiers of 1520 to 1540, joined by moving one setting at a time;
