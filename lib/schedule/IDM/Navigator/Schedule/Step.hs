@@ -100,11 +100,17 @@ data Current = Current
     currentLater :: [Phase LastEnd],
     -- | the phase's first round
     currentBegan :: Instant,
-    -- | whether a write of the phase's 88 went out
-    currentTargetSent :: Bool,
+    currentTarget :: TargetWrite,
     -- | the last round whose 74 went out in this phase
     currentWrote :: Maybe Instant
   }
+
+-- | Where the phase's 88 stands.
+data TargetWrite
+  = -- | no write of it went out: it goes in the next round stepped
+    TargetDue
+  | -- | a write of it went out
+    TargetWent
 
 -- | Before the first round.
 notBegun :: Progress
@@ -126,7 +132,7 @@ settle ws p = p {progressPhase = settled <$> progressPhase p}
     went = [t | Written (Command t _) (Right (Sent _)) <- ws]
     settled c =
       c
-        { currentTargetSent = currentTargetSent c || PvTarget `elem` went,
+        { currentTarget = if PvTarget `elem` went then TargetWent else currentTarget c,
           currentWrote = if PvSurplus `elem` went then progressLast p else currentWrote c
         }
 
@@ -148,7 +154,7 @@ settle ws p = p {progressPhase = settled <$> progressPhase p}
 steer :: Schedule -> Phases -> Progress -> Either End Progress
 steer s ps p = case phaseEnd (phasesLast ps) of
   AtStop -> Right steered
-  Ends e -> case advance (scheduleRound s) (progressStart p) at (Current 0 (NE.head listed) (NE.tail listed) at False Nothing) of
+  Ends e -> case advance (scheduleRound s) (progressStart p) at (Current 0 (NE.head listed) (NE.tail listed) at TargetDue Nothing) of
     (_, Nothing) -> Left e
     (_, Just _) -> Right steered
   where
@@ -224,7 +230,7 @@ step s p o = case (progressStart p, observedCompressor o) of
     phases start =
       let beginning i given =
             let ps = phaseList given
-             in ([BeganPhase i (NE.head ps)], Current i (NE.head ps) (NE.tail ps) now False Nothing)
+             in ([BeganPhase i (NE.head ps)], Current i (NE.head ps) (NE.tail ps) now TargetDue Nothing)
           (begun, c0) = case (progressSteered p, progressPhase p) of
             (Just ps, c) -> beginning (maybe 0 ((+ 1) . currentIndex) c) ps
             (Nothing, Just c) -> ([], c)
@@ -242,7 +248,7 @@ advance r start now c
   | ended = case currentLater c of
       next : later ->
         let i = currentIndex c + 1
-         in first (BeganPhase i next :) (advance r start now (Current i next later now False Nothing))
+         in first (BeganPhase i next :) (advance r start now (Current i next later now TargetDue Nothing))
       [] -> ([], Nothing)
   | otherwise = ([], Just c)
   where
@@ -258,7 +264,7 @@ commands r o c = (es, target <> surplus)
   where
     ph = currentPhase c
     now = observedAt o
-    target = [Command PvTarget (Real t) | not (currentTargetSent c), Just t <- [phaseTarget ph]]
+    target = [Command PvTarget (Real t) | TargetDue <- [currentTarget c], Just t <- [phaseTarget ph]]
     limit = [Command HeatPumpPowerLimit (Real l) | Just l <- [phaseLimit ph]]
     every = fromMaybe r (phaseEvery ph)
     due = maybe True (\t -> passed r every t now) (currentWrote c)
