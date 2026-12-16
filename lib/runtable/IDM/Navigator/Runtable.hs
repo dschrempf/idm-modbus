@@ -26,9 +26,12 @@
 -- file's writes of 74 are its @write@ events that went out, and the export
 -- of a @pv@ phase, the PV less 4122, goes in an @export@ column beside the
 -- @written@ value, which the bounds may have clamped; both are in the row of
--- the round whose 4122 they were computed from. A read that failed shows its
--- status, @exception@ where the controller refused the address and @error@
--- where the read went wrong, rather than the last value read. The mean is of
+-- the round whose 4122 they were computed from. A round the drive did not
+-- step for its mark, an @unstepped@ line, reads @paused@ in @written@.
+-- Where the run reads every alarm code, an @outage@ column after them gives
+-- each round's mark, as 'outageFrom' states it from the round's reads of
+-- them. A read that failed shows its status, @exception@ where the
+-- controller refused the address and @error@ where the read went wrong, rather than the last value read. The mean is of
 -- what 74 held: from each read of 74 that answered, and from each write, of a
 -- drive file or of the @drivepv.py@ log of 'WriteLog', at the time it went
 -- out, until the next read; a write that did not stick at the value its
@@ -74,7 +77,8 @@ import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Capture (LineRead (..), Raw (..), Status (..), WatchLine (..))
 import IDM.Navigator.Capture.Web (LevelLine (..), RequestLine (..), WebLine (..), levelText)
 import IDM.Navigator.Register (Register (..), Value (..), asWritten)
-import IDM.Navigator.Schedule.Log (Delivery (..), DriveLine (..), Entry (..), WriteOutcome (..))
+import IDM.Navigator.Rounds (alarmCodes, outageFrom)
+import IDM.Navigator.Schedule.Log (Delivery (..), DriveLine (..), Entry (..), WriteOutcome (..), outageText)
 import IDM.Navigator.Schedule.Step (Computation (..))
 import IDM.Navigator.Target (Target (..), targetRegister)
 import IDM.Navigator.Web (InfoRow (..), InfoValue (..), Operation (..), Query (..), Response (..), Setting (..), SettingId (..), SettingValue (..), UserLevel (..), operation, operationModeNumber, reasonBit, replyTo, setting)
@@ -194,7 +198,9 @@ data RunRead = RunRead
     readAddress :: Address,
     readCell :: Cell,
     -- | what 74 held, where the read says
-    readHeld :: Maybe (Maybe Double)
+    readHeld :: Maybe (Maybe Double),
+    -- | the count it answered, as an alarm code answers its notice
+    readCount :: Maybe Int
   }
 
 -- | A step of what 74 held: unknown where a write failed after it went out.
@@ -220,17 +226,26 @@ runtable opts run
       _ -> mapMaybe driveWrite events
     onDayOf (ZonedTime (LocalTime day _) zone) t = instant (ZonedTime (LocalTime day t) zone)
     steps = Seq.fromList (sortOn (\(Step t _) -> t) (writes <> [Step (instant (readTime r)) v | r <- runReads, readAddress r == Address 74, Just v <- [readHeld r]]))
-    exports = [(instant t, computationExport c, computationWritten c) | (t, ExportLine c) <- events]
+    exports = [(instant t, [Number (computationExport c), Number (computationWritten c)]) | (t, ExportLine c) <- events]
+    paused = [(instant t, [Unknown, Text "paused"]) | (t, UnsteppedLine _) <- events]
     web = concatMap webCells (runWeb run)
     present f = any (\(_, g, _) -> g == f) web
     fields =
       [Level | present Level]
         <> [f | not (null web), f <- [Rps, Motor, Forecast]]
         <> [f | f <- [Mode, Info], present f]
-    drive = not (null exports)
+    drive = not (null exports && null paused)
+    alarms = map registerAddress alarmCodes
+    -- the mark's column, after the last of the alarm codes, where the run
+    -- reads every one
+    markAt
+      | all (`elem` addresses) alarms = Just (1 + maximum [i | (i, a) <- zip [0 ..] addresses, a `elem` alarms])
+      | otherwise = Nothing
+    withMark :: a -> [a] -> [a]
+    withMark mark cs = maybe cs (\i -> let (before, after) = splitAt i cs in before <> [mark] <> after) markAt
     header =
       ["time"]
-        <> [show a | Address a <- addresses]
+        <> withMark "outage" [show a | Address a <- addresses]
         <> ["mean74"]
         <> (if drive then ["export", "written"] else [])
         <> map webFieldName fields
@@ -239,24 +254,27 @@ runtable opts run
     paced current webCurrent pending (r : rest)
       | readAddress r /= pace = paced current' webCurrent pending rest
       | otherwise =
-          Row (readTime r) [M.findWithDefault Unknown a current' | a <- addresses] (maybe Unknown Number (meanAt steps (optionMean opts) (instant (readTime r)))) [] [M.findWithDefault Unknown f webCurrent' | f <- fields]
+          Row (readTime r) (withMark (Text (outageText mark)) [maybe Unknown readCell (M.lookup a current') | a <- addresses]) (maybe Unknown Number (meanAt steps (optionMean opts) (instant (readTime r)))) [] [M.findWithDefault Unknown f webCurrent' | f <- fields]
             : paced current' webCurrent' later rest
       where
-        current' = M.insert (readAddress r) (readCell r) current
+        current' = M.insert (readAddress r) r current
+        mark = outageFrom (\reg -> readCount =<< M.lookup (registerAddress reg) current')
         (due, later) = span (\(t, _, _) -> t <= instant (readTime r)) pending
         webCurrent' = foldl taken webCurrent due
         taken m (_, f, c)
           | f == Level && c /= Text (levelText Installer) = M.delete Rps (M.delete Motor (M.insert f c m))
           | otherwise = M.insert f c m
     rowTimes = fmap (\(Row t _ _ _ _) -> instant t) rows
-    exported = M.fromList [(i, [Number e, Number w]) | (t, e, w) <- exports, let i = bisectRight rowTimes t - 1, i >= 0]
+    exported = M.fromList [(i, cs) | (t, cs) <- exports <> paused, let i = bisectRight rowTimes t - 1, i >= 0]
     withExports = Seq.mapWithIndex (\i (Row t cs m _ ws) -> Row (truncated t) cs m (if drive then M.findWithDefault [Unknown, Unknown] i exported else []) ws) rows
     allRows = toList withExports
-    since = case allRows of
-      Row t _ _ _ _ : _ -> maybe t (nextAt t) (optionFrom opts)
-      [] -> error "no rows"
-    until' = maybe (let Row t _ _ _ _ = last allRows in t) (nextAt since) (optionTo opts)
-    inRange = [r | r@(Row t _ _ _ _) <- allRows, instant since <= instant t, instant t <= instant until']
+    clockOf (Row t _ _ _ _) = zonedTimeToLocalTime t
+    inRange = case allRows of
+      [] -> []
+      first : _ ->
+        let since = nextAt (clockOf first) <$> optionFrom opts
+            until' = nextAt (fromMaybe (clockOf first) since) <$> optionTo opts
+         in maybe id (\u -> takeWhile ((<= u) . clockOf)) until' (maybe id (\s -> dropWhile ((< s) . clockOf)) since allRows)
     selected = case optionRows opts of
       AllRows -> inRange
       LastRow -> drop (length inRange - 1) inRange
@@ -269,20 +287,21 @@ instant = zonedTimeToUTC
 truncated :: ZonedTime -> ZonedTime
 truncated (ZonedTime (LocalTime d (TimeOfDay h m s)) z) = ZonedTime (LocalTime d (TimeOfDay h m (fromIntegral (floor s :: Integer)))) z
 
--- | The first instant at or after the time given that the clock shows as the
--- time of day given, in its offset, so that a run may pass midnight.
-nextAt :: ZonedTime -> TimeOfDay -> ZonedTime
+-- | The first time at or after the time given that the clock shows the time
+-- of day given, so that a run may pass midnight. A row is compared by what
+-- its clock showed, in its own offset, so that a change of daylight saving
+-- time moves no bound.
+nextAt :: LocalTime -> TimeOfDay -> LocalTime
 nextAt t tod
-  | instant at >= instant t = at
-  | otherwise = ZonedTime (LocalTime (addDays 1 day) tod) (zonedTimeZone t)
+  | at >= t = at
+  | otherwise = LocalTime (addDays 1 (localDay t)) tod
   where
-    day = localDay (zonedTimeToLocalTime t)
-    at = ZonedTime (LocalTime day tod) (zonedTimeZone t)
+    at = LocalTime (localDay t) tod
 
 -- | The read of a watch line, and what 74 held where it says.
 readOf :: WatchLine -> RunRead
 readOf w = case watchReading w of
-  Listed reg result -> RunRead (watchTime w) (registerAddress reg) (cellOf result) (heldOf result)
+  Listed reg result -> RunRead (watchTime w) (registerAddress reg) (cellOf result) (heldOf result) (countOf result)
     where
       cellOf r = case r of
         StatusOk (Raw bytes) -> case asWritten reg bytes of
@@ -297,7 +316,10 @@ readOf w = case watchReading w of
         StatusOk (Raw bytes)
           | registerAddress reg == Address 74 -> Just (real =<< asWritten reg bytes)
         _ -> Nothing
-  Unlisted a result -> RunRead (watchTime w) a (either failed (written . snd) (okOf result)) Nothing
+      countOf r = case r of
+        StatusOk (Raw bytes) | Just (Count n) <- asWritten reg bytes -> Just n
+        _ -> Nothing
+  Unlisted a result -> RunRead (watchTime w) a (either failed (written . snd) (okOf result)) Nothing Nothing
   where
     okOf r = case r of
       StatusOk x -> Right x

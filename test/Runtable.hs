@@ -21,13 +21,14 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, stripPrefix)
-import Data.Time (LocalTime (..), TimeOfDay (..), ZonedTime (..), addUTCTime, utcToZonedTime, zonedTimeToUTC)
-import IDM.Modbus.TCP.Internal (ExceptionCode (..))
-import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..))
+import Data.Time (LocalTime (..), TimeOfDay (..), ZonedTime (..), addUTCTime, diffUTCTime, minutesToTimeZone, utcToZonedTime, zonedTimeToUTC)
+import IDM.Modbus.TCP.Internal (Address (..), ExceptionCode (..))
+import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Raw (..), Status (..), WatchLine (..))
 import IDM.Navigator.Capture.Web (RequestLine (..), WebLine (..), parseLevelText, parseWebLine)
 import IDM.Navigator.Cli (Unparsed (..))
 import IDM.Navigator.Cli.Runtable (Files (..), runtableArguments)
-import IDM.Navigator.Register (Value (..))
+import IDM.Navigator.Register (Register (..), Value (..), toWire)
+import IDM.Navigator.Rounds (alarmCodes)
 import IDM.Navigator.Runtable
 import IDM.Navigator.Schedule.Log (Control (..), Delivery (..), DriveLine (..), Entry (..), WriteOutcome (..), parseDriveLine)
 import IDM.Navigator.Schedule.Step (Computation (..))
@@ -61,7 +62,7 @@ runtableChecks = do
         -- 12:00:11.4: (0.2 s * -0.5 + 9.8 s * 2.0) / 10 s = 1.95;
         -- 12:00:21.4: (0.2 s * 2.0 + 9.8 s * 0.1) / 10 s = 0.14;
         -- 12:00:31.4: (0.2 s * 0.1 + 9.8 s * -0.5) / 10 s = -0.49.
-        -- The round of 12:01:01 was read in an outage, and not stepped.
+        -- The round of 12:01:01 was read in an outage, and the drive paused.
         expect
           (table (meanOf 10) (runOf drive))
           ( Right
@@ -72,7 +73,7 @@ runtableChecks = do
                 words "12:00:31 -0.50 1 error -0.49 - -",
                 words "12:00:41 -0.50 1 2.20 -0.50 -0.20 -0.10",
                 words "12:00:51 error error error - - -",
-                words "12:01:01 0.10 0 0.00 - - -",
+                words "12:01:01 0.10 0 0.00 - - paused",
                 words "12:01:11 0.10 0 0.00 0.10 - -"
               ]
           )
@@ -125,6 +126,37 @@ runtableChecks = do
         -- the watch moved to begin at 23:59:40
         let moved = map (later (11 * 3600 + 59 * 60 + 40)) watch
          in expect (column 0 (table options {optionFrom = Just (clock 23 59 50), optionTo = Just (clock 0 0 10)} (runOf moved))) (Right ["23:59:50", "00:00:00", "00:00:10"])
+      ),
+      ( "--from and --to compare a row by what its clock showed, so that a change of daylight saving time moves no bound",
+        -- the watch moved to begin at 01:59:40 +01:00 on 2027-03-28, whose
+        -- clock jumps from 02:00 +01:00 to 03:00 +02:00
+        let moved = map (inSummerTimeFrom (zoned "2027-03-28T03:00:00+02:00") . later (shift (zoned "2027-03-28T01:59:40+01:00"))) watch
+            shift t = round (diffUTCTime (zonedTimeToUTC t) (zonedTimeToUTC (zoned "2026-11-10T12:00:00+01:00")))
+         in expect (column 0 (table options {optionFrom = Just (clock 3 0 0), optionTo = Just (clock 3 0 20)} (runOf moved))) (Right ["03:00:00", "03:00:10", "03:00:20"])
+      ),
+      ( "where a run reads every alarm code, a column after them gives the round's mark: outage where one read 20101, unknown where none did and one did not answer",
+        -- the watch with the alarm codes read first in each round: 20005 in
+        -- 1950 throughout, 20101 in 1952 in the round of 12:00:10, and 1954
+        -- not answered in the round of 12:00:20
+        let alarmed = withAlarms 0 watch
+            withAlarms :: Int -> [DriveLine] -> [DriveLine]
+            withAlarms _ [] = []
+            withAlarms n (l : ls) = case l of
+              DriveRead w
+                | Listed reg _ <- watchReading w,
+                  registerAddress reg == Address 74 ->
+                    [DriveRead w {watchReading = Listed a (alarm n a)} | a <- alarmCodes] <> (l : withAlarms (n + 1) ls)
+              _ -> l : withAlarms n ls
+            alarm n reg
+              | n == 2 && registerAddress reg == Address 1954 = StatusError
+              | otherwise = StatusOk (Raw (either (error . show) id (toWire reg (Count (code n (registerAddress reg))))))
+            code n a
+              | a == Address 1950 = 20005
+              | n == 1 && a == Address 1952 = 20101
+              | otherwise = 0
+         in do
+              rows <- table options (runOf alarmed)
+              expect (take 4 rows) [words "time 1950 1952 1954 1956 1958 outage 74 4122 mean74", words "12:00:00 20005 0 0 0 0 none -0.50 1.25 -", words "12:00:10 20005 20101 0 0 0 outage 1.00 1.25 -", words "12:00:20 20005 0 error 0 0 unknown 1.00 1.25 -"]
       ),
       ( "a drive file holds its own writes, so a write log beside it is refused",
         expect (runtable options (Run drive [] (Just logged))) (Left WritesBesideDrive)
@@ -222,6 +254,17 @@ later d l = case l of
   DriveEvent t e -> DriveEvent (moved t) e
   where
     moved t = utcToZonedTime (zonedTimeZone t) (addUTCTime (fromIntegral d) (zonedTimeToUTC t))
+
+-- | The line with its time in +02:00 from the instant given, and in +01:00
+-- before it.
+inSummerTimeFrom :: ZonedTime -> DriveLine -> DriveLine
+inSummerTimeFrom change l = case l of
+  DriveRead w -> DriveRead w {watchTime = zone (watchTime w)}
+  DriveEvent t e -> DriveEvent (zone t) e
+  where
+    zone t =
+      let u = zonedTimeToUTC t
+       in utcToZonedTime (minutesToTimeZone (if u >= zonedTimeToUTC change then 120 else 60)) u
 
 -- | The table of a watch with a write log, and of the watch with the log's
 -- writes as a drive file's @write@ events, confirmed, are one.

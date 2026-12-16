@@ -45,6 +45,7 @@ module IDM.Navigator.Rounds
     Round,
     Outage (..),
     alarmCodes,
+    outageFrom,
     roundSample,
     restrict,
     RoundEventOn (..),
@@ -150,15 +151,22 @@ centralUnitLost = 20101
 
 -- | The mark of a round of the reads given.
 outageOf :: [AskedOn v] -> Outage
-outageOf asked
+outageOf asked = outageFrom codeAt
+  where
+    codeAt r = case find ((== registerAddress r) . registerAddress . askedRegister) asked >>= askedSent of
+      Just (_, sample) | Right a <- sampleResult sample, Count n <- answerWritten a -> Just n
+      _ -> Nothing
+
+-- | The mark of the 'alarmCodes' as the function given reads each:
+-- 'Nothing' where it did not answer a number. A round's mark, and what a
+-- capture's reads of the alarm codes say of their round.
+outageFrom :: (Register -> Maybe Int) -> Outage
+outageFrom codeAt
   | Just centralUnitLost `elem` codes = InOutage
   | all isJust codes = NoOutage
   | otherwise = OutageUnknown
   where
     codes = map codeAt alarmCodes
-    codeAt r = case find ((== registerAddress r) . registerAddress . askedRegister) asked >>= askedSent of
-      Just (_, sample) | Right a <- sampleResult sample, Count n <- answerWritten a -> Just n
-      _ -> Nothing
 
 -- | The sample of an address, where the round asked it on a session: an
 -- answer or a failure.

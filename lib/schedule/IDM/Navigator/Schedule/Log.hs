@@ -54,6 +54,7 @@ module IDM.Navigator.Schedule.Log
     SteerOutcome (..),
     EndWhy (..),
     entryName,
+    outageText,
     eventLine,
     parseEntry,
     beginEntry,
@@ -330,6 +331,7 @@ freeTargetAt a = listToMaybe [t | SomeTarget s <- targets, Just t <- [free s], r
       SFree -> Just t
       SEepromCycle -> Nothing
 
+-- | A mark as an @unstepped@ line spells it.
 outageText :: Outage -> String
 outageText o = case o of
   NoOutage -> "none"

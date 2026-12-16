@@ -203,7 +203,8 @@ Nothing has been released yet; this is the package as it stands.
   read 20101, the display's notice that it has lost the central unit,
   while it serves the values of the moment it did with status `ok`;
   `OutageUnknown` where none read 20101 and one was not read, as after a
-  lost session or a refusal; `NoOutage` where all read and none 20101. The
+  lost session or a refusal; `NoOutage` where all read and none 20101;
+  `outageFrom` states that rule over any reads of the alarm codes. The
   mark lags an outage's start by a round or two at a period of 10 s, in
   the one outage read. A need is handed the mark, and the alarm codes'
   reads only where it names them. A read is stamped with the time the link sent it, and one
@@ -609,7 +610,14 @@ Nothing has been released yet; this is the package as it stands.
   `tools/fixtures/`, and on `captures/` where it holds write logs. It
   replaces `tools/runtable.py` and prints the same table, but for the level
   of a line before 2026-12-11, which it spells `Installer (2)` and
-  `Customer (0)`.
+  `Customer (0)`; for `--from` and `--to` over a change of daylight
+  saving time, which compare a row by what its clock showed rather than in
+  the offset of the run's first row, an hour off after the change; and for
+  two columns. Where a run reads every alarm code, 1950 to 1958, an
+  `outage` column after them gives each round's mark as `outageFrom`
+  states it, `none`, `outage` or `unknown`, in a watch and a drive file
+  alike, and a round the drive did not step for its mark reads `paused` in
+  `written`, rather than `-` as a round whose step wrote nothing.
 - `tools/capture-dump`, which builds first and then writes a dump capture
   under its name, so what nix and cabal print stays out of it. A part that
   fails, a setting the user level does not reach among them, is recorded
