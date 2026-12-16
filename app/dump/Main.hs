@@ -13,7 +13,7 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (WidthRequest (..), endingText, modbusViewText, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, widthTry, widthsCapture)
+import IDM.Navigator.Capture (WidthRequest (..), endingText, modbusViewText, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
 import IDM.Navigator.Capture.Tenacity (Captured (..), capture, waitClockIO)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
@@ -183,7 +183,7 @@ watch opening period regs = do
   withLink opening $ \link -> rounds link report period [need regs (const (pure ()))]
   where
     report e = case e of
-      ReadDone a -> putCapture (watchLine a)
+      ReadDone a -> putCapture (watchLine (watchRead viewSoftware a))
       LinkDid l -> linkEvent l
 
 -- | What the link did with its session, on stderr.

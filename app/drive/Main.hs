@@ -22,7 +22,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (value)
+import IDM.Navigator.Capture (value, watchLine)
 import IDM.Navigator.Cli (warn)
 import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)
 import IDM.Navigator.Client (SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
@@ -215,7 +215,7 @@ driveEvent output closing line emit e = do
     Drive.Finals -> ignoreSignals >> closing
     RoundEvent (LinkDid (SessionOpened v)) -> output (warn v)
     _ -> pure ()
-  either line emit (driveEntry viewSoftware (isRight . viewWritable) e)
+  either (line . watchLine) emit (driveEntry viewSoftware (isRight . viewWritable) e)
 
 -- | How long a drive that has ended waits for stdout to take the lines
 -- left, before it exits without them.

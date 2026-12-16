@@ -18,10 +18,21 @@
 -- could not be the evidence for it. A NaN or an infinity, which JSON cannot
 -- write, is a @null@ value beside the status @ok@, and the raw bytes keep it.
 -- What names the machine is redacted.
+--
+-- A line kind is one record, which its writer takes and its parser returns:
+-- what the line holds, typed where it reads back, so that the format is
+-- stated once, by the two side by side, and a reader of a capture is a
+-- parser of this module rather than a second statement of it.
 module IDM.Navigator.Capture
   ( -- * A watch
+    WatchLine (..),
+    LineRead (..),
+    Status (..),
+    Raw (..),
+    LineSoftware (..),
+    watchRead,
     watchLine,
-    watchLineOn,
+    parseWatchLine,
 
     -- * A scan and a widths probe
     scanCapture,
@@ -34,9 +45,15 @@ module IDM.Navigator.Capture
 
     -- * Fields
     stamp,
+    parseStamp,
     software,
+    versionStatus,
+    parseSoftware,
+    lineSoftwareField,
+    parseLineSoftware,
     readFields,
     statusFields,
+    parseStatus,
     namesMachine,
     endingText,
     openFailureText,
@@ -45,46 +62,149 @@ module IDM.Navigator.Capture
     object,
     number,
     value,
+    parseValueOf,
     hex,
+    parseHex,
   )
 where
 
-import Data.Aeson (Key)
+import Control.Applicative ((<|>))
+import Data.Aeson (Key, Object, (.:), (.:?))
+import qualified Data.Aeson as A
 import Data.Aeson.Encoding (Encoding)
 import qualified Data.Aeson.Encoding as E
 import qualified Data.Aeson.Key as K
+import qualified Data.Aeson.KeyMap as KM
+import Data.Aeson.Types (Parser)
 import Data.Bifunctor (first)
 import qualified Data.ByteString as B
 import Data.ByteString.Builder (Builder)
+import Data.Char (digitToInt, isHexDigit)
 import Data.List (intersperse)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
-import Data.Time (ZonedTime, defaultTimeLocale, formatTime)
-import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, quantityCount)
+import Data.Time (ZonedTime, defaultTimeLocale, formatTime, parseTimeM)
+import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), ExceptionCode, Failure (..), Quantity, TransactionId (..), exceptionByte, exceptionCode, quantityCount)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Try (..), causeText, requests)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..))
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..))
 import IDM.Navigator.Register
-import IDM.Navigator.Rounds (Asked, AskedOn (..))
+import IDM.Navigator.Rounds (AskedOn (..))
 import IDM.Navigator.Software (ModbusVersion (..), modbusVersionText)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web (redacted)
 import Numeric (showHex)
 
--- | The line of a read: its stamp, the software of the session it was asked
--- on, and what came back.
-watchLine :: Asked -> Encoding
-watchLine = watchLineOn viewSoftware
+-- | A watch's line, and a drive file's line of a read.
+data WatchLine = WatchLine
+  { -- | when the read was sent, or asked where it was not
+    watchTime :: ZonedTime,
+    -- | the software of the session it was asked on
+    watchSoftware :: LineSoftware (Status ModbusVersion),
+    watchReading :: LineRead
+  }
+  deriving (Show)
 
--- | 'watchLine' on any view of a session, given the software it says the
--- session read.
-watchLineOn :: (v -> Either Unread ModbusVersion) -> AskedOn v -> Encoding
-watchLineOn softwareOf a =
+-- | What a line read, and what came back: @error@ where it was not asked.
+data LineRead
+  = -- | of a register the table lists
+    Listed Register (Status Raw)
+  | -- | of an address the table no longer lists, 4112 on 20.24-1574: its
+    -- bytes in wire order and its value as the line holds them, since no
+    -- datatype states how to read the bytes
+    Unlisted Address (Status (B.ByteString, A.Value))
+  deriving (Show)
+
+-- | What a request came to, as a line records it by its @status@ and its
+-- @exception@.
+data Status a
+  = -- | @ok@
+    StatusOk a
+  | -- | @exception@: the machine refused it, with the code given. An
+    -- unfitted option answers 2, @IllegalDataAddress@, and the capture is
+    -- where that is shown.
+    StatusException ExceptionCode
+  | -- | @error@: the request itself went wrong, which says nothing about the
+    -- address
+    StatusError
+  deriving (Show, Eq)
+
+-- | The bytes a read returned, as a line holds them.
+data Raw
+  = -- | in wire order
+    Raw B.ByteString
+  | -- | the bytes and the value, where they name the machine
+    RawRedacted
+  deriving (Show, Eq)
+
+-- | The software a line records of the session its request went out on.
+data LineSoftware v
+  = -- | a line written before 2026-11-05 has no field for it
+    SoftwareUnrecorded
+  | -- | the request went out on no session, @null@
+    NoSessionSoftware
+  | SessionSoftware v
+  deriving (Show, Eq)
+
+-- | The line of a read on any view of a session, given the software it says
+-- the session read.
+watchRead :: (v -> Either Unread ModbusVersion) -> AskedOn v -> WatchLine
+watchRead softwareOf a =
+  WatchLine
+    { watchTime = sentLocal (askedTime a),
+      watchSoftware = maybe NoSessionSoftware (SessionSoftware . versionStatus . softwareOf . fst) (askedSent a),
+      watchReading = Listed (askedRegister a) (maybe StatusError (sampleStatus (askedRegister a) . sampleResult . snd) (askedSent a))
+    }
+
+-- | A watch's line: its stamp, the software of the session it was asked on,
+-- and what came back.
+watchLine :: WatchLine -> Encoding
+watchLine l =
   object
-    ( ("time", stamp (sentLocal (askedTime a)))
-        : ("software", software (softwareOf . fst <$> askedSent a))
-        : readFields (askedRegister a) (sampleResult . snd <$> askedSent a)
+    ( ("time", stamp (watchTime l))
+        : lineSoftwareField software (watchSoftware l)
+          <> fieldsOf (watchReading l)
     )
+  where
+    fieldsOf r = case r of
+      Listed reg result -> readFields reg result
+      Unlisted (Address addr) result ->
+        [("address", E.word16 addr)]
+          <> statusOf result
+          <> [ ("raw", answered (E.string . hex . fst) result),
+               ("value", answered (A.toEncoding . snd) result)
+             ]
+    answered write result = case result of
+      StatusOk a -> write a
+      _ -> E.null_
+
+-- | Read a watch's line. Its value is what its raw bytes are as the
+-- register's datatype writes them, 'asWritten'; the line's own is not read.
+parseWatchLine :: Object -> Parser WatchLine
+parseWatchLine o = do
+  t <- o .: "time" >>= parseStamp
+  sw <- parseLineSoftware parseSoftware o
+  n <- o .: "address"
+  WatchLine t sw <$> case Table.readableAt n of
+    Right reg -> Listed reg <$> parseStatus o (const (o .: "raw" >>= rawOf reg))
+    Left Table.Unlisted | n >= 0, n <= 65535 -> Unlisted (Address (fromInteger n)) <$> parseStatus o (const ((,) <$> (o .: "raw" >>= parseHex) <*> o .: "value"))
+    Left why -> fail (show n <> ": " <> show why)
+  where
+    rawOf reg r
+      | r == redacted = pure RawRedacted
+      | otherwise = do
+          bytes <- parseHex (T.unpack r)
+          maybe (fail ("raw: not a " <> show (registerDatatype reg))) (const (pure (Raw bytes))) (asWritten reg bytes)
+
+-- | What a sample came to, as a line holds it: redacted where it names the
+-- machine.
+sampleStatus :: Register -> Either ReadFailure Answer -> Status Raw
+sampleStatus reg r = case r of
+  Right a
+    | namesMachine reg -> StatusOk RawRedacted
+    | otherwise -> StatusOk (Raw (answerRaw a))
+  Left (ReadFailed e) -> failureStatus e
+  Left (WidthDiffers _) -> StatusError
 
 -- | A scan: the software the session read, a read per sample, and where
 -- it stopped.
@@ -92,7 +212,7 @@ scanCapture :: Captured Register SessionView Sample -> Encoding
 scanCapture c =
   document
     (requests request c)
-    [readFields (sampleRegister s) (Just (sampleResult s)) | s <- capturedRecords c]
+    [readFields (sampleRegister s) (sampleStatus (sampleRegister s) (sampleResult s)) | s <- capturedRecords c]
   where
     request reg = let Address n = registerAddress reg in E.word16 n
 
@@ -149,7 +269,7 @@ widthsCapture c = document (requests request c) (map fields (capturedRecords c))
   where
     fields (WidthRead a@(Address n) q r) =
       [("address", E.word16 n), ("quantity", E.word16 (quantityCount q))]
-        <> statusFields (Just r)
+        <> statusFields r
         <> [("raw", either (const E.null_) (if Table.readsMyIdm a q then const redactedJSON else E.string . hex) r)]
     request (WidthRequest (Address n) q) = object [("address", E.word16 n), ("quantity", E.word16 (quantityCount q))]
 
@@ -165,7 +285,7 @@ document :: Captured Encoding SessionView r -> [[(Key, Encoding)]] -> Encoding
 document c entries =
   E.unsafeToEncoding $
     "{\n"
-      <> field ("software", software (viewSoftware <$> capturedSession c))
+      <> field ("software", maybe E.null_ (software . versionStatus . viewSoftware) (capturedSession c))
       <> ",\n"
       <> E.fromEncoding (E.text "entries")
       <> ": [\n"
@@ -184,68 +304,102 @@ document c entries =
 -- | The local time a read was sent, or asked where it was not, to the
 -- millisecond, with its offset.
 stamp :: ZonedTime -> Encoding
-stamp = E.string . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%3Q%Ez"
+stamp = E.string . formatTime defaultTimeLocale (stampFormat "%3Q")
+
+-- | The format of a stamp, with the fraction of a second given.
+stampFormat :: String -> String
+stampFormat fraction = "%Y-%m-%dT%H:%M:%S" <> fraction <> "%Ez"
+
+-- | The local time of a stamp, as 'stamp' writes it.
+parseStamp :: String -> Parser ZonedTime
+parseStamp t = maybe (fail ("not a stamp: " <> t)) pure (parseTimeM False defaultTimeLocale (stampFormat "%Q") t)
 
 -- | The version a session read, as a capture records it: like a read, with
 -- the three numbers where it answered, the status @exception@ where the
--- controller refused it and @error@ where it answered otherwise. A read made
--- on no session has none.
-software :: Maybe (Either Unread ModbusVersion) -> Encoding
-software Nothing = E.null_
-software (Just version) = object (statusOf (Just (first unreadRefusal version)) <> parts)
+-- controller refused it and @error@ where it answered otherwise.
+software :: Status ModbusVersion -> Encoding
+software version = object (statusOf version <> parts)
   where
-    unreadRefusal u = case u of
-      UnreadRefused e -> Just e
-      _ -> Nothing
     parts = case version of
-      Right v -> [("major", E.int (modbusMajor v)), ("minor", E.int (modbusMinor v)), ("patch", E.int (modbusPatch v))]
-      Left _ -> []
+      StatusOk v -> [("major", E.int (modbusMajor v)), ("minor", E.int (modbusMinor v)), ("patch", E.int (modbusPatch v))]
+      _ -> []
 
--- | A register and what its read returned, 'Nothing' where it was not asked.
--- A 'WidthDiffers' is an @error@, its bytes not written, as a failed read's.
-readFields :: Register -> Maybe (Either ReadFailure Answer) -> [(Key, Encoding)]
+-- | A session's version as 'software' records it.
+versionStatus :: Either Unread ModbusVersion -> Status ModbusVersion
+versionStatus version = case version of
+  Right v -> StatusOk v
+  Left (UnreadRefused e) -> StatusException e
+  Left _ -> StatusError
+
+-- | Read what 'software' writes.
+parseSoftware :: A.Value -> Parser (Status ModbusVersion)
+parseSoftware = A.withObject "software" $ \o ->
+  parseStatus o (const (ModbusVersion <$> o .: "major" <*> o .: "minor" <*> o .: "patch"))
+
+-- | The field @software@ of a line, by the writer of the software given.
+lineSoftwareField :: (v -> Encoding) -> LineSoftware v -> [(Key, Encoding)]
+lineSoftwareField write sw = case sw of
+  SoftwareUnrecorded -> []
+  NoSessionSoftware -> [("software", E.null_)]
+  SessionSoftware v -> [("software", write v)]
+
+-- | Read the field @software@ of a line, by the parser of the software given.
+parseLineSoftware :: (A.Value -> Parser v) -> Object -> Parser (LineSoftware v)
+parseLineSoftware parse o = case KM.lookup "software" o of
+  Nothing -> pure SoftwareUnrecorded
+  Just A.Null -> pure NoSessionSoftware
+  Just v -> SessionSoftware <$> parse v
+
+-- | A register and what its read returned. A 'WidthDiffers' is an @error@,
+-- its bytes not written, as a failed read's.
+readFields :: Register -> Status Raw -> [(Key, Encoding)]
 readFields reg result =
   [("address", E.word16 addr)]
-    <> statusOf (first readRefusal <$> result)
-    <> [ ("raw", maybe E.null_ (hidden . E.string . hex . answerRaw) answer),
-         ("value", maybe E.null_ (hidden . value . answerWritten) answer)
+    <> statusOf result
+    <> [ ("raw", shown (E.string . hex)),
+         ("value", shown (maybe E.null_ value . asWritten reg))
        ]
   where
     Address addr = registerAddress reg
-    hidden = if namesMachine reg then const redactedJSON else id
-    answer = either (const Nothing) Just =<< result
-    readRefusal f = case f of
-      ReadFailed e -> refusalOf e
-      WidthDiffers _ -> Nothing
+    shown write = case result of
+      StatusOk (Raw bytes) -> write bytes
+      StatusOk RawRedacted -> redactedJSON
+      _ -> E.null_
 
--- | Why an address holds no value: the machine refused it, the status
--- @exception@, or the read itself went wrong, the status @error@, which says
--- nothing about the address. An unfitted option answers 2,
--- @IllegalDataAddress@, and the capture is where that is shown.
-statusFields :: Maybe (Either (Failure d) a) -> [(Key, Encoding)]
-statusFields result = statusOf (first refusalOf <$> result)
+-- | What a read returned, as 'statusOf' records it.
+statusFields :: Either (Failure d) a -> [(Key, Encoding)]
+statusFields = statusOf . either failureStatus StatusOk
 
--- | The exception the machine refused with, where a failure is a refusal.
-refusalOf :: Failure d -> Maybe ExceptionCode
-refusalOf f = case f of
-  DeviceException e -> Just e
-  _ -> Nothing
+-- | A failure as a line records it: the machine refused it, the status
+-- @exception@, or the read itself went wrong, the status @error@.
+failureStatus :: Failure d -> Status a
+failureStatus f = case f of
+  DeviceException e -> StatusException e
+  _ -> StatusError
 
--- | 'statusFields' of a result whose failure says only the exception, where
--- it is a refusal.
-statusOf :: Maybe (Either (Maybe ExceptionCode) a) -> [(Key, Encoding)]
+-- | The fields @status@ and @exception@.
+statusOf :: Status a -> [(Key, Encoding)]
 statusOf result =
-  [ ("status", E.text status),
+  [ ("status", E.text name),
     ("exception", maybe E.null_ (E.word8 . exceptionByte) refusal)
   ]
   where
-    status = case result of
-      Just (Right _) -> "ok"
-      Just (Left (Just _)) -> "exception"
-      _ -> "error"
-    refusal = case result of
-      Just (Left e) -> e
-      _ -> Nothing
+    (name, refusal) = case result of
+      StatusOk _ -> ("ok", Nothing)
+      StatusException e -> ("exception", Just e)
+      StatusError -> ("error", Nothing)
+
+-- | Read what 'statusOf' writes, and what was answered by the parser given,
+-- where the status is @ok@.
+parseStatus :: Object -> (Object -> Parser a) -> Parser (Status a)
+parseStatus o answered = do
+  name <- o .: "status"
+  code <- o .:? "exception"
+  case (name :: String, code) of
+    ("ok", Nothing) -> StatusOk <$> answered o
+    ("exception", Just n) -> pure (StatusException (exceptionCode n))
+    ("error", Nothing) -> pure StatusError
+    _ -> fail ("a status " <> name <> " and an exception " <> show code <> " that do not go together")
 
 -- | Whether a read of the register takes in the myiDM identifier.
 namesMachine :: Register -> Bool
@@ -286,6 +440,15 @@ hex = concatMap byte . B.unpack
   where
     byte b = let h = showHex b "" in replicate (2 - length h) '0' <> h
 
+-- | Read what 'hex' writes.
+parseHex :: String -> Parser B.ByteString
+parseHex = fmap B.pack . pairs
+  where
+    pairs (x : y : rest)
+      | isHexDigit x && isHexDigit y = (fromIntegral (digitToInt x * 16 + digitToInt y) :) <$> pairs rest
+    pairs [] = pure []
+    pairs _ = fail "not hex"
+
 -- | A value as JSON writes it.
 --
 -- 'Code', 'Flag' and v'DriveSignal' are what 'decode' makes of a word;
@@ -299,6 +462,16 @@ value v = case v of
   Flag b -> E.bool b
   DriveSignal NotDriven -> E.int (-1)
   DriveSignal (Driven n) -> E.int n
+
+-- | Read what 'value' writes, as the register's datatype reads it, 'parseValue':
+-- a @null@ of a @FLOAT@, which stands for a NaN or an infinity, as a NaN.
+parseValueOf :: Register -> A.Value -> Parser Value
+parseValueOf reg v = case v of
+  A.Null | registerDatatype reg == Float32 -> pure (Real (0 / 0))
+  A.Bool b -> spelled (if b then "1" else "0")
+  _ -> (show <$> (A.parseJSON v :: Parser Integer)) <|> (show <$> (A.parseJSON v :: Parser Double)) >>= spelled
+  where
+    spelled t = maybe (fail (t <> ": not a value of " <> show (registerDatatype reg))) pure (parseValue reg (T.pack t))
 
 -- | A number as JSON writes it; JSON has none for NaN or an infinity, so
 -- either is @null@, as a value not read is. aeson writes an infinity as a

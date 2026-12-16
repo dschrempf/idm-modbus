@@ -36,6 +36,7 @@ extra-source-files:
   tools/fixtures/webapi.json
   tools/fixtures/webwatch.jsonl
   tools/fixtures/widths.json
+  tools/fixtures/write.log
 
 source-repository head
   location: https://github.com/dschrempf/idm-modbus
@@ -200,6 +201,25 @@ library schedule
     , toml-parser         >=2.0 && <2.1
     , unix                <2.9
 
+-- A run's captures lined up by time, read by the parsers that sit beside
+-- their writers: evidence, no interface.
+library runtable
+  import:          lib
+  exposed-modules: IDM.Navigator.Runtable
+  hs-source-dirs:  lib/runtable
+  build-depends:
+    , aeson                <2.3
+    , base                 >=4.7 && <5
+    , bytestring           <0.13
+    , containers           <0.8
+    , idm-modbus
+    , idm-modbus:capture
+    , idm-modbus:core
+    , idm-modbus:schedule
+    , scientific           <0.4
+    , text                 <2.2
+    , time                 <1.15
+
 -- What the executables decide before they connect, where the test suite
 -- reaches it: their arguments, and idm-write's EEPROM consent above all;
 -- and how a writer prints without waiting for stdout.
@@ -209,18 +229,20 @@ library cli
     IDM.Navigator.Cli
     IDM.Navigator.Cli.Dump
     IDM.Navigator.Cli.Output
+    IDM.Navigator.Cli.Runtable
     IDM.Navigator.Cli.Web
     IDM.Navigator.Cli.Write
 
   hs-source-dirs:  lib/cli
   build-depends:
-    , base                >=4.7 && <5
+    , base                 >=4.7 && <5
     , idm-modbus
     , idm-modbus:capture
     , idm-modbus:core
-    , stm                 <2.6
-    , text                <2.2
-    , time                <1.15
+    , idm-modbus:runtable
+    , stm                  <2.6
+    , text                 <2.2
+    , time                 <1.15
 
 executable idm-dump
   import:         exec
@@ -252,6 +274,18 @@ executable idm-drive
     , text                 <2.2
     , time                 <1.15
     , unix                 <2.9
+
+executable idm-runtable
+  import:         exec
+  main-is:        Main.hs
+  hs-source-dirs: app/runtable
+  build-depends:
+    , base                 >=4.7 && <5
+    , bytestring           <0.13
+    , idm-modbus:capture
+    , idm-modbus:cli
+    , idm-modbus:runtable
+    , idm-modbus:schedule
 
 executable idm-web
   import:         exec
@@ -294,6 +328,7 @@ test-suite idm-modbus-test
     Modbus
     Register
     Rounds
+    Runtable
     Schedule
     Signals
     Software
@@ -316,6 +351,7 @@ test-suite idm-modbus-test
     , idm-modbus:cli
     , idm-modbus:core
     , idm-modbus:internal
+    , idm-modbus:runtable
     , idm-modbus:schedule
     , network
     , text

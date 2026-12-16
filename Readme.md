@@ -180,9 +180,11 @@ controller did:
   in a file and a change alike. It took the place of
   `tools/drivepv.py`, which wrote such a schedule through `idm-write` beside
   `idm-dump --watch`.
-- `tools/runtable.py` lines up what was written with what the controller
+- `idm-runtable` lines up what was written with what the controller
   did, from the output of `idm-drive`, or from a watch and the write log of
-  `tools/drivepv.py` for the runs before it.
+  `tools/drivepv.py` for the runs before it, with a webwatch of `idm-web`
+  beside either: `idm-runtable DRIVE --web WEBWATCH`, and `--last` for the
+  newest row as a status line while a run goes on.
 
 All of these programs read the controller's software version first. Writes
 and changes of the user level only go ahead if it matches the version the
@@ -209,7 +211,7 @@ port 502 with unit id 1, `navigatorPort` and `navigatorUnit`.
 | `captures/`                                   | raw answers from a real machine, apart from what the parameter list already says; not in git; `captures/README.md` explains the files              |
 | `tools/transcribe.py`                         | regenerates both TSVs and the targets module from the manual's PDF, or without it from the TSVs it replaces                                        |
 | `tools/capture-dump`                          | captures a dump, `idm-dump` and the sensors over the web, under the name `captures/README.md` gives                                                |
-| `schedules/`, `tools/runtable.py`             | the schedules `idm-drive` runs, and lining a run up with what the controller did                                                                   |
+| `schedules/`, `lib/runtable/`                 | the schedules `idm-drive` runs, and lining a run up with what the controller did, `idm-runtable`                                                   |
 | `lib/core/IDM/Modbus/TCP/Internal.hs`         | Modbus framing; `lib/core/IDM/Modbus/TCP.hs` is the part a consumer can use, which can neither connect nor write                                   |
 | `lib/core/IDM/Navigator/Register.hs`          | the types that describe a register, and decoding                                                                                                   |
 | `lib/idm-modbus/IDM/Navigator/Table.hs`       | the register table, parsed at compile time                                                                                                         |

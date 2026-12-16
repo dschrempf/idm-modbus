@@ -218,8 +218,19 @@ Nothing has been released yet; this is the package as it stands.
   through any `RoundRequests`, whose clocks and sleep the test suite fakes,
   and `NeedOn`, `restrict` and `handOver` serve a need on any session.
 - The private sublibrary `capture`, which a consumer does not reach: every
-  line of a capture the executables print, written with aeson.
-  `IDM.Navigator.Capture` holds the lines of a watch, `watchLine`, of a
+  line of a capture the executables print, written with aeson, and read
+  back. A line kind is one record, which its writer takes and its parser
+  returns: a watch's `WatchLine`, written by `watchLine` and read by
+  `parseWatchLine`, its read `Listed` where the table lists the register
+  and `Unlisted` with the line's own value where it no longer does, as for
+  4112 on 20.24-1574; a webwatch's `RequestLine` and `LevelLine`, a
+  `WebLine` either, by `webLine` and `parseWebLine`, which reads the level
+  spelled `Kunde (0)` and `Fachmann (2)` before 2026-12-11 as the
+  `UserLevel`; a drive file's `DriveLine`, a read or an `Entry`, a
+  constructor per event, by `driveLine` and `parseDriveLine` in
+  `IDM.Navigator.Schedule.Log`. A form the writers no longer write, a line
+  without `software` or a `begin` without `control`, is a constructor too.
+  `IDM.Navigator.Capture` holds the lines of a watch, of a
   scan and of a widths probe, the fields the drive log shares with them,
   `endingText` and `openFailureText`, and what a read through a link came
   to as a capture goes on past it, `sampleTry` and `widthTry`;
@@ -240,9 +251,9 @@ Nothing has been released yet; this is the package as it stands.
   `show`.
   Every line is JSON: a NaN or an infinity is `null`, and a string is
   escaped, a character beyond ASCII written as UTF-8 where the lines
-  before 2026-12-07 escape it as `\u`. The test suite checks every line
-  of the watch and webwatch fixtures of `tools/fixtures/` against them,
-  each rebuilt from the values it states, and a scan and a widths capture
+  before 2026-12-07 escape it as `\u`. The test suite checks that every
+  line of the watch, drive and webwatch fixtures of `tools/fixtures/` reads
+  and its record writes it back, and a scan and a widths capture
   there as the capture of the reads they were written from;
   `tools/test_transcribe.py` hands those two to `tools/transcribe.py`.
 - `IDM.Navigator.Drive`, the loop every driver shares. `drive` reads round
@@ -305,7 +316,8 @@ Nothing has been released yet; this is the package as it stands.
   gives the number the controller sends for a level. `operation` reads the `system` overview's `heatpump` to an `Operation`:
   its `OperationMode` and the bits of `info`, each a `Reason`, and
   `Unnamed` for a bit the mode does not name; `reasonBits` and `reasonKey`
-  transcribe the web interface's tables. The settings the package knows by
+  transcribe the web interface's tables, and `operationModeNumber` and
+  `reasonBit` give back the number of a mode and the bit of a reason. The settings the package knows by
   name are exported by it, after the manufacturer's identifier:
   `n2SystemInfo`, `n2Sensors`, `n2EvrOverview`, `n2ModulationOverview`,
   `n2PvPower`, `n2Gltmon`, `n2ServiceInfo`, `n2CodeEntryExpert` and
@@ -574,8 +586,9 @@ Nothing has been released yet; this is the package as it stands.
   name carries it. `captures/README.md` names each kind, among them the
   text of `idm-dump HOST` with `idm-web HOST --status` and `--show`, as
   `navigator-10-dump-*.txt`.
-- `tools/runtable.py`, which lines up a watch or a drive capture with a web
-  watch by time, with the mean of 74 the controller weighs, and the
+- `idm-runtable RUN [--web WEBWATCH] [--writes LOG] [--mean SECONDS]
+  [--from HH:MM:SS] [--to HH:MM:SS] [--last]`, which lines up a watch or a
+  drive capture with a web watch by time, a tab-separated row per round, with the mean of 74 the controller weighs, and the
   columns `mode`, `info`, `level`, `export` and `written` where its inputs
   hold them; `level` is `-` after an entry that failed with an error, and
   a read that failed shows its status, `exception` or `error`, as a
@@ -588,7 +601,15 @@ Nothing has been released yet; this is the package as it stands.
   stick at the value read back; it is `-` over a window that holds a write
   that failed after it went out, until the next read or write.
   `--writes` reads the write logs of the runs before
-  `idm-drive`. `tools/test_runtable.py` tests it on `tools/fixtures/`.
+  `idm-drive`. It reads each capture through the parsers of `capture` and
+  `schedule`, so that a line's format is stated once, and a drive's write
+  that did not stick through `asWritten`; the table is
+  `IDM.Navigator.Runtable` in the private sublibrary `runtable`, and its
+  arguments `IDM.Navigator.Cli.Runtable`, which the test suite checks on
+  `tools/fixtures/`, and on `captures/` where it holds write logs. It
+  replaces `tools/runtable.py` and prints the same table, but for the level
+  of a line before 2026-12-11, which it spells `Installer (2)` and
+  `Customer (0)`.
 - `tools/capture-dump`, which builds first and then writes a dump capture
   under its name, so what nix and cabal print stays out of it. A part that
   fails, a setting the user level does not reach among them, is recorded

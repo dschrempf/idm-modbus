@@ -74,7 +74,7 @@ import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (stamp)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Try (..), causeText)
-import IDM.Navigator.Capture.Web (failureText, software, unreadText)
+import IDM.Navigator.Capture.Web (failureText, software, unreadText, webSoftware)
 import IDM.Navigator.Software (webVersionText)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), SkipReason (..), askTimed)
@@ -312,7 +312,7 @@ webapiCapture :: Walked SessionView -> BL.ByteString
 webapiCapture w =
   BB.toLazyByteString $
     "{\"software\":"
-      <> E.fromEncoding (maybe E.null_ (software . viewSoftware) (capturedSession w))
+      <> E.fromEncoding (maybe E.null_ (software . webSoftware . viewSoftware) (capturedSession w))
       <> ",\"entries\":["
       <> mconcat (intersperse "," (map (("\n" <>) . E.fromEncoding . entry) (capturedRecords w)))
       <> (if null (capturedRecords w) then "" else "\n")

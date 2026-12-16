@@ -342,7 +342,7 @@ webChecks = do
         Right s -> pure $ do
           expect (Web.sessionSoftware s) (Left (Web.UnreadRefused (SettingId (T.pack "4754"))))
           expect
-            (E.encodingToLazyByteString (CaptureWeb.software (Web.sessionSoftware s)))
+            (E.encodingToLazyByteString (CaptureWeb.software (CaptureWeb.webSoftware (Web.sessionSoftware s))))
             (BL.pack "{\"error\":\"setting 4754 is not accessible at this user level\"}")
       closed <- opening "0000" $ \case
         Left e -> unopened e

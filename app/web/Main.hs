@@ -402,7 +402,7 @@ undatedWarning d = case d of
 roundEvent :: Rounds.RoundEvent -> IO ()
 roundEvent e = case e of
   Rounds.ReadDone a -> do
-    let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine (sentLocal (Rounds.askedTime a)) (fst <$> Rounds.askedSent a) (Rounds.askedQuery a)
+    let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine . Capture.RequestLine (sentLocal (Rounds.askedTime a)) (Capture.sessionSoftware (fst <$> Rounds.askedSent a)) (Rounds.askedQuery a)
     case snd <$> Rounds.askedSent a of
       Nothing -> line (Left "not connected")
       Just (Left failure) -> complain (failureText failure) >> line (Left (failureText failure))
@@ -461,7 +461,7 @@ notHeldText n = case n of
 levelLine :: Handle -> Maybe SessionView -> Change -> Maybe UserLevel -> IO ()
 levelLine h v change level = do
   t <- getZonedTime
-  BL.hPutStrLn h (encodingToLazyByteString (Capture.levelLine t v change level))
+  BL.hPutStrLn h (encodingToLazyByteString (Capture.levelLine (Capture.LevelLine t (Capture.webSoftware . viewSoftware <$> v) (Capture.levelChange change) level)))
 
 complain :: String -> IO ()
 complain = hPutStrLn stderr

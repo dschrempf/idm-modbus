@@ -17,6 +17,7 @@ import Link (linkChecks)
 import Modbus (modbusChecks)
 import Register (registerChecks)
 import Rounds (roundsChecks)
+import Runtable (runtableChecks)
 import Schedule (scheduleChecks)
 import Signals (signalChecks)
 import Software (softwareChecks)
@@ -39,6 +40,7 @@ main = do
         driveChecks,
         scheduleChecks,
         captureChecks,
+        runtableChecks,
         pure cliChecks,
         outputChecks,
         webProtocolChecks,

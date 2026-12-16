@@ -77,7 +77,9 @@ module IDM.Navigator.Web
     circuitLetter,
     circuitOfLetter,
     operation,
+    operationModeNumber,
     reasonBits,
+    reasonBit,
     reasonKey,
 
     -- * Settings
@@ -463,13 +465,17 @@ data OperationMode
   deriving (Show, Eq)
 
 operationModeOf :: Int -> OperationMode
-operationModeOf n = case n of
-  0 -> Ready
-  1 -> Heating
-  2 -> Cooling
-  4 -> HotWater
-  8 -> Defrost
-  _ -> OtherMode n
+operationModeOf n = fromMaybe (OtherMode n) (find ((== n) . operationModeNumber) [Ready, Heating, Cooling, HotWater, Defrost])
+
+-- | The number the controller sends for the mode, the inverse of reading it.
+operationModeNumber :: OperationMode -> Int
+operationModeNumber m = case m of
+  Ready -> 0
+  Heating -> 1
+  Cooling -> 2
+  HotWater -> 4
+  Defrost -> 8
+  OtherMode n -> n
 
 -- | A bit of @info@, by the translation key the web interface prints for it
 -- ('reasonKey'). A key may name a bit in more than one mode, and a different
@@ -563,6 +569,13 @@ reasonKey r = case r of
   Cascade -> Just "RD_REQ_CASCADE"
   HotWaterBooster -> Just "RD_REQ_DHW_BOOSTER"
   Unnamed _ -> Nothing
+
+-- | The bit of @info@ a reason stands for in the mode, the inverse of
+-- 'reasonBits'.
+reasonBit :: OperationMode -> Reason -> Maybe Int
+reasonBit m r = case r of
+  Unnamed b -> Just b
+  _ -> lookup r [(named, b) | (b, named) <- reasonBits m]
 
 -- | Read the payload of a @system@ answer.
 operation :: Value -> Maybe Operation

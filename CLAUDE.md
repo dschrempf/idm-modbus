@@ -31,8 +31,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     cabal run idm-drive -- --check schedules/dry-run.toml   # a schedule's phases, connecting to nothing
     cabal run idm-drive -- --control "$XDG_RUNTIME_DIR/idm-drive.sock" HOST SCHEDULE > captures/navigator-10-drive-SOFTWARE-YYYY-MM-DD-HHMM.jsonl   # a run that takes a change of phases
     cabal run idm-drive -- --steer "$XDG_RUNTIME_DIR/idm-drive.sock" 'surplus = 1.0, until = "stop"'   # replaces the current phase and the later ones
-    tools/runtable.py DRIVE --web WEBWATCH   # a run lined up by time; --last for a status line; a watch and --writes for a run before idm-drive
-    python3 tools/test_runtable.py     # runtable.py on tools/fixtures/, and on captures/ where it has write logs
+    cabal run idm-runtable -- DRIVE --web WEBWATCH   # a run lined up by time; --last for a status line; a watch and --writes for a run before idm-drive
     python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
@@ -42,7 +41,8 @@ modules of `test/`, and `test/Main.hs` runs every group. A new invariant is a
 new entry in its layer's group: `Modbus` the framing and a connection,
 `Register` the table, decoding, encoding and the targets, `Software` a version,
 `WriteCore` a write's decision, `Link` a link, `Rounds` rounds and their
-cadence, `Drive` the drive loop and a schedule's drive, `Schedule` a schedule's
+cadence, `Drive` the drive loop and a schedule's drive, `Runtable`
+`idm-runtable`'s table and arguments, `Schedule` a schedule's
 parser and step and the socket that steers it, `Capture` a line the
 executables print, the walk, how a capture that reads once goes on past a
 failure, and the fixtures of `tools/`, `Cli` the executables' arguments,
@@ -60,7 +60,9 @@ The suite needs no heat pump. It opens listeners on the loopback interface,
 for Modbus and as fake web backends, each under a time limit, so that a defect
 fails its checks (`timedOut`) rather than hanging the suite; it raises SIGHUP
 and SIGTERM on its own process; and it reads `schedules/`,
-`data/navigator-10-targets.tsv` and `tools/fixtures/`.
+`data/navigator-10-targets.tsv` and `tools/fixtures/`, and `captures/`
+where it holds write logs, each with its watch, to check that a write log
+and the same writes as a drive file's give one table.
 
 Reaching a real machine needs Modbus TCP switched on in the controller (service
 level, "Gebäudeleittechnik", "Modbus TCP" to "Ein"; the service code is the day
@@ -283,7 +285,10 @@ table's software, `myIdmAddress`, which its redaction reads, the setting ids
 What the executables print as a capture is evidence, not interface: the
 private sublibrary `capture` writes every line of it with aeson, in the
 field order and spacing `tools/` reads, and the test suite checks every
-line of `tools/fixtures/` against it. `IDM.Navigator.Capture` holds the
+line of `tools/fixtures/` against it. A line kind is one record, which its
+writer takes and its parser returns, so that a reader of a capture is a
+parser beside its writer rather than a second statement of the format;
+an older form a capture holds is a constructor. `IDM.Navigator.Capture` holds the
 lines of a watch, a scan and a widths probe, and the fields the drive log,
 `IDM.Navigator.Schedule.Log`, shares with them; `IDM.Navigator.Capture.Web`
 a webwatch's line of a request and of a change of level;
@@ -303,8 +308,8 @@ Writing some registers wears out an EEPROM (a register's `Persistence`), so
 the cost is in the type of every target and every outcome rather than in an
 extra argument, and `idm-write` refuses an EEPROM target without `--eeprom`:
 the private sublibrary `cli` decides that, so that the test suite reaches it,
-and reads the arguments of `idm-dump` and `idm-web`, which services and
-scripts call, so that a change to them fails a check; its
+and reads the arguments of `idm-dump`, `idm-web` and `idm-runtable`,
+which services and scripts call, so that a change to them fails a check; its
 `IDM.Navigator.Cli.Output` prints on a thread of its own, so that a
 stdout no one reads holds back no write.
 A confirmed write says the register stored the value, not that the controller
@@ -318,7 +323,9 @@ write of the surplus register 74, of its target 88, or of the power limit 4108
 is interface; computing any of them is not.
 A schedule, written before a run to see how the controller responds or to
 run it, is not a strategy: `idm-drive` runs one from `schedules/`, and
-`tools/runtable.py` lines up what it wrote with what the controller did.
+`idm-runtable` lines up what it wrote with what the controller did,
+through the parsers of `capture` and `schedule`; its table is the private
+sublibrary `runtable`.
 `idm-drive` ships with the package and computes 74 from 4122, the PV a
 phase states less the heat pump's draw, and holds no strategy all the
 same: the schedule states what it computes and when. A person may change
