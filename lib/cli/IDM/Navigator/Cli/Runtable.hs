@@ -54,21 +54,47 @@ runtableArguments = go (Given Nothing Nothing Nothing (Options defaultMean Nothi
         | Nothing <- givenRun given -> go given {givenRun = Just a} rest
         | otherwise -> Left (Invalid (a <> ": one capture of a run only; a webwatch goes after --web"))
     valued a rest = case break (== '=') a of
-      (flag, '=' : value) | flag `elem` flags -> Just (flag, value, rest)
-      _ | a `elem` flags -> case rest of
-        value : rest' -> Just (a, value, rest')
+      (spelled, '=' : value) | Just flag <- flagNamed spelled -> Just (flag, value, rest)
+      _ | Just flag <- flagNamed a -> case rest of
+        value : rest' -> Just (flag, value, rest')
         [] -> Nothing
       _ -> Nothing
-    flags = ["--web", "--writes", "--mean", "--from", "--to"]
     flagged given flag value = case flag of
-      "--web" -> Right given {givenWeb = Just value}
-      "--writes" -> Right given {givenWrites = Just value}
-      "--mean" -> case (readMaybe value :: Maybe Integer) >>= toIntegralSized of
+      Web -> Right given {givenWeb = Just value}
+      Writes -> Right given {givenWrites = Just value}
+      Mean -> case (readMaybe value :: Maybe Integer) >>= toIntegralSized of
         Just n | n > 0 -> Right given {givenOptions = (givenOptions given) {optionMean = n}}
-        _ -> Left (Invalid ("--mean " <> value <> ": not a positive whole number of seconds"))
-      "--from" -> (\t -> given {givenOptions = (givenOptions given) {optionFrom = Just t}}) <$> clock flag value
-      _ -> (\t -> given {givenOptions = (givenOptions given) {optionTo = Just t}}) <$> clock flag value
+        _ -> Left (Invalid (flagText flag <> " " <> value <> ": not a positive whole number of seconds"))
+      From -> (\t -> given {givenOptions = (givenOptions given) {optionFrom = Just t}}) <$> clock flag value
+      To -> (\t -> given {givenOptions = (givenOptions given) {optionTo = Just t}}) <$> clock flag value
+
+-- | A flag that takes a value.
+data Flag
+  = -- | a webwatch
+    Web
+  | -- | a write log
+    Writes
+  | -- | the seconds the mean of 74 is over
+    Mean
+  | -- | the time of day the rows begin at
+    From
+  | -- | the time of day the rows end at
+    To
+  deriving (Show, Eq, Enum, Bounded)
+
+-- | A flag as an argument spells it.
+flagText :: Flag -> String
+flagText flag = case flag of
+  Web -> "--web"
+  Writes -> "--writes"
+  Mean -> "--mean"
+  From -> "--from"
+  To -> "--to"
+
+-- | The flag an argument spells, where it spells one.
+flagNamed :: String -> Maybe Flag
+flagNamed a = lookup a [(flagText f, f) | f <- [minBound .. maxBound]]
 
 -- | A time of day, @H:MM:SS@ or @HH:MM:SS@.
-clock :: String -> String -> Either Unparsed TimeOfDay
-clock flag value = maybe (Left (Invalid (flag <> " " <> value <> ": not a time of day HH:MM:SS"))) Right (parseTimeM False defaultTimeLocale "%-H:%M:%S" value)
+clock :: Flag -> String -> Either Unparsed TimeOfDay
+clock flag value = maybe (Left (Invalid (flagText flag <> " " <> value <> ": not a time of day HH:MM:SS"))) Right (parseTimeM False defaultTimeLocale "%-H:%M:%S" value)

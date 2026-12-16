@@ -228,6 +228,7 @@ library cli
   import:          lib
   exposed-modules:
     IDM.Navigator.Cli
+    IDM.Navigator.Cli.Drive
     IDM.Navigator.Cli.Dump
     IDM.Navigator.Cli.Output
     IDM.Navigator.Cli.Runtable

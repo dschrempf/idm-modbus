@@ -20,7 +20,6 @@ where
 
 import Control.Concurrent.MVar (modifyMVar, modifyMVar_, newMVar)
 import Data.List (find)
-import Data.List.NonEmpty (NonEmpty)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Client (Answer (..), Sample (..))
 import IDM.Navigator.Drive (DriveOn (..), defaultReopening)
@@ -60,7 +59,7 @@ data Steering = Steering
     -- that begins the phases follow its record. It runs under the lock a
     -- round steps under, so it should return soon, and it must not steer
     -- again or close the steering.
-    steerWith :: NonEmpty Phase -> (Steered -> IO ()) -> IO Steered,
+    steerWith :: Phases -> (Steered -> IO ()) -> IO Steered,
     -- | the schedule takes no more phases: its finals begin
     closeSteering :: IO ()
   }
@@ -125,7 +124,7 @@ scheduleDrive writable clock report s = do
               Nothing -> pure (Right [])
               Just (es, result) -> report (Stepped r o es) >> pure result
         | otherwise = settling previous >> pure (Right [])
-      steering :: NonEmpty Phase -> (Steered -> IO ()) -> IO Steered
+      steering :: Phases -> (Steered -> IO ()) -> IO Steered
       steering ps recorded = modifyMVar standing $ \st -> do
         let (st', r) = case st of
               Running p -> either (\e -> (Running p, EndsOnArrival e)) (\p' -> (Running p', Accepted)) (steer s ps p)

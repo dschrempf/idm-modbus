@@ -42,7 +42,7 @@ parseSchedule = document schedule
 
 -- | The phases a document of the key @phase@ alone states, as a schedule
 -- of this round would state them, or every message of why it states none.
-parseSteer :: Seconds -> Text -> Either [String] (NE.NonEmpty Phase)
+parseSteer :: Seconds -> Text -> Either [String] Phases
 parseSteer r = document (reqKeyOf (T.pack "phase") (phases r))
 
 -- | What a document states by these keys, failing on a warning too.
@@ -78,18 +78,20 @@ finals =
     <*> reqKeyOf (T.pack "target") to88
     <*> reqKeyOf (T.pack "limit") to4108
 
-phases :: Seconds -> Value' l -> Matcher l (NE.NonEmpty Phase)
+phases :: Seconds -> Value' l -> Matcher l Phases
 phases r v = do
   ps <- listOf (const (parseTableFromValue (phase r))) v
   case NE.nonEmpty ps of
     Nothing -> failAt (valueAnn v) "no phase"
     Just ne -> do
-      for_ (zip [0 :: Int ..] (NE.init ne)) $ \(i, p) ->
-        when (phaseEnd p == AtStop) $
-          failAt (valueAnn v) ("phase " <> show i <> ": until = \"stop\" ends the run, so no phase may follow it")
-      pure ne
+      before <- traverse earlier (zip [0 :: Int ..] (NE.init ne))
+      pure (Phases before (NE.last ne))
+  where
+    earlier (i, p) = flip traverse p $ \e -> case e of
+      Ends end -> pure end
+      AtStop -> failAt (valueAnn v) ("phase " <> show i <> ": until = \"stop\" ends the run, so no phase may follow it")
 
-phase :: Seconds -> ParseTable l Phase
+phase :: Seconds -> ParseTable l (Phase LastEnd)
 phase (Seconds r) = do
   constant <- opt "surplus" to74
   pv <- opt "pv" to74
@@ -105,12 +107,10 @@ phase (Seconds r) = do
     (Just x, Nothing)
       | isJust lo || isJust hi -> fail "min and max bound the export of pv, not a constant surplus"
       | otherwise -> pure (Constant x)
-    (Nothing, Just x)
-      | Just l <- lo, Just h <- hi, l > h -> fail "min is above max"
-      | otherwise -> pure (Export x (Bounds lo hi))
+    (Nothing, Just x) -> maybe (fail "min is above max") (pure . Export x) (bounds lo hi)
     (Nothing, Nothing) -> fail "a phase needs surplus or pv"
     (Just _, Just _) -> fail "a phase takes one of surplus and pv"
-  end <- case catMaybes [untilEnd, AfterStart <$> afterStart, For <$> for'] of
+  end <- case catMaybes [untilEnd, Ends . AfterStart <$> afterStart, Ends . For <$> for'] of
     [e] -> pure e
     [] -> fail "a phase needs one end: until, after-start or for"
     _ -> fail "a phase takes one end of until, after-start and for"
@@ -120,11 +120,11 @@ phase (Seconds r) = do
   where
     opt = optKeyOf . T.pack
 
-startOrStop :: Value' l -> Matcher l End
+startOrStop :: Value' l -> Matcher l LastEnd
 startOrStop v = do
   t <- fromValue v
   case T.unpack t of
-    "start" -> pure AtStart
+    "start" -> pure (Ends AtStart)
     "stop" -> pure AtStop
     s -> failAt (valueAnn v) ("until is \"start\" or \"stop\", not " <> show s)
 

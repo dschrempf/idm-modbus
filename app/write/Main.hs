@@ -10,7 +10,8 @@ module Main (main) where
 import qualified Data.ByteString as B
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Cli.Write (Consent (..), Plan (..), Unplanned (..), plan)
+import IDM.Navigator.Cli (Unparsed (..))
+import IDM.Navigator.Cli.Write (Plan (..), registerText, writeArguments)
 import IDM.Navigator.Client (defaultPoll, navigatorPort, navigatorUnit, withSession, writable)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (mismatchText, modbusVersionText)
@@ -27,10 +28,10 @@ main = do
   -- names and units are German, which a locale such as C cannot encode
   mapM_ (`hSetEncoding` utf8) [stdout, stderr]
   args <- getArgs
-  case args of
-    [host, addr, value] -> run host addr value NotConsented
-    [host, addr, value, "--eeprom"] -> run host addr value Consented
-    _ -> usage
+  case writeArguments args of
+    Left Usage -> usage
+    Left (Invalid e) -> die e
+    Right (host, p) -> run host p
 
 usage :: IO ()
 usage = do
@@ -47,30 +48,22 @@ usage = do
   hPutStrLn stderr "  table describes, data/navigator-10-software.tsv."
   hPutStrLn stderr ""
   hPutStrLn stderr "  Targets:"
-  mapM_ (\(SomeTarget t) -> hPutStrLn stderr ("    " <> describe (targetRegister t) <> costText (targetCost t))) targets
+  mapM_ (\(SomeTarget t) -> hPutStrLn stderr ("    " <> registerText (targetRegister t) <> costText (targetCost t))) targets
   exitFailure
   where
     costText :: SCost c -> String
     costText SFree = ""
     costText SEepromCycle = " (EEPROM)"
 
-run :: String -> String -> String -> Consent -> IO ()
-run host addrArg valueArg consent = case plan addrArg valueArg consent of
-  Left (NotATarget a) -> die (a <> ": not a target; see the usage for the list")
-  Left (NotAValue a reg) -> die (a <> ": not a value of " <> describe reg)
-  Left (NeedsConsent reg) ->
-    die $
-      describe reg
-        <> " is stored in EEPROM; a write that changes it costs one of"
-        <> " 300000 cycles. Repeat with --eeprom."
-  Right (Plan t v) -> do
-    let reg = targetRegister t
-    outcome <-
-      withSession defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit (\s -> either (die . refusal) (\w -> write w t v) (writable s))
-        >>= either (die . ("no session, nothing written: " <>) . show) pure
-    let (line, ok) = report reg (targetCost t) v outcome
-    putStrLn (describe reg <> ": " <> line)
-    if ok then pure () else exitFailure
+run :: Host -> Plan -> IO ()
+run host (Plan t v) = do
+  let reg = targetRegister t
+  outcome <-
+    withSession defaultPatience defaultPoll host navigatorPort navigatorUnit (\s -> either (die . refusal) (\w -> write w t v) (writable s))
+      >>= either (die . ("no session, nothing written: " <>) . show) pure
+  let (line, ok) = report reg (targetCost t) v outcome
+  putStrLn (registerText reg <> ": " <> line)
+  if ok then pure () else exitFailure
   where
     refusal m =
       "refused, nothing written: "
@@ -95,11 +88,6 @@ report reg cost v outcome = case outcome of
     heldText bytes = maybe (hex bytes) number (asWritten reg bytes) <> " (" <> hex bytes <> ")"
     sentText (Unsent _) = "; nothing was sent"
     sentText _ = "; the request went out and may have taken effect"
-
-describe :: Register -> String
-describe reg =
-  let Address a = registerAddress reg
-   in show a <> " " <> T.unpack (registerName reg)
 
 number :: Value -> String
 number v = case v of

@@ -91,7 +91,7 @@ import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipRe
 import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..), SCost (..), Value)
 import IDM.Navigator.Rounds (Outage (..), RoundEventOn (..))
-import IDM.Navigator.Schedule (Bounds (..), End (..), Phase (..), Seconds (..), Surplus (..))
+import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Seconds (..), Surplus (..), boundMax, boundMin, bounds)
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Signals (Interruption (..))
@@ -142,7 +142,7 @@ data Entry
     UnsteppedLine Outage
   | -- | the finals begin
     FinalLine
-  | PhaseLine Int Phase
+  | PhaseLine Int (Phase LastEnd)
   | StartLine
   | StopLine
   | ExportLine Computation
@@ -407,7 +407,7 @@ steerRefusal s = case s of
     cause e = case e of
       AtStart -> "the compressor has started, so until = \"start\""
       AfterStart (Seconds n) -> "after-start = " <> show n <> " has passed, so it"
-      _ -> "its end"
+      For _ -> "its end"
 
 -- | A signal, by its name.
 signalEntry :: String -> Entry
@@ -460,7 +460,7 @@ wentOut = "; the request went out and may have taken effect"
 
 -- | A phase's keys, as the file names them, and their values, each written
 -- as TOML and JSON both write it.
-phaseKeys :: Phase -> [(Key, Encoding)]
+phaseKeys :: Phase LastEnd -> [(Key, Encoding)]
 phaseKeys p =
   surplus
     <> [("every", E.int n) | Just (Seconds n) <- [phaseEvery p]]
@@ -470,30 +470,35 @@ phaseKeys p =
   where
     surplus = case phaseSurplus p of
       Constant x -> [("surplus", number x)]
-      Export pv (Bounds lo hi) ->
-        ("pv", number pv) : [("min", number x) | Just x <- [lo]] <> [("max", number x) | Just x <- [hi]]
+      Export pv b ->
+        ("pv", number pv) : [("min", number x) | Just x <- [boundMin b]] <> [("max", number x) | Just x <- [boundMax b]]
     end = case phaseEnd p of
-      AtStart -> ("until", E.text "start")
+      Ends AtStart -> ("until", E.text "start")
+      Ends (AfterStart (Seconds n)) -> ("after-start", E.int n)
+      Ends (For (Seconds n)) -> ("for", E.int n)
       AtStop -> ("until", E.text "stop")
-      AfterStart (Seconds n) -> ("after-start", E.int n)
-      For (Seconds n) -> ("for", E.int n)
 
 -- | Read what 'phaseKeys' writes.
-parsePhase :: A.Value -> Parser Phase
+parsePhase :: A.Value -> Parser (Phase LastEnd)
 parsePhase = A.withObject "phase" $ \o -> do
-  surplus <- (Constant <$> o .: "surplus") <|> (Export <$> o .: "pv" <*> (Bounds <$> o .:? "min" <*> o .:? "max"))
+  surplus <- (Constant <$> o .: "surplus") <|> (Export <$> o .: "pv" <*> boundsIn o)
   every <- fmap Seconds <$> o .:? "every"
   target <- o .:? "target"
   limit <- o .:? "limit"
   end <-
     ( o .: "until" >>= \u -> case (u :: String) of
-        "start" -> pure AtStart
+        "start" -> pure (Ends AtStart)
         "stop" -> pure AtStop
         _ -> fail (u <> ": not an end")
     )
-      <|> (AfterStart . Seconds <$> o .: "after-start")
-      <|> (For . Seconds <$> o .: "for")
+      <|> (Ends . AfterStart . Seconds <$> o .: "after-start")
+      <|> (Ends . For . Seconds <$> o .: "for")
   pure (Phase surplus every target limit end)
+  where
+    boundsIn o = do
+      lo <- o .:? "min"
+      hi <- o .:? "max"
+      maybe (fail "min is above max") pure (bounds lo hi)
 
 -- | A target's address, as a JSON number.
 address :: Target 'Free -> Encoding

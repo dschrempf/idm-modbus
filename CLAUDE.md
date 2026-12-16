@@ -312,8 +312,8 @@ Writing some registers wears out an EEPROM (a register's `Persistence`), so
 the cost is in the type of every target and every outcome rather than in an
 extra argument, and `idm-write` refuses an EEPROM target without `--eeprom`:
 the private sublibrary `cli` decides that, so that the test suite reaches it,
-and reads the arguments of `idm-dump`, `idm-web` and `idm-runtable`,
-which services and scripts call, so that a change to them fails a check; its
+and reads the arguments of every executable, which services and scripts
+call, so that a change to them fails a check; its
 `IDM.Navigator.Cli.Output` prints on a thread of its own, so that a
 stdout no one reads holds back no write.
 A confirmed write says the register stored the value, not that the controller
