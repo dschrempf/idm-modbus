@@ -49,9 +49,10 @@ import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
-import IDM.Navigator.Web (Query, queryJSON, redact, redacted, replyTo)
 import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
 import IDM.Navigator.Web.Envelope (Awaited (..))
+import IDM.Navigator.Web.Query (Query, queryJSON, replyTo)
+import IDM.Navigator.Web.Redact (redact, redacted)
 import IDM.Navigator.Web.Types (Ending (..), Failure (..))
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS

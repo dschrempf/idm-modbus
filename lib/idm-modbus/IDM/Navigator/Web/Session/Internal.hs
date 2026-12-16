@@ -18,8 +18,9 @@ where
 import Data.Aeson (Value)
 import Data.Text (Text)
 import IDM.Navigator.Software (WebVersion)
-import IDM.Navigator.Web (Setting, SettingId)
 import qualified IDM.Navigator.Web.Connection as C
+import IDM.Navigator.Web.Query (SettingId)
+import IDM.Navigator.Web.Setting (Setting)
 
 -- | A connection, and the software the controller ran when it was made.
 -- An update restarts the controller and ends the connection, so the version

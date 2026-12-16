@@ -127,8 +127,13 @@ library
     IDM.Navigator.Web.Level
     IDM.Navigator.Web.Link
     IDM.Navigator.Web.Lock
+    IDM.Navigator.Web.Operation
+    IDM.Navigator.Web.Query
+    IDM.Navigator.Web.Redact
     IDM.Navigator.Web.Rounds
     IDM.Navigator.Web.Session
+    IDM.Navigator.Web.Setting
+    IDM.Navigator.Web.Status
     IDM.Navigator.Write
 
   other-modules:

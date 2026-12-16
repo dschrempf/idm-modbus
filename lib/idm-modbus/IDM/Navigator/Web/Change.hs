@@ -31,8 +31,9 @@ import Data.Aeson.Types (Pair)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time (LocalTime, NominalDiffTime, defaultTimeLocale, formatTime)
-import IDM.Navigator.Web (NotificationCode (..), QuitType (..), SettingId (..), n2CodeEntryExpert, n2SetDateTime)
 import IDM.Navigator.Web.Envelope (Awaited (..), Controller (..), answerKeyOf, request)
+import IDM.Navigator.Web.Query (SettingId (..), n2CodeEntryExpert, n2SetDateTime)
+import IDM.Navigator.Web.Status (NotificationCode (..), QuitType (..))
 
 -- | The code of the installer level, which
 -- 'IDM.Navigator.Web.Level.installerCode' spells.

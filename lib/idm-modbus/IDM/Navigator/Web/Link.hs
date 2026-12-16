@@ -78,12 +78,13 @@ import Data.Aeson (Value)
 import Data.Time (ZonedTime, getZonedTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
-import IDM.Navigator.Web (Query (..), Status, status)
 import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
+import IDM.Navigator.Web.Query (Query (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
+import IDM.Navigator.Web.Status (Status, status)
 
 -- | What a web link did with its session: an opening fails as the session's
 -- 'open' says, and a session ends as the session says.

@@ -95,7 +95,7 @@ import IDM.Navigator.Register
 import IDM.Navigator.Rounds (AskedOn (..))
 import IDM.Navigator.Software (ModbusVersion (..), modbusVersionText)
 import qualified IDM.Navigator.Table as Table
-import IDM.Navigator.Web (redacted)
+import IDM.Navigator.Web.Redact (redacted)
 import Numeric (showHex)
 
 -- | A watch's line, and a drive file's line of a read.

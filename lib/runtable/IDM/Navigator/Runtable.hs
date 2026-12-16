@@ -85,7 +85,10 @@ import IDM.Navigator.Rounds (alarmCodes, outageFrom)
 import IDM.Navigator.Schedule.Log (Delivery (..), DriveLine (..), Entry (..), WriteOutcome (..), outageText)
 import IDM.Navigator.Schedule.Step (Computation (..))
 import IDM.Navigator.Target (Target (..), targetRegister)
-import IDM.Navigator.Web (InfoRow (..), InfoValue (..), Operation (..), Query (..), Response (..), Setting (..), SettingId (..), SettingValue (..), UserLevel (..), operation, operationModeNumber, reasonBit, replyTo, setting)
+import IDM.Navigator.Web.Operation (Operation (..), operation, operationModeNumber, reasonBit)
+import IDM.Navigator.Web.Query (Query (..), Response (..), SettingId (..), replyTo)
+import IDM.Navigator.Web.Setting (InfoRow (..), InfoValue (..), Setting (..), SettingValue (..), setting)
+import IDM.Navigator.Web.Status (UserLevel (..))
 import Text.Read (readMaybe)
 
 -- | What the table is asked for.

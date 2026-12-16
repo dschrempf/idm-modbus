@@ -23,7 +23,7 @@ import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period, RoundEventOn (..), need, rounds)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import qualified IDM.Navigator.Table as Table
-import IDM.Navigator.Web (redacted)
+import IDM.Navigator.Web.Redact (redacted)
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)

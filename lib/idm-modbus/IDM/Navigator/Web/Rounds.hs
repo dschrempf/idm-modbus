@@ -66,8 +66,8 @@ import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
 import qualified IDM.Navigator.Rounds.Core as Core
-import IDM.Navigator.Web (Query)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, ask)
+import IDM.Navigator.Web.Query (Query)
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView)
 
 -- | One query of a round: what was asked, when, on which session, and what

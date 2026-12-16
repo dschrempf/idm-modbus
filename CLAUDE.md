@@ -110,7 +110,9 @@ in parentheses:
   (`Table.Parse`), `Named`, `Software`, `Client` (`Client.Internal`),
   `Target` (generated; `Target.Splice`), `Write`, `Link`, `Rounds`
   (`Rounds.Core`), `Drive`, `Signals`.
-- The library, web, all under `IDM.Navigator.Web`: `Web` (`Envelope`),
+- The library, web, all under `IDM.Navigator.Web`: `Web`, which
+  re-exports `Query`, `Status`, `Operation`, `Setting` and `Redact`
+  (`Envelope`),
   (`Change`), (`Connection`), `Session` (`Session.Internal`), `Level`,
   `Clock` (`Hour`), `Link`, `Rounds`, `Installer`, `Lock`.
 - Private, evidence and tools rather than interface: `capture`

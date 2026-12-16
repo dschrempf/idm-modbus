@@ -331,7 +331,10 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
   websocket on port 61220, `webPort`, which `open` and `withSession` take
   as the Modbus session takes 502, and which tries each address the host
-  resolves to in turn, as a Modbus connection does. `Query` has a constructor for each read
+  resolves to in turn, as a Modbus connection does. `IDM.Navigator.Web`
+  re-exports `IDM.Navigator.Web.Query`, `.Status`, `.Operation`,
+  `.Setting` and `.Redact`, each of which may be imported on its own.
+  `Query` has a constructor for each read
   the library needs, the walk's pages among them, a heating circuit's by
   its `Circuit` (`circuitLetter`, `circuitOfLetter`) and a statistic's by
   its `StatisticType`, all `overview`, `detail` or `traverse`, and none for

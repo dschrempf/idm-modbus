@@ -66,9 +66,11 @@ import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (LineSoftware (..), lineSoftwareField, parseLineSoftware, parseStamp, stamp)
 import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Software (WebVersion (..), webVersion)
-import IDM.Navigator.Web (LoggedNotice (..), OtherLevel, Query, Setting (..), SettingId (..), UserLevel (..), noticeTimeText, parseNoticeTime, parseQuery, queryJSON, userLevel, userLevelNumber)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
+import IDM.Navigator.Web.Query (Query, SettingId (..), parseQuery, queryJSON)
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread (..))
+import IDM.Navigator.Web.Setting (Setting (..))
+import IDM.Navigator.Web.Status (LoggedNotice (..), OtherLevel, UserLevel (..), noticeTimeText, parseNoticeTime, userLevel, userLevelNumber)
 
 -- | A line of a watch: an entry of a @webapi@ capture, with the time to the
 -- millisecond, the software of the session, and what went wrong if nothing

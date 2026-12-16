@@ -75,13 +75,13 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Software (writability)
-import IDM.Navigator.Web (OtherLevel, Status (..), UserLevel (..))
 import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal, Unleavable, settleTime)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), dropSession, enterInstaller, leaveInstaller, renewInstaller)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Lock (HoldLock (..), InstallerLock, SharedExclusive (..), fileLock)
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
+import IDM.Navigator.Web.Status (OtherLevel, Status (..), UserLevel (..))
 import IDM.Navigator.Writability (Writability (..))
 
 -- | The requests a hold is made of, on sessions viewed as @v@ that end for

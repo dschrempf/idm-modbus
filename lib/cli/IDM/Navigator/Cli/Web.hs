@@ -24,8 +24,8 @@ import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags)
 import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Rounds (Period)
-import IDM.Navigator.Web (GraphId (..), Query (..), SettingId (..), Span (..))
 import IDM.Navigator.Web.Clock (Force (..))
+import IDM.Navigator.Web.Query (GraphId (..), Query (..), SettingId (..), Span (..))
 import Text.Read (readMaybe)
 
 -- | What a run does.
