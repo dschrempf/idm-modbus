@@ -63,7 +63,8 @@ import Data.List (find)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
-import IDM.Navigator.Capture (LineSoftware (..), lineSoftwareField, parseLineSoftware, parseStamp, stamp)
+import IDM.Navigator.Capture (LineSoftware (..))
+import IDM.Navigator.Capture.Fields (lineSoftwareField, parseLineSoftware, parseStamp, stamp)
 import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Software (WebVersion (..), webVersion)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))

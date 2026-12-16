@@ -21,7 +21,8 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (value, watchLine)
+import IDM.Navigator.Capture (watchLine)
+import IDM.Navigator.Capture.Fields (value)
 import IDM.Navigator.Cli (Unparsed (..), warn)
 import qualified IDM.Navigator.Cli.Drive as Cli
 import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)

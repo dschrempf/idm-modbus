@@ -173,6 +173,7 @@ library capture
   import:          lib
   exposed-modules:
     IDM.Navigator.Capture
+    IDM.Navigator.Capture.Fields
     IDM.Navigator.Capture.Tenacity
     IDM.Navigator.Capture.Walk
     IDM.Navigator.Capture.Web

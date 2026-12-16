@@ -1,0 +1,282 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+-- |
+-- Module      :  IDM.Navigator.Capture.Fields
+-- Description :  The fields the lines of every capture share, and how JSON is written in them
+-- Copyright   :  2026 Dominik Schrempf
+-- License     :  BSD-3-Clause
+--
+-- A line's stamp, its software, what a request came to, and its value,
+-- each written and read back here, so that the watch, the scan, the widths
+-- probe, the webwatch and the drive log state them once. A line is written
+-- with aeson, in the field order and spacing @tools\/@ reads.
+module IDM.Navigator.Capture.Fields
+  ( -- * Fields
+    Status (..),
+    Raw (..),
+    LineSoftware (..),
+    stamp,
+    parseStamp,
+    software,
+    versionStatus,
+    parseSoftware,
+    lineSoftwareField,
+    parseLineSoftware,
+    readFields,
+    statusFields,
+    statusOf,
+    failureStatus,
+    parseStatus,
+    namesMachine,
+    redactedJSON,
+    endingText,
+    openFailureText,
+
+    -- * JSON
+    object,
+    field,
+    number,
+    value,
+    parseValueOf,
+    hex,
+    parseHex,
+  )
+where
+
+import Control.Applicative ((<|>))
+import Data.Aeson (Key, Object, (.:), (.:?))
+import qualified Data.Aeson as A
+import Data.Aeson.Encoding (Encoding)
+import qualified Data.Aeson.Encoding as E
+import qualified Data.Aeson.Key as K
+import qualified Data.Aeson.KeyMap as KM
+import Data.Aeson.Types (Parser)
+import qualified Data.ByteString as B
+import Data.ByteString.Builder (Builder)
+import Data.Char (digitToInt, isHexDigit)
+import Data.List (intersperse)
+import qualified Data.Text as T
+import Data.Time (ZonedTime, defaultTimeLocale, formatTime, parseTimeM)
+import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), TransactionId (..), exceptionByte, exceptionCode)
+import IDM.Navigator.Client (OpenFailure (..), Unread (..))
+import IDM.Navigator.Register
+import IDM.Navigator.Software (ModbusVersion (..))
+import qualified IDM.Navigator.Table as Table
+import IDM.Navigator.Web.Redact (redacted)
+import Numeric (showHex)
+
+-- | What a request came to, as a line records it by its @status@ and its
+-- @exception@.
+data Status a
+  = -- | @ok@
+    StatusOk a
+  | -- | @exception@: the machine refused it, with the code given. An
+    -- unfitted option answers 2, @IllegalDataAddress@, and the capture is
+    -- where that is shown.
+    StatusException ExceptionCode
+  | -- | @error@: the request itself went wrong, which says nothing about the
+    -- address
+    StatusError
+  deriving (Show, Eq)
+
+-- | The bytes a read returned, as a line holds them.
+data Raw
+  = -- | in wire order
+    Raw B.ByteString
+  | -- | the bytes and the value, where they name the machine
+    RawRedacted
+  deriving (Show, Eq)
+
+-- | The software a line records of the session its request went out on.
+data LineSoftware v
+  = -- | a line written before 2026-11-05 has no field for it
+    SoftwareUnrecorded
+  | -- | the request went out on no session, @null@
+    NoSessionSoftware
+  | SessionSoftware v
+  deriving (Show, Eq)
+
+-- | The local time a read was sent, or asked where it was not, to the
+-- millisecond, with its offset.
+stamp :: ZonedTime -> Encoding
+stamp = E.string . formatTime defaultTimeLocale (stampFormat "%3Q")
+
+-- | The format of a stamp, with the fraction of a second given.
+stampFormat :: String -> String
+stampFormat fraction = "%Y-%m-%dT%H:%M:%S" <> fraction <> "%Ez"
+
+-- | The local time of a stamp, as 'stamp' writes it.
+parseStamp :: String -> Parser ZonedTime
+parseStamp t = maybe (fail ("not a stamp: " <> t)) pure (parseTimeM False defaultTimeLocale (stampFormat "%Q") t)
+
+-- | The version a session read, as a capture records it: like a read, with
+-- the three numbers where it answered, the status @exception@ where the
+-- controller refused it and @error@ where it answered otherwise.
+software :: Status ModbusVersion -> Encoding
+software version = object (statusOf version <> parts)
+  where
+    parts = case version of
+      StatusOk v -> [("major", E.int (modbusMajor v)), ("minor", E.int (modbusMinor v)), ("patch", E.int (modbusPatch v))]
+      _ -> []
+
+-- | A session's version as 'software' records it.
+versionStatus :: Either Unread ModbusVersion -> Status ModbusVersion
+versionStatus version = case version of
+  Right v -> StatusOk v
+  Left (UnreadRefused e) -> StatusException e
+  Left _ -> StatusError
+
+-- | Read what 'software' writes.
+parseSoftware :: A.Value -> Parser (Status ModbusVersion)
+parseSoftware = A.withObject "software" $ \o ->
+  parseStatus o (const (ModbusVersion <$> o .: "major" <*> o .: "minor" <*> o .: "patch"))
+
+-- | The field @software@ of a line, by the writer of the software given.
+lineSoftwareField :: (v -> Encoding) -> LineSoftware v -> [(Key, Encoding)]
+lineSoftwareField write sw = case sw of
+  SoftwareUnrecorded -> []
+  NoSessionSoftware -> [("software", E.null_)]
+  SessionSoftware v -> [("software", write v)]
+
+-- | Read the field @software@ of a line, by the parser of the software given.
+parseLineSoftware :: (A.Value -> Parser v) -> Object -> Parser (LineSoftware v)
+parseLineSoftware parse o = case KM.lookup "software" o of
+  Nothing -> pure SoftwareUnrecorded
+  Just A.Null -> pure NoSessionSoftware
+  Just v -> SessionSoftware <$> parse v
+
+-- | A register and what its read returned. A 'WidthDiffers' is an @error@,
+-- its bytes not written, as a failed read's.
+readFields :: Register -> Status Raw -> [(Key, Encoding)]
+readFields reg result =
+  [("address", E.word16 addr)]
+    <> statusOf result
+    <> [ ("raw", shown (E.string . hex)),
+         ("value", shown (maybe E.null_ value . asWritten reg))
+       ]
+  where
+    Address addr = registerAddress reg
+    shown write = case result of
+      StatusOk (Raw bytes) -> write bytes
+      StatusOk RawRedacted -> redactedJSON
+      _ -> E.null_
+
+-- | What a read returned, as 'statusOf' records it.
+statusFields :: Either (Failure d) a -> [(Key, Encoding)]
+statusFields = statusOf . either failureStatus StatusOk
+
+-- | A failure as a line records it: the machine refused it, the status
+-- @exception@, or the read itself went wrong, the status @error@.
+failureStatus :: Failure d -> Status a
+failureStatus f = case f of
+  DeviceException e -> StatusException e
+  _ -> StatusError
+
+-- | The fields @status@ and @exception@.
+statusOf :: Status a -> [(Key, Encoding)]
+statusOf result =
+  [ ("status", E.text name),
+    ("exception", maybe E.null_ (E.word8 . exceptionByte) refusal)
+  ]
+  where
+    (name, refusal) = case result of
+      StatusOk _ -> ("ok", Nothing)
+      StatusException e -> ("exception", Just e)
+      StatusError -> ("error", Nothing)
+
+-- | Read what 'statusOf' writes, and what was answered by the parser given,
+-- where the status is @ok@.
+parseStatus :: Object -> (Object -> Parser a) -> Parser (Status a)
+parseStatus o answered = do
+  name <- o .: "status"
+  code <- o .:? "exception"
+  case (name :: String, code) of
+    ("ok", Nothing) -> StatusOk <$> answered o
+    ("exception", Just n) -> pure (StatusException (exceptionCode n))
+    ("error", Nothing) -> pure StatusError
+    _ -> fail ("a status " <> name <> " and an exception " <> show code <> " that do not go together")
+
+-- | Whether a read of the register takes in the myiDM identifier.
+namesMachine :: Register -> Bool
+namesMachine reg = Table.readsMyIdm (registerAddress reg) (registerWidth (registerDatatype reg))
+
+-- | Why a connection ended, as a capture or a person reads it.
+endingText :: Ending -> String
+endingText e = case e of
+  NoAnswer -> "no answer in time"
+  UnexpectedTransaction (TransactionId t) -> "an answer to another request, transaction " <> show t
+  -- its bytes could hold the myiDM identifier, as an answer to a read of it
+  Malformed frame -> "a malformed frame of " <> show (B.length frame) <> " bytes"
+  ConnectionClosed -> "connection closed"
+  Lost why -> why
+  Abandoned -> "the request was interrupted"
+  Closed -> "closed at this end"
+
+-- | Why no session was opened, as a capture or a person reads it.
+openFailureText :: OpenFailure -> String
+openFailureText f = case f of
+  CouldNotConnect e -> show e
+  VersionReadEnded e -> "the connection ended while the software was read: " <> endingText e
+
+-- | The marker that stands for what was read, where it names the machine.
+redactedJSON :: Encoding
+redactedJSON = E.text redacted
+
+-- | An object with its fields in the order given, separated as Python's
+-- @json.dumps@ separates them, @{"a": 1, "b": 2}@, as @tools\/@ writes its
+-- fixtures.
+object :: [(Key, Encoding)] -> Encoding
+object fs = E.unsafeToEncoding ("{" <> mconcat (intersperse ", " (map field fs)) <> "}")
+
+field :: (Key, Encoding) -> Builder
+field (k, v) = E.fromEncoding (E.text (K.toText k)) <> ": " <> E.fromEncoding v
+
+hex :: B.ByteString -> String
+hex = concatMap byte . B.unpack
+  where
+    byte b = let h = showHex b "" in replicate (2 - length h) '0' <> h
+
+-- | Read what 'hex' writes.
+parseHex :: String -> Parser B.ByteString
+parseHex = fmap B.pack . pairs
+  where
+    pairs (x : y : rest)
+      | isHexDigit x && isHexDigit y = (fromIntegral (digitToInt x * 16 + digitToInt y) :) <$> pairs rest
+    pairs [] = pure []
+    pairs _ = fail "not hex"
+
+-- | A value as JSON writes it.
+--
+-- 'Code', 'Flag', 'Undocumented' and v'DriveSignal' are what 'decode'
+-- makes of a word; 'asWritten' applies no convention, so a capture only
+-- ever sees the first two.
+value :: Value -> Encoding
+value v = case v of
+  Real x -> number x
+  Count n -> E.int n
+  Code n -> E.int n
+  Flag b -> E.bool b
+  Undocumented n -> E.int n
+  DriveSignal NotDriven -> E.int (-1)
+  DriveSignal (Driven n) -> E.int n
+
+-- | Read what 'value' writes, as the register's datatype reads it, 'parseValue':
+-- a @null@ of a @FLOAT@, which stands for a NaN or an infinity, as a NaN,
+-- and a number of a @BOOL@ as 'Undocumented'.
+parseValueOf :: Register -> A.Value -> Parser Value
+parseValueOf reg v = case v of
+  A.Null | registerDatatype reg == Float32 -> pure (Real (0 / 0))
+  A.Bool b -> spelled (if b then "1" else "0")
+  _ | registerDatatype reg == Boolean -> Undocumented <$> A.parseJSON v
+  _ -> (show <$> (A.parseJSON v :: Parser Integer)) <|> (show <$> (A.parseJSON v :: Parser Double)) >>= spelled
+  where
+    spelled t = maybe (fail (t <> ": not a value of " <> show (registerDatatype reg))) pure (parseValue reg (T.pack t))
+
+-- | A number as JSON writes it; JSON has none for NaN or an infinity, so
+-- either is @null@, as a value not read is. aeson writes an infinity as a
+-- string.
+number :: Double -> Encoding
+number x
+  | isNaN x || isInfinite x = E.null_
+  | otherwise = E.double x

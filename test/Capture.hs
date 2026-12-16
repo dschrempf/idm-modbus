@@ -25,7 +25,8 @@ import qualified Data.Text as T
 import Data.Time (NominalDiffTime)
 import FakeController (FakeSession (..))
 import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), ReadRequest (..), UnitId (..), registerPair, singleRegister)
-import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..), WidthRead (..), modbusTexts, parseValueOf, sampleTry, scanCapture, value, watchLine, watchRead, widthsCapture)
+import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..), WidthRead (..), modbusTexts, sampleTry, scanCapture, watchLine, watchRead, widthsCapture)
+import IDM.Navigator.Capture.Fields (parseValueOf, value)
 import IDM.Navigator.Capture.Tenacity
 import qualified IDM.Navigator.Capture.Walk as Walk
 import qualified IDM.Navigator.Capture.Web as CaptureWeb

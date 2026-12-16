@@ -116,7 +116,7 @@ in parentheses:
   (`Change`), (`Connection`), `Session` (`Session.Internal`), `Level`,
   `Clock` (`Hour`), `Link`, `Rounds`, `Installer`, `Lock`.
 - Private, evidence and tools rather than interface: `capture`
-  (`IDM.Navigator.Capture`, `.Tenacity`, `.Walk`, `.Web`), `schedule`
+  (`IDM.Navigator.Capture`, `.Fields`, `.Tenacity`, `.Walk`, `.Web`), `schedule`
   (`IDM.Navigator.Schedule`, `.Parse`, `.Step`, `.Drive`, `.Control`,
   `.Log`), `runtable`, `cli`.
 - `app/`: an executable each, `idm-dump`, `idm-drive`, `idm-runtable`,

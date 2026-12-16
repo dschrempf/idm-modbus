@@ -13,7 +13,8 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture (endingText, modbusTexts, namesMachine, openFailureText, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
+import IDM.Navigator.Capture (modbusTexts, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
+import IDM.Navigator.Capture.Fields (endingText, namesMachine, openFailureText)
 import IDM.Navigator.Capture.Tenacity (Captured (..), capture, waitClockIO)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)

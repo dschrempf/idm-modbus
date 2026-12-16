@@ -79,7 +79,7 @@ import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
-import IDM.Navigator.Capture (stamp)
+import IDM.Navigator.Capture.Fields (stamp)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..), Try (..), Unsent (..), causeText, skipped)
 import IDM.Navigator.Capture.Web (failureText, software, unreadText, webSoftware)
 import IDM.Navigator.Software (webVersionText)
