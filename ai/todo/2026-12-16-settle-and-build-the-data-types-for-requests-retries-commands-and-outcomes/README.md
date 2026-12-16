@@ -11,14 +11,18 @@ the type it would take and a recommendation. Nothing is built yet.
 
 ## Where it stands
 
-Next: Dominik settles each finding, to build, to change, or to drop. The
-recommended order to build in is R1 with R2, then O1, R5 and C1; T3 goes
-against a convention `CLAUDE.md` states, and is his call alone.
+Settled on 2026-12-16. To build, each its own commit: R1 with R2, R3's
+web half, R4, R5, T1, T2, C1, C2's `End` split and checked `Bounds`, C3's
+`Flag`, O1, and the aside, `Compressor` in English. Dropped: R3's Modbus
+half, whose records of functions stay, and C3's `Watch` change, marginal.
+Moved to ideas: T3, as `monotonic-instant-as-a-type-of-its-own`; O2, into
+`web-query-failure-could-exclude-notauthorized`; C2's kW values, into
+`target-values-typed-per-register`.
 
-Two findings extend ideas rather than stand alone: O2 belongs with
-`web-query-failure-could-exclude-notauthorized`, and C2's kW values with
-`target-values-typed-per-register`. Where a finding is built, its idea
-says so or closes.
+Next: build them, in two waves of worktrees, each wave's branches merged
+before the next starts: the web requests (R2, R1, R3), the Modbus
+requests (R4, R5) and the commands (C1, C3, C2, the aside) first, then
+T1, T2 and O1, which cut across them.
 
 - [findings.md](findings.md) — the thirteen places, by requests (R),
   retries (T), commands (C) and outcomes (O): where each is, the type it

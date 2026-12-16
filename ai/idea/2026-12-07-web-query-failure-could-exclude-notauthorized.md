@@ -10,3 +10,13 @@ has the same kind of impossible case: `unreadOf` in
 session meets, and passes it through. No `error`, so nothing crashes; the
 web `Failure` could be indexed or split the same way, so that a query's
 failure has no `NotAuthorized`.
+
+The review of data types of 2026-12-16 (O2, in
+`settle-and-build-the-data-types-for-requests-retries-commands-and-outcomes`)
+found the same kind of case in the link's core: `Link.Core.SkipReason` has
+`NotWritableOn` for every request, but only a write meets it, so
+`Walk.linkAsking` matches it as `Fatal "the link refused a read"` and
+`Rounds` as any `Left`. The core marks a write by a request that is
+`Nothing` on the session (`s -> Maybe (m a)`). `SkipReason` indexed by the
+request's kind, a read's holding `NoSession` only, and a request that
+names its gate rather than a `Maybe`, would rule it out.
