@@ -58,15 +58,19 @@ data Observation = Observation
 newtype Instant = Instant NominalDiffTime
   deriving (Show, Eq, Ord)
 
--- | 1100, @Status Verdichter 1@, by the labels of its codes.
-data Compressor = Ein | Aus
+-- | 1100, @Status Verdichter 1@, by the codes it reads.
+data Compressor
+  = -- | code 1, "Ein"
+    CompressorOn
+  | -- | code 0, "Aus"
+    CompressorOff
   deriving (Show, Eq)
 
--- | 1100's reading: code 1 is Ein, code 0 Aus, anything else no value.
+-- | 1100's reading: anything but code 1 or 0 is no value.
 compressorOf :: Reading Value -> Maybe Compressor
 compressorOf r = case r of
-  Measured (Code 1) -> Just Ein
-  Measured (Code 0) -> Just Aus
+  Measured (Code 1) -> Just CompressorOn
+  Measured (Code 0) -> Just CompressorOff
   _ -> Nothing
 
 -- | 4122's reading, in kW, where it gave one.
@@ -77,7 +81,7 @@ drawOf r = case r of
 
 -- | Where a schedule stands between rounds.
 data Progress = Progress
-  { -- | the run's start: the round in which 1100 first read Ein
+  { -- | the run's start: the round in which 1100 first read 'CompressorOn'
     progressStart :: Maybe Instant,
     -- | Nothing before the first round
     progressPhase :: Maybe Current,
@@ -155,9 +159,9 @@ steer s ps p = case phaseEnd (phasesLast ps) of
 data Event
   = -- | the phase of this index began
     BeganPhase Int (Phase LastEnd)
-  | -- | the run's start: 1100 read Ein, for the first time
+  | -- | the run's start: 1100 read 'CompressorOn', for the first time
     CompressorStarted
-  | -- | the run's stop: 1100 read Aus, after the start
+  | -- | the run's stop: 1100 read 'CompressorOff', after the start
     CompressorStopped
   | -- | an export, and the value that goes to 74
     Exported Computation
@@ -185,8 +189,9 @@ data Done = ScheduleDone | Stopped
 -- | One round, in this order:
 --
 -- 1. 1100 updates the run's start and stop. The start is the first round in
---    which 1100 reads Ein, whether or not it read Aus before; the stop is
---    the first round after the start in which it reads Aus. A round without
+--    which 1100 reads 'CompressorOn', whether or not it read 'CompressorOff'
+--    before; the stop is the first round after the start in which it reads
+--    'CompressorOff'. A round without
 --    1100 changes neither.
 -- 2. The stop ends the schedule.
 -- 3. The phases 'steer' gave, where it gave any, begin in place of the
@@ -209,8 +214,8 @@ data Done = ScheduleDone | Stopped
 -- After a 'Left' the schedule is over, and the step is not called again.
 step :: Schedule -> Progress -> Observation -> (Progress, [Event], Either Done [Command])
 step s p o = case (progressStart p, observedCompressor o) of
-  (Just _, Just Aus) -> (p, [CompressorStopped], Left Stopped)
-  (Nothing, Just Ein) -> prepend CompressorStarted (phases (Just now))
+  (Just _, Just CompressorOff) -> (p, [CompressorStopped], Left Stopped)
+  (Nothing, Just CompressorOn) -> prepend CompressorStarted (phases (Just now))
   (start, _) -> phases start
   where
     now = observedAt o

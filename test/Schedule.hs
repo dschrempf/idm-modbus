@@ -57,11 +57,11 @@ stepChecks =
                 ["surplus = 3.0", "for = 20"],
                 ["surplus = 4.0", "until = \"stop\""]
               ]
-              [running t c | (t, c) <- [(0, Aus), (10, Ein), (20, Ein), (30, Ein), (40, Ein), (50, Ein), (60, Ein), (70, Aus)]]
+              [running t c | (t, c) <- [(0, CompressorOff), (10, CompressorOn), (20, CompressorOn), (30, CompressorOn), (40, CompressorOn), (50, CompressorOn), (60, CompressorOn), (70, CompressorOff)]]
           several =
             stepping
               [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"start\""], ["surplus = 3.0", "for = 20"]]
-              [running t Ein | t <- [0, 10, 20]]
+              [running t CompressorOn | t <- [0, 10, 20]]
        in do
             expect (map (began . fst) ends) [[0], [1], [], [], [2], [], [3], []]
             expect (map snd (drop 7 ends)) [Left Stopped]
@@ -72,17 +72,17 @@ stepChecks =
       let rs =
             stepping
               [["surplus = 1.0", "for = 30"], ["surplus = 2.0", "until = \"stop\""]]
-              [running t Ein | t <- [0.3, 10.2, 19.9, 30.1, 39.8]]
+              [running t CompressorOn | t <- [0.3, 10.2, 19.9, 30.1, 39.8]]
        in do
             expect (map snd rs) (map (Right . pure . surplusOf) [1, 1, 1, 2, 2])
             expect (map (began . fst) rs) [[0], [], [], [1], []]
     ),
-    ( "the start in a first round that reads Ein; a round without 1100 changes nothing",
-      let first' = stepping [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]] [running 0 Ein]
+    ( "the start in a first round that reads the compressor on; a round without 1100 changes nothing",
+      let first' = stepping [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]] [running 0 CompressorOn]
           without =
             stepping
               [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]]
-              [Observation (Instant t) c Nothing | (t, c) <- [(0, Nothing), (10, Just Ein), (20, Nothing), (30, Just Aus)]]
+              [Observation (Instant t) c Nothing | (t, c) <- [(0, Nothing), (10, Just CompressorOn), (20, Nothing), (30, Just CompressorOff)]]
        in do
             expect (map fst first') [[CompressorStarted, BeganPhase 0 constantUntilStart, BeganPhase 1 constantUntilStop]]
             expect (map (filter (`elem` [CompressorStarted, CompressorStopped]) . fst) without) [[], [CompressorStarted], [], [CompressorStopped]]
@@ -175,9 +175,9 @@ stepChecks =
             expect (map snd rs) [Right [], Right [], Right [surplusOf 1], Right [], Right [surplusOf 1]]
             expect (map (elem (NoDraw PvSurplus) . fst) rs) [True, True, False, False, False]
     ),
-    ( "an Aus after an Ein ends the drive, and one before an Ein does not",
+    ( "the compressor off after it was on ends the drive, and off before it was does not",
       expect
-        (map snd (stepping [["surplus = 1.0", "until = \"stop\""]] [running t c | (t, c) <- [(0, Aus), (10, Aus), (20, Ein), (30, Aus)]]))
+        (map snd (stepping [["surplus = 1.0", "until = \"stop\""]] [running t c | (t, c) <- [(0, CompressorOff), (10, CompressorOff), (20, CompressorOn), (30, CompressorOff)]]))
         [Right [surplusOf 1], Right [surplusOf 1], Right [surplusOf 1], Left Stopped]
     ),
     ( "the parser refuses an unknown key, two ends, a bound beside surplus, min above max, every below round, and a phase after until = \"stop\"",
@@ -210,11 +210,11 @@ stepChecks =
           rs =
             steering
               ps
-              [ (running 0 Aus, Nothing),
-                (running 10 Aus, Just [["surplus = 3.0", "target = 0.2", "for = 20"], ["surplus = 4.0", "until = \"stop\""]]),
-                (running 20 Ein, Nothing),
-                (running 30 Ein, Nothing),
-                (running 40 Aus, Nothing)
+              [ (running 0 CompressorOff, Nothing),
+                (running 10 CompressorOff, Just [["surplus = 3.0", "target = 0.2", "for = 20"], ["surplus = 4.0", "until = \"stop\""]]),
+                (running 20 CompressorOn, Nothing),
+                (running 30 CompressorOn, Nothing),
+                (running 40 CompressorOff, Nothing)
               ]
        in do
             expect (map (began . fst) rs) [[0], [1], [], [2], []]
@@ -222,7 +222,7 @@ stepChecks =
     ),
     ( "phases steered in before the first round replace the schedule's; the last of two steers stands",
       let ps = [["surplus = 1.0", "until = \"stop\""]]
-          rs = steeringTwice ps [["surplus = 2.0", "until = \"stop\""]] [["surplus = 3.0", "until = \"stop\""]] [running 0 Aus, running 10 Aus]
+          rs = steeringTwice ps [["surplus = 2.0", "until = \"stop\""]] [["surplus = 3.0", "until = \"stop\""]] [running 0 CompressorOff, running 10 CompressorOff]
        in do
             expect (map (began . fst) rs) [[0], []]
             expect (map snd rs) [Right [surplusOf 3], Right [surplusOf 3]]
@@ -231,9 +231,9 @@ stepChecks =
       let rs =
             steering
               [["surplus = 1.0", "until = \"stop\""]]
-              [ (running 0 Ein, Nothing),
-                (running 10 Ein, Just [["surplus = 2.0", "until = \"start\""], ["surplus = 3.0", "for = 10"]]),
-                (running 20 Ein, Nothing)
+              [ (running 0 CompressorOn, Nothing),
+                (running 10 CompressorOn, Just [["surplus = 2.0", "until = \"start\""], ["surplus = 3.0", "for = 10"]]),
+                (running 20 CompressorOn, Nothing)
               ]
        in do
             expect (map (began . fst) rs) [[0], [1, 2], []]
@@ -241,8 +241,8 @@ stepChecks =
     ),
     ( "phases steered in that would all end in the round that begins them are refused, with the end of the last; ones whose last runs on are taken",
       let ps = [["surplus = 1.0", "until = \"stop\""]]
-          started = progressAfter ps [running 0 Aus, running 10 Ein, running 20 Ein, running 30 Ein]
-          unstarted = progressAfter ps [running 0 Aus]
+          started = progressAfter ps [running 0 CompressorOff, running 10 CompressorOn, running 20 CompressorOn, running 30 CompressorOn]
+          unstarted = progressAfter ps [running 0 CompressorOff]
           steeredOn p x = either Left (const (Right ())) (steer (schedule ps) (phasesOf x) p)
           start = ["surplus = 2.0", "until = \"start\""]
           afterStart n = ["surplus = 2.0", "after-start = " <> show (n :: Int)]
@@ -444,7 +444,7 @@ running t c = Observation (Instant t) (Just c) Nothing
 
 -- | A round in which the compressor ran and drew this.
 drawing :: NominalDiffTime -> Maybe Double -> Observation
-drawing t = Observation (Instant t) (Just Ein)
+drawing t = Observation (Instant t) (Just CompressorOn)
 
 began :: [Event] -> [Int]
 began es = [i | BeganPhase i _ <- es]
