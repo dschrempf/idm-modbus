@@ -102,7 +102,8 @@ Nothing has been released yet; this is the package as it stands.
   minimum or, for a read-only register, a negative default. A `UCHAR` reads
   a negative word inside its range as a value, so 1005 reads `Code (-1)`,
   "Aus". `encode` is the inverse of `asWritten` and refuses, as a
-  `Refusal`, a value the register cannot hold. It writes `-0.0` as `0.0`,
+  `Refusal`, a value the register cannot hold, a `FLOAT` outside its range
+  as single precision holds the value and the bounds. It writes `-0.0` as `0.0`,
   so that a clamp's `-0.0` matches a 0 an EEPROM register holds. `toWire` encodes to bytes in
   wire order without the checks of access and range, for a fixture of what
   a read-only register answers. `parseValue` reads a value

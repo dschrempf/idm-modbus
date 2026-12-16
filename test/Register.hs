@@ -232,6 +232,16 @@ tableChecks =
     ( "a FLOAT is written low word first",
       expect (encode (register 74) (Real 3.0)) (Right (Two 0 0x4040))
     ),
+    ( "a FLOAT's bounds are those the register holds, in single precision, at both ends",
+      -- single precision rounds 0.7 down and 1.1 up; the values refused as
+      -- the register would hold them
+      let r = (register 74) {registerRange = Just (Range 0.7 1.1)}
+       in do
+            expect (encode r (Real 0.7)) (Right (Two 0x3333 0x3f33))
+            expect (encode r (Real 1.1)) (Right (Two 0xcccd 0x3f8c))
+            expect (encode r (Real 0.6999999)) (Left (OutOfRange (Range 0.7 1.1) 0.6999999284744263))
+            expect (encode r (Real 1.1000001)) (Left (OutOfRange (Range 0.7 1.1) 1.1000001430511475))
+    ),
     ( "-0.0 is written as 0.0",
       expect (encode (register 74) (Real (-0.0))) (Right (Two 0 0))
     ),

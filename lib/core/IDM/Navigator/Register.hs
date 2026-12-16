@@ -402,7 +402,8 @@ navigator reg v = case (registerDatatype reg, v) of
 data Refusal
   = -- | a value of another kind than the datatype holds
     Mismatch Datatype Value
-  | -- | outside the documented range, as the register would hold it
+  | -- | outside the documented range, the value and a @FLOAT@'s bounds as
+    -- the register would hold them
     OutOfRange Range Double
   | -- | a whole number the datatype cannot hold
     Unrepresentable Datatype Integer
@@ -446,11 +447,16 @@ encode reg v = case registerAccess reg of
     rs <$ mapM_ inRange magnitude
   where
     inRange x = case registerRange reg of
-      Just r | x < rangeMinimum r || x > rangeMaximum r -> Left (OutOfRange r x)
+      Just r | x < held (rangeMinimum r) || x > held (rangeMaximum r) -> Left (OutOfRange r x)
       _ -> Right ()
+    -- a @FLOAT@ and its bounds as the register holds them, in single
+    -- precision, so that a bound such as 0.7, which it rounds to below
+    -- 0.7, is a value it takes
+    held x = case registerDatatype reg of
+      Float32 -> float2Double (double2Float x)
+      _ -> x
     magnitude = case v of
-      -- as the register holds it, in single precision
-      Real x -> Just (float2Double (double2Float x))
+      Real x -> Just (held x)
       Count n -> Just (fromIntegral n)
       Code n -> Just (fromIntegral n)
       DriveSignal NotDriven -> Just (-1)
