@@ -19,15 +19,16 @@ what fits neither.
   `test/Capture.hs` → `Capture/{Lines,Fixtures,Walk,Tenacity,Log}.hs`;
   `test/WebProtocol.hs` → `WebProtocol/Session.hs` apart.
 
-## Left
+## Closed (2026-12-16)
 
-- CLAUDE.md is above the 12 KB aimed at: the Commands section (6 KB) is the
-  rest; cutting it is a choice for the user (which commands a session needs).
-- Large still, one concern each, left on purpose (plan.md, section 4):
-  `test/Web/Hold.hs` 597, `Web/Installer.hs` 601, `Register.hs` 544,
-  `Schedule/Log.hs` 510, `test/Drive.hs` 510, `test/Schedule.hs` 462.
-  `protocolChecks` in `test/WebProtocol.hs` is one 330-line list.
-- Propose to the user, then close this todo: no further split, or which.
+- CLAUDE.md 15.3 KB → 11.2 KB: its Commands keep the build, test,
+  formatting and transcription commands, and point to `Readme.md`'s Usage
+  and `captures/README.md` for the executables and the captures; the
+  wire's surprises point to `doc/modbus.md`, which held them all.
+- No further split, decided with the user: `test/Web/Hold.hs` 599,
+  `Web/Installer.hs` 601, `Register.hs` 544, `Schedule/Log.hs` 511,
+  `test/Drive.hs` 510, `test/Schedule.hs` 462 each hold one concern
+  without a clean seam (plan.md, section 4).
 
 ## Files
 
