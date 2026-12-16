@@ -402,7 +402,10 @@ controller's software, so it says which software a measurement was made on.
 - Every duration is a `NominalDiffTime`, and so is an instant on the
   monotonic clock, since an unspecified origin. `IDM.Navigator.Duration`,
   in `core`, is the one place that converts to the microseconds
-  `threadDelay` and `timeout` take, and reads that clock.
+  `threadDelay` and `timeout` take, and reads that clock. A duration a
+  person, a file or the web backend states in whole seconds is held as
+  its `PositiveSeconds` or `NonNegativeSeconds`, built checked, and made a
+  `NominalDiffTime` by `toDuration` where it is used.
 - German register names and the manufacturer's identifiers (`FLOAT`, `FW030`,
   `B32`) are quoted verbatim; prose is US English. So are identifiers, flags
   and what the executables print, even where the controller's term is

@@ -7,6 +7,8 @@ module Support
   ( register,
     decodeRaw,
     boundsOf,
+    seconds,
+    spanOf,
     json,
     zoned,
     rendered,
@@ -33,10 +35,12 @@ import IDM.Modbus.TCP.Internal (Address (..), Ending (..))
 import IDM.Navigator.Capture.Tenacity (WaitClock (..))
 import IDM.Navigator.Client (OpenFailure (..))
 import IDM.Navigator.Drive (Command (..))
+import IDM.Navigator.Duration (PositiveSeconds, nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule (Bounds, bounds)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
+import IDM.Navigator.Web (Span (..))
 import System.IO.Error (doesNotExistErrorType, ioeSetErrorString, mkIOError)
 
 -- | The register of the table at the address given.
@@ -54,6 +58,19 @@ boundsOf :: Maybe Double -> Maybe Double -> Bounds
 boundsOf lo hi = case bounds lo hi of
   Just b -> b
   Nothing -> error ("min above max: " <> show (lo, hi))
+
+-- | The seconds given, positive.
+seconds :: Integer -> PositiveSeconds
+seconds n = case positiveSeconds n of
+  Just s -> s
+  Nothing -> error ("not positive: " <> show n)
+
+-- | The span from the seconds given, at the step given, to the seconds
+-- given or now.
+spanOf :: Integer -> Integer -> Maybe Integer -> Span
+spanOf from step to = case Span <$> positiveSeconds from <*> nonNegativeSeconds step <*> traverse nonNegativeSeconds to of
+  Just s -> s
+  Nothing -> error ("not a span: " <> show (from, step, to))
 
 -- | The JSON the text spells.
 json :: String -> A.Value

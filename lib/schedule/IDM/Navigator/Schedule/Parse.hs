@@ -30,6 +30,7 @@ import qualified Data.List.NonEmpty as NE
 import Data.Maybe (catMaybes, fromMaybe, isJust)
 import Data.Text (Text)
 import qualified Data.Text as T
+import IDM.Navigator.Duration (PositiveSeconds, positiveSeconds, wholeSeconds)
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Schedule
 import qualified IDM.Navigator.Table as Table
@@ -42,7 +43,7 @@ parseSchedule = document schedule
 
 -- | The phases a document of the key @phase@ alone states, as a schedule
 -- of this round would state them, or every message of why it states none.
-parseSteer :: Seconds -> Text -> Either [String] Phases
+parseSteer :: PositiveSeconds -> Text -> Either [String] Phases
 parseSteer r = document (reqKeyOf (T.pack "phase") (phases r))
 
 -- | What a document states by these keys, failing on a warning too.
@@ -78,7 +79,7 @@ finals =
     <*> reqKeyOf (T.pack "target") to88
     <*> reqKeyOf (T.pack "limit") to4108
 
-phases :: Seconds -> Value' l -> Matcher l Phases
+phases :: PositiveSeconds -> Value' l -> Matcher l Phases
 phases r v = do
   ps <- listOf (const (parseTableFromValue (phase r))) v
   case NE.nonEmpty ps of
@@ -91,8 +92,8 @@ phases r v = do
       Ends end -> pure end
       AtStop -> failAt (valueAnn v) ("phase " <> show i <> ": until = \"stop\" ends the run, so no phase may follow it")
 
-phase :: Seconds -> ParseTable l (Phase LastEnd)
-phase (Seconds r) = do
+phase :: PositiveSeconds -> ParseTable l (Phase LastEnd)
+phase r = do
   constant <- opt "surplus" to74
   pv <- opt "pv" to74
   lo <- opt "min" to74
@@ -114,8 +115,8 @@ phase (Seconds r) = do
     [e] -> pure e
     [] -> fail "a phase needs one end: until, after-start or for"
     _ -> fail "a phase takes one end of until, after-start and for"
-  for_ every $ \(Seconds e) ->
-    when (e < r) $ fail ("every = " <> show e <> " is below round = " <> show r)
+  for_ every $ \e ->
+    when (e < r) $ fail ("every = " <> show (wholeSeconds e) <> " is below round = " <> show (wholeSeconds r))
   pure (Phase surplus every target limit end)
   where
     opt = optKeyOf . T.pack
@@ -129,12 +130,10 @@ startOrStop v = do
     s -> failAt (valueAnn v) ("until is \"start\" or \"stop\", not " <> show s)
 
 -- | A positive whole number.
-seconds :: Value' l -> Matcher l Seconds
+seconds :: Value' l -> Matcher l PositiveSeconds
 seconds v = do
   n <- integer v
-  if n > 0 && n <= toInteger (maxBound :: Int)
-    then pure (Seconds (fromInteger n))
-    else failAt (valueAnn v) (show n <> " is not a positive whole number of seconds")
+  maybe (failAt (valueAnn v) (show n <> " is not a positive whole number of seconds")) pure (positiveSeconds n)
 
 integer :: Value' l -> Matcher l Integer
 integer = fromValue

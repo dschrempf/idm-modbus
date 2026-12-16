@@ -12,10 +12,10 @@ module IDM.Navigator.Cli.Runtable
   )
 where
 
-import Data.Bits (toIntegralSized)
 import Data.List (isPrefixOf)
 import Data.Time (TimeOfDay, defaultTimeLocale, parseTimeM)
 import IDM.Navigator.Cli (Unparsed (..))
+import IDM.Navigator.Duration (positiveSeconds)
 import IDM.Navigator.Runtable (Options (..), Rows (..), defaultMean)
 import Text.Read (readMaybe)
 
@@ -62,9 +62,9 @@ runtableArguments = go (Given Nothing Nothing Nothing (Options defaultMean Nothi
     flagged given flag value = case flag of
       Web -> Right given {givenWeb = Just value}
       Writes -> Right given {givenWrites = Just value}
-      Mean -> case (readMaybe value :: Maybe Integer) >>= toIntegralSized of
-        Just n | n > 0 -> Right given {givenOptions = (givenOptions given) {optionMean = n}}
-        _ -> Left (Invalid (flagText flag <> " " <> value <> ": not a positive whole number of seconds"))
+      Mean -> case (readMaybe value :: Maybe Integer) >>= positiveSeconds of
+        Just n -> Right given {givenOptions = (givenOptions given) {optionMean = n}}
+        Nothing -> Left (Invalid (flagText flag <> " " <> value <> ": not a positive whole number of seconds"))
       From -> (\t -> given {givenOptions = (givenOptions given) {optionFrom = Just t}}) <$> clock flag value
       To -> (\t -> given {givenOptions = (givenOptions given) {optionTo = Just t}}) <$> clock flag value
 

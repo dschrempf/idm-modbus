@@ -51,6 +51,18 @@ module IDM.Navigator.Web
     -- * Queries
     GraphId (..),
     Span (..),
+
+    -- ** Whole seconds, as a span states them
+    PositiveSeconds,
+    positiveSeconds,
+    positiveSecondsOf,
+    NonNegativeSeconds,
+    nonNegativeSeconds,
+    nonNegativeSecondsOf,
+    WholeSeconds (..),
+    toDuration,
+
+    -- ** Other queries
     StatisticType (..),
     Query (..),
     queryJSON,
@@ -120,6 +132,7 @@ import qualified Data.Text.Read as TR
 import Data.Time (LocalTime, utc, utcToLocalTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import IDM.Modbus.TCP (Address (..))
+import IDM.Navigator.Duration (NonNegativeSeconds, PositiveSeconds, WholeSeconds (..), nonNegativeSeconds, nonNegativeSecondsOf, positiveSeconds, positiveSecondsOf, toDuration)
 import IDM.Navigator.Register (ParameterId (..))
 import IDM.Navigator.Table (myIdmAddress)
 import IDM.Navigator.Table.Parse (settingIdOf)
@@ -188,14 +201,16 @@ n2SetDateTime = SettingId $$(settingIdOf "N2_SETDATETIME")
 newtype GraphId = GraphId Int
   deriving (Show, Eq)
 
--- | How much of a graph's history to ask for: @fromSecs@ reaches back from now,
--- @toSecs@, where given, ends the span as far back from now, and a step of 0
--- lets the controller choose the resolution. The web interface's own tabs
+-- | How much of a graph's history to ask for. The web interface's own tabs
 -- give no @toSecs@, which ends the span now.
 data Span = Span
-  { spanFromSeconds :: Int,
-    spanStepSeconds :: Int,
-    spanToSeconds :: Maybe Int
+  { -- | @fromSecs@: how far back from now the span reaches
+    spanFromSeconds :: PositiveSeconds,
+    -- | @stepSecs@: the resolution; 0 lets the controller choose it
+    spanStepSeconds :: NonNegativeSeconds,
+    -- | @toSecs@, where given: how far back from now the span ends, 0 now,
+    -- and nearer than @fromSecs@ by convention, which @idm-web@ checks
+    spanToSeconds :: Maybe NonNegativeSeconds
   }
   deriving (Show, Eq)
 
@@ -257,7 +272,7 @@ queryShape q = case q of
   GraphOverview -> Shape GraphController Overview []
   GraphTraverse -> Shape GraphController Traverse []
   GraphDetail (GraphId g) (Span from step to) ->
-    Shape GraphController Detail (["id" .= g, "fromSecs" .= from, "stepSecs" .= step] <> maybe [] (\t -> ["toSecs" .= t]) to)
+    Shape GraphController Detail (["id" .= g, "fromSecs" .= wholeSeconds from, "stepSecs" .= wholeSeconds step] <> maybe [] (\t -> ["toSecs" .= wholeSeconds t]) to)
   SystemOverview -> Shape SystemController Overview []
   HeatingCircuitDetail c -> Shape HeatingCircuitController Detail ["hcId" .= circuitLetter c]
   HomeOverview -> Shape HomeController Overview []
@@ -306,7 +321,7 @@ readQuery v = do
     (SettingController, Detail) -> SettingDetail . SettingId <$> field "settingId"
     (GraphController, Overview) -> pure GraphOverview
     (GraphController, Traverse) -> pure GraphTraverse
-    (GraphController, Detail) -> GraphDetail <$> (GraphId <$> field "id") <*> (Span <$> field "fromSecs" <*> field "stepSecs" <*> d .:? "toSecs")
+    (GraphController, Detail) -> GraphDetail <$> (GraphId <$> field "id") <*> (Span <$> (field "fromSecs" >>= checked positiveSeconds) <*> (field "stepSecs" >>= checked nonNegativeSeconds) <*> (d .:? "toSecs" >>= traverse (checked nonNegativeSeconds)))
     (SystemController, Overview) -> pure SystemOverview
     (HeatingCircuitController, Detail) -> field "hcId" >>= maybe (fail "not a circuit") (pure . HeatingCircuitDetail) . circuitOfLetter
     (HomeController, Overview) -> pure HomeOverview
@@ -318,6 +333,9 @@ readQuery v = do
     (StatisticController, Detail) -> StatisticDetail . StatisticType <$> field "statisticType"
     (WeatherController, Detail) -> pure WeatherDetail
     _ -> fail ("not a query: " <> name)
+  where
+    checked :: (Integer -> Maybe a) -> Integer -> Parser a
+    checked whole n = maybe (fail (show n <> ": not the seconds a span takes")) pure (whole n)
 
 -- | The commands a request of this module may name: the three reads, and no
 -- @save@ or @execute@.
@@ -406,7 +424,9 @@ naming q = case q of
       reached <- (-) <$> navigation .: "to" <*> navigation .: "from"
       stepped <- navigation .: "step"
       let ids = [i | (n, i) <- graphs, n == (name :: Text)]
-      pure ((null ids || g `elem` ids) && reached == from - fromMaybe 0 to && stepped == step)
+          whole :: (WholeSeconds a) => a -> Integer
+          whole = toInteger . wholeSeconds
+      pure ((null ids || g `elem` ids) && reached == whole from - maybe 0 whole to && stepped == whole step)
     holds p = fromMaybe False . parseMaybe p
 
 -- | The level the controller sends as the number given.

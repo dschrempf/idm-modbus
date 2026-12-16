@@ -33,7 +33,7 @@ import IDM.Navigator.Web.Level (InstallerCode (..), codeRequest, installerCode, 
 import qualified IDM.Navigator.Web.Session as Web
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
-import Support (Signalled (..), json)
+import Support (Signalled (..), json, spanOf)
 import System.Timeout (timeout)
 
 -- | The checks of the protocol's vocabulary and of a web session.
@@ -133,7 +133,7 @@ protocolChecks =
                 <> ",\"to\":"
                 <> show (to :: Int)
                 <> ",\"step\":0}}}"
-          asked = GraphDetail (GraphId 1) (Span 108000 0 Nothing)
+          asked = GraphDetail (GraphId 1) (spanOf 108000 0 Nothing)
        in do
             that "the graph's own answer is no reply" (replyTo asked (detail "System" 844063227 844171227) /= Nothing)
             expect (replyTo asked (detail "WW" 844063227 844171227)) Nothing
@@ -153,7 +153,7 @@ protocolChecks =
                 <> "},\"userLevel\":2}}"
           listed = [(1, "System"), (100, "Warmwasser"), (106, "Temperatures (Installer)"), (107, "Pressures and actuators (Installer)")]
           kaeltewerte = "K\\u00e4ltewerte"
-          hour g = GraphDetail (GraphId g) (Span 3600 0 Nothing)
+          hour g = GraphDetail (GraphId g) (spanOf 3600 0 Nothing)
        in do
             that "graph 2 answers as a name its list leaves out" (replyTo (hour 2) (detail kaeltewerte listed 847661857) /= Nothing)
             expect (replyTo (hour 2) (detail kaeltewerte listed 847665457)) Nothing
@@ -164,7 +164,7 @@ protocolChecks =
     ( "a circuit's page and a statistic are their own only if they name the circuit and the type, and a graph over a span with toSecs by its length",
       do
         let graph to = json ("{\"graphDetail\":{\"graphs\":[{\"id\":102,\"name\":\"PV\"}],\"name\":\"PV\",\"navigation\":{\"from\":847478207,\"step\":0,\"to\":" <> show (to :: Int) <> "}}}")
-            ended = GraphDetail (GraphId 102) (Span 86400 0 (Just 79200))
+            ended = GraphDetail (GraphId 102) (spanOf 86400 0 (Just 79200))
         that "circuit C's page is no reply" (replyTo (HeatingCircuitDetail CircuitC) (json "{\"heatingcircuitDetail\":{\"id\":\"C\"}}") /= Nothing)
         expect (replyTo (HeatingCircuitDetail CircuitA) (json "{\"heatingcircuitDetail\":{\"id\":\"C\"}}")) Nothing
         that "statistic 6 is no reply" (replyTo (StatisticDetail (StatisticType 6)) (json "{\"statisticDetail\":{\"type\":6}}") /= Nothing)
@@ -177,7 +177,7 @@ protocolChecks =
         expect (queryJSON (HeatingCircuitDetail CircuitA)) (json "{\"controller\":\"system.heatingcircuit\",\"command\":\"detail\",\"data\":{\"hcId\":\"A\"}}")
         expect (queryJSON PerformanceDetail) (json "{\"controller\":\"system.heatpump.performance\",\"command\":\"detail\"}")
         expect (queryJSON (StatisticDetail (StatisticType 6))) (json "{\"controller\":\"statistic\",\"command\":\"detail\",\"data\":{\"statisticType\":6,\"periodType\":0,\"statisticSubType\":null}}")
-        expect (queryJSON (GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)))) (json "{\"controller\":\"graph\",\"command\":\"detail\",\"data\":{\"id\":102,\"fromSecs\":86400,\"toSecs\":79200,\"stepSecs\":0}}")
+        expect (queryJSON (GraphDetail (GraphId 102) (spanOf 86400 0 (Just 79200)))) (json "{\"controller\":\"graph\",\"command\":\"detail\",\"data\":{\"id\":102,\"fromSecs\":86400,\"toSecs\":79200,\"stepSecs\":0}}")
     ),
     ( "every query reads back from the request it renders, and a request it does not render reads as none",
       do
@@ -189,6 +189,10 @@ protocolChecks =
           expect (parseMaybe parseQuery (json "{\"controller\":\"setting\",\"command\":\"detail\",\"data\":{\"settingId\":\"4768\",\"extra\":1}}")) Nothing
         inCase "a statistic of another period" $
           expect (parseMaybe parseQuery (json "{\"controller\":\"statistic\",\"command\":\"detail\",\"data\":{\"statisticType\":6,\"periodType\":1,\"statisticSubType\":null}}")) Nothing
+        inCase "a span that reaches back 0 s, or with a step or an end below 0" $
+          mapM_
+            (\d -> expect (parseMaybe parseQuery (json ("{\"controller\":\"graph\",\"command\":\"detail\",\"data\":{\"id\":102," <> d <> "}}"))) Nothing)
+            ["\"fromSecs\":0,\"stepSecs\":0", "\"fromSecs\":3600,\"stepSecs\":-1", "\"fromSecs\":3600,\"toSecs\":-1,\"stepSecs\":0"]
     ),
     ( "a query's answer arrives under the controller's last dotted segment and the command, capitalized unless it is overview",
       expect
@@ -495,8 +499,8 @@ everyQuery =
     SettingDetail (SettingId (T.pack "4768")),
     GraphOverview,
     GraphTraverse,
-    GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)),
-    GraphDetail (GraphId 1) (Span 3600 60 Nothing),
+    GraphDetail (GraphId 102) (spanOf 86400 0 (Just 79200)),
+    GraphDetail (GraphId 1) (spanOf 3600 60 Nothing),
     SystemOverview,
     HeatingCircuitDetail CircuitC,
     HomeOverview,

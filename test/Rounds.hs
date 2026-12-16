@@ -1,4 +1,6 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE TypeApplications #-}
 
 -- |
 -- Module      :  Rounds
@@ -119,12 +121,19 @@ roundChecks =
             (map registerAddress (needed [need [register 74, register 88] ignore, need [register 4108, register 74] ignore, need [register 88, register 1100] ignore]))
             (map Address [74, 88, 4108, 1100])
     ),
-    ( "a need is due in every so many rounds, the first included, and one below 1 in every round",
+    ( "a need is due in every so many rounds, the first included",
       let ignore = const (pure ())
-          needs = [need [register 74] ignore, needEvery (Every 3) [register 88] ignore, needEvery (Every 0) [register 4108] ignore]
+          needs = [need [register 74] ignore, needEvery (every @3) [register 88] ignore, needEvery (every @2) [register 4108] ignore]
        in expect
-            [map registerAddress (needed (dueAt n needs)) | n <- [0 .. 3]]
-            [map Address [74, 88, 4108], map Address [74, 4108], map Address [74, 4108], map Address [74, 88, 4108]]
+            [map registerAddress (needed (dueAt n needs)) | n <- [0 .. 4]]
+            [map Address [74, 88, 4108], map Address [74], map Address [74, 4108], map Address [74, 88], map Address [74, 4108]]
+    ),
+    ( "a need is due in every round at least: everyRounds takes 1 and more, and refuses 0 and less",
+      do
+        expect (everyRounds 1) (Just (every @1))
+        expect (everyRounds 6) (Just (every @6))
+        expect (everyRounds 0) Nothing
+        expect (everyRounds (-1)) Nothing
     )
   ]
 
@@ -205,7 +214,7 @@ cadenceChecks = do
       counted _ = do
         n <- atomicModifyIORef' started (\k -> (k + 1, k + 1))
         when (n >= 4) (throwIO Signalled)
-  ended <- try (roundsWith requests (const (pure ())) (Period 10) [need [register 74] counted, needEvery (Every 2) [register 88] (const (pure ()))])
+  ended <- try (roundsWith requests (const (pure ())) (Period 10) [need [register 74] counted, needEvery (every @2) [register 88] (const (pure ()))])
   events <- reverse <$> readIORef seen
   pure
     [ ( "rounds start every period, the first at once, and one that overran its period starts the next at once, without catching up",

@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE RankNTypes #-}
+{-# LANGUAGE TypeApplications #-}
 
 -- |
 -- Module      :  Drive
@@ -79,7 +80,7 @@ driveChecks = do
       word = Right (B.pack [0, 1])
   (_, c17) <-
     rig (Rigged [] (const False) [] [] []) [s1] [] [float, word, word, float, word] $ \_ rq report ->
-      driveWith rq report (Period 10) [needEvery (Every 2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
+      driveWith rq report (Period 10) [needEvery (every @2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
   (releasedThrowing, c16) <- rig (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   let twoPhases =
         either (error . unlines) id . parseSchedule . T.pack $

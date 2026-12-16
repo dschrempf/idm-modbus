@@ -1,6 +1,8 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeApplications #-}
 
 -- |
 -- Module      :  Web
@@ -1056,7 +1058,7 @@ webRoundChecks =
         [StatusOverview, sensors, SystemOverview]
     ),
     ( "a web need is due in every so many rounds, the first included",
-      let needs = [WR.need [StatusOverview] (const (pure ())), WR.needEvery (WR.Every 2) [sensors] (const (pure ()))]
+      let needs = [WR.need [StatusOverview] (const (pure ())), WR.needEvery (WR.every @2) [sensors] (const (pure ()))]
        in expect [WR.needed (WR.dueAt n needs) :: [Query] | n <- [0 .. 2]] [[StatusOverview, sensors], [StatusOverview], [StatusOverview, sensors]]
     )
   ]

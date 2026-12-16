@@ -1,3 +1,6 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE TypeApplications #-}
+
 -- |
 -- Module      :  IDM.Navigator.Rounds
 -- Description :  Reading what every part of a program needs, round after round
@@ -10,7 +13,7 @@
 -- the controller has one client however many parts there are.
 --
 -- Rounds start every 'Period', and a need is due 'Every' so many of them:
--- at a period of 10 s, a need of @Every 6@ is read every 60 s, and one of
+-- at a period of 10 s, a need of @every \@6@ is read every 60 s, and one of
 -- 'need' every 10 s.
 --
 -- A round holds reads only, each with its own time and session. Each read
@@ -58,7 +61,9 @@ module IDM.Navigator.Rounds
 
     -- * Round after round
     Period (..),
-    Every (..),
+    Every,
+    every,
+    everyRounds,
     NeedOn,
     Need,
     need,
@@ -81,7 +86,7 @@ import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
 import IDM.Navigator.Named (NoticeCode (..), alarmCodes, centralUnitLost)
 import IDM.Navigator.Register (Register (..), Value (..))
-import IDM.Navigator.Rounds.Core (Every (..), Period (..))
+import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
 import qualified IDM.Navigator.Rounds.Core as Core
 
 -- | One read of a round: what was asked, when, on which session, and what
@@ -236,7 +241,7 @@ type Need = NeedOn SessionView
 -- | A need of the registers given, due in every round, which a round hands
 -- the reads of those registers, and of no others, and the round's mark.
 need :: [Register] -> (RoundOn v -> IO ()) -> NeedOn v
-need = needEvery (Every 1)
+need = needEvery (every @1)
 
 -- | 'need', due in every so many rounds only.
 needEvery :: Every -> [Register] -> (RoundOn v -> IO ()) -> NeedOn v

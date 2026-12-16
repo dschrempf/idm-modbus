@@ -18,8 +18,6 @@
 module IDM.Navigator.Schedule
   ( Schedule (..),
     roundPeriod,
-    Seconds (..),
-    duration,
     Finals (..),
     Phases (..),
     phaseList,
@@ -43,23 +41,20 @@ where
 
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
-import Data.Time (NominalDiffTime)
+import IDM.Navigator.Duration (PositiveSeconds, toDuration)
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period (..))
 
 -- | A schedule is valid as 'IDM.Navigator.Schedule.Parse.parseSchedule' makes
--- it, the only thing that builds one. It holds two rules the types allow
--- a schedule to break:
---
--- * a phase's 'phaseEvery' is at least 'scheduleRound';
--- * every 'Seconds' is positive.
+-- it, the only thing that builds one. It holds a rule the types allow a
+-- schedule to break: a phase's 'phaseEvery' is at least 'scheduleRound'.
 --
 -- Its numbers in kW are finite too, and each lies in the 'Range' of its
 -- register: a value of 74 in 'surplusRange', and an export's PV and bounds
 -- too, a value of 88 in 'targetRange', one of 4108 in 'limitRange'.
 data Schedule = Schedule
   { -- | the period of the rounds, shared by the watch and the driver
-    scheduleRound :: Seconds,
+    scheduleRound :: PositiveSeconds,
     -- | the registers recorded each round, beside those the driver reads
     -- itself, 1100 and 4122
     scheduleWatch :: [Register],
@@ -84,15 +79,7 @@ phaseList (Phases before final) = NE.prependList (map (fmap Ends) before) (final
 
 -- | The period of the rounds.
 roundPeriod :: Schedule -> Period
-roundPeriod = Period . duration . scheduleRound
-
--- | A span of whole seconds, positive, as a schedule states it.
-newtype Seconds = Seconds Int
-  deriving (Show, Eq, Ord)
-
--- | The span as a duration.
-duration :: Seconds -> NominalDiffTime
-duration (Seconds n) = fromIntegral n
+roundPeriod = Period . toDuration . scheduleRound
 
 -- | The values written on every exit, in the order of
 -- @IDM.Navigator.Schedule.Step.finalCommands@.
@@ -111,7 +98,7 @@ data Phase e = Phase
   { -- | what goes to 74
     phaseSurplus :: Surplus,
     -- | the time between writes of 74; the round's where absent
-    phaseEvery :: Maybe Seconds,
+    phaseEvery :: Maybe PositiveSeconds,
     -- | to 88 in the phase's first round, and again in each after it until
     -- a write of it went out, in kW; absent, 88 is left as it stands
     phaseTarget :: Maybe Double,
@@ -160,9 +147,9 @@ data End
   = -- | in the round the compressor starts, or at once after it has
     AtStart
   | -- | so long after the run's start
-    AfterStart Seconds
+    AfterStart PositiveSeconds
   | -- | so long after the phase's first round
-    For Seconds
+    For PositiveSeconds
   deriving (Show, Eq)
 
 -- | When the last phase ends.

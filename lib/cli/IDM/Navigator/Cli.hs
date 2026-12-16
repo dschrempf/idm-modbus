@@ -22,9 +22,9 @@ where
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
-import Data.Time (NominalDiffTime)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), Texts, causeText, defaultTenacity)
 import qualified IDM.Navigator.Client as Modbus
+import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds, toDuration)
 import IDM.Navigator.Rounds (Period (..))
 import IDM.Navigator.Signals (interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, mismatchText, modbusVersionText, webVersionText)
@@ -44,9 +44,9 @@ data Unparsed
 
 -- | The time from one round to the next, in whole seconds.
 periodArg :: String -> Either Unparsed Period
-periodArg a = case readMaybe a :: Maybe Integer of
-  Just n | n > 0 -> Right (Period (fromInteger n))
-  _ -> Left (Invalid (a <> ": not a positive whole number of seconds"))
+periodArg a = case readMaybe a >>= positiveSeconds of
+  Just n -> Right (Period (toDuration n))
+  Nothing -> Left (Invalid (a <> ": not a positive whole number of seconds"))
 
 -- | The flags of how a capture that reads once goes on past a failure,
 -- 'giveUpAfter' and 'pauseAfterFailure', each at most once, in either
@@ -69,9 +69,9 @@ tenacityArgs = go (Nothing, Nothing)
           { giveUpAfter = fromMaybe (giveUpAfter defaultTenacity) giveUp,
             pauseAfterFailure = fromMaybe (pauseAfterFailure defaultTenacity) pause
           }
-    seconds f n = case readMaybe n :: Maybe Integer of
-      Just k | k >= 0 -> Right (fromInteger k :: NominalDiffTime)
-      _ -> Left (Invalid (f <> " " <> n <> ": not a whole number of seconds"))
+    seconds f n = case readMaybe n >>= nonNegativeSeconds of
+      Just k -> Right (toDuration k)
+      Nothing -> Left (Invalid (f <> " " <> n <> ": not a whole number of seconds"))
 
 giveUpFlag, pauseFlag :: String
 giveUpFlag = "--give-up-after"

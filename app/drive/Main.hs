@@ -29,7 +29,7 @@ import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)
 import IDM.Navigator.Client (SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
-import IDM.Navigator.Duration (monotonicNow)
+import IDM.Navigator.Duration (PositiveSeconds, monotonicNow, wholeSeconds)
 import IDM.Navigator.Link (LinkEventOn (..), SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -109,7 +109,7 @@ readSchedule path = do
 
 check :: Schedule -> IO ()
 check s = do
-  let Seconds r = scheduleRound s
+  let r = wholeSeconds (scheduleRound s)
   putStrLn ("round = " <> show r)
   putStrLn ("watch = " <> unwords [show a | Address a <- map registerAddress (scheduleWatch s)])
   putStrLn ("final, in this order: " <> intercalate ", " [json (address t) <> " = " <> json (value v) | Command t v <- finalCommands (scheduleFinal s)])
@@ -175,7 +175,7 @@ driving control host path (text, s) output = do
 -- | A change of phases from the socket: refused where its text states no
 -- phases, handed to the schedule where it does, and recorded either way;
 -- where it is handed over, before any round can step on it.
-steered :: (Entry -> IO ()) -> Seconds -> Steering -> T.Text -> IO Reply
+steered :: (Entry -> IO ()) -> PositiveSeconds -> Steering -> T.Text -> IO Reply
 steered emit r steering text = case parseSteer r text of
   Left why -> Refused (T.pack (unlines why)) <$ emit (steerEntry text (Left why))
   Right ps -> do

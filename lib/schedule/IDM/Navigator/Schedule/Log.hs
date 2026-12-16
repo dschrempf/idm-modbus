@@ -88,10 +88,11 @@ import IDM.Modbus.TCP (Address (..), Failure (..))
 import IDM.Navigator.Capture (Status, WatchLine, endingText, hex, number, object, openFailureText, parseHex, parseSoftware, parseStamp, parseValueOf, parseWatchLine, software, stamp, value, versionStatus, watchLine, watchRead)
 import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
+import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
 import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..), SCost (..), Value)
 import IDM.Navigator.Rounds (Outage (..), RoundEventOn (..))
-import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Seconds (..), Surplus (..), boundMax, boundMin, bounds)
+import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..), boundMax, boundMin, bounds)
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Signals (Interruption (..))
@@ -406,7 +407,7 @@ steerRefusal s = case s of
   where
     cause e = case e of
       AtStart -> "the compressor has started, so until = \"start\""
-      AfterStart (Seconds n) -> "after-start = " <> show n <> " has passed, so it"
+      AfterStart n -> "after-start = " <> show (wholeSeconds n) <> " has passed, so it"
       For _ -> "its end"
 
 -- | A signal, by its name.
@@ -463,7 +464,7 @@ wentOut = "; the request went out and may have taken effect"
 phaseKeys :: Phase LastEnd -> [(Key, Encoding)]
 phaseKeys p =
   surplus
-    <> [("every", E.int n) | Just (Seconds n) <- [phaseEvery p]]
+    <> [("every", seconds n) | Just n <- [phaseEvery p]]
     <> [("target", number x) | Just x <- [phaseTarget p]]
     <> [("limit", number x) | Just x <- [phaseLimit p]]
     <> [end]
@@ -474,15 +475,16 @@ phaseKeys p =
         ("pv", number pv) : [("min", number x) | Just x <- [boundMin b]] <> [("max", number x) | Just x <- [boundMax b]]
     end = case phaseEnd p of
       Ends AtStart -> ("until", E.text "start")
-      Ends (AfterStart (Seconds n)) -> ("after-start", E.int n)
-      Ends (For (Seconds n)) -> ("for", E.int n)
+      Ends (AfterStart n) -> ("after-start", seconds n)
+      Ends (For n) -> ("for", seconds n)
       AtStop -> ("until", E.text "stop")
+    seconds = E.integer . toInteger . wholeSeconds
 
 -- | Read what 'phaseKeys' writes.
 parsePhase :: A.Value -> Parser (Phase LastEnd)
 parsePhase = A.withObject "phase" $ \o -> do
   surplus <- (Constant <$> o .: "surplus") <|> (Export <$> o .: "pv" <*> boundsIn o)
-  every <- fmap Seconds <$> o .:? "every"
+  every <- o .:? "every" >>= traverse positive
   target <- o .:? "target"
   limit <- o .:? "limit"
   end <-
@@ -491,10 +493,11 @@ parsePhase = A.withObject "phase" $ \o -> do
         "stop" -> pure AtStop
         _ -> fail (u <> ": not an end")
     )
-      <|> (Ends . AfterStart . Seconds <$> o .: "after-start")
-      <|> (Ends . For . Seconds <$> o .: "for")
+      <|> (Ends . AfterStart <$> (o .: "after-start" >>= positive))
+      <|> (Ends . For <$> (o .: "for" >>= positive))
   pure (Phase surplus every target limit end)
   where
+    positive n = maybe (fail (show n <> ": not a positive whole number of seconds")) pure (positiveSeconds n)
     boundsIn o = do
       lo <- o .:? "min"
       hi <- o .:? "max"

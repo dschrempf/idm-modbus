@@ -1,4 +1,8 @@
+{-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 -- |
 -- Module      :  IDM.Navigator.Rounds.Core
@@ -18,7 +22,9 @@
 module IDM.Navigator.Rounds.Core
   ( -- * Needs
     Period (..),
-    Every (..),
+    Every,
+    every,
+    everyRounds,
     NeedOver (..),
     needEvery,
     dueAt,
@@ -32,7 +38,11 @@ where
 
 import Data.Function (on)
 import Data.List (nubBy)
+import Data.Proxy (Proxy (..))
 import Data.Time (NominalDiffTime)
+import GHC.TypeNats (KnownNat, natVal)
+import IDM.Navigator.Duration (Positive)
+import Numeric.Natural (Natural)
 
 -- | The time from the start of one round to the start of the next.
 newtype Period = Period NominalDiffTime
@@ -40,10 +50,21 @@ newtype Period = Period NominalDiffTime
 
 -- | How often a need is due: in every so many rounds, the first round
 -- included, so every so many periods. A round that overran its period
--- delays the next, which counts as one all the same. A number below 1
--- counts as 1.
-newtype Every = Every Int
+-- delays the next, which counts as one all the same. The number is at
+-- least 1.
+newtype Every = Every Natural
   deriving (Show, Eq, Ord)
+
+-- | In every so many rounds as the literal given, @every \@6@, which does
+-- not compile for 0.
+every :: forall n. (KnownNat (Positive n)) => Every
+every = Every (natVal (Proxy :: Proxy (Positive n)))
+
+-- | In every so many rounds as given, where that is at least 1.
+everyRounds :: Integer -> Maybe Every
+everyRounds n
+  | n > 0 = Just (Every (fromInteger n))
+  | otherwise = Nothing
 
 -- | A part of a program: the requests it asks, by their keys of type @k@,
 -- how often, and what it does with a round of type @r@.
@@ -56,7 +77,7 @@ needEvery = Need
 -- | The needs due in the round of the number given, the first round being
 -- 0.
 dueAt :: Int -> [NeedOver k r] -> [NeedOver k r]
-dueAt n = filter (\(Need (Every k) _ _) -> n `mod` max 1 k == 0)
+dueAt n = filter (\(Need (Every k) _ _) -> toInteger n `mod` toInteger k == 0)
 
 -- | The keys a round of the needs asks: every one some need names, each
 -- once by the projection given, in the order of first mention.

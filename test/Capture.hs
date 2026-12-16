@@ -48,7 +48,7 @@ import IDM.Navigator.Web
 import qualified IDM.Navigator.Web.Session as Web
 import IDM.Navigator.Write.Core
 import Link (tableView)
-import Support (boundsOf, fakeWaitClock, json, limitOf, refusedConnect, register, rendered, surplusOf, targetOf, zoned)
+import Support (boundsOf, fakeWaitClock, json, limitOf, refusedConnect, register, rendered, seconds, spanOf, surplusOf, targetOf, zoned)
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
 
@@ -245,7 +245,7 @@ walkChecks = do
   walked <- capturing (Walk.walk (\w -> modifyIORef' warnings (w :)))
   warned <- reverse <$> readIORef warnings
   webapi <- BL.readFile "tools/fixtures/webapi.json"
-  let graphing = Walk.graphs [Span 7200 0 Nothing, Span 86400 0 (Just 79200)] [GraphId 102]
+  let graphing = Walk.graphs [spanOf 7200 0 Nothing, spanOf 86400 0 (Just 79200)] [GraphId 102]
   graphed <- capturing graphing
   (installerClock, _) <- fakeWaitClock
   graphedInstaller <- capture defaultTenacity installerClock (pure . fakeInstallerStep) graphing
@@ -295,7 +295,7 @@ walkChecks = do
       ( "graphs are read after the overview and the channels, each graph given over each span, toSecs where given, and then the log",
         expect
           (asked graphed)
-          [GraphOverview, GraphTraverse, GraphDetail (GraphId 102) (Span 7200 0 Nothing), GraphDetail (GraphId 102) (Span 86400 0 (Just 79200)), SettingDetail n2LogHistory]
+          [GraphOverview, GraphTraverse, GraphDetail (GraphId 102) (spanOf 7200 0 Nothing), GraphDetail (GraphId 102) (spanOf 86400 0 (Just 79200)), SettingDetail n2LogHistory]
       ),
       ( "a walk SIGTERM stops keeps what it walked, names the request in flight, and ignores the signals from then on",
         stopped
@@ -536,9 +536,9 @@ fakeAnswer q = case q of
       "{\"graphDetail\":{\"channels\":[{\"id\":1}],\"graphs\":[{\"id\":1,\"name\":\"System\"},{\"id\":100,\"name\":\"WW\"},{\"id\":102,\"name\":\"PV\"}],\"name\":\""
         <> (case g of 1 -> "System"; 100 -> "WW"; _ -> "PV")
         <> "\",\"navigation\":{\"from\":0,\"step\":"
-        <> show stepSecs
+        <> show (wholeSeconds stepSecs)
         <> ",\"to\":"
-        <> show (from - maybe 0 id to)
+        <> show (wholeSeconds from - maybe 0 wholeSeconds to)
         <> "}}}"
   _ -> A.object [(answerKey q, A.object [])]
   where
@@ -680,7 +680,7 @@ logChecks = do
       ),
       ( "idm-drive's steer line of a refusal is the fixture's, and one of an acceptance, of an ending drive or of phases that would end on arrival has its fields",
         do
-          case parseSteer (Seconds 10) (T.pack unended) of
+          case parseSteer (seconds 10) (T.pack unended) of
             Right ps -> Left ("parsed as " <> show ps)
             Left why -> exactly (t' "00:35.000") (Log.steerEntry (T.pack unended) (Left why))
           expect

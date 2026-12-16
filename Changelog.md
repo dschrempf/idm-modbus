@@ -220,9 +220,11 @@ Nothing has been released yet; this is the package as it stands.
   `rounds` reads the union of the needs due once per `Period`, the time from
   the start of one round to the next, through the link given, each
   register once, and hands each need a `Round` of the reads it named. A
-  need of `need` is due in every round, one of `needEvery (Every n)` in
-  every n-th, the first included, so `Every 6` at a period of 10 s reads
-  every 60 s; `dueAt` says which are due in a round. Every round reads
+  need of `need` is due in every round, one of `needEvery e` in every
+  n-th, the first included, `e` an `Every`, `every @n` for a literal,
+  which does not compile for 0, and `everyRounds n` otherwise, which
+  refuses one below 1; so `every @6` at a period of 10 s reads every 60 s;
+  `dueAt` says which are due in a round. Every round reads
   `alarmCodes`, 1950 to 1958, first, besides the needs, and its
   `roundOutage` says what they say of its values: `InOutage` where one
   read 20101, the display's notice that it has lost the central unit,
@@ -329,8 +331,15 @@ Nothing has been released yet; this is the package as it stands.
   its `StatisticType`, all `overview`, `detail` or `traverse`, and none for
   `save` or `execute`; `queryJSON` renders a query's request, `parseQuery`
   reads one back, as a webwatch's line holds it, and `answerKey` is the key
-  its answer arrives under. A graph's `Span` reaches back `fromSecs` and, where
-  its `spanToSeconds` gives one, ends `toSecs` back from now.
+  its answer arrives under. A graph's `Span` reaches back `fromSecs`, a
+  `PositiveSeconds`, in steps of `stepSecs`, a `NonNegativeSeconds`, 0 for
+  the resolution the controller chooses, and, where its `spanToSeconds`
+  gives one, ends `toSecs` back from now, a `NonNegativeSeconds` too. Both
+  are whole seconds built checked, by `positiveSeconds` and
+  `nonNegativeSeconds`, or by `positiveSecondsOf @n` and
+  `nonNegativeSecondsOf @n` for a literal, the first of which does not
+  compile for 0; `wholeSeconds` reads them and `toDuration` makes them a
+  `NominalDiffTime`. `parseQuery` refuses a span outside them.
   Settings arrive with the manufacturer's parameter identifier, a
   `ParameterId` from `IDM.Navigator.Register`, which `registerParameter`
   holds too, so that a setting joins the register table on it; and info
@@ -639,7 +648,7 @@ Nothing has been released yet; this is the package as it stands.
   text of `idm-dump HOST` with `idm-web HOST --status` and `--show`, as
   `navigator-10-dump-*.txt`.
 - `idm-runtable RUN [--web WEBWATCH] [--writes LOG] [--mean SECONDS]
-  [--from HH:MM:SS] [--to HH:MM:SS] [--last]`, which lines up a watch or a
+[--from HH:MM:SS] [--to HH:MM:SS] [--last]`, which lines up a watch or a
   drive capture with a web watch by time, a tab-separated row per round, with the mean of 74 the controller weighs, and the
   columns `mode`, `info`, `level`, `export` and `written` where its inputs
   hold them; `level` is `-` after an entry that failed with an error, and

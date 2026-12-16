@@ -22,6 +22,7 @@ import qualified Data.Text as T
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags)
+import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Rounds (Period)
 import IDM.Navigator.Web (GraphId (..), Query (..), SettingId (..), Span (..))
 import IDM.Navigator.Web.Clock (Force (..))
@@ -141,11 +142,13 @@ spanArg a = case map whole (splitOn ':' a) of
   [Just from, Just step, Just to] -> valid from step (Just to)
   _ -> invalid "not FROM[:STEP[:TO]] in seconds"
   where
-    valid from step to
-      | from <= 0 = invalid "FROM is not positive"
-      | step < 0 = invalid "STEP is negative"
-      | maybe False (\t -> t < 0 || t >= from) to = invalid "TO is not from 0 to less than FROM"
-      | otherwise = Right (Span from step to)
+    valid :: Int -> Int -> Maybe Int -> Either Unparsed Span
+    valid from step to = case (positiveSeconds (toInteger from), nonNegativeSeconds (toInteger step), traverse (nonNegativeSeconds . toInteger) to) of
+      (Nothing, _, _) -> invalid "FROM is not positive"
+      (_, Nothing, _) -> invalid "STEP is negative"
+      (Just from', Just step', Just to')
+        | maybe True (< from) to -> Right (Span from' step' to')
+      _ -> invalid "TO is not from 0 to less than FROM"
     invalid why = Left (Invalid (a <> ": " <> why))
     splitOn c s = case break (== c) s of
       (x, []) -> [x]

@@ -1,4 +1,6 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TypeApplications #-}
 
 -- |
 -- Module      :  IDM.Navigator.Capture.Walk
@@ -142,7 +144,7 @@ payloadOf (Entry q _ reply) = case reply of
 -- ask them: the last 30 hours at the resolution the controller chooses, and
 -- the last eight days, the furthest the interface looks, in steps of 15 s.
 walkSpans :: [Span]
-walkSpans = [Span (30 * 3600) 0 Nothing, Span (8 * 24 * 3600) 15 Nothing]
+walkSpans = [Span (positiveSecondsOf @108000) (nonNegativeSecondsOf @0) Nothing, Span (positiveSecondsOf @691200) (nonNegativeSecondsOf @15) Nothing]
 
 -- | The whole walk: the software's page first, the pages, the graphs over
 -- 'walkSpans', and the settings tree depth-first from its root, asked

@@ -34,7 +34,7 @@ import IDM.Navigator.Schedule.Log (Control (..), Delivery (..), DriveLine (..), 
 import IDM.Navigator.Schedule.Step (Computation (..))
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Web (Query (..), UserLevel (..), userLevel)
-import Support (zoned)
+import Support (seconds, zoned)
 import System.Directory (doesDirectoryExist, listDirectory)
 import System.FilePath (dropExtension, (</>))
 
@@ -48,7 +48,7 @@ runtableChecks = do
   captured <- capturesCheck
   let table opts r = either (Left . refusalText) Right (runtable opts r)
       runOf ls = Run ls [] Nothing
-      meanOf n = options {optionMean = n}
+      meanOf n = options {optionMean = seconds n}
       column i = fmap (map (!! i) . drop 1)
   pure
     [ ( "a drive file's table: a failed read shows its status, an export and its written value in the round they were computed from, and the mean unknown after a write that failed after it went out",
@@ -220,7 +220,7 @@ runtableChecks = do
           [Just Installer, Just Installer, Just Customer, Just Customer, Just (userLevel 1), Nothing]
       ),
       ( "a write log and the same writes as a drive file's give one table",
-        sameTable (Options 20 Nothing Nothing AllRows) watch logged
+        sameTable (Options (seconds 20) Nothing Nothing AllRows) watch logged
       ),
       ( "the mean of 74 takes its reads where nothing writes it",
         expect (take 5 <$> column 3 (table (meanOf 20) (runOf watch))) (Right ["-", "-", "0.29", "0.99", "0.74"])
@@ -230,7 +230,7 @@ runtableChecks = do
           expect (runtableArguments ["w.jsonl"]) (Right (Files "w.jsonl" Nothing Nothing, options))
           expect
             (runtableArguments ["--mean=10", "--web", "web.jsonl", "w.jsonl", "--last", "--from", "9:05:00", "--writes", "log", "--to=23:00:00"])
-            (Right (Files "w.jsonl" (Just "web.jsonl") (Just "log"), Options 10 (Just (clock 9 5 0)) (Just (clock 23 0 0)) LastRow))
+            (Right (Files "w.jsonl" (Just "web.jsonl") (Just "log"), Options (seconds 10) (Just (clock 9 5 0)) (Just (clock 23 0 0)) LastRow))
           expect (runtableArguments []) (Left Usage)
           expect (runtableArguments ["--web", "web.jsonl"]) (Left Usage)
           expect (runtableArguments ["w.jsonl", "--bogus"]) (Left Usage)

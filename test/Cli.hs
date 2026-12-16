@@ -1,4 +1,6 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE TypeApplications #-}
 
 -- |
 -- Module      :  Cli
@@ -29,7 +31,7 @@ import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (Force (..))
-import Support (register)
+import Support (register, spanOf)
 import System.Exit (ExitCode (..))
 import System.Posix.Signals (sigINT, sigTERM)
 
@@ -75,6 +77,17 @@ writeChecks =
         expect (periodArg "18446744073709551626") (Right (Period 18446744073709551626))
         expect (microseconds 1e14) maxBound
         expect (microseconds (-1e14)) minBound
+    ),
+    ( "whole seconds are built checked: positive ones from 1, not negative ones from 0, each its seconds as a duration",
+      do
+        expect (positiveSeconds 0) Nothing
+        expect (positiveSeconds (-1)) Nothing
+        expect (toDuration <$> positiveSeconds 1) (Just 1)
+        expect (positiveSeconds 120) (Just (positiveSecondsOf @120))
+        expect (nonNegativeSeconds (-1)) Nothing
+        expect (toDuration <$> nonNegativeSeconds 0) (Just 0)
+        expect (nonNegativeSeconds 15) (Just (nonNegativeSecondsOf @15))
+        expect (wholeSeconds <$> positiveSeconds 18446744073709551626) (Just 18446744073709551626)
     ),
     ( "a value is parsed as its register's datatype spells it",
       let at a = case filter ((== Address a) . registerAddress) Table.navigator10 of
@@ -196,6 +209,7 @@ readArguments =
         expect (tenacityArgs ["--all"]) (Right (Nothing, ["--all"]))
         expect (tenacityArgs ["--give-up-after", "60", "--all"]) (Right (Just defaultTenacity {giveUpAfter = 60}, ["--all"]))
         expect (tenacityArgs ["--pause-after-failure", "0"]) (Right (Just defaultTenacity {pauseAfterFailure = 0}, []))
+        expect (tenacityArgs ["--give-up-after", "0"]) (Right (Just defaultTenacity {giveUpAfter = 0}, []))
         let both = Right (Just (Tenacity {giveUpAfter = 60, pauseAfterFailure = 2}), ["--walk"])
         expect (tenacityArgs ["--give-up-after", "60", "--pause-after-failure", "2", "--walk"]) both
         expect (tenacityArgs ["--pause-after-failure", "2", "--give-up-after", "60", "--walk"]) both
@@ -219,7 +233,7 @@ readArguments =
         expect (WebCli.webArguments ["h", "--pause-after-failure", "1", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller quick))
         expect
           (WebCli.webArguments ["h", "--pause-after-failure", "1", "--graphs", "--span", "7200"])
-          (Right (Host "h", WebCli.Graphs [] [Span 7200 0 Nothing] WebCli.AsItIs quick))
+          (Right (Host "h", WebCli.Graphs [] [spanOf 7200 0 Nothing] WebCli.AsItIs quick))
         let refused = Left (Invalid "--give-up-after and --pause-after-failure: for --walk and --graphs only")
         mapM_ (\mode -> expect (WebCli.webArguments (["h", "--pause-after-failure", "1"] <> mode)) refused) [["--status"], ["--show", "4768"], ["--watch", "10", "4768"], ["--enter-installer"], ["--leave-installer"], ["--set-clock"]]
         expect (WebCli.webArguments ["h", "--walk", "--pause-after-failure", "1"]) (Left Usage)
@@ -261,10 +275,10 @@ readArguments =
       do
         expect (WebCli.webArguments ["h", "--walk"]) (Right (Host "h", WebCli.Walk WebCli.AsItIs defaultTenacity))
         expect (WebCli.webArguments ["h", "--walk", "--installer"]) (Right (Host "h", WebCli.Walk WebCli.HoldInstaller defaultTenacity))
-        expect (WebCli.webArguments ["h", "--graphs", "--span", "7200"]) (Right (Host "h", WebCli.Graphs [] [Span 7200 0 Nothing] WebCli.AsItIs defaultTenacity))
+        expect (WebCli.webArguments ["h", "--graphs", "--span", "7200"]) (Right (Host "h", WebCli.Graphs [] [spanOf 7200 0 Nothing] WebCli.AsItIs defaultTenacity))
         expect
           (WebCli.webArguments ["h", "--graphs", "--installer", "102", "106", "--span", "7200", "86400:0:79200", "691200:15"])
-          (Right (Host "h", WebCli.Graphs [GraphId 102, GraphId 106] [Span 7200 0 Nothing, Span 86400 0 (Just 79200), Span 691200 15 Nothing] WebCli.HoldInstaller defaultTenacity))
+          (Right (Host "h", WebCli.Graphs [GraphId 102, GraphId 106] [spanOf 7200 0 Nothing, spanOf 86400 0 (Just 79200), spanOf 691200 15 Nothing] WebCli.HoldInstaller defaultTenacity))
         mapM_ (\args -> expect (WebCli.webArguments ("h" : args)) (Left Usage)) [["--walk", "--reason"], ["--graphs"], ["--graphs", "102"], ["--graphs", "102", "--span"], ["--installer", "--walk"]]
         expect (WebCli.webArguments ["h", "--graphs", "x", "--span", "7200"]) (Left (Invalid "x: not a graph id"))
         expect (WebCli.webArguments ["h", "--graphs", "--span", "7200:0:7200"]) (Left (Invalid "7200:0:7200: TO is not from 0 to less than FROM"))

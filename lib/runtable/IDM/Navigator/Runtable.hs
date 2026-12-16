@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TypeApplications #-}
 
 -- |
 -- Module      :  IDM.Navigator.Runtable
@@ -77,6 +78,7 @@ import Data.Time
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Capture (LineRead (..), Raw (..), Status (..), WatchLine (..))
 import IDM.Navigator.Capture.Web (LevelLine (..), RequestLine (..), WebLine (..), levelText)
+import IDM.Navigator.Duration (PositiveSeconds, positiveSecondsOf, toDuration)
 import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Register (Register (..), Value (..), asWritten)
 import IDM.Navigator.Rounds (alarmCodes, outageFrom)
@@ -88,8 +90,8 @@ import Text.Read (readMaybe)
 
 -- | What the table is asked for.
 data Options = Options
-  { -- | the window of 74's mean, in seconds
-    optionMean :: Int,
+  { -- | the window of 74's mean
+    optionMean :: PositiveSeconds,
     -- | the rows from the first time the run reaches this time of day
     optionFrom :: Maybe TimeOfDay,
     -- | the rows to the first time the run reaches this time of day after
@@ -107,8 +109,8 @@ data Rows
   deriving (Show, Eq)
 
 -- | @PV011@'s default, 2 minutes.
-defaultMean :: Int
-defaultMean = 120
+defaultMean :: PositiveSeconds
+defaultMean = positiveSecondsOf @120
 
 -- | A run's captures.
 data Run = Run
@@ -416,17 +418,18 @@ webCells l = case l of
 -- | The mean over (t - window, t] of what 74 held, a step function. It is
 -- unknown where the window begins before the first step or holds a stretch
 -- whose value is unknown.
-meanAt :: Seq Step -> Int -> UTCTime -> Maybe Double
-meanAt steps window t
+meanAt :: Seq Step -> PositiveSeconds -> UTCTime -> Maybe Double
+meanAt steps seconds t
   | i < 0 = Nothing
   | otherwise = go 0 start (valueAt i) (following <> [Step t Nothing])
   where
-    start = addUTCTime (negate (fromIntegral window)) t
+    window = toDuration seconds
+    start = addUTCTime (negate window) t
     i = bisectRight (fmap (\(Step s _) -> s) steps) start - 1
     valueAt j = let Step _ v = Seq.index steps j in v
     following = takeWhile (\(Step s _) -> s <= t) (toList (Seq.drop (i + 1) steps))
     go :: Double -> UTCTime -> Maybe Double -> [Step] -> Maybe Double
-    go total _ _ [] = Just (total / fromIntegral window)
+    go total _ _ [] = Just (total / realToFrac window)
     go total at value (Step s v : rest)
       | s > at = case value of
           Nothing -> Nothing

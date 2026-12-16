@@ -31,7 +31,7 @@ import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Write (Confirmation (..), Outcome (Failed, Sent))
 import qualified IDM.Navigator.Write as Write
-import Support (boundsOf, decodeRaw, json, limitOf, rendered, surplusOf, targetOf)
+import Support (boundsOf, decodeRaw, json, limitOf, rendered, seconds, surplusOf, targetOf)
 import System.Directory (getTemporaryDirectory, listDirectory, removeDirectoryRecursive)
 import System.FilePath (takeExtension, (</>))
 import System.Posix.Files (accessModes, fileExist, fileMode, getFileStatus, intersectFileModes, ownerReadMode, ownerWriteMode, unionFileModes)
@@ -161,7 +161,7 @@ stepChecks =
               ]
             parses (parseSchedule (T.pack (final "surplus = -0.5\ntarget = 0.0\nlimit = -1.0")))
             expect
-              (either (any (T.isInfixOf (T.pack "what a schedule may write to 74") . T.pack)) (const False) (parseSteer (Seconds 10) (T.pack "phase = [{surplus = 100, until = \"stop\"}]")))
+              (either (any (T.isInfixOf (T.pack "what a schedule may write to 74") . T.pack)) (const False) (parseSteer (seconds 10) (T.pack "phase = [{surplus = 100, until = \"stop\"}]")))
               True
     ),
     ( "a round without 4122, or with -1.0 there, writes no 74 in a pv phase, and the write stays due",
@@ -203,7 +203,7 @@ stepChecks =
         expect (A.parseMaybe Log.parsePhase (json "{\"pv\": 2.0, \"min\": 0.2, \"max\": 0.1, \"until\": \"stop\"}")) Nothing
         expect
           (A.parseMaybe Log.parsePhase (json "{\"pv\": 2.0, \"min\": 0.1, \"max\": 0.2, \"for\": 60}"))
-          (Just (Phase (Export 2 (boundsOf (Just 0.1) (Just 0.2))) Nothing Nothing Nothing (Ends (For (Seconds 60)))))
+          (Just (Phase (Export 2 (boundsOf (Just 0.1) (Just 0.2))) Nothing Nothing Nothing (Ends (For (seconds 60)))))
     ),
     ( "phases steered in begin in the next round, numbered on, in place of the current and the later ones",
       let ps = [["surplus = 1.0", "target = 0.5", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]]
@@ -249,15 +249,15 @@ stepChecks =
           stop = ["surplus = 3.0", "until = \"stop\""]
        in do
             expect (steeredOn started [start]) (Left AtStart)
-            expect (steeredOn started [afterStart 10]) (Left (AfterStart (Seconds 10)))
-            expect (steeredOn started [start, afterStart 20]) (Left (AfterStart (Seconds 20)))
+            expect (steeredOn started [afterStart 10]) (Left (AfterStart (seconds 10)))
+            expect (steeredOn started [start, afterStart 20]) (Left (AfterStart (seconds 20)))
             expect (steeredOn started [afterStart 30]) (Right ())
             expect (steeredOn started [start, stop]) (Right ())
             expect (steeredOn unstarted [start]) (Right ())
             expect (steeredOn notBegun [start]) (Right ())
     ),
     ( "the phases steered in keep a file's rules, and come as a document of the key phase alone",
-      let steered t = parseSteer (Seconds 10) (T.pack t)
+      let steered t = parseSteer (seconds 10) (T.pack t)
        in do
             expect (steered "phase = [{surplus = 1.0, until = \"stop\"}]") (Right (Phases [] (Phase (Constant 1) Nothing Nothing Nothing AtStop)))
             expect (fmap (NE.length . phaseList) (steered "[[phase]]\nsurplus = 1.0\nfor = 60\n[[phase]]\npv = 2.0\nuntil = \"stop\"\n")) (Right 2)
@@ -358,8 +358,8 @@ controlChecks = do
       ),
       ( "a phase document of the client parses to the phases its arguments state",
         expect
-          (parseSteer (Seconds 10) (phaseDocument (NE.fromList [T.pack "surplus = 1.0, for = 60", T.pack "pv = 2.0, min = 0, until = \"stop\""])))
-          (Right (Phases [Phase (Constant 1) Nothing Nothing Nothing (For (Seconds 60))] (Phase (Export 2 (boundsOf (Just 0) Nothing)) Nothing Nothing Nothing AtStop)))
+          (parseSteer (seconds 10) (phaseDocument (NE.fromList [T.pack "surplus = 1.0, for = 60", T.pack "pv = 2.0, min = 0, until = \"stop\""])))
+          (Right (Phases [Phase (Constant 1) Nothing Nothing Nothing (For (seconds 60))] (Phase (Export 2 (boundsOf (Just 0) Nothing)) Nothing Nothing Nothing AtStop)))
       )
     ]
 

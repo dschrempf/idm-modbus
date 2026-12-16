@@ -1,3 +1,6 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE TypeApplications #-}
+
 -- |
 -- Module      :  IDM.Navigator.Web.Rounds
 -- Description :  Asking what every part of a program needs of the web backend, round after round
@@ -43,7 +46,9 @@ module IDM.Navigator.Web.Rounds
 
     -- * Round after round
     Period (..),
-    Every (..),
+    Every,
+    every,
+    everyRounds,
     NeedOn,
     Need,
     need,
@@ -59,7 +64,7 @@ where
 import Data.Aeson (Value)
 import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
-import IDM.Navigator.Rounds.Core (Every (..), Period (..))
+import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
 import qualified IDM.Navigator.Rounds.Core as Core
 import IDM.Navigator.Web (Query)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, ask)
@@ -156,7 +161,7 @@ type Need = NeedOn SessionView
 -- | A need of the queries given, due in every round, which a round hands
 -- the answers to those queries, and to no others.
 need :: [Query] -> (RoundOn v -> IO ()) -> NeedOn v
-need = needEvery (Every 1)
+need = needEvery (every @1)
 
 -- | 'need', due in every so many rounds only.
 needEvery :: Every -> [Query] -> (RoundOn v -> IO ()) -> NeedOn v

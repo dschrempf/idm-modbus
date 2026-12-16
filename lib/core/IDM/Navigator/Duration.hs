@@ -1,3 +1,11 @@
+{-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeApplications #-}
+{-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE UndecidableInstances #-}
+
 -- |
 -- Module      :  IDM.Navigator.Duration
 -- Description :  Durations where the base library takes microseconds, and the monotonic clock
@@ -10,18 +18,41 @@
 -- too, since an unspecified origin, as 'Data.Time.Clock.POSIX.POSIXTime' is
 -- since the epoch, so that the difference of two is a duration and an
 -- instant plus a duration an instant.
+--
+-- Where a person or a file states a duration, or the web backend takes
+-- one, it is a whole number of seconds, positive or not negative as the
+-- place requires: a 'PositiveSeconds' or a 'NonNegativeSeconds', built
+-- only checked, and a 'NominalDiffTime' by 'toDuration' where it is used.
 module IDM.Navigator.Duration
-  ( microseconds,
+  ( -- * Microseconds
+    microseconds,
     delayFor,
     timeoutAfter,
+
+    -- * The monotonic clock
     monotonicNow,
+
+    -- * Whole seconds
+    PositiveSeconds,
+    positiveSeconds,
+    positiveSecondsOf,
+    NonNegativeSeconds,
+    nonNegativeSeconds,
+    nonNegativeSecondsOf,
+    WholeSeconds (..),
+    toDuration,
+    Positive,
   )
 where
 
 import Control.Concurrent (threadDelay)
 import Data.Fixed (Fixed (..))
+import Data.Proxy (Proxy (..))
 import Data.Time (NominalDiffTime, secondsToNominalDiffTime)
 import GHC.Clock (getMonotonicTimeNSec)
+import GHC.TypeLits (ErrorMessage (..), TypeError)
+import GHC.TypeNats (KnownNat, Nat, natVal)
+import Numeric.Natural (Natural)
 import System.Timeout (timeout)
 
 -- | The microseconds of a duration, rounded up, so that a wait is never
@@ -42,3 +73,52 @@ timeoutAfter = timeout . microseconds
 -- | The monotonic clock, to the nanosecond.
 monotonicNow :: IO NominalDiffTime
 monotonicNow = secondsToNominalDiffTime . MkFixed . (* 1000) . toInteger <$> getMonotonicTimeNSec
+
+-- | A whole number of seconds, at least 1.
+newtype PositiveSeconds = PositiveSeconds Natural
+  deriving (Show, Eq, Ord)
+
+-- | The seconds given, where they are positive.
+positiveSeconds :: Integer -> Maybe PositiveSeconds
+positiveSeconds n
+  | n > 0 = Just (PositiveSeconds (fromInteger n))
+  | otherwise = Nothing
+
+-- | The seconds of the literal given, @positiveSecondsOf \@120@, which
+-- does not compile for 0.
+positiveSecondsOf :: forall n. (KnownNat (Positive n)) => PositiveSeconds
+positiveSecondsOf = PositiveSeconds (natVal (Proxy :: Proxy (Positive n)))
+
+-- | A whole number of seconds, 0 or more.
+newtype NonNegativeSeconds = NonNegativeSeconds Natural
+  deriving (Show, Eq, Ord)
+
+-- | The seconds given, where they are not negative.
+nonNegativeSeconds :: Integer -> Maybe NonNegativeSeconds
+nonNegativeSeconds n
+  | n >= 0 = Just (NonNegativeSeconds (fromInteger n))
+  | otherwise = Nothing
+
+-- | The seconds of the literal given, @nonNegativeSecondsOf \@0@.
+nonNegativeSecondsOf :: forall n. (KnownNat n) => NonNegativeSeconds
+nonNegativeSecondsOf = NonNegativeSeconds (natVal (Proxy :: Proxy n))
+
+-- | A whole number of seconds.
+class WholeSeconds a where
+  wholeSeconds :: a -> Natural
+
+instance WholeSeconds PositiveSeconds where
+  wholeSeconds (PositiveSeconds n) = n
+
+instance WholeSeconds NonNegativeSeconds where
+  wholeSeconds (NonNegativeSeconds n) = n
+
+-- | The seconds as a duration.
+toDuration :: (WholeSeconds a) => a -> NominalDiffTime
+toDuration = fromIntegral . wholeSeconds
+
+-- | The literal given, where it is positive, and a type error for 0: a
+-- constraint @KnownNat (Positive n)@ admits a positive literal only.
+type family Positive (n :: Nat) :: Nat where
+  Positive 0 = TypeError ('Text "0 is not positive")
+  Positive n = n

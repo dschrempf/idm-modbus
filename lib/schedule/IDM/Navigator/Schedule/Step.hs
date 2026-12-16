@@ -38,6 +38,7 @@ import qualified Data.List.NonEmpty as NE
 import Data.Maybe (fromMaybe, isJust)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Drive (Command (..), WrittenOn (..))
+import IDM.Navigator.Duration (PositiveSeconds, wholeSeconds)
 import IDM.Navigator.Register (Cost (..), Reading (..), Value (..))
 import IDM.Navigator.Schedule
 import IDM.Navigator.Target (Target (..))
@@ -236,7 +237,7 @@ step s p o = case (progressStart p, observedCompressor o) of
                in (Progress start (Just c) (Just now) Nothing, begun <> advanced <> es, Right cs)
 
 -- | Ends phases until one runs on; Nothing where the last ended.
-advance :: Seconds -> Maybe Instant -> Instant -> Current -> ([Event], Maybe Current)
+advance :: PositiveSeconds -> Maybe Instant -> Instant -> Current -> ([Event], Maybe Current)
 advance r start now c
   | ended = case currentLater c of
       next : later ->
@@ -252,7 +253,7 @@ advance r start now c
       AtStop -> False
 
 -- | The current phase's commands, in the order they go out.
-commands :: Seconds -> Observation -> Current -> ([Event], [Command])
+commands :: PositiveSeconds -> Observation -> Current -> ([Event], [Command])
 commands r o c = (es, target <> surplus)
   where
     ph = currentPhase c
@@ -285,11 +286,12 @@ finalCommands f =
   ]
 
 -- | Whether a span from one round has passed by another; see 'step'.
-passed :: Seconds -> Seconds -> Instant -> Instant -> Bool
-passed (Seconds p) (Seconds n) (Instant from) (Instant to) =
+passed :: PositiveSeconds -> PositiveSeconds -> Instant -> Instant -> Bool
+passed round' span' (Instant from) (Instant to) =
   to - from >= (fromIntegral periods - 0.5) * fromIntegral p
   where
-    periods = (n + p - 1) `div` p
+    p = wholeSeconds round'
+    periods = (wholeSeconds span' + p - 1) `div` p
 
 hundredths :: Double -> Double
 hundredths x = fromInteger (round (x * 100)) / 100
