@@ -107,7 +107,10 @@ Nothing has been released yet; this is the package as it stands.
   wire order without the checks of access and range, for a fixture of what
   a read-only register answers. `parseValue` reads a value
   from its text as the register's datatype spells it, as `idm-write` takes
-  it.
+  it; a whole number past `Int` does not read, rather than wrap into range.
+  So does a whole number past `Int` among the executables' arguments, and
+  a duration past `Int`'s microseconds waits the longest `threadDelay`
+  can.
 - 1104 to 1109 are pump control signals documented from -1, so 65535
   decodes as `NotDriven`. 1074 is M73's signal and decodes as a
   `DriveSignal`; 1104 does not follow M73 (`doc/registers.md`).

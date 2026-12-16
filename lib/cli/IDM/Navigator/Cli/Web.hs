@@ -15,6 +15,7 @@ module IDM.Navigator.Cli.Web
   )
 where
 
+import Data.Bits (toIntegralSized)
 import Data.List (intercalate)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
@@ -126,7 +127,7 @@ graphsArgs args = case args of
       (ids, _ : spans) -> Graphs <$> traverse graphArg ids <*> traverse spanArg spans <*> pure hold
 
 graphArg :: String -> Either Unparsed GraphId
-graphArg a = case readMaybe a of
+graphArg a = case whole a of
   Just n | n >= 0 -> Right (GraphId n)
   _ -> Left (Invalid (a <> ": not a graph id"))
 
@@ -134,7 +135,7 @@ graphArg a = case readMaybe a of
 -- them: a step of 0 where none is given, and the span ending now where no
 -- @TO@ is.
 spanArg :: String -> Either Unparsed Span
-spanArg a = case map readMaybe (splitOn ':' a) of
+spanArg a = case map whole (splitOn ':' a) of
   [Just from] -> valid from 0 Nothing
   [Just from, Just step] -> valid from step Nothing
   [Just from, Just step, Just to] -> valid from step (Just to)
@@ -150,8 +151,13 @@ spanArg a = case map readMaybe (splitOn ':' a) of
       (x, []) -> [x]
       (x, _ : more) -> x : splitOn c more
 
+-- | A whole number 'Int' holds; one past it does not read, where reading
+-- it as an 'Int' would wrap it.
+whole :: String -> Maybe Int
+whole a = (readMaybe a :: Maybe Integer) >>= toIntegralSized
+
 settingArg :: String -> Either Unparsed SettingId
-settingArg a = case readMaybe a :: Maybe Int of
+settingArg a = case readMaybe a :: Maybe Integer of
   -- the controller names a setting in its answer as it spells the id
   Just n | n >= 0 -> Right (SettingId (T.pack (show n)))
   _ -> Left (Invalid (a <> ": not a setting id"))

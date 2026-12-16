@@ -25,9 +25,10 @@ import GHC.Clock (getMonotonicTimeNSec)
 import System.Timeout (timeout)
 
 -- | The microseconds of a duration, rounded up, so that a wait is never
--- shorter than asked.
+-- shorter than asked, and held within 'Int', so that a long one is not
+-- wrapped into a short or a negative one.
 microseconds :: NominalDiffTime -> Int
-microseconds d = ceiling (d * 1000000)
+microseconds d = fromInteger (max (toInteger (minBound :: Int)) (min (toInteger (maxBound :: Int)) (ceiling (d * 1000000))))
 
 -- | 'threadDelay' for the duration given; none for one not positive.
 delayFor :: NominalDiffTime -> IO ()

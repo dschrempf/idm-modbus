@@ -48,7 +48,7 @@ module IDM.Navigator.Register
   )
 where
 
-import Data.Bits (shiftL, shiftR, (.&.), (.|.))
+import Data.Bits (shiftL, shiftR, toIntegralSized, (.&.), (.|.))
 import qualified Data.ByteString as B
 import Data.Int (Int16)
 import Data.Text (Text)
@@ -424,10 +424,12 @@ parseValue reg t = case registerDatatype reg of
     "1" -> Just (Flag True)
     _ -> Nothing
   _ -> case registerScale reg of
-    Magnitude -> Count <$> readMaybe s
-    Enumeration -> Code <$> readMaybe s
+    Magnitude -> Count <$> whole
+    Enumeration -> Code <$> whole
   where
     s = T.unpack t
+    -- a number past 'Int' does not read, where reading it as one would wrap it
+    whole = (readMaybe s :: Maybe Integer) >>= toIntegralSized
 
 -- | The registers that write a value, as 'wire' sends them: the inverse of
 -- 'asWritten', so a @FLOAT@ goes low word first and a @UCHAR@ or a signed

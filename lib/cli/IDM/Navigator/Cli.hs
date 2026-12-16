@@ -44,8 +44,8 @@ data Unparsed
 
 -- | The time from one round to the next, in whole seconds.
 periodArg :: String -> Either Unparsed Period
-periodArg a = case readMaybe a :: Maybe Int of
-  Just n | n > 0 -> Right (Period (fromIntegral n))
+periodArg a = case readMaybe a :: Maybe Integer of
+  Just n | n > 0 -> Right (Period (fromInteger n))
   _ -> Left (Invalid (a <> ": not a positive whole number of seconds"))
 
 -- | The flags of how a capture that reads once goes on past a failure,
@@ -69,8 +69,8 @@ tenacityArgs = go (Nothing, Nothing)
           { giveUpAfter = fromMaybe (giveUpAfter defaultTenacity) giveUp,
             pauseAfterFailure = fromMaybe (pauseAfterFailure defaultTenacity) pause
           }
-    seconds f n = case readMaybe n :: Maybe Int of
-      Just k | k >= 0 -> Right (fromIntegral k :: NominalDiffTime)
+    seconds f n = case readMaybe n :: Maybe Integer of
+      Just k | k >= 0 -> Right (fromInteger k :: NominalDiffTime)
       _ -> Left (Invalid (f <> " " <> n <> ": not a whole number of seconds"))
 
 giveUpFlag, pauseFlag :: String

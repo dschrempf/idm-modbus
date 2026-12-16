@@ -13,13 +13,13 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), defaultTenacity)
-import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityArgs)
+import IDM.Navigator.Cli (Unparsed (..), captureEnding, periodArg, tenacityArgs)
 import qualified IDM.Navigator.Cli.Dump as Dump
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import qualified IDM.Navigator.Cli.Web as WebCli
 import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan)
 import IDM.Navigator.Client (ReadFailure (..))
-import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
+import IDM.Navigator.Duration (delayFor, microseconds, monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import IDM.Navigator.Signals (Interruption (..))
@@ -53,6 +53,16 @@ writeArguments =
         refused "75" "3.0" notATarget
         refused "-74" "3.0" notATarget
         refused "74" "three" notAValue
+    ),
+    ( "a whole number past Int reads as itself or not at all, never wrapped, and a duration past Int's microseconds waits the longest it can",
+      -- 2^64 + 46, 2^64 + 102 and 2^64 + 10 wrap to 46, 102 and 10 as an Int
+      do
+        expect (parseValue (register 1032) (T.pack "18446744073709551662")) Nothing
+        expect (WebCli.webArguments ["h", "--graphs", "18446744073709551718", "--span", "7200"]) (Left (Invalid "18446744073709551718: not a graph id"))
+        expect (WebCli.webArguments ["h", "--graphs", "--span", "18446744073709551626"]) (Left (Invalid "18446744073709551626: not FROM[:STEP[:TO]] in seconds"))
+        expect (periodArg "18446744073709551626") (Right (Period 18446744073709551626))
+        expect (microseconds 1e14) maxBound
+        expect (microseconds (-1e14)) minBound
     ),
     ( "a value is parsed as its register's datatype spells it",
       let at a = case filter ((== Address a) . registerAddress) Table.navigator10 of
