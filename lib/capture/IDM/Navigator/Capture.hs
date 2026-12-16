@@ -410,7 +410,8 @@ endingText :: Ending -> String
 endingText e = case e of
   NoAnswer -> "no answer in time"
   UnexpectedTransaction (TransactionId t) -> "an answer to another request, transaction " <> show t
-  Malformed frame -> "a malformed frame, " <> hex frame
+  -- its bytes could hold the myiDM identifier, as an answer to a read of it
+  Malformed frame -> "a malformed frame of " <> show (B.length frame) <> " bytes"
   ConnectionClosed -> "connection closed"
   Lost why -> why
   Abandoned -> "the request was interrupted"

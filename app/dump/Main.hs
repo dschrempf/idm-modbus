@@ -199,6 +199,8 @@ linkEvent l = case l of
 failureText :: ReadFailure -> String
 failureText f = case f of
   ReadFailed (DeviceException IllegalDataAddress) -> "(absent)"
+  ReadFailed (Ended e) -> "(" <> endingText e <> ")"
+  ReadFailed (Unsent e) -> "(not sent: " <> endingText e <> ")"
   ReadFailed e -> "(" <> show e <> ")"
   WidthDiffers bytes -> "(" <> show (B.length bytes) <> " bytes)"
 

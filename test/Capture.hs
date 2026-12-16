@@ -70,6 +70,11 @@ lineChecks =
         (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const False) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11)))))
         (Right "{\"time\": \"2026-11-10T12:00:41.500+01:00\", \"event\": \"retired\", \"idle\": 11.0}")
     ),
+    ( "a drive capture records a session lost to a malformed frame by the frame's length, not its bytes",
+      expect
+        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const False) (RoundEvent (LinkDid (SessionDropped (Malformed (B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x42, 0x34, 0, 0])))))))
+        (Right "{\"time\": \"2026-11-10T12:00:41.500+01:00\", \"event\": \"lost\", \"why\": \"a malformed frame of 13 bytes\"}")
+    ),
     ( "a watch line is the line of a capture, byte for byte",
       -- lines of captures/navigator-10-watch-20.24-2608-2026-11-09-1235.jsonl
       -- and -2026-11-07-2120.jsonl, which the watch wrote before it read in

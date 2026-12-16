@@ -243,7 +243,9 @@ Nothing has been released yet; this is the package as it stands.
   without `software` or a `begin` without `control`, is a constructor too.
   `IDM.Navigator.Capture` holds the lines of a watch, of a
   scan and of a widths probe, the fields the drive log shares with them,
-  `endingText` and `openFailureText`, and what a read through a link came
+  `endingText` and `openFailureText`, which say a malformed frame's
+  length and not its bytes, since they could hold the myiDM identifier,
+  as does `idm-dump`'s line of a failed read, and what a read through a link came
   to as a capture goes on past it, `sampleTry` and `widthTry`;
   `IDM.Navigator.Capture.Tenacity` how a capture that reads once goes on
   past a failed request: one that went out and got no reply is recorded,
