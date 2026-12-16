@@ -57,6 +57,9 @@ at customer level,
 `captures/navigator-10-webapi-20.24-2608-2026-12-03-2208.json` and
 `…-2026-12-11-2217.json`, hold its `current` alone; the walk at installer
 level half an hour after the second, `…-2026-12-11-2245.json`, holds it again.
+Since 2026-12-16 `idm-web --notices` reads it alone, entering the level
+where it is withheld, to `captures/navigator-10-notices-*.jsonl`; its
+`NoticeLog` says `LogWithheld` rather than an empty log.
 
 ## What the walk may send
 
@@ -115,7 +118,12 @@ whoever entered it, so that it knows when the sixty minutes began; enter again
 where the level fell back. A try is an entry or a renewal: one that answered
 but left the level at customer level, one declined and one that failed are
 each a try that did not take. Only one that went out, or may have, leaves a
-code that may take late, `Pending`, which the leave on exit waits for. After
+code that may take late, `CodePending`, which the leave on exit reads the
+level again for; whatever code went out last, `CodePending` or
+`CodeTaken`, the leave waits until `tryGap` after it (`LeaveWaits`): a leave
+3.6 s after an entry acknowledged `N2_USERLEVELACTIVE` and left the level
+standing, with no notice to leave it by but a renewal's
+(`doc/verification/2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone.md`). After
 `maxTries` of them in a row, `tryGap` apart, the watch reads on at customer level and tries
 no more, so that it cannot run into `N2_USERLEVELINPUTBLOCKED`. The module
 documents the three constants and the measurement behind each. Without a
@@ -129,6 +137,13 @@ level, whoever entered it, holding the lock exclusive until done
 (`doc/verification/2026-12-16-holds-on-one-host-share-the-installer-level-and-only-the-last-leaves-it.md`). After an
 entry or a renewal it did not see take, it reads the level again `settleTime` later before
 it gives up the leave.
+`readAtInstaller`, which `idm-web --show` and `--notices` run on, is the
+one-shot beside the hold: under the same lock it reads at whatever level
+it finds, enters the level only where the read says what was refused, by
+the hold's own rounds (`entryStep`), reads that once more, and leaves as
+the hold does where its own code went out; a level it finds it never
+touches. It takes an `IO ()` it runs before its exit, where `idm-web`
+ignores its signals.
 `leaveInstaller` acts from installer level only, and at customer level it
 sends nothing. It exits at once, having sent nothing, on other software, at a
 level neither customer nor installer level, or at installer level without the

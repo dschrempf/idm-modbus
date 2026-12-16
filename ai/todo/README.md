@@ -37,9 +37,7 @@ meets an outage is void either way.
 ## 4. Faster, narrower reads of the web
 
 `read-only-what-a-question-needs-from-the-web-not-a-12-minute-walk`: the
-notices' history in `idm-web`, which serves track 3, whose outage count
-is a walk at installer level for one request, and then a walk of a part.
-The walk in `idm-web` it waited on is done, and the lock on the host that
-every holder of the level goes through is built and held on the machine
-since 2026-12-16. Until the notices are in, the weekly outage count is a
-whole walk, `idm-web --walk --installer`, about three minutes.
+notices' history in `idm-web`, which serves track 3, is in since
+2026-12-16: the weekly outage count is `idm-web --notices`, 37 s at
+customer level. What is left is a walk of a part, to decide whether it is
+worth building now that a whole walk takes about three minutes.
