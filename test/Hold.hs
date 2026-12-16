@@ -105,7 +105,7 @@ holdChecks =
                 s <- sinces,
                 n <- [3, 4],
                 b <- [Unbarred, Barred],
-                let h = Holding (Tries n) s b
+                let h = Holding (Tries n) s b WasRead
               ]
     ),
     ( "an entry that went out, or may have, and did not take may still take, and one that took or was not sent leaves none pending",
@@ -139,24 +139,34 @@ holdChecks =
               s <- sinces,
               n <- [0, 2],
               b <- [Unbarred, Barred],
-              let h = Holding (Tries n) s b
+              let h = Holding (Tries n) s b WasRead
                   expected
                     | fellBack l s = FellBack
                     | b == Barred = Wait
                     | otherwise = Unwritable
             ]
     ),
+    ( "the hold reports every failed read of the level, and the first read after one only",
+      let h = held (Tries 0) (Taken (0 :: NominalDiffTime))
+          unread = h {holdingLastRead = WasUnread}
+          failure = Web.Ended Web.NoAnswer
+       in do
+            expect (afterRead (Right Installer) h) (h, Nothing)
+            expect (afterRead (Left failure :: Either Web.Failure UserLevel) h) (unread, Just (ReportUnread failure))
+            expect (afterRead (Left failure :: Either Web.Failure UserLevel) unread) (unread, Just (ReportUnread failure))
+            expect (afterRead (Right Customer) unread) (h, Just ReportReadAgain)
+    ),
     ( "a session without a Writable for a while costs the hold nothing of its last try that took, and it renews once one gives one again",
       do
-        let barred = Holding (Tries 0) (Taken (0 :: NominalDiffTime)) Barred
+        let barred = Holding (Tries 0) (Taken (0 :: NominalDiffTime)) Barred WasRead
         expect (lifted CannotWrite barred) barred
         expect (lifted CanWrite barred) (held (Tries 0) (Taken 0))
         expect (decide CannotWrite (Just Installer) (held (Tries 0) (Taken (55 * 60)))) Unwritable
-        expect (decide CannotWrite (Just Installer) (Holding (Tries 0) (Taken (55 * 60)) Barred)) Wait
-        expect (decide CanWrite (Just Installer) (Holding (Tries 0) (Taken (55 * 60)) Barred)) Renew
+        expect (decide CannotWrite (Just Installer) (Holding (Tries 0) (Taken (55 * 60)) Barred WasRead)) Wait
+        expect (decide CanWrite (Just Installer) (Holding (Tries 0) (Taken (55 * 60)) Barred WasRead)) Renew
     )
   ]
 
 -- | Where the hold stands, without a bar.
 held :: Tries -> Since t -> Holding t
-held tries since = Holding tries since Unbarred
+held tries since = Holding tries since Unbarred WasRead

@@ -162,7 +162,8 @@ runtableChecks = do
         expect (runtable options (Run drive [] (Just logged))) (Left WritesBesideDrive)
       ),
       ( "a webwatch with level lines adds the level of each round, and 6245's speed and power only at installer level",
-        -- Fallen back at 12:00:22, renewed at 12:00:52 where someone else
+        -- Fallen back at 12:00:22, the level unread at 12:00:32 and read
+        -- again at 12:00:42, renewed at 12:00:52 where someone else
         -- entered it; fallen back at 12:01:02, a failed entry at 12:01:12,
         -- one that failed with an error at 12:01:32, entered at 12:01:42
         -- and left at 12:01:52. 10263 answers at customer level, 6245 does
@@ -176,7 +177,7 @@ runtableChecks = do
               ("12:00:10", "Installer (2)", "30.0", "1.2"),
               ("12:00:20", "Installer (2)", "32.0", "1.3"),
               ("12:00:30", "Customer (0)", "-", "-"),
-              ("12:00:40", "Customer (0)", "-", "-"),
+              ("12:00:40", "-", "-", "-"),
               ("12:00:50", "Customer (0)", "-", "-"),
               ("12:01:00", "Installer (2)", "34.0", "1.4"),
               ("12:01:10", "Customer (0)", "-", "-"),

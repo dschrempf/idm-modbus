@@ -16,7 +16,8 @@
 -- @info@, joined by @+@, whose names per mode "IDM.Navigator.Web" states. A
 -- webwatch with level lines, from @idm-web --watch --installer@, adds the
 -- user level each round was read at, @-@ after an entry that failed with an
--- error; in a round not known to be at installer level, 6245 has no answer,
+-- error, and from a read of the level that failed until the next one
+-- answered; in a round not known to be at installer level, 6245 has no answer,
 -- and its speed and power are @-@ rather than the last ones read. A request
 -- of the webwatch that failed shows @error@ for what it asks, as a failed
 -- read does, until the next answer.

@@ -116,12 +116,11 @@ holdRequestsOn lock canWrite link =
 -- | What a hold reports as it goes, on sessions viewed as @v@ that end for
 -- reasons of type @e@.
 data HoldEventOn v e
-  = -- | a change of the level, or a decision about it: the session the
-    -- request went out on, the change, and the level the controller
-    -- reported after it. A line of a webwatch.
+  = -- | a change of the level, a decision about it, or a read of it that
+    -- failed or followed a failed one: the session the request went out
+    -- on, the change, and the level the controller reported after it. A
+    -- line of a webwatch.
     LevelChanged v Change (Maybe UserLevel)
-  | -- | the level could not be read; the round decides nothing
-    LevelUnread Failure
   | -- | a renewal sent nothing; the next round decides again
     RenewalNotSent (NotRenewed v)
   | -- | another holder on the host is leaving the level: the hold waits for
@@ -136,8 +135,8 @@ data HoldEventOn v e
 
 type HoldEvent = HoldEventOn SessionView Ending
 
--- | A change of level, or a decision about it, as a line of a webwatch
--- names it.
+-- | A change of level, a decision about it, or a read of it worth a line,
+-- as a line of a webwatch names it.
 data Change
   = LevelEntered
   | -- | a renewal took, which never left the level: 'renewAfter' from the
@@ -156,6 +155,10 @@ data Change
     LevelNotWritable
   | -- | the leave on exit
     LevelLeft
+  | -- | the level could not be read; the round decides nothing
+    LevelUnread Failure
+  | -- | the level read, where the read before failed
+    LevelReadAgain
   deriving (Show, Eq)
 
 -- | Why a renewal sent nothing, on sessions viewed as @v@.
@@ -254,7 +257,7 @@ withInstallerOn rq report action = mask $ \restore -> do
     Right () -> do
       pending <- newIORef NonePending
       r <- try . restore $ do
-        first <- holdClock rq >>= roundDue rq report pending (Holding (Tries 0) Unknown Unbarred)
+        first <- holdClock rq >>= roundDue rq report pending (Holding (Tries 0) Unknown Unbarred WasRead)
         case first of
           Nothing -> action
           Just next -> Async.withAsync (holdLoop rq report pending next) $ \h -> Async.link h >> action
@@ -336,11 +339,17 @@ holdRound rq report pending h = do
     Right x -> do
       dropped report x
       let v = exchangeSession x
-      level <- either (\e -> Nothing <$ report (LevelUnread e)) (pure . Just . statusUserLevel) (exchangeResult x)
+          level = either (const Nothing) (Just . statusUserLevel) (exchangeResult x)
+          (h', read') = afterRead (exchangeResult x) h
+          noted change = report (LevelChanged v change level)
+      mapM_ (noted . readChange) read'
       now <- holdClock rq
       let writability = if holdWritable rq v then CanWrite else CannotWrite
-          noted change = report (LevelChanged v change level)
-      holdAct rq report pending (lifted writability h) (decide writability level (fmap (now -) h)) noted
+      holdAct rq report pending (lifted writability h') (decide writability level (fmap (now -) h')) noted
+  where
+    readChange r = case r of
+      ReportUnread e -> LevelUnread e
+      ReportReadAgain -> LevelReadAgain
 
 -- | Act on a round's decision, where the hold stands, the bar lifted where
 -- the round's session gives a 'IDM.Navigator.Web.Session.Writable'.

@@ -108,7 +108,10 @@ every round, whose `heatpump` holds `operationMode` and, while a request
 stands, `info`. With `--installer`, a change of level is a line of its own,
 with `level` and `userLevel` and no `request`: its `level` is `entered`,
 `renewed`, the code sent again at installer level, which never leaves the
-level, `fell-back`, `failed`, `gave-up`, `not-writable` or `left`. Before
+level, `fell-back`, `failed`, `gave-up`, `not-writable`, `left`, `unread`,
+a read of the level that failed, with its `error` and a null `userLevel`,
+on every one that failed since 2026-12-16, or `read`, the first read
+answered after one. Before
 2026-12-10 the hold left the level and entered it again in place of a
 renewal: a line `leaving`, and the entry after it `renewed`.
 

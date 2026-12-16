@@ -21,8 +21,11 @@ module IDM.Navigator.Web.Installer.Core
     Tries (..),
     Since (..),
     Bar (..),
+    LastRead (..),
     Holding (..),
     lifted,
+    ReadReport (..),
+    afterRead,
     Decision (..),
     decide,
     nextDue,
@@ -87,9 +90,28 @@ data Holding t = Holding
     -- | kept beside what the hold did last, so that a session that gives no
     -- 'IDM.Navigator.Web.Session.Writable' for a while costs the hold none
     -- of what it knows of its own code
-    holdingBar :: Bar
+    holdingBar :: Bar,
+    holdingLastRead :: LastRead
   }
   deriving (Show, Eq, Functor)
+
+-- | Whether the hold's last read of the level failed.
+data LastRead = WasRead | WasUnread
+  deriving (Show, Eq)
+
+-- | What a round's read of the level reports beside the level: every
+-- failure, and the first read answered after one, so that a webwatch shows
+-- the level unknown in between.
+data ReadReport = ReportUnread Failure | ReportReadAgain
+  deriving (Show, Eq)
+
+-- | Where the hold stands after a round's read of the level, and what of
+-- the read it reports.
+afterRead :: Either Failure a -> Holding t -> (Holding t, Maybe ReadReport)
+afterRead r h = case (r, holdingLastRead h) of
+  (Left e, _) -> (h {holdingLastRead = WasUnread}, Just (ReportUnread e))
+  (Right _, WasUnread) -> (h {holdingLastRead = WasRead}, Just ReportReadAgain)
+  (Right _, WasRead) -> (h, Nothing)
 
 -- | Where the hold stands once a round knows whether its session gives a
 -- 'IDM.Navigator.Web.Session.Writable': one that does lifts the bar, so that
@@ -130,7 +152,7 @@ decide ::
   -- | with the time since what the hold did last
   Holding NominalDiffTime ->
   Decision
-decide writability level (Holding tries since bar)
+decide writability level (Holding tries since bar _)
   | tries >= maxTries = GiveUp
   | otherwise = case (writability, level, since) of
       (_, Just l, Taken _) | l /= Installer -> FellBack
@@ -165,7 +187,7 @@ nextDue ::
   -- | where the hold stands after the round, at instants
   Holding NominalDiffTime ->
   NominalDiffTime
-nextDue began latest (Holding _ since _) = case since of
+nextDue began latest (Holding _ since _ _) = case since of
   Taken t -> sooner (t + renewAfter)
   Tried t -> sooner (t + tryGap)
   Unknown -> latest
@@ -241,7 +263,7 @@ afterTry ::
   Holding t ->
   Attempt ->
   Holding t
-afterTry t h@(Holding (Tries n) since _) a = case a of
+afterTry t h@(Holding (Tries n) since _ _) a = case a of
   Took -> h {holdingTries = Tries 0, holdingSince = Taken t}
   Untaken (FailedWith _) -> failed Unknown
   Untaken (Declined _) -> failed Unknown

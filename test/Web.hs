@@ -159,6 +159,7 @@ webLinkChecks = do
           pastDueUnread,
           lateEntry,
           barredForAWhile,
+          unreadForAWhile,
           holdDies,
           twoHolders,
           waitingForLeave,
@@ -917,6 +918,31 @@ barredForAWhile = do
         expect asked ["enter", "renew", "leave"]
         expect (take 3 cs) [(0, LevelEntered), (600, LevelNotWritable), (3300, LevelRenewed)]
         expect (map snd (drop 3 cs)) [LevelLeft]
+    )
+
+-- | The hold entered, and its reads of the level fail for two rounds: each
+-- is a change, and so is the first read after them.
+unreadForAWhile :: IO Check
+unreadForAWhile = do
+  c <- newController Customer True
+  let rq = controllerRequests c
+      statusRead = do
+        r <- holdStatus rq
+        now <- readIORef (ctlClock c)
+        pure (if now >= 600 && now < 660 then r {replyResult = (\x -> x {exchangeResult = Left (Ended NoAnswer)}) <$> replyResult r} else r)
+  r <- withInstallerOn rq {holdStatus = statusRead} (reportTo c) (untilClockOrReads c 700)
+  events <- map snd . reverse <$> readIORef (ctlEvents c)
+  pure
+    ( "a hold reports every failed read of the level with no level, and the first read after them with the level it read",
+      do
+        expect r (Right ())
+        expect
+          (take 4 [(ch, l) | LevelChanged _ ch l <- events])
+          [ (LevelEntered, Just Installer),
+            (LevelUnread (Ended NoAnswer), Nothing),
+            (LevelUnread (Ended NoAnswer), Nothing),
+            (LevelReadAgain, Just Installer)
+          ]
     )
 
 -- | A hold that throws interrupts the action with its exception.

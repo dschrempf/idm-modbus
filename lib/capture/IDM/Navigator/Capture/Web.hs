@@ -124,6 +124,11 @@ data LevelChange
   | ChangeGaveUp
   | ChangeNotWritable
   | ChangeLeft
+  | -- | a read of the level that failed, and why: the level is not known
+    -- until a 'ChangeRead'
+    ChangeUnread String
+  | -- | the level read, where the read before failed
+    ChangeRead
   | -- | the leave of an installer level a hold found open as it began,
     -- which it renews since 2026-12-16
     ChangeLeaving
@@ -139,6 +144,8 @@ levelChange c = case c of
   LevelGaveUp -> ChangeGaveUp
   LevelNotWritable -> ChangeNotWritable
   LevelLeft -> ChangeLeft
+  LevelUnread failure -> ChangeUnread (failureText failure)
+  LevelReadAgain -> ChangeRead
   where
     untakenText u = case u of
       AnsweredAt _ -> "answered, but the level did not change"
@@ -164,6 +171,8 @@ levelLine l =
       ChangeGaveUp -> ("gave-up", Nothing)
       ChangeNotWritable -> ("not-writable", Nothing)
       ChangeLeft -> ("left", Nothing)
+      ChangeUnread w -> ("unread", Just w)
+      ChangeRead -> ("read", Nothing)
       ChangeLeaving -> ("leaving" :: String, Nothing)
 
 -- | Read what 'levelLine' writes.
@@ -175,6 +184,7 @@ parseLevelLine o = do
   why <- o .: "error"
   change <- case (name :: String, why) of
     ("failed", Just w) -> pure (ChangeFailed w)
+    ("unread", Just w) -> pure (ChangeUnread w)
     (_, Nothing) -> maybe (fail (name <> ": not a change of level")) pure (lookup name plain)
     _ -> fail (name <> " with an error")
   level <- o .: "userLevel" >>= traverse parseLevelText
@@ -187,6 +197,7 @@ parseLevelLine o = do
         ("gave-up", ChangeGaveUp),
         ("not-writable", ChangeNotWritable),
         ("left", ChangeLeft),
+        ("read", ChangeRead),
         ("leaving", ChangeLeaving)
       ]
 

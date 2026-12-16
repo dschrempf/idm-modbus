@@ -471,7 +471,9 @@ Nothing has been released yet; this is the package as it stands.
   leave declined. What it does is a `HoldEvent` handed
   to a callback, a `LevelChanged`, with the view of the session the change
   went out on, for each line of a webwatch, and a try that did not take says
-  why, an `Untaken`; what the link did with its session for the hold is a
+  why, an `Untaken`; a read of the level that failed is a `LevelUnread`
+  with the failure, each time, and the first read answered after one a
+  `LevelReadAgain`; what the link did with its session for the hold is a
   `LinkDid`, as in a round; a renewal that sent nothing is a `RenewalNotSent`,
   which says why, and the next round decides again. Its timings are exported:
   `renewAfter`, `renewalMargin`, `tryGap` and `maxTries`. Its decisions have
@@ -608,6 +610,7 @@ Nothing has been released yet; this is the package as it stands.
   drive capture with a web watch by time, a tab-separated row per round, with the mean of 74 the controller weighs, and the
   columns `mode`, `info`, `level`, `export` and `written` where its inputs
   hold them; `level` is `-` after an entry that failed with an error, and
+  from a read of the level that failed until the next one answered, and
   a read that failed shows its status, `exception` or `error`, as a
   request of the web watch that failed shows `error`, rather than the
   last value. `--from`

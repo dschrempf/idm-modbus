@@ -423,8 +423,11 @@ linkEvent l = case l of
 -- given.
 holdEvent :: Handle -> HoldEvent -> IO ()
 holdEvent h e = case e of
-  LevelChanged v change level -> levelLine h (Just v) change level
-  LevelUnread failure -> complain (failureText failure)
+  LevelChanged v change level -> do
+    case change of
+      LevelUnread failure -> complain (failureText failure)
+      _ -> pure ()
+    levelLine h (Just v) change level
   RenewalNotSent why -> complain ("the renewal sent nothing: " <> notRenewedText why)
   WaitingForLeave -> complain "waiting for another program on this host to leave the installer level"
   ExitNotLeft why -> complain ("the level was not left: " <> notLeftText why)

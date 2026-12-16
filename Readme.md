@@ -113,7 +113,8 @@ interface uses. It needs the web interface's PIN in `IDM_PIN`. Options:
   open, whoever entered it, it renews at once. Since a leave ends the level
   for everyone, the watches and other holders on one host share a lock in
   `$XDG_RUNTIME_DIR`, and only the last of them leaves the level. Each change
-  of level is a line of its own. It reads the level
+  of level is a line of its own, and so is a read of the level that failed,
+  and the first read answered after one. It reads the level
   every 30 s whatever the period of the watch, so the period may be as long
   as you like. The two flags may come in either order.
 - `--walk [--installer]` records what the web backend answers, using reads
