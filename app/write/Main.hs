@@ -61,26 +61,28 @@ run host (Plan t v) = do
   outcome <-
     withSession defaultPatience defaultPoll host navigatorPort navigatorUnit (\s -> either (die . refusal) (\w -> write w t v) (writable s))
       >>= either (die . ("no session, nothing written: " <>) . show) pure
-  let (line, ok) = report reg (targetCost t) v outcome
+  let (line, verdict) = report reg (targetCost t) v outcome
   putStrLn (registerText reg <> ": " <> line)
-  if ok then pure () else exitFailure
+  case verdict of
+    AsAsked -> pure ()
+    NotAsAsked -> exitFailure
   where
     refusal m =
       "refused, nothing written: "
         <> T.unpack (mismatchText (T.pack . show) modbusVersionText navigator10Software m)
 
--- | A line for a person, and whether the write did what was asked.
-report :: Register -> SCost c -> Value -> Outcome c -> (String, Bool)
+-- | A line for a person, and its verdict.
+report :: Register -> SCost c -> Value -> Outcome c -> (String, Verdict)
 report reg cost v outcome = case outcome of
-  Unchanged -> ("holds " <> number v <> " already; nothing sent, no EEPROM cycle spent", True)
+  Unchanged -> ("holds " <> number v <> " already; nothing sent, no EEPROM cycle spent", AsAsked)
   Sent c -> case c of
-    Confirmed -> ("wrote " <> number v <> spent <> "; reads it back", True)
-    DidNotStick bytes -> ("wrote " <> number v <> spent <> "; reads back " <> heldText bytes, False)
-    Unconfirmed -> ("wrote " <> number v <> spent <> "; write-only, not read back", True)
-    ReadBackFailed f -> ("wrote " <> number v <> spent <> "; reading it back failed: " <> show f, False)
-  Refused r -> ("refused, nothing sent: " <> show r, False)
-  CheckFailed f -> ("reading it before the write failed, nothing sent: " <> show f, False)
-  Failed f -> ("the write failed: " <> show f <> sentText f, False)
+    Confirmed -> ("wrote " <> number v <> spent <> "; reads it back", AsAsked)
+    DidNotStick bytes -> ("wrote " <> number v <> spent <> "; reads back " <> heldText bytes, NotAsAsked)
+    Unconfirmed -> ("wrote " <> number v <> spent <> "; write-only, not read back", AsAsked)
+    ReadBackFailed f -> ("wrote " <> number v <> spent <> "; reading it back failed: " <> show f, NotAsAsked)
+  Refused r -> ("refused, nothing sent: " <> show r, NotAsAsked)
+  CheckFailed f -> ("reading it before the write failed, nothing sent: " <> show f, NotAsAsked)
+  Failed f -> ("the write failed: " <> show f <> sentText f, NotAsAsked)
   where
     spent = case cost of
       SFree -> ""
@@ -88,6 +90,13 @@ report reg cost v outcome = case outcome of
     heldText bytes = maybe (hex bytes) number (asWritten reg bytes) <> " (" <> hex bytes <> ")"
     sentText (Unsent _) = "; nothing was sent"
     sentText _ = "; the request went out and may have taken effect"
+
+-- | Whether the write did what was asked, which the exit code says.
+data Verdict
+  = -- | the register holds the value, or, write-only, the controller
+    -- acknowledged the write
+    AsAsked
+  | NotAsAsked
 
 number :: Value -> String
 number v = case v of
