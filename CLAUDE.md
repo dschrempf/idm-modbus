@@ -166,8 +166,9 @@ The modules stack, each refusing to know the next one's business:
   in `IDM.Navigator.Write.Core`, over any register and any monad, so the
   test suite runs it against a fake controller in `State`. It lives with
   the framing and `IDM.Navigator.Register` in `lib/core/`, the private
-  sublibrary `core`, which the library re-exports but for that module and
-  `IDM.Modbus.TCP.Internal`: a consumer reaches a register only through a
+  sublibrary `core`, which the library re-exports but for that module,
+  `IDM.Modbus.TCP.Internal` and `IDM.Navigator.Duration`, whose types a
+  module that takes them re-exports: a consumer reaches a register only through a
   target, and a connection not at all: a session's stays in the hidden
   `IDM.Navigator.Client.Internal`, for `IDM.Navigator.Write`.
 - `IDM.Navigator.Link` — one session per program, shared by its parts from
