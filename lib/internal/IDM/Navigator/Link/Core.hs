@@ -6,10 +6,10 @@
 --
 -- A link holds one session of a channel and sends one request at a time on
 -- it, from any thread, under its lock. Each call drops a session whose
--- connection has ended, retires one idle past its limit, opens one where
--- none is held, waits out what is left of the pause since the last answer,
--- whichever thread asked for it, sends, and drops the session where the
--- request ended its connection.
+-- connection has ended, retires one idle past its limit, waits out what is
+-- left of the pause since the last answer, whichever thread asked for it,
+-- opens a session where none is held, sends, and drops the session where
+-- the request ended its connection.
 --
 -- This module runs any request on the session it holds, which is why the
 -- package does not expose it: a channel's link, "IDM.Navigator.Link" for
@@ -142,10 +142,18 @@ data Sessions m s v o e = Sessions
 -- open for reasons of type @o@ and end for reasons of type @e@.
 data LinkState s o e = LinkState
   { stateSession :: Maybe s,
-    -- | when the last request returned, by 'pacingClock'
-    stateLastAnswer :: Maybe NominalDiffTime,
+    stateLastAnswer :: Maybe Answer,
     -- | what the calls an exception ended did, oldest first
     statePending :: [LinkEventOn s o e]
+  }
+
+-- | The last answer, which the next request, or the opening of a session
+-- for it, waits a pause after.
+data Answer = Answer
+  { -- | when the request returned, by 'pacingClock'
+    answeredAt :: NominalDiffTime,
+    -- | the pause of the session it returned on, which outlasts the session
+    answerPause :: NominalDiffTime
   }
 
 -- | A link's state that holds the session given, if any, and has not asked
@@ -186,17 +194,19 @@ stepCommitting ::
 stepCommitting rq commit st0 request = do
   st1 <- dropEnded st0
   st2 <- retireIdle st1
+  -- an opening sends requests of its own, so it waits the pause too
+  maybe (pace st2) (const (pure ())) (stateSession st2)
   st3 <- ensureOpen st2
   case stateSession st3 of
     Nothing -> pure (replied st3 (Left NoSession))
     Just s -> case request s of
       Nothing -> pure (replied st3 (Left (NotWritableOn (viewOf rq s))))
       Just send -> do
-        pace st3 s
+        pace st3
         sentAt <- SentAt <$> wallClock rq <*> pacingClock rq
         a <- send
         t <- pacingClock rq
-        let st4 = st3 {stateLastAnswer = Just t}
+        let st4 = st3 {stateLastAnswer = Just (Answer t (pauseBetween rq s))}
         commit st4
         why <- endedOf rq s
         st5 <- case why of
@@ -230,11 +240,11 @@ stepCommitting rq commit st0 request = do
               Right s -> st {stateSession = Just s, statePending = statePending st <> [SessionOpened s]}
               Left why -> st {statePending = statePending st <> [SessionNotOpened why]}
         st' <$ commit st'
-    pace st s = case stateLastAnswer st of
+    pace st = case stateLastAnswer st of
       Nothing -> pure ()
-      Just t -> do
+      Just a -> do
         now <- pacingClock rq
-        let left = t + pauseBetween rq s - now
+        let left = answeredAt a + answerPause a - now
         when (left > 0) (pacingSleep rq left)
 
 -- | A session of a channel, shared by whatever asks through it.
@@ -266,7 +276,8 @@ coreOpenings = readIORef . coreOpened
 -- | A call under the link's lock. An exception puts the state back as the
 -- call last committed it, with an opening that threw as a
 -- 'SessionOpeningThrew', and the time it was thrown as that of the last
--- answer: the request may have gone out.
+-- answer: the request may have gone out. Its pause is the session's the
+-- link holds then, or the last answer's where it holds none.
 callIO :: LinkCore s v o e -> (s -> Maybe (IO a)) -> IO (Reply v o e a)
 callIO link request = mask $ \restore -> do
   st <- takeMVar (coreState link)
@@ -280,7 +291,8 @@ callIO link request = mask $ \restore -> do
       interrupted = do
         t <- pacingClock rq
         l <- readIORef latest
-        putMVar (coreState link) l {stateLastAnswer = Just t}
+        let pause = maybe (maybe 0 answerPause (stateLastAnswer l)) (pauseBetween rq) (stateSession l)
+        putMVar (coreState link) l {stateLastAnswer = Just (Answer t pause)}
   (st', reply) <- restore (stepCommitting rq {openSession = opening} (writeIORef latest) st request) `onException` interrupted
   putMVar (coreState link) st'
   pure reply

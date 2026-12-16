@@ -14,10 +14,10 @@
 -- (@doc\/modbus.md@).
 --
 -- Each call, under the link's lock, drops a session whose connection has
--- ended, retires one idle past its limit, opens one where none is held,
--- waits out what is left of the pause since the last answer, whichever
--- thread asked for it, sends, and drops the session where the request ended
--- its connection. A read holds the lock for one register; a write for all
+-- ended, retires one idle past its limit, waits out what is left of the
+-- pause since the last answer, whichever thread asked for it, opens a
+-- session where none is held, sends, and drops the session where the
+-- request ended its connection. A read holds the lock for one register; a write for all
 -- its requests, so that nothing comes between the check of an EEPROM write
 -- and the write it guards.
 --

@@ -155,9 +155,9 @@ Nothing has been released yet; this is the package as it stands.
   link's lock, a read one register, or so many from any address, a write
   all its requests, so two threads never interleave on
   the socket. Before each request the link drops a session whose connection
-  ended, retires one idle past its limit, opens one where none is held, and
-  waits out what is left of the pause since the last answer, whoever asked
-  for it; after it, it drops a session the request ended. A call returns
+  ended, retires one idle past its limit, waits out what is left of the
+  pause since the last answer, whoever asked for it, and opens one where
+  none is held, so that an opening's own requests are paced too; after it, it drops a session the request ended. A call returns
   its `Reply`, a `LinkReply`: what it did with the session, as `LinkEvent`s,
   for the caller to report once the lock is released, and the request's
   `Exchange` or why it was skipped, a `SkipReason`: `NoSession`, or

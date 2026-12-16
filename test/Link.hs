@@ -144,7 +144,7 @@ register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
 
 linkChecks :: IO [Check]
 linkChecks = do
-  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, endedByWrite, interrupted, blockedReport, finalsBehindRequest, scanPastEnded])
+  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, openingPaced, endedByWrite, interrupted, blockedReport, finalsBehindRequest, scanPastEnded])
   pure $ case results of
     Just cs -> cs
     Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
@@ -261,6 +261,31 @@ pacing = do
         expect (length done) 16
         that ("a gap shorter than the pause: " <> show (minimum gaps)) (all (>= 0.02) gaps)
         expect slept' slept
+    )
+
+-- | The opening of a session after a request that ended the last waits
+-- the pause after its answer, since an opening sends requests too.
+openingPaced :: IO Check
+openingPaced = do
+  f <- newFake
+  opened <- newIORef []
+  let answers = (answering 0) {readAnswer = \s -> pure (if s == 1 then Left (Ended NoAnswer) else Right (B.pack [0, 1]))}
+      rq = fakeRequests f 0.05 answers
+      sessions = linkSessions rq
+      recorded = do
+        t <- monotonicNow
+        atomicModifyIORef' opened (\ts -> (t : ts, ()))
+        openSession sessions
+  link <- newLink rq {linkSessions = sessions {openSession = recorded}}
+  _ <- readAt link register1100
+  _ <- readAt link register1100
+  ends <- map doneEnd <$> readIORef (fakeDone f)
+  openings <- readIORef opened
+  pure
+    ( "a link waits the pause after the answer that ended its session before it opens the next",
+      case (openings, reverse ends) of
+        ([second, _], firstEnd : _) -> that ("opened " <> show (second - firstEnd) <> " after the answer") (second - firstEnd >= 0.05)
+        _ -> Left ("openings " <> show openings <> ", requests ending " <> show ends)
     )
 
 -- | A session that a write ended is dropped before the next read.
