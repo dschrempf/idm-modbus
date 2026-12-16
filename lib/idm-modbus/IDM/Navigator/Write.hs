@@ -14,8 +14,10 @@
 -- A register that reads back what was written has stored it. Whether the
 -- controller acts on it is another question, and for a register the manual
 -- marks @RW\/RO@ it depends on a menu setting: the PV surplus is used only
--- where @PV008@ is "Gebäudeleittechnik/Smartfox". What the controller does
--- once repeated writes stop is not known for any register.
+-- where @PV008@ is "Gebäudeleittechnik/Smartfox". What it does with a value
+-- once repeated writes stop differs by register: each constructor of
+-- 'Target' says what the machine showed, and @doc\/pv-control.md@ gives the
+-- measurements.
 --
 -- A write goes only to a controller running the software the table
 -- describes, which 'IDM.Navigator.Client.writable' checks: an update may have
