@@ -126,7 +126,6 @@ renewal, which its webwatch captures name as `captures/README.md` says; a
 70-minute watch on 2026-11-11 held it so, the entry took, and in
 the pause 5888 and 6245 answered "not accessible" at once
 ([2026-11-11-the-web-watch-renews-the-fachmann-level](verification/2026-11-11-the-web-watch-renews-the-fachmann-level.md)).
-No run has yet held the level through a renewal by an entry at installer level.
 
 ## The request reason
 
