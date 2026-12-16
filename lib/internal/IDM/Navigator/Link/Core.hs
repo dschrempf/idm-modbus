@@ -41,6 +41,7 @@ module IDM.Navigator.Link.Core
     coreSessions,
     newLinkCore,
     closeLinkCore,
+    dropSessionCore,
     callIO,
     coreOpenings,
   )
@@ -73,7 +74,7 @@ data LinkEventOn v o e
 
 -- | Why a request was not sent, on sessions viewed as @v@.
 data SkipReason v
-  = -- | none could be opened
+  = -- | none could be opened, or the link is closed
     NoSession
   | -- | a write, on the session of the view given, which runs other
     -- software than the table describes, or whose version read the
@@ -142,10 +143,18 @@ data Sessions m s v o e = Sessions
 -- open for reasons of type @o@ and end for reasons of type @e@.
 data LinkState s o e = LinkState
   { stateSession :: Maybe s,
+    stateUse :: Use,
     stateLastAnswer :: Maybe Answer,
     -- | what the calls an exception ended did, oldest first
     statePending :: [LinkEventOn s o e]
   }
+
+-- | Whether a link may open a session.
+data Use
+  = InUse
+  | -- | closed, so that a thread that outlives the link's owner opens no
+    -- session that nothing would close
+    Closed
 
 -- | The last answer, which the next request, or the opening of a session
 -- for it, waits a pause after.
@@ -159,7 +168,7 @@ data Answer = Answer
 -- | A link's state that holds the session given, if any, and has not asked
 -- anything yet.
 holding :: Maybe s -> LinkState s o e
-holding s = LinkState s Nothing []
+holding s = LinkState s InUse Nothing []
 
 -- | An event, with its session viewed.
 viewed :: (s -> v) -> LinkEventOn s o e -> LinkEventOn v o e
@@ -194,8 +203,6 @@ stepCommitting ::
 stepCommitting rq commit st0 request = do
   st1 <- dropEnded st0
   st2 <- retireIdle st1
-  -- an opening sends requests of its own, so it waits the pause too
-  maybe (pace st2) (const (pure ())) (stateSession st2)
   st3 <- ensureOpen st2
   case stateSession st3 of
     Nothing -> pure (replied st3 (Left NoSession))
@@ -232,9 +239,12 @@ stepCommitting rq commit st0 request = do
         Just limit -> do
           idle <- idleFor rq s
           if idle > limit then without st s [SessionRetired s idle] else pure st
-    ensureOpen st = case stateSession st of
-      Just _ -> pure st
-      Nothing -> do
+    ensureOpen st = case (stateSession st, stateUse st) of
+      (Just _, _) -> pure st
+      (Nothing, Closed) -> pure st
+      (Nothing, InUse) -> do
+        -- an opening sends requests of its own, so it waits the pause too
+        pace st
         opened <- openSession rq
         let st' = case opened of
               Right s -> st {stateSession = Just s, statePending = statePending st <> [SessionOpened s]}
@@ -260,11 +270,22 @@ newLinkCore :: Sessions IO s v o e -> LinkState s o e -> IO (LinkCore s v o e)
 newLinkCore rq st = LinkCore rq <$> newMVar st <*> newIORef 0
 
 -- | Close the session the link holds, once the call in progress, if any, has
--- returned. The link opens a new one when next asked.
+-- returned, and the link: it opens no session after, and a call answers
+-- 'NoSession'.
 closeLinkCore :: LinkCore s v o e -> IO ()
-closeLinkCore link = mask_ $ do
+closeLinkCore = endSession (const Closed)
+
+-- | Close the session the link holds, once the call in progress, if any, has
+-- returned. The link opens a new one when next asked, unless it is closed.
+dropSessionCore :: LinkCore s v o e -> IO ()
+dropSessionCore = endSession id
+
+-- | Close the session the link holds, and its use as the function given
+-- makes it.
+endSession :: (Use -> Use) -> LinkCore s v o e -> IO ()
+endSession after link = mask_ $ do
   st <- takeMVar (coreState link)
-  let rest = putMVar (coreState link) st {stateSession = Nothing}
+  let rest = putMVar (coreState link) st {stateSession = Nothing, stateUse = after (stateUse st)}
   maybe (pure ()) (closeSession (coreSessions link)) (stateSession st) `onException` rest
   rest
 

@@ -173,7 +173,10 @@ Nothing has been released yet; this is the package as it stands.
   `newLink` and `withLinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
   channel, how they open, close, end, idle and pace, and its reads and
   writes. A link opens its session when first asked, and takes none from
-  its caller, which would ask on it beside the lock.
+  its caller, which would ask on it beside the lock. `closeLink` closes
+  its session and the link, which opens none after: a call answers
+  `NoSession`, so that a thread that outlives `withLinkOn` leaves no
+  session open.
   `readStep` makes a read of it in any monad, for the test suite.
   What does not depend on the channel is a module of its own, in a private
   sublibrary, which the web backend's link shares and the test suite
@@ -381,7 +384,10 @@ Nothing has been released yet; this is the package as it stands.
   its requests, but an entry, a renewal or a write of the clock near the
   hour waits for it to turn with the lock released. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a
-  `LinkRequests`; as on Modbus, a link opens its session itself.
+  `LinkRequests`; as on Modbus, a link opens its session itself, and
+  `closeLink` closes it for good. `dropSession` closes the session it
+  holds and leaves the link open, which opens a new one when next asked,
+  as the hold does for a second try of its leave.
 - `IDM.Navigator.Web.Rounds`, what `IDM.Navigator.Rounds` is for Modbus,
   for the web backend: `rounds` asks the union of the queries of the
   `Need`s due once per `Period` through a web link, and hands each need the

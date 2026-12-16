@@ -140,7 +140,8 @@ newLink :: LinkRequests IO s v -> IO (LinkOn s v)
 newLink rq = (\c -> Link c (readSample rq) (readRaw rq) (writerOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
 
 -- | Close the session the link holds, once the call in progress, if any, has
--- returned. The link opens a new one when next asked.
+-- returned, and the link: it opens no session after, and a call answers
+-- 'NoSession'.
 closeLink :: LinkOn s v -> IO ()
 closeLink = closeLinkCore . linkCore
 

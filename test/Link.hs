@@ -144,7 +144,7 @@ register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
 
 linkChecks :: IO [Check]
 linkChecks = do
-  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, openingPaced, endedByWrite, interrupted, blockedReport, finalsBehindRequest, scanPastEnded])
+  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, openingPaced, closedStaysClosed, endedByWrite, interrupted, blockedReport, finalsBehindRequest, scanPastEnded])
   pure $ case results of
     Just cs -> cs
     Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
@@ -286,6 +286,23 @@ openingPaced = do
       case (openings, reverse ends) of
         ([second, _], firstEnd : _) -> that ("opened " <> show (second - firstEnd) <> " after the answer") (second - firstEnd >= 0.05)
         _ -> Left ("openings " <> show openings <> ", requests ending " <> show ends)
+    )
+
+-- | A closed link opens no session, for a thread that outlives its owner.
+closedStaysClosed :: IO Check
+closedStaysClosed = do
+  f <- newFake
+  link <- newLink (fakeRequests f 0 (answering 0))
+  _ <- readAt link register1100
+  closeLink link
+  after <- readAt link register1100
+  opened <- readIORef (fakeOpened f)
+  closed <- readIORef (fakeClosed f)
+  pure
+    ( "a closed link closes its session and opens none after, answering NoSession",
+      do
+        expect (replyBefore after, either Just (const Nothing) (replyResult after)) ([], Just NoSession)
+        expect (opened, closed) (1, [1])
     )
 
 -- | A session that a write ended is dropped before the next read.

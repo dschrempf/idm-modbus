@@ -45,6 +45,7 @@ module IDM.Navigator.Web.Link
     Link,
     newLink,
     closeLink,
+    dropSession,
     withLinkOn,
     withLink,
     linkOpenings,
@@ -164,9 +165,15 @@ newLink :: LinkRequests IO s v -> IO (LinkOn s v)
 newLink rq = (\c -> Link c (askOn rq) (writesOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
 
 -- | Close the session the link holds, once the call in progress, if any, has
--- returned. The link opens a new one when next asked.
+-- returned, and the link: it opens no session after, and a call answers
+-- 'NoSession'.
 closeLink :: LinkOn s v -> IO ()
 closeLink = closeLinkCore . linkCore
+
+-- | Close the session the link holds, once the call in progress, if any, has
+-- returned. The link opens a new one when next asked, unless it is closed.
+dropSession :: LinkOn s v -> IO ()
+dropSession = dropSessionCore . linkCore
 
 -- | A link for the action given, closed when it returns or throws.
 withLinkOn :: LinkRequests IO s v -> (LinkOn s v -> IO a) -> IO a
