@@ -312,7 +312,8 @@ Nothing has been released yet; this is the package as it stands.
   a session they lost; nothing thrown once they began stops them. It ends
   with a `Finish`. `release` writes the finals alone, for a program that
   writes without `drive` and calls them on its way out, and says what each
-  came to and the first exception thrown in them, a `Released`. It prints
+  came to and the first exception thrown in them, a `Released`; on a
+  closed link it skips them at once, as `NoSession`. It prints
   nothing and installs no signal handler: each event is a `DriveEvent`,
   handed to a callback, which the rounds and the finals wait for, so a
   program queues a print that may block. `driveWith` drives through any

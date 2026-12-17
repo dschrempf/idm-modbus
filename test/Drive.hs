@@ -10,6 +10,7 @@
 module Drive (driveChecks) where
 
 import Check (Check, expect, that, timedOut)
+import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, fromException, throwIO, toException, try)
 import Control.Monad (join, when)
 import Control.Monad.Trans.State.Strict (State, gets, runState)
@@ -83,6 +84,11 @@ driveChecks = do
     rig (Rigged [] (const False) [] [] []) [s1] [] [float, word, word, float, word] $ \_ rq report ->
       driveWith rq report (Period 10) [needEvery (every @2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
   (releasedThrowing, c16) <- rig (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
+  -- release runs masked, so a timeout bounds only the wait for its thread
+  releasedClosed <- do
+    done <- newEmptyMVar
+    _ <- forkIO (rig (Rigged [] (const False) [] [] []) [s1] [] [] (\_ rq report -> ML.closeLink (driveLink rq) >> release rq defaultReopening report exampleFinals) >>= putMVar done)
+    timeoutAfter 5 (takeMVar done)
   let twoPhases =
         either (error . unlines) id . parseSchedule . T.pack $
           withPhases [["target = 1.0", "surplus = 1.0", "until = \"start\""], ["target = -0.5", "surplus = 2.0", "until = \"stop\""]]
@@ -291,6 +297,15 @@ driveChecks = do
               expect (fromException =<< releasedThrown r) (Just Signalled)
               expect (releasedWrites r) [Written c (Right (Sent Confirmed)) | c <- exampleFinals]
           expect (writesOf c16) ((s1, 88, Real 0) : finalsOn s2)
+      ),
+      ( "release on a closed link skips the finals at once, opening and waiting for nothing",
+        case releasedClosed of
+          Nothing -> timedOut
+          Just (Left e, _) -> Left ("threw " <> show e)
+          Just (Right r, c) -> do
+            expect (releasedWrites r) [Written cmd (Left NoSession) | cmd <- exampleFinals]
+            expect (requestsOf c) []
+            expect (skipped c) [(t, NoSession) | Command t _ <- exampleFinals]
       ),
       ( "a schedule steps only in a round that can write, so a phase's 88 waits for one, and none on other software; its observation is stamped with the send time of 1100",
         do

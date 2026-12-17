@@ -183,8 +183,8 @@ data Computation = Computation
     computationDraw :: Double,
     -- | 'computationPv' less 'computationDraw'
     computationExport :: Double,
-    -- | the export rounded to 0.01 kW, then bounded by the phase's bounds
-    -- and by 'surplusRange'
+    -- | the export rounded to 0.01 kW, a half to the even hundredth, then
+    -- bounded by the phase's bounds and by 'surplusRange'
     computationWritten :: Double
   }
   deriving (Show, Eq)
@@ -299,6 +299,8 @@ passed round' span' (Instant from) (Instant to) =
     p = wholeSeconds round'
     periods = (wholeSeconds span' + p - 1) `div` p
 
+-- | To the nearest 0.01, a half to the even hundredth, as 'round' does: so
+-- 0.125 becomes 0.12. Rarely met, since few halves are exact in a 'Double'.
 hundredths :: Double -> Double
 hundredths x = fromInteger (round (x * 100)) / 100
 

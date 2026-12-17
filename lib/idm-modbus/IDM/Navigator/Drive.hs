@@ -273,7 +273,9 @@ type Released = ReleasedOn SessionView
 -- the link's lock like any write. Where the link opens a session for them,
 -- the 'Reopening' bounds how many it opens and how long it waits before
 -- each, and after a session they lost; a final whose write ended the
--- connection goes again on the next session, within those openings.
+-- connection goes again on the next session, within those openings. On a
+-- closed link, which opens no session, they are skipped as 'NoSession' at
+-- once.
 --
 -- Once begun, the finals go on whatever is thrown in them. A write that
 -- throws, as where a signal's exception lands in a wait for an answer,
@@ -304,12 +306,16 @@ release rq reopening report commands = mask_ $ do
               AfterPause -> void (guarded (sleepFor rq (reopeningPause reopening)))
             before <- linkOpenings link
             replied <- guarded (writeTo link t v)
-            left' <- (\after -> left - (after - before)) <$> linkOpenings link
+            opened <- subtract before <$> linkOpenings link
+            let left' = left - opened
             case replied of
               Left _ -> final left' AfterPause cs
               Right reply -> do
                 mapM_ (toldRound . LinkDid) (replyBefore reply)
                 case replyResult reply of
+                  -- a link without a session opens one when asked, unless
+                  -- it is closed, which no try opens again
+                  Left NoSession | opened == 0 -> skipAll NoSession cs
                   Left NoSession -> final left' AfterPause cs
                   Left why@(NotWritableOn _) -> skipAll why cs
                   Right x -> do
