@@ -6,17 +6,18 @@
 --
 -- A link holds one session of a channel and sends one request at a time on
 -- it, from any thread, under its lock. Each call drops a session whose
--- connection has ended, retires one idle past its limit, waits out what is
--- left of the pause since the last answer, whichever thread asked for it,
--- opens a session where none is held, sends, and drops the session where
--- the request ended its connection.
+-- connection has ended, retires one idle past its limit, opens a session
+-- where none is held, sends, and drops the session where the request ended
+-- its connection.
 --
 -- This module runs any request on the session it holds, which is why the
 -- package does not expose it: a channel's link, "IDM.Navigator.Link" for
 -- Modbus, gives a consumer only that channel's typed requests. A channel
--- states how its sessions open, end, idle and pace in a 'Sessions'; one
--- that paces inside its own requests, as the web backend's does, pauses 0
--- here, and one that does not go idle has no limit.
+-- states how its sessions open, end and idle in a 'Sessions'. Each
+-- channel's connection paces its own requests, waiting a pause after an
+-- answer before the request returns, so that the lock, held through the
+-- pause, paces the requests of every thread, and the request that ended a
+-- session the opening of the next.
 --
 -- A reply and an event carry a session's view, of type @v@, never the
 -- session itself, so that nothing reaches the session but through the link.
@@ -49,7 +50,6 @@ where
 
 import Control.Concurrent.MVar (MVar, newMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, catch, displayException, mask, mask_, onException, throwIO)
-import Control.Monad (when)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime, ZonedTime (..), zonedTimeToUTC)
 
@@ -93,12 +93,11 @@ data Exchange v e a = Exchange
   }
   deriving (Show, Eq)
 
--- | When a request was sent: after the wait for the lock, for an opening
--- and for the pause since the last answer. 'zonedTimeToUTC' compares two
--- across processes.
+-- | When a request was sent: after the wait for the lock, and for an
+-- opening. 'zonedTimeToUTC' compares two across processes.
 data SentAt = SentAt
   { sentLocal :: ZonedTime,
-    -- | 'pacingClock', for durations within the process
+    -- | 'stampClock', for durations within the process
     sentMonotonic :: NominalDiffTime
   }
   deriving (Show)
@@ -116,7 +115,7 @@ data Reply v o e a = Reply
   }
   deriving (Show, Eq)
 
--- | How a channel's sessions, of type @s@, open, close, end and pace.
+-- | How a channel's sessions, of type @s@, open, close, end and idle.
 data Sessions m s v o e = Sessions
   { -- | a new session, or why there is none
     openSession :: m (Either o s),
@@ -125,16 +124,12 @@ data Sessions m s v o e = Sessions
     viewOf :: s -> v,
     -- | why the session's connection ended, if it has
     endedOf :: s -> m (Maybe e),
-    -- | the time since the session's last answer, or its opening
-    idleFor :: s -> m NominalDiffTime,
-    -- | how long a session may stay idle and still be asked; 'Nothing' for
-    -- one that does not go idle
-    idleLimit :: s -> Maybe NominalDiffTime,
-    -- | the time from an answer to the next request
-    pauseBetween :: s -> NominalDiffTime,
-    -- | the monotonic clock
-    pacingClock :: m NominalDiffTime,
-    pacingSleep :: NominalDiffTime -> m (),
+    -- | the time since the session's last answer, or its opening, where it
+    -- is longer than the session may stay idle and still be asked;
+    -- 'Nothing' for one that may be asked, as one that does not go idle
+    idlePast :: s -> m (Maybe NominalDiffTime),
+    -- | the monotonic clock, which stamps a request as it is sent
+    stampClock :: m NominalDiffTime,
     -- | the local time, which stamps a request as it is sent
     wallClock :: m ZonedTime
   }
@@ -144,7 +139,6 @@ data Sessions m s v o e = Sessions
 data LinkState s o e = LinkState
   { stateSession :: Maybe s,
     stateUse :: Use,
-    stateLastAnswer :: Maybe Answer,
     -- | what the calls an exception ended did, oldest first
     statePending :: [LinkEventOn s o e]
   }
@@ -156,19 +150,10 @@ data Use
     -- session that nothing would close
     Closed
 
--- | The last answer, which the next request, or the opening of a session
--- for it, waits a pause after.
-data Answer = Answer
-  { -- | when the request returned, by 'pacingClock'
-    answeredAt :: NominalDiffTime,
-    -- | the pause of the session it returned on, which outlasts the session
-    answerPause :: NominalDiffTime
-  }
-
 -- | A link's state that holds the session given, if any, and has not asked
 -- anything yet.
 holding :: Maybe s -> LinkState s o e
-holding s = LinkState s InUse Nothing []
+holding s = LinkState s InUse []
 
 -- | An event, with its session viewed.
 viewed :: (s -> v) -> LinkEventOn s o e -> LinkEventOn v o e
@@ -209,17 +194,13 @@ stepCommitting rq commit st0 request = do
     Just s -> case request s of
       Nothing -> pure (replied st3 (Left (NotWritableOn (viewOf rq s))))
       Just send -> do
-        pace st3
-        sentAt <- SentAt <$> wallClock rq <*> pacingClock rq
+        sentAt <- SentAt <$> wallClock rq <*> stampClock rq
         a <- send
-        t <- pacingClock rq
-        let st4 = st3 {stateLastAnswer = Just (Answer t (pauseBetween rq s))}
-        commit st4
         why <- endedOf rq s
-        st5 <- case why of
-          Just _ -> without st4 s []
-          Nothing -> pure st4
-        pure (replied st5 (Right (Exchange (viewOf rq s) sentAt a why)))
+        st4 <- case why of
+          Just _ -> without st3 s []
+          Nothing -> pure st3
+        pure (replied st4 (Right (Exchange (viewOf rq s) sentAt a why)))
   where
     replied st r = (st {statePending = []}, Reply (map (viewed (viewOf rq)) (statePending st)) r)
     -- the session given is let go before it is closed, so that a close that
@@ -234,28 +215,16 @@ stepCommitting rq commit st0 request = do
       Just s -> endedOf rq s >>= maybe (pure st) (\why -> without st s [SessionDropped why])
     retireIdle st = case stateSession st of
       Nothing -> pure st
-      Just s -> case idleLimit rq s of
-        Nothing -> pure st
-        Just limit -> do
-          idle <- idleFor rq s
-          if idle > limit then without st s [SessionRetired s idle] else pure st
+      Just s -> idlePast rq s >>= maybe (pure st) (\idle -> without st s [SessionRetired s idle])
     ensureOpen st = case (stateSession st, stateUse st) of
       (Just _, _) -> pure st
       (Nothing, Closed) -> pure st
       (Nothing, InUse) -> do
-        -- an opening sends requests of its own, so it waits the pause too
-        pace st
         opened <- openSession rq
         let st' = case opened of
               Right s -> st {stateSession = Just s, statePending = statePending st <> [SessionOpened s]}
               Left why -> st {statePending = statePending st <> [SessionNotOpened why]}
         st' <$ commit st'
-    pace st = case stateLastAnswer st of
-      Nothing -> pure ()
-      Just a -> do
-        now <- pacingClock rq
-        let left = answeredAt a + answerPause a - now
-        when (left > 0) (pacingSleep rq left)
 
 -- | A session of a channel, shared by whatever asks through it.
 data LinkCore s v o e = LinkCore
@@ -296,9 +265,7 @@ coreOpenings = readIORef . coreOpened
 
 -- | A call under the link's lock. An exception puts the state back as the
 -- call last committed it, with an opening that threw as a
--- 'SessionOpeningThrew', and the time it was thrown as that of the last
--- answer: the request may have gone out. Its pause is the session's the
--- link holds then, or the last answer's where it holds none.
+-- 'SessionOpeningThrew'.
 callIO :: LinkCore s v o e -> (s -> Maybe (IO a)) -> IO (Reply v o e a)
 callIO link request = mask $ \restore -> do
   st <- takeMVar (coreState link)
@@ -309,11 +276,7 @@ callIO link request = mask $ \restore -> do
         openSession rq `catch` \e -> do
           modifyIORef' latest (\l -> l {statePending = statePending l <> [SessionOpeningThrew (displayException (e :: SomeException))]})
           throwIO e
-      interrupted = do
-        t <- pacingClock rq
-        l <- readIORef latest
-        let pause = maybe (maybe 0 answerPause (stateLastAnswer l)) (pauseBetween rq) (stateSession l)
-        putMVar (coreState link) l {stateLastAnswer = Just (Answer t pause)}
+      interrupted = readIORef latest >>= putMVar (coreState link)
   (st', reply) <- restore (stepCommitting rq {openSession = opening} (writeIORef latest) st request) `onException` interrupted
   putMVar (coreState link) st'
   pure reply

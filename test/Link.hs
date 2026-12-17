@@ -43,9 +43,7 @@ data Fake = Fake
     -- | as a connection does: a request's failure, or an exception in one
     fakeEnded :: IORef [(Int, Ending)],
     -- | latest first
-    fakeClosed :: IORef [Int],
-    -- | the link's waits, latest first
-    fakeSlept :: IORef [NominalDiffTime]
+    fakeClosed :: IORef [Int]
   }
 
 -- | When a request the fake answered began and ended, on the monotonic
@@ -75,12 +73,11 @@ tableView = SessionView (Right (ModbusVersion major minor (case patch of Patch n
     Software _ major minor patch = navigator10Software
 
 newFake :: IO Fake
-newFake = Fake <$> newIORef 0 <*> newIORef 0 <*> newIORef False <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef []
+newFake = Fake <$> newIORef 0 <*> newIORef 0 <*> newIORef False <*> newIORef [] <*> newIORef [] <*> newIORef []
 
--- | A link's requests of the fake, pausing the time given between an
--- answer and the next request.
-fakeRequests :: Fake -> NominalDiffTime -> Answers -> LinkRequests IO Int Int
-fakeRequests f pause answers =
+-- | A link's requests of the fake.
+fakeRequests :: Fake -> Answers -> LinkRequests IO Int Int
+fakeRequests f answers =
   LinkRequests
     { linkSessions =
         Sessions
@@ -88,11 +85,8 @@ fakeRequests f pause answers =
             closeSession = \s -> atomicModifyIORef' (fakeClosed f) (\ss -> (s : ss, ())),
             viewOf = id,
             endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
-            idleFor = const (pure 0),
-            idleLimit = const (Just 10),
-            pauseBetween = const pause,
-            pacingClock = monotonicNow,
-            pacingSleep = \t -> atomicModifyIORef' (fakeSlept f) (\ts -> (t : ts, ())) >> delayFor t,
+            idlePast = const (pure Nothing),
+            stampClock = monotonicNow,
             wallClock = getZonedTime
           },
       readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
@@ -144,7 +138,7 @@ register1100 = case filter ((== Address 1100) . registerAddress) navigator10 of
 
 linkChecks :: IO [Check]
 linkChecks = do
-  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, pacing, openingPaced, closedStaysClosed, endedByWrite, interrupted, blockedReport, finalsBehindRequest, scanPastEnded])
+  results <- timeout 20000000 (sequence [viewed, sentAfterWait, overlap, closedStaysClosed, endedByWrite, interrupted, blockedReport, finalsBehindRequest, scanPastEnded])
   pure $ case results of
     Just cs -> cs
     Nothing -> [("the checks of a link", Left "they did not end within 20 s")]
@@ -162,7 +156,7 @@ scanPastEnded = do
               pure (if n == 2 then Left (Ended NoAnswer) else Right (B.pack [0, 1]))
           }
       regs = take 3 (filter (isReadable . registerAccess) navigator10)
-      rq = fakeRequests f 0 answers
+      rq = fakeRequests f answers
   link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = const (10 :: Int)}}
   (clock, slept) <- fakeWaitClock
   scanned <- capture defaultTenacity clock (\r -> sampleTry <$> readAt link r) (\ask -> mapM_ ask regs)
@@ -184,7 +178,7 @@ scanPastEnded = do
 viewed :: IO Check
 viewed = do
   f <- newFake
-  let rq = fakeRequests f 0 (answering 0)
+  let rq = fakeRequests f (answering 0)
   link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = show . (* 10)}}
   r <- readAt link register1100
   pure
@@ -201,7 +195,7 @@ sentAfterWait = do
   f <- newFake
   entered <- newEmptyMVar
   let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 200000) >> pure (Right (B.pack [0, 1]))}
-  link <- newLink (fakeRequests f 0 answers)
+  link <- newLink (fakeRequests f answers)
   other <- concurrently (readAt link register1100)
   takeMVar entered
   asked <- monotonicNow
@@ -224,7 +218,7 @@ sentAfterWait = do
 overlap :: IO Check
 overlap = do
   f <- newFake
-  link <- newLink (fakeRequests f 0 (answering 0.002))
+  link <- newLink (fakeRequests f (answering 0.002))
   readers <- concurrently (replicateM 20 (readAt link register1100))
   writes <- concurrently (replicateM 10 (writeTo link PvSurplus (Real 1) >> readAt link register1100))
   rs <- readers
@@ -240,59 +234,11 @@ overlap = do
         expect (map answeredOn (either (const []) id rs)) (replicate 20 (Just 1))
     )
 
--- | The pause holds across threads, and a lone request does not wait.
-pacing :: IO Check
-pacing = do
-  f <- newFake
-  link <- newLink (fakeRequests f 0.02 (answering 0))
-  a <- concurrently (replicateM 8 (readAt link register1100))
-  b <- concurrently (replicateM 8 (readAt link register1100))
-  _ <- a
-  _ <- b
-  done <- sortOn doneStart <$> readIORef (fakeDone f)
-  let gaps = zipWith (\d d' -> doneStart d' - doneEnd d) done (drop 1 done)
-  threadDelay 50000
-  slept <- length <$> readIORef (fakeSlept f)
-  _ <- readAt link register1100
-  slept' <- length <$> readIORef (fakeSlept f)
-  pure
-    ( "a link pauses between the requests of two threads as for one client, and a lone request does not wait",
-      do
-        expect (length done) 16
-        that ("a gap shorter than the pause: " <> show (minimum gaps)) (all (>= 0.02) gaps)
-        expect slept' slept
-    )
-
--- | The opening of a session after a request that ended the last waits
--- the pause after its answer, since an opening sends requests too.
-openingPaced :: IO Check
-openingPaced = do
-  f <- newFake
-  opened <- newIORef []
-  let answers = (answering 0) {readAnswer = \s -> pure (if s == 1 then Left (Ended NoAnswer) else Right (B.pack [0, 1]))}
-      rq = fakeRequests f 0.05 answers
-      sessions = linkSessions rq
-      recorded = do
-        t <- monotonicNow
-        atomicModifyIORef' opened (\ts -> (t : ts, ()))
-        openSession sessions
-  link <- newLink rq {linkSessions = sessions {openSession = recorded}}
-  _ <- readAt link register1100
-  _ <- readAt link register1100
-  ends <- map doneEnd <$> readIORef (fakeDone f)
-  openings <- readIORef opened
-  pure
-    ( "a link waits the pause after the answer that ended its session before it opens the next",
-      case (openings, reverse ends) of
-        ([second, _], firstEnd : _) -> that ("opened " <> show (second - firstEnd) <> " after the answer") (second - firstEnd >= 0.05)
-        _ -> Left ("openings " <> show openings <> ", requests ending " <> show ends)
-    )
-
 -- | A closed link opens no session, for a thread that outlives its owner.
 closedStaysClosed :: IO Check
 closedStaysClosed = do
   f <- newFake
-  link <- newLink (fakeRequests f 0 (answering 0))
+  link <- newLink (fakeRequests f (answering 0))
   _ <- readAt link register1100
   closeLink link
   after <- readAt link register1100
@@ -310,7 +256,7 @@ endedByWrite :: IO Check
 endedByWrite = do
   f <- newFake
   let answers = (answering 0) {writeAnswer = \s -> pure (if s == 1 then Left (Ended NoAnswer) else Right ())}
-  link <- newLink (fakeRequests f 0 answers)
+  link <- newLink (fakeRequests f answers)
   w <- writeTo link PvSurplus (Real 1)
   closed <- readIORef (fakeClosed f)
   r <- readAt link register1100
@@ -332,7 +278,7 @@ interrupted = do
   entered <- newEmptyMVar
   never <- newEmptyMVar
   let answers = (answering 0) {readAnswer = \s -> if s == 1 then putMVar entered () >> takeMVar never else pure (Right (B.pack [0, 1]))}
-  link <- newLink (fakeRequests f 0 answers)
+  link <- newLink (fakeRequests f answers)
   done <- newEmptyMVar
   reader <- forkIO (try (readAt link register1100) >>= putMVar done)
   takeMVar entered
@@ -357,7 +303,7 @@ interrupted = do
 blockedReport :: IO Check
 blockedReport = do
   f <- newFake
-  link <- newLink (fakeRequests f 0 (answering 0))
+  link <- newLink (fakeRequests f (answering 0))
   release <- newEmptyMVar
   reported <- newEmptyMVar
   -- the round's first report blocks, and the others go through
@@ -379,7 +325,7 @@ finalsBehindRequest = do
   entered <- newEmptyMVar
   let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 300000) >> pure (Right (B.pack [0, 1]))}
       finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
-  link <- newLink (fakeRequests f 0 answers)
+  link <- newLink (fakeRequests f answers)
   events <- newIORef []
   reader <- concurrently (readAt link register1100)
   let step _ _ = takeMVar entered >> pure (Left "done")

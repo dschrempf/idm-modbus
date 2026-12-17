@@ -32,13 +32,13 @@ where
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client (Writable, writableSession)
 import IDM.Navigator.Client.Internal (Poll (..), Session (..))
-import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Register (Value)
 import IDM.Navigator.Target
 import IDM.Navigator.Write.Core
 
 -- | Write a value to a target, on a session that read the software the table
--- describes, pausing between requests as a sweep does.
+-- describes. Its connection pauses after each of its requests, as after a
+-- read's.
 write :: Writable -> Target c -> Value -> IO (Outcome c)
 write w target = writeWith requests (targetCost target) (targetRegister target)
   where
@@ -48,6 +48,5 @@ write w target = writeWith requests (targetCost target) (targetRegister target)
     requests =
       Requests
         { requestRead = readRegisters conn (pollFunctionCode poll),
-          requestWrite = writeRegisters conn,
-          requestPause = delayFor (pollInterval poll)
+          requestWrite = writeRegisters conn
         }

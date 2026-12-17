@@ -5,7 +5,7 @@
 -- License     :  BSD-3-Clause
 module Modbus (modbusChecks) where
 
-import Check (Check, expect, timedOut)
+import Check (Check, expect, that, timedOut)
 import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
 import Control.Exception (IOException, SomeException, bracket, fromException, try)
 import Control.Monad (void, when)
@@ -14,6 +14,7 @@ import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), F
 import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Client (Poll (..), Unread (..), defaultPoll)
 import qualified IDM.Navigator.Client as Client
+import IDM.Navigator.Duration (monotonicNow)
 import IDM.Navigator.Link (LinkRequests (..), Sessions (..), sessionRequests)
 import IDM.Navigator.Software
 import qualified Network.Socket as N
@@ -130,7 +131,13 @@ connectionChecks :: IO [Check]
 connectionChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
-    let open p = connect (Patience p) (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)
+    let openPaced p pause = connect (Patience p) pause (Host "127.0.0.1") (Port (fromIntegral port)) (UnitId 1)
+        open p = openPaced p 0
+        timed act = do
+          t0 <- monotonicNow
+          r <- act
+          t1 <- monotonicNow
+          pure (r, t1 - t0)
         ask conn = readRegisters conn ReadHoldingRegisters (ReadRequest (Address 1100) singleRegister)
     interrupted <- serving lsock $ \(request, rest) -> bracket (open 10) disconnect $ \conn -> do
       done <- newEmptyMVar
@@ -205,24 +212,35 @@ connectionChecks = do
     let unread = do
           refused >>= \m -> expect m (NotRead (UnreadRefused IllegalDataAddress))
           miscounted >>= \m -> expect m (NotRead (UnreadCount 4))
-    pure (interrupted, unanswered, opening, ended >> unread, closed)
-  pure
-    [ ( "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
-        maybe timedOut (\(i, _, _, _, _) -> i) results
-      ),
-      ( "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
-        maybe timedOut (\(_, u, _, _, _) -> u) results
-      ),
-      ( "an exception during an opening's version read goes on, and closes the connection",
-        maybe timedOut (\(_, _, o, _, _) -> o) results
-      ),
-      ( "a version read that ends the connection is a failed opening, and closes it; one refused, or answered otherwise than as a register, opens a session that cannot write, its version unread as it was answered",
-        maybe timedOut (\(_, _, _, v, _) -> v) results
-      ),
-      ( "a closed connection sends nothing, and a later request fails unsent Closed; one a request ended keeps its reason",
-        maybe timedOut (\(_, _, _, _, c) -> c) results
-      )
-    ]
+    paced <- answeringEvery lsock (\unit -> [0, 5, unit, 3, 2, 0, 0]) $ do
+      conn <- openPaced 10 0.1
+      (first, firstTook) <- timed (ask conn)
+      (second, secondTook) <- timed (ask conn)
+      disconnect conn
+      (unsent, unsentTook) <- timed (ask conn)
+      pure $ do
+        expect (first, second, unsent) (Right (B.pack [0, 0]), Right (B.pack [0, 0]), Left (Unsent Closed))
+        that ("the requests returned after " <> show [firstTook, secondTook]) (all (>= 0.1) [firstTook, secondTook])
+        that ("the unsent request returned after " <> show unsentTook) (unsentTook < 0.1)
+    endedPaced <- serving lsock $ \(_, rest) -> do
+      conn <- openPaced 0.2 0.3
+      (r, took) <- timed (ask conn)
+      _ <- takeMVar rest
+      pure $ do
+        expect r (Left (Ended NoAnswer))
+        that ("the request returned after " <> show took) (took >= 0.5)
+    pure [interrupted, unanswered, opening, ended >> unread, closed, paced, endedPaced]
+  pure $
+    zip
+      [ "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
+        "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
+        "an exception during an opening's version read goes on, and closes the connection",
+        "a version read that ends the connection is a failed opening, and closes it; one refused, or answered otherwise than as a register, opens a session that cannot write, its version unread as it was answered",
+        "a closed connection sends nothing, and a later request fails unsent Closed; one a request ended keeps its reason",
+        "a connection waits its pause after each answer before the request returns, and a request it does not send does not wait",
+        "a request that ends its connection waits the pause before it returns, so that whatever opens the next connection does so a pause after"
+      ]
+      (maybe (repeat timedOut) id results)
   where
     listener = do
       sock <- N.socket N.AF_INET N.Stream N.defaultProtocol

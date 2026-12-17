@@ -99,11 +99,8 @@ fakeRequests f answer writes =
             closeSession = const (pure ()),
             viewOf = (* 10),
             endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
-            idleFor = const (pure 0),
-            idleLimit = const Nothing,
-            pauseBetween = const 0,
-            pacingClock = monotonicNow,
-            pacingSleep = delayFor,
+            idlePast = const (pure Nothing),
+            stampClock = monotonicNow,
             wallClock = getZonedTime
           },
       WL.askOn = \s q -> asking f (answer s q) >>= \r -> (\t -> r >>= collectedFor q t) <$> getZonedTime,

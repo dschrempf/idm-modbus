@@ -340,9 +340,7 @@ driveChecks = do
       ( "a schedule refuses phases steered in that would end on arrival, and runs on with its own",
         do
           expect refused [EndsOnArrival AtStart]
-          -- the round after the start comes more than half a period after
-          -- it on the fake's clock, so the second phase's 74 goes again
-          expect (writesOf c25) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real (-0.5)), (s1, 74, Real 2), (s1, 74, Real 2)] <> finalsOn s1)
+          expect (writesOf c25) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real (-0.5)), (s1, 74, Real 2)] <> finalsOn s1)
       ),
       ( "a change of phases is recorded with its outcome before the steering answers, under the lock a round steps under",
         case recordedSteer of
@@ -492,11 +490,8 @@ rig rigged writables openings answers act = do
                   closeSession = run . closeSession fake,
                   viewOf = viewOf fake,
                   endedOf = run . endedOf fake,
-                  idleFor = run . idleFor fake,
-                  idleLimit = idleLimit fake,
-                  pauseBetween = pauseBetween fake,
-                  pacingClock = run (pacingClock fake),
-                  pacingSleep = run . pacingSleep fake,
+                  idlePast = run . idlePast fake,
+                  stampClock = run (stampClock fake),
                   wallClock = run (wallClock fake)
                 },
             readSample = \s r -> run (readSample fakeLink s r),

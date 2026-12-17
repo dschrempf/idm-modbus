@@ -150,11 +150,8 @@ sessionRequests opening =
             closeSession = close,
             viewOf = sessionView,
             endedOf = ended,
-            idleFor = const (pure 0),
-            idleLimit = const Nothing,
-            pauseBetween = const 0,
-            pacingClock = monotonicNow,
-            pacingSleep = delayFor,
+            idlePast = const (pure Nothing),
+            stampClock = monotonicNow,
             wallClock = getZonedTime
           },
       askOn = Session.askTimed,

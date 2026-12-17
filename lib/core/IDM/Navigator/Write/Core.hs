@@ -57,12 +57,10 @@ data Confirmation
   | ReadBackFailed (Failure 'Reading)
   deriving (Show, Eq)
 
--- | The requests a write is made of.
+-- | The requests a write is made of; their connection paces them.
 data Requests m = Requests
   { requestRead :: ReadRequest -> m (Either (Failure 'Reading) B.ByteString),
-    requestWrite :: Write -> m (Either (Failure 'Writing) ()),
-    -- | between two requests, so as not to stall the controller
-    requestPause :: m ()
+    requestWrite :: Write -> m (Either (Failure 'Writing) ())
   }
 
 -- | Write a value to a register. At 'SEepromCycle, read it first, and send
@@ -77,7 +75,7 @@ writeWith requests cost reg v = case encode reg v of
         Left f -> pure (CheckFailed f)
         Right old
           | old == wire rs -> pure Unchanged
-          | otherwise -> requestPause requests >> send rs
+          | otherwise -> send rs
   where
     addr = registerAddress reg
     readBack = requestRead requests (registerRead reg)
@@ -86,9 +84,7 @@ writeWith requests cost reg v = case encode reg v of
       requestWrite requests (Write addr rs) >>= \sent -> case sent of
         Left f -> pure (Failed f)
         Right ()
-          | isReadable (registerAccess reg) -> do
-              requestPause requests
-              Sent . confirm (wire rs) <$> readBack
+          | isReadable (registerAccess reg) -> Sent . confirm (wire rs) <$> readBack
           | otherwise -> pure (Sent Unconfirmed)
     confirm bytes held = case held of
       Left f -> ReadBackFailed f

@@ -157,11 +157,8 @@ fakeLink =
             closeSession = requested . Closing,
             viewOf = id,
             endedOf = \s -> gets (lookup s . controllerEnded),
-            idleFor = \s -> gets (\c -> if s `elem` controllerIdle c then 11 else 0),
-            idleLimit = const (Just 10),
-            pauseBetween = const 0,
-            pacingClock = fakeMonotonicClock,
-            pacingSleep = requested . SleepFor,
+            idlePast = \s -> gets (\c -> if s `elem` controllerIdle c then Just 11 else Nothing),
+            stampClock = fakeMonotonicClock,
             wallClock = fakeLocalClock
           },
       readSample = \s r -> do

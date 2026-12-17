@@ -57,10 +57,10 @@ roundChecks =
             expect (requestedBesideAlarms c) [ReadOn (FakeSession 0) (Address 74), ReadOn (FakeSession 0) (Address 88), Closing (FakeSession 0)]
             expect (map roundSession rs) [Nothing]
             -- one clock, a quarter on at every look: the five alarm codes
-            -- take a second each; 74 asked at 5 and sent at 5.25, answered
-            -- at 5.5; 88 asked at 5.75, paced at 6 and sent at 6.25,
-            -- answered at 6.5; 4108 asked at 6.75, unsent
-            expect (map (map (ML.sentMonotonic . askedTime) . roundReads . restrict [register 74, register 88, register 4108]) rs) [[5.25, 6.25, 6.75]]
+            -- take half a second each, asked and sent; 74 asked at 2.5 and
+            -- sent at 2.75; 88 asked at 3 and sent at 3.25; 4108 asked at
+            -- 3.5, unsent
+            expect (map (map (ML.sentMonotonic . askedTime) . roundReads . restrict [register 74, register 88, register 4108]) rs) [[2.75, 3.25, 3.5]]
             expect
               [sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
               [Just (Left (ReadFailed (Ended NoAnswer))), Nothing]

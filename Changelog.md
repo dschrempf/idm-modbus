@@ -130,8 +130,10 @@ Nothing has been released yet; this is the package as it stands.
   `IDM.Navigator.Writability`, `CanWrite` or `CannotWrite`.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
-  `Poll`, reads the software at 522 to 526 when it opens, and paces single
-  reads at `pollInterval`; a program opens one only through its link,
+  `Poll`, reads the software at 522 to 526 when it opens, and its
+  connection waits `pollInterval` after each request it sends before the
+  request returns, so that what goes out next, on it or on a session opened
+  after it, goes a pause later; a program opens one only through its link,
   `IDM.Navigator.Link`. `open` says why no
   session opened, an `OpenFailure`: `CouldNotConnect` with what connecting
   threw, or `VersionReadEnded` where the version read ended the
@@ -165,9 +167,11 @@ Nothing has been released yet; this is the package as it stands.
   link's lock, a read one register, or so many from any address, a write
   all its requests, so two threads never interleave on
   the socket. Before each request the link drops a session whose connection
-  ended, retires one idle past its limit, waits out what is left of the
-  pause since the last answer, whoever asked for it, and opens one where
-  none is held, so that an opening's own requests are paced too; after it, it drops a session the request ended. A call returns
+  ended, retires one idle past its limit, and opens one where none is
+  held; after it, it drops a session the request ended. The lock is held
+  through the pause the session's connection waits after each request, so
+  that the requests of every thread go out paced as one client's, and an
+  opening's after the request that ended the last session. A call returns
   its `Reply`, a `LinkReply`: what it did with the session, as `LinkEvent`s,
   for the caller to report once the lock is released, and the request's
   `Exchange` or why it was skipped, a `SkipReason`: `NoSession`, or
@@ -179,9 +183,9 @@ Nothing has been released yet; this is the package as it stands.
   an exception interrupted is a `SessionOpeningThrew`. Each carries the `SessionView` of the
   session, never the session, so that nothing asks it but through the link.
   An `Exchange` says when its request went out, a `SentAt` on the local and
-  the monotonic clock, after the wait for the lock and the pause. `withLink` makes one of the controller,
+  the monotonic clock, after the wait for the lock and for an opening. `withLink` makes one of the controller,
   `newLink` and `withLinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
-  channel, how they open, close, end, idle and pace, and its reads and
+  channel, how they open, close, end and idle, and its reads and
   writes. A link opens its session when first asked, and takes none from
   its caller, which would ask on it beside the lock. `closeLink` closes
   its session and the link, which opens none after: a call answers
@@ -198,7 +202,7 @@ Nothing has been released yet; this is the package as it stands.
   monotonic clock, a `SentAt`'s and those of the clocks a test injects, is
   one too, since an unspecified origin, so that the difference of two is a
   duration. A channel whose sessions do not go idle, as the web's, gives
-  `Nothing` for `idleLimit`. The executables' arguments stay whole seconds,
+  `Nothing` for `idlePast`. The executables' arguments stay whole seconds,
   and a capture writes its numbers as before.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or
   `'EepromCycle`, with a constructor per row of

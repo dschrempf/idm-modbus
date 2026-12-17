@@ -66,7 +66,6 @@ import Data.Text (Text)
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client.Internal
-import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Named (softwareMajor, softwareMinor, softwarePatch)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), checked, modbusAgreement)
@@ -117,10 +116,10 @@ data OpenFailure
 -- that a session that cannot write is one whose controller answered.
 open :: Patience -> Poll -> Host -> Port -> UnitId -> IO (Either OpenFailure Session)
 open patience poll host port unit =
-  try (connect patience host port unit) >>= \case
+  try (connect patience (pollInterval poll) host port unit) >>= \case
     Left e -> pure (Left (CouldNotConnect e))
     Right conn -> do
-      software <- readSoftware conn poll `onException` disconnect conn
+      software <- readSoftware conn (pollFunctionCode poll) `onException` disconnect conn
       case software of
         Left why -> Left (VersionReadEnded why) <$ disconnect conn
         Right v -> pure (Right (Session conn poll v))
@@ -140,18 +139,15 @@ ended = endedWith . sessionConnection
 -- | Major, minor and patch, 'softwareMajor', 'softwareMinor' and
 -- 'softwarePatch'. 'Left' where a read ended the connection, the first that
 -- did.
-readSoftware :: Connection -> Poll -> IO (Either Ending (Either Unread ModbusVersion))
-readSoftware conn poll = do
+readSoftware :: Connection -> FunctionCode -> IO (Either Ending (Either Unread ModbusVersion))
+readSoftware conn fc = do
   major <- part softwareMajor
   minor <- part softwareMinor
   patch <- part softwarePatch
   pure (liftA3 (liftA3 ModbusVersion) major minor patch)
   where
     part reg = do
-      r <- readRegisters conn (pollFunctionCode poll) (registerRead reg)
-      case r of
-        Left (Unsent _) -> pure ()
-        _ -> delayFor (pollInterval poll)
+      r <- readRegisters conn fc (registerRead reg)
       -- a read answers as many bytes as it asks for, one register's
       pure (either (fmap Left . unreadOf) (Right . Right . B.foldl' (\n b -> n * 256 + fromIntegral b) 0) r)
 

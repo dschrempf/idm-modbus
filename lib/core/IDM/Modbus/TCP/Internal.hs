@@ -58,7 +58,7 @@ import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import Data.Word (Word16, Word8)
-import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
+import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
 import Language.Haskell.TH.Syntax (Lift)
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
@@ -217,6 +217,8 @@ data Connection = Connection
   { connectionSocket :: N.Socket,
     connectionUnitId :: UnitId,
     connectionPatience :: Patience,
+    -- | how long a request waits after its answer before it returns
+    connectionPause :: NominalDiffTime,
     connectionNextTransaction :: IORef Word16,
     -- | why the connection ended, if it has
     connectionEnded :: IORef (Maybe Ending),
@@ -229,11 +231,14 @@ data Connection = Connection
 --
 -- One connection reused for many reads is deliberate: the Navigator is slow to
 -- accept sockets and has been reported to stall when hammered.
-withConnection :: Patience -> Host -> Port -> UnitId -> (Connection -> IO a) -> IO a
-withConnection patience host port unit = bracket (connect patience host port unit) disconnect
+withConnection :: Patience -> NominalDiffTime -> Host -> Port -> UnitId -> (Connection -> IO a) -> IO a
+withConnection patience pause host port unit = bracket (connect patience pause host port unit) disconnect
 
 -- | Open a connection, or throw an 'IOException', also when it takes longer
--- than the patience.
+-- than the patience. Each request it sends waits the pause given after its
+-- answer, or after the failure that ended the connection, before it
+-- returns, so that whatever is sent next, on it or on a connection opened
+-- after it, goes out a pause later (@doc\/modbus.md@).
 --
 -- Each address the host resolves to is tried in turn, by 'openFirst', all
 -- within the one patience: an address that refuses passes on to the next at
@@ -243,14 +248,14 @@ withConnection patience host port unit = bracket (connect patience host port uni
 -- foreign call, which 'System.Timeout.timeout' cannot interrupt, so a
 -- resolver that hangs holds 'connect' until it returns. A numeric address
 -- needs no resolver.
-connect :: Patience -> Host -> Port -> UnitId -> IO Connection
-connect patience (Host host) (Port port) unit = do
+connect :: Patience -> NominalDiffTime -> Host -> Port -> UnitId -> IO Connection
+connect patience pause (Host host) (Port port) unit = do
   opened <-
     timeoutAfter (patienceLimit patience) $
       N.getAddrInfo (Just hints) (Just host) (Just (show port)) >>= openFirst host
   case opened of
     Nothing -> ioError (userError ("connecting to " <> host <> " timed out"))
-    Just sock -> Connection sock unit patience <$> newIORef 1 <*> newIORef Nothing <*> (monotonicNow >>= newIORef)
+    Just sock -> Connection sock unit patience pause <$> newIORef 1 <*> newIORef Nothing <*> (monotonicNow >>= newIORef)
   where
     hints = N.defaultHints {N.addrSocketType = N.Stream}
 
@@ -350,10 +355,11 @@ parseWriteResponse expected unit w frame = do
       One v -> (6, word16BE addr <> word16BE v)
       Two _ _ -> (16, word16BE addr <> word16BE 2)
 
--- | Send a PDU and parse its answer. A failure that leaves the stream out of
--- step ends the connection, and so does an exception, an asynchronous one
--- among them, that arrives before the answer was read: it ends it as
--- 'Abandoned', and goes on.
+-- | Send a PDU, parse its answer, and wait the connection's pause. A
+-- failure that leaves the stream out of step ends the connection, and so
+-- does an exception, an asynchronous one among them, that arrives before
+-- the answer was read: it ends it as 'Abandoned', and goes on without the
+-- pause. A request not sent, 'Unsent', does not wait.
 transact ::
   Connection ->
   B.ByteString ->
@@ -380,6 +386,7 @@ transact conn pdu parse =
           writeIORef (connectionEnded conn) (Just e)
           disconnect conn
         _ -> pure ()
+      delayFor (connectionPause conn)
       pure result
   where
     unUnitId (UnitId u) = u

@@ -19,14 +19,15 @@ import Data.Word (Word8)
 import IDM.Modbus.TCP.Internal (Connection, ExceptionCode, FunctionCode (..), UnitId)
 import IDM.Navigator.Software (ModbusVersion)
 
--- | How to pace a sweep.
+-- | How a session reads, and how its connection paces its requests.
 --
 -- The Navigator answers one request at a time and is reported to stall when
 -- several clients poll it hard, so a pause between requests is the default
 -- rather than an optimization to be discovered later.
 data Poll = Poll
   { pollFunctionCode :: FunctionCode,
-    -- | pause between requests
+    -- | the pause after each request the connection sends, before the
+    -- request returns: 'IDM.Modbus.TCP.Internal.connect'
     pollInterval :: NominalDiffTime,
     -- | how long a session may stay idle and still be asked, under the time
     -- after which the controller closes it (@doc\/modbus.md@); a link

@@ -11,13 +11,14 @@
 -- every part of a program, from any thread, reads and writes through it.
 -- It sends one request at a time, so that two parts never interleave on the
 -- socket, and paces them as one client, which the controller needs
--- (@doc\/modbus.md@).
+-- (@doc\/modbus.md@): a session's connection waits its 'pollInterval'
+-- after each answer before the request returns, and the link's lock is held
+-- through it.
 --
 -- Each call, under the link's lock, drops a session whose connection has
--- ended, retires one idle past its limit, waits out what is left of the
--- pause since the last answer, whichever thread asked for it, opens a
--- session where none is held, sends, and drops the session where the
--- request ended its connection. A read holds the lock for one register; a write for all
+-- ended, retires one idle past its limit, opens a session where none is
+-- held, sends, and drops the session where the request ended its
+-- connection. A read holds the lock for one register; a write for all
 -- its requests, so that nothing comes between the check of an EEPROM write
 -- and the write it guards.
 --
@@ -62,12 +63,13 @@ module IDM.Navigator.Link
 where
 
 import Control.Exception (IOException, bracket, try)
+import Control.Monad (guard)
 import qualified Data.ByteString as B
 import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Direction (..), Ending, Failure, ReadRequest)
 import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleTime, sessionPoll, sessionView, writable)
 import qualified IDM.Navigator.Client as Client
-import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Duration (monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Register (Register, Value)
 import IDM.Navigator.Target (Target)
@@ -104,11 +106,8 @@ sessionRequests opening =
             closeSession = close,
             viewOf = sessionView,
             endedOf = ended,
-            idleFor = sessionIdleTime,
-            idleLimit = Just . pollIdleLimit . sessionPoll,
-            pauseBetween = pollInterval . sessionPoll,
-            pacingClock = monotonicNow,
-            pacingSleep = delayFor,
+            idlePast = \s -> (\idle -> idle <$ guard (idle > pollIdleLimit (sessionPoll s))) <$> sessionIdleTime s,
+            stampClock = monotonicNow,
             wallClock = getZonedTime
           },
       readSample = readOne,

@@ -116,8 +116,13 @@ Codes the manual does not print but the machine answers are in
 ### Pacing
 
 The Navigator stalls when polled hard, by the community's reports
-([sources.md](sources.md#community-work)). The library paces single
-reads at `pollInterval`. Watches here read a dozen registers
+([sources.md](sources.md#community-work)). The library paces every
+request at `pollInterval`: a connection waits it after each request it
+sends, past the answer or the failure that ended the connection, before
+the request returns, and a link holds its lock through the wait, so that
+whatever goes out next, from any thread and on a connection opened after,
+goes out a pause later. A request not sent waits nothing, nor does one an
+exception interrupts. Watches here read a dozen registers
 every 10 s, one request each, for hours without a failure, two connections
 at once included.
 

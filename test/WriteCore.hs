@@ -29,14 +29,12 @@ writeCoreChecks =
         (writeAgainst [Right (B.pack [0, 0, 0, 0])] [] SEepromCycle (register 74) (Real (-0.0)))
         (Unchanged, [ReadOf (ReadRequest (Address 74) registerPair)])
     ),
-    ( "an EEPROM write that changes the value reads, writes and reads back, pausing between",
+    ( "an EEPROM write that changes the value reads, writes and reads back",
       expect
         (writeAgainst [Right (B.pack [0, 45]), Right (B.pack [0, 46])] [Right ()] SEepromCycle (register 1032) (Count 46))
         ( Sent Confirmed,
           [ ReadOf (ReadRequest (Address 1032) singleRegister),
-            Pause,
             WriteOf (Write (Address 1032) (One 46)),
-            Pause,
             ReadOf (ReadRequest (Address 1032) singleRegister)
           ]
         )
@@ -50,7 +48,7 @@ writeCoreChecks =
       expect
         (writeAgainst [Right (B.pack [0, 0, 0x40, 0x40])] [Right ()] SFree (register 74) (Real 3.0))
         ( Sent Confirmed,
-          [WriteOf (Write (Address 74) (Two 0 0x4040)), Pause, ReadOf (ReadRequest (Address 74) registerPair)]
+          [WriteOf (Write (Address 74) (Two 0 0x4040)), ReadOf (ReadRequest (Address 74) registerPair)]
         )
     ),
     ( "a read-back tells another value from a failure",
@@ -83,7 +81,6 @@ writeCoreChecks =
 data Request
   = ReadOf ReadRequest
   | WriteOf Write
-  | Pause
   deriving (Show, Eq)
 
 -- | A controller that answers each read and each write with the next of its
@@ -104,8 +101,7 @@ writeAgainst readAnswers writeAnswers cost reg v =
     fake =
       Requests
         { requestRead = \rq -> logged (ReadOf rq) >> state (next fakeReads (\rs f -> f {fakeReads = rs})),
-          requestWrite = \w -> logged (WriteOf w) >> state (next fakeWrites (\ws f -> f {fakeWrites = ws})),
-          requestPause = logged Pause
+          requestWrite = \w -> logged (WriteOf w) >> state (next fakeWrites (\ws f -> f {fakeWrites = ws}))
         }
     logged r = modify (\f -> f {fakeLog = r : fakeLog f})
     next :: (Fake -> [Either (Failure d) a]) -> ([Either (Failure d) a] -> Fake -> Fake) -> Fake -> (Either (Failure d) a, Fake)
