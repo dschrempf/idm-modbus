@@ -67,9 +67,10 @@ import Data.Aeson.Types (Parser, parseEither)
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.Char (isSpace)
 import Data.Foldable (toList)
-import Data.List (isPrefixOf, nub, sortOn, tails)
+import Data.List (isPrefixOf, minimumBy, nub, sortOn, tails)
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
+import Data.Ord (comparing)
 import Data.Scientific (base10Exponent, coefficient, toRealFloat)
 import Data.Sequence (Seq)
 import qualified Data.Sequence as Seq
@@ -229,9 +230,10 @@ runtable opts run
     addresses = nub (map readAddress runReads)
     pace = last addresses
     writes = case (runWrites run, runReads) of
-      (Just logged, first : _) -> [Step (onDayOf (readTime first) t) (Just v) | LoggedWrite t v <- logged]
+      (Just logged, first : _) ->
+        let ZonedTime start zone = readTime first
+         in zipWith (\at (LoggedWrite _ v) -> Step (instant (ZonedTime at zone)) (Just v)) (datedFrom start [t | LoggedWrite t _ <- logged]) logged
       _ -> mapMaybe driveWrite events
-    onDayOf (ZonedTime (LocalTime day _) zone) t = instant (ZonedTime (LocalTime day t) zone)
     steps = Seq.fromList (sortOn (\(Step t _) -> t) (writes <> [Step (instant (readTime r)) v | r <- runReads, readAddress r == registerAddress (targetRegister PvSurplus), Just v <- [readHeld r]]))
     exports = [(instant t, [Number (computationExport c), Number (computationWritten c)]) | (t, ExportLine c) <- events]
     paused = [(instant t, [Unknown, Text "paused"]) | (t, UnsteppedLine _) <- events]
@@ -304,6 +306,15 @@ nextAt t tod
   | otherwise = LocalTime (addDays 1 (localDay t)) tod
   where
     at = LocalTime (localDay t) tod
+
+-- | A log's times of day, in order, as times: the first the one nearest
+-- the time given, within half a day, and each later one the next the clock
+-- shows after the one before, so that a log may pass midnight.
+datedFrom :: LocalTime -> [TimeOfDay] -> [LocalTime]
+datedFrom _ [] = []
+datedFrom near (t : ts) = scanl nextAt first ts
+  where
+    first = minimumBy (comparing (abs . (`diffLocalTime` near))) [LocalTime (addDays d (localDay near)) t | d <- [-1, 0, 1]]
 
 -- | The read of a watch line, and what 74 held where it says.
 readOf :: WatchLine -> RunRead

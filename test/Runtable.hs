@@ -21,7 +21,7 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, stripPrefix)
-import Data.Time (LocalTime (..), TimeOfDay (..), ZonedTime (..), addUTCTime, diffUTCTime, minutesToTimeZone, utcToZonedTime, zonedTimeToUTC)
+import Data.Time (Day (..), LocalTime (..), TimeOfDay (..), ZonedTime (..), addLocalTime, addUTCTime, diffUTCTime, minutesToTimeZone, utcToZonedTime, zonedTimeToUTC)
 import IDM.Modbus.TCP.Internal (Address (..), ExceptionCode (..))
 import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Raw (..), Status (..), WatchLine (..))
 import IDM.Navigator.Capture.Web (RequestLine (..), WebLine (..), parseLevelText, parseWebLine)
@@ -220,7 +220,12 @@ runtableChecks = do
           [Just Installer, Just Installer, Just Customer, Just Customer, Just (userLevel 1), Nothing]
       ),
       ( "a write log and the same writes as a drive file's give one table",
-        sameTable (Options (seconds 20) Nothing Nothing AllRows) watch logged
+        sameTable (Options (seconds 20) Nothing Nothing AllRows) 0 watch logged
+      ),
+      ( "a write log's writes past midnight fall on the next day, as a drive file's do",
+        -- the run moved to begin at 23:59:40, so that all but its first
+        -- write of 74 come after midnight
+        sameTable (Options (seconds 20) Nothing Nothing AllRows) (11 * 3600 + 59 * 60 + 40) watch logged
       ),
       ( "the mean of 74 takes its reads where nothing writes it",
         expect (take 5 <$> column 3 (table (meanOf 20) (runOf watch))) (Right ["-", "-", "0.29", "0.99", "0.74"])
@@ -272,17 +277,21 @@ inSummerTimeFrom change l = case l of
        in utcToZonedTime (minutesToTimeZone (if u >= zonedTimeToUTC change then 120 else 60)) u
 
 -- | The table of a watch with a write log, and of the watch with the log's
--- writes as a drive file's @write@ events, confirmed, are one.
-sameTable :: Options -> [DriveLine] -> [LoggedWrite] -> Outcome
-sameTable opts watch logged = case [watchTime w | DriveRead w <- watch] of
+-- writes as a drive file's @write@ events, confirmed, are one, after both
+-- are moved by the seconds given. The log's times are on the day of the
+-- watch's first read before the move.
+sameTable :: Options -> Int -> [DriveLine] -> [LoggedWrite] -> Outcome
+sameTable opts d watch logged = case [watchTime w | DriveRead w <- watch] of
   [] -> Left "the watch holds no read"
   first : _ -> do
     let at t = first {zonedTimeToLocalTime = (zonedTimeToLocalTime first) {localTimeOfDay = t}}
         recast =
-          DriveEvent first (BeginLine 4242 "schedules/example.toml" NoControl mempty)
-            : watch
-              <> [DriveEvent (at t) (WriteLine PvSurplus (Real v) WriteConfirmed) | LoggedWrite t v <- logged]
-        old = runtable opts (Run watch [] (Just logged))
+          map (later d) $
+            DriveEvent first (BeginLine 4242 "schedules/example.toml" NoControl mempty)
+              : watch
+                <> [DriveEvent (at t) (WriteLine PvSurplus (Real v) WriteConfirmed) | LoggedWrite t v <- logged]
+        movedLog = [LoggedWrite (localTimeOfDay (addLocalTime (fromIntegral d) (LocalTime (ModifiedJulianDay 0) t))) v | LoggedWrite t v <- logged]
+        old = runtable opts (Run (map (later d) watch) [] (Just movedLog))
     that "the write log's table is empty" (either (const False) ((> 1) . length) old)
     expect (runtable opts (Run recast [] Nothing)) old
 
@@ -315,7 +324,7 @@ capturesCheck = do
               bytes <- BL.readFile (captures </> watchFile)
               pure . Just . inCase logFile $ case jsonLines parseDriveLine bytes of
                 Left why -> Left (watchFile <> ": " <> why)
-                Right watch -> sameTable (Options defaultMean Nothing Nothing AllRows) watch (parseWriteLog text)
+                Right watch -> sameTable (Options defaultMean Nothing Nothing AllRows) 0 watch (parseWriteLog text)
         _ -> pure Nothing
 
 -- | The lines of a fixture of @tools/fixtures/@.

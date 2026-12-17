@@ -24,3 +24,11 @@ time, which the old code left empty. The midnight part is dropped, with
 Dominik on 2026-12-16: only a `drivepv.py` write log has it, the script
 is gone since commit 7bc8367d7f42, and none of the 15 logs in `captures/`
 passes midnight, the latest ending at 22:18, so no input can meet it.
+
+## Later (2026-12-17)
+
+The midnight part is fixed after all, with Dominik, after a review found
+it again: a bug is fixed whether or not an input meets it. A log's first
+write is dated nearest the first read, and each later one at the next time
+its clock shows, with a check in the `Runtable` group over a run moved
+across midnight.
