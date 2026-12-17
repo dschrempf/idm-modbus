@@ -13,13 +13,14 @@
 -- need a 'Writable'.
 --
 -- What the backend answers depends on the user level the controller stands
--- at; nothing here raises it.
+-- at; nothing here raises it. A program asks through its link,
+-- "IDM.Navigator.Web.Link", which opens its sessions with 'open'.
 --
 -- A session judges against the one table, "IDM.Navigator.Table", whatever
 -- controller it reaches: 'writable' and 'viewWritable' compare the software
 -- it read with the table's.
 --
--- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
+-- 'Session', 'open', 'close', 'ended', 'SessionView',
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware', 'Unread', 'Failure' and 'Ending' share their names with
 -- those of the Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP",
@@ -40,7 +41,6 @@ module IDM.Navigator.Web.Session
     open,
     close,
     ended,
-    withSession,
     SessionView (..),
     sessionView,
     viewWritable,
@@ -57,11 +57,10 @@ module IDM.Navigator.Web.Session
     askStatus,
     askNotifications,
     askSetting,
-    askOperation,
   )
 where
 
-import Control.Exception (bracket, onException)
+import Control.Exception (onException)
 import Data.Aeson (Value)
 import Data.Time (ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Host, Port)
@@ -91,12 +90,6 @@ close = C.close . sessionLink
 -- | Why the session ended, if it has.
 ended :: Session -> IO (Maybe Ending)
 ended = C.ended . sessionLink
-
--- | Open a session, run an action, close it again.
-withSession :: Pace -> Host -> Port -> Pin -> (Session -> IO a) -> IO (Either Failure a)
-withSession pace host port pin action =
-  bracket (open pace host port pin) (either (const (pure ())) close) $
-    either (pure . Left) (fmap Right . action)
 
 -- | The version, or why the controller's answer did not give it; 'Left'
 -- where the read ended the connection.
@@ -187,6 +180,3 @@ askNotifications s = askFor notifications s NotificationOverview
 
 askSetting :: Session -> SettingId -> IO (Either Failure Setting)
 askSetting s = askFor setting s . SettingDetail
-
-askOperation :: Session -> IO (Either Failure Operation)
-askOperation s = askFor operation s SystemOverview

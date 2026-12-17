@@ -10,12 +10,13 @@ module Main (main) where
 
 import Control.Concurrent (myThreadId)
 import Control.Exception (finally, handle, onException)
+import Control.Monad ((>=>))
 import Data.Aeson (Value, encode)
 import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.IORef (atomicModifyIORef', newIORef)
 import qualified Data.Text as T
-import Data.Time (getZonedTime)
+import Data.Time (NominalDiffTime, getZonedTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture, waitClockIO)
 import qualified IDM.Navigator.Capture.Walk as Walk
@@ -24,13 +25,12 @@ import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Cli (Unparsed (..), captureEnding)
 import qualified IDM.Navigator.Cli as Cli
 import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), webArguments)
-import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), WebReply, closeLink, newLink, sessionRequests)
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period (..))
@@ -149,41 +149,73 @@ run host pin mode = case mode of
   Graphs ids spans hold tenacity -> walkCapture host pin hold tenacity [] (\_ -> Walk.graphs spans ids)
   Show ids -> showSettings host pin ids
   Notices -> noticesCapture host pin
+  Report -> oneShot host pin report
+  Enter -> oneShot host pin (WL.enterInstaller hourWaits >=> written >=> either (die . nothingSent) pure >=> reportEntry)
+  SetClock force -> oneShot host pin (WL.setClock force hourWaits >=> written >=> either (die . nothingSent) pure >=> reportClock)
   Leave heed ->
     installerLock host >>= \case
       Nothing -> case heed of
-        Overridden -> sessioned
+        Overridden -> leaving
         Heeded -> die (noLock <> "; --force leaves the level all the same")
-      Just lock -> asLastHolder lock sessioned >>= maybe (othersHold heed) pure
-  _ -> sessioned
+      Just lock -> asLastHolder lock leaving >>= maybe (othersHold heed) pure
   where
-    sessioned = withSession defaultPace host webPort pin (session mode) >>= either (die . failureText) pure
+    leaving = oneShot host pin (WL.leaveInstaller >=> written >=> either (die . nothingSent) pure >=> reportLeave)
     othersHold heed = case heed of
-      Overridden -> complain heldByOthers >> sessioned
+      Overridden -> complain heldByOthers >> leaving
       Heeded -> die (heldByOthers <> ": nothing sent; --force leaves the level all the same")
-    session m s = do
-      printf "software    %s\n" (softwareLine (sessionSoftware s))
-      case m of
-        Report -> do
-          Cli.warnWeb (sessionView s)
-          st <- askStatus s >>= orDie
-          printf "user level  %s\nclock       %s\nprotocol    %d\n" (levelText (statusUserLevel st)) (show (statusClock st)) (statusProtocol st)
-          standing <- askNotifications s >>= orDie
-          mapM_ (\n -> printf "notice      %s %s\n" (codeText (notificationCode n)) (notificationText n)) standing
-          op <- askOperation s >>= orDie
-          printf "operation   %s\n" (modeText (operationMode op))
-          case operationReasons op of
-            [] -> putStrLn "reason      none"
-            rs -> mapM_ (printf "reason      %s\n" . reasonText) rs
-        Enter -> writableOrDie s >>= enterInstaller >>= either (die . nothingSent) pure >>= reportEntry
-        Leave _ -> writableOrDie s >>= leaveInstaller >>= either (die . nothingSent) pure >>= reportLeave
-        SetClock force -> writableOrDie s >>= settingClock force >>= reportClock
-        Watch {} -> pure ()
-        Walk {} -> pure ()
-        Graphs {} -> pure ()
-        Show {} -> pure ()
-        Notices -> pure ()
+
+-- | Run the action on a link whose first session is opened now, and close
+-- the link after.
+oneShot :: Host -> Pin -> (Link -> IO a) -> IO a
+oneShot host pin action = do
+  link <- firstLink host pin Dies
+  action link `finally` closeLink link
+
+-- | Print the software, the user level, the controller's clock, the notices
+-- standing, and what the heat pump does and at whose request.
+report :: Link -> IO ()
+report link = do
+  (v, st) <- answered status link StatusOverview
+  printf "software    %s\n" (softwareLine (viewSoftware v))
+  printf "user level  %s\nclock       %s\nprotocol    %d\n" (levelText (statusUserLevel st)) (show (statusClock st)) (statusProtocol st)
+  (_, standing) <- answered notifications link NotificationOverview
+  mapM_ (\n -> printf "notice      %s %s\n" (codeText (notificationCode n)) (notificationText n)) standing
+  (_, op) <- answered operation link SystemOverview
+  printf "operation   %s\n" (modeText (operationMode op))
+  case operationReasons op of
+    [] -> putStrLn "reason      none"
+    rs -> mapM_ (printf "reason      %s\n" . reasonText) rs
+  where
     codeText (NotificationCode c) = c
+
+-- | A read through the link, and the view of the session it went out on;
+-- or the program ends saying why not.
+answered :: (Value -> Maybe a) -> Link -> Query -> IO (SessionView, a)
+answered parse link q =
+  askOn parse link q >>= \case
+    Left why -> die why
+    Right (v, _, r) -> (,) v <$> orDie r
+
+-- | What a write through the link came to, after the software of the session
+-- it went out on; or the program ends saying why it went out on none. A
+-- session on other software is refused, which says what a warning would.
+written :: WebReply SessionView a -> IO a
+written reply = do
+  mapM_ writeEvent (replyBefore reply)
+  case replyResult reply of
+    Left NoSession -> die "no session, nothing sent"
+    Left (NotWritableOn v) -> printSoftware v >> die ("refused, nothing sent: " <> unwritableText v)
+    Right x -> exchangeResult x <$ printSoftware (exchangeSession x)
+  where
+    printSoftware = printf "software    %s\n" . softwareLine . viewSoftware
+    writeEvent l = case l of
+      SessionOpened _ -> pure ()
+      _ -> linkEvent l
+
+-- | Say that a write waits for the hour to turn, since the code of the
+-- installer level is spelled from the controller's clock.
+hourWaits :: NominalDiffTime -> IO ()
+hourWaits t = complain ("waiting " <> seconds t <> " for the hour to turn")
 
 -- | The lock of the holders of the installer level at the host, or why
 -- there is none.
@@ -267,9 +299,6 @@ noticesCapture host pin = do
       Right (_, _, Left failure) -> die (failureText failure)
       Left why -> die why
 
-writableOrDie :: Session -> IO Writable
-writableOrDie = either (die . ("refused, nothing sent: " <>) . mismatch) pure . writable
-
 reportEntry :: Entry -> IO ()
 reportEntry e = case e of
   EntryAtInstaller -> reportLevel Installer
@@ -298,16 +327,6 @@ reportSent wanted sent = do
       printf "user level  %s -> %s\n" (levelText (sentBefore sent)) (levelText after)
       if after == wanted then pure () else die "the level did not change"
     Left failure -> die (unreadAfter failure)
-
--- | 'setClock', saying so where it waits for the hour.
-settingClock :: Force -> Writable -> IO ClockSetting
-settingClock force w =
-  setClockOnce force w >>= either (die . nothingSent) pure >>= \case
-    StepDone c -> pure c
-    HourTurnsIn t -> do
-      complain ("waiting " <> seconds t <> " for the hour to turn")
-      delayFor t
-      setClockAfterTheHour force w >>= either (die . nothingSent) pure
 
 reportClock :: ClockSetting -> IO ()
 reportClock c = case c of

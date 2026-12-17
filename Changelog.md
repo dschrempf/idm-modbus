@@ -131,7 +131,8 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and paces single
-  reads at `pollInterval`. `open` and `withSession` say why no
+  reads at `pollInterval`; a program opens one only through its link,
+  `IDM.Navigator.Link`. `open` says why no
   session opened, an `OpenFailure`: `CouldNotConnect` with what connecting
   threw, or `VersionReadEnded` where the version read ended the
   connection, which a caller tries again as after a failed connect; a
@@ -143,8 +144,7 @@ Nothing has been released yet; this is the package as it stands.
   `pollIdleLimit` is how long it may stay idle and still be
   asked, below the 12.25 s after which the controller closes a connection.
   `writable` gives the `Writable` a write needs only on the software the
-  table describes. `readOne`, `readMany` and
-  `probe` read; `readRaw` reads any `ReadRequest`, any address at any
+  table describes. `readOne` reads; `readRaw` reads any `ReadRequest`, any address at any
   width, as a width probe asks; `sampleOf` makes a `Sample` from what a read returned on a
   session of the `SessionView` given. A `Sample` holds an `Answer` or a
   `ReadFailure`: `ReadFailed`, the wire's `Failure` of a read, or
@@ -330,7 +330,7 @@ Nothing has been released yet; this is the package as it stands.
   ended, and `signalName` its name. The package builds on a POSIX system
   only.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
-  websocket on port 61220, `webPort`, which `open` and `withSession` take
+  websocket on port 61220, `webPort`, which `open` takes
   as the Modbus session takes 502, and which tries each address the host
   resolves to in turn, as a Modbus connection does. `IDM.Navigator.Web`
   re-exports `IDM.Navigator.Web.Query`, `.Status`, `.Operation`,
@@ -437,7 +437,8 @@ Nothing has been released yet; this is the package as it stands.
   steps, `Once` and `AfterTheHour`, or `LeaveLevel`, so that a fake logs
   what it was asked as data. A write holds the lock for all
   its requests, but an entry, a renewal or a write of the clock near the
-  hour waits for it to turn with the lock released. `withLink` makes one of
+  hour hands the time left to the callback it takes and waits for the
+  hour to turn with the lock released. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a
   `LinkRequests`; as on Modbus, a link opens its session itself, and
   `closeLink` closes it for good. `dropSession` closes the session it
@@ -455,16 +456,17 @@ Nothing has been released yet; this is the package as it stands.
   a round goes on after one refused or not recognized. `readRound` and
   `roundsWith` run on any `RoundRequests`, for the test suite.
 - `IDM.Navigator.Web.Level`, the writes of the web backend, sent as the
-  web interface sends them: `enterInstaller`, with the code spelled from the
+  web interface sends them, which a program sends through its web link:
+  the entry, with the code spelled from the
   controller's clock, from customer level only and never so close to the hour
-  that it could arrive in the next one; `renewInstaller`, the same code from
+  that it could arrive in the next one; the renewal, the same code from
   installer level only, which never leaves the level and restarts the
   controller's sixty minutes; and
   `leaveInstaller`, which acknowledges the notice `N2_USERLEVELACTIVE`, from
-  installer level only. `enterOnce` and `renewOnce` are the entry and the
-  renewal without their wait for the hour, `HourTurnsIn` of an `HourStep`
-  where it would be due, and `enterAfterTheHour` and `renewAfterTheHour` the
-  two once the hour has turned. At a level neither customer nor installer each
+  installer level only. `enterOnce` and `renewOnce` send the entry and the
+  renewal, or `HourTurnsIn` of an `HourStep` where the hour turns too
+  soon, and `enterAfterTheHour` and `renewAfterTheHour` send them once the
+  hour has turned. At a level neither customer nor installer each
   sends nothing, `EntryDeclined` and `RenewalDeclined` with the
   `OtherLevel`, and `LeaveDeclined` with an `Unleavable`, `UnleavableAt`,
   which a leave at installer level without the notice is too, `NoNotice`;
@@ -481,7 +483,8 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Web.Clock`, setting the controller's clock to the host's
   local time, with the `setting`/`save` of `N2_SETDATETIME` the web
   interface sends, the local time with a literal `Z`, sent at the whole
-  second it names. `setClock` takes a `Force`: `Judged` writes only where
+  second it names, which a program sends through its web link. A write
+  takes a `Force`: `Judged` writes only where
   a status read bounds the offset, the controller's clock less the host's,
   surely past `clockThreshold`, 5 s, and within `clockBound`, 35 min, and
   otherwise sends nothing, `ClockWithin` or `ClockBeyond` with the
@@ -570,7 +573,7 @@ Nothing has been released yet; this is the package as it stands.
   that ends the connection is recorded and the next goes out on a new
   one, and SIGINT, SIGTERM and SIGHUP print what was read. A scan and a
   widths capture end with `incomplete`, null where they got to their end.
-- `idm-write HOST ADDRESS VALUE`, which writes a target, reads the value
+- `idm-write HOST ADDRESS VALUE`, which writes a target through a link, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions. Its
   arguments are read by `IDM.Navigator.Cli.Write`, which the test suite
@@ -594,8 +597,12 @@ Nothing has been released yet; this is the package as it stands.
   session says what it then refuses; `--leave-installer`
   refuses where a holder on the host holds the lock of the installer level,
   unless `--force`; `--set-clock [--force]`
-  sets the controller's clock with `setClock`, prints the offset before and
-  after, and fails where the clock is still off after the write;
+  sets the controller's clock with the web link's `setClock`, prints the
+  offset before and after, and fails where the clock is still off after
+  the write; `--enter-installer` and `--set-clock` say on stderr how long
+  they wait where the hour turns too soon; `--status`,
+  `--enter-installer`, `--leave-installer` and `--set-clock` go through a
+  web link, as every other mode does;
   `--watch SECONDS [--reason] [--installer] SETTING...` follows settings
   round after round, the two flags in either order, each once and before
   the settings. `--reason` asks the

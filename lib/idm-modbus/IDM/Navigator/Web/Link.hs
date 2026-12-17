@@ -23,7 +23,8 @@
 -- A write holds the lock for all its requests, so that nothing comes
 -- between the read of the level or the clock and the change it decides.
 -- The wait of an entry, a renewal or a write of the clock for the hour to
--- turn is outside it ('enterInstaller').
+-- turn is outside it ('enterInstaller'), and is handed to a callback
+-- before it begins.
 --
 -- 'LinkOn', 'Link', 'newLink', 'closeLink', 'withLinkOn', 'withLink',
 -- 'sessionRequests' and 'linkOpenings' share their names with those of
@@ -75,7 +76,7 @@ where
 
 import Control.Exception (IOException, bracket, try)
 import Data.Aeson (Value)
-import Data.Time (ZonedTime, getZonedTime)
+import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
@@ -96,11 +97,11 @@ type WebReply v a = Reply v Failure Ending a
 -- | A write that waits for the hour to turn where it nears, by what it
 -- comes to.
 data HourWrite a where
-  -- | 'Level.enterInstaller'
+  -- | 'enterInstaller'
   EnterLevel :: HourWrite Entry
-  -- | 'Level.renewInstaller'
+  -- | 'renewInstaller'
   RenewLevel :: HourWrite Renewal
-  -- | 'IDM.Navigator.Web.Clock.setClock'
+  -- | 'setClock'
   SetClock :: Force -> HourWrite ClockSetting
 
 deriving instance Show (HourWrite a)
@@ -229,27 +230,36 @@ within f r = r {replyResult = (\x -> x {exchangeResult = f (exchangeResult x)}) 
 askStatus :: LinkOn s v -> IO (WebReply v (Either Failure Status))
 askStatus link = askFor status link StatusOverview
 
--- | 'Level.enterInstaller' through the link, where the session runs the
--- software the table describes. Near the hour it waits for the hour to turn
--- with the lock released, and enters in a second call; what the link did
--- with its session in either comes back, in order.
-enterInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Entry))
-enterInstaller link = hourCall link EnterLevel
+-- | Enter the installer level through the link with the code of the
+-- controller's clock, from customer level only, where the session runs the
+-- software the table describes. Near the hour, within
+-- 'IDM.Navigator.Web.Session.paceInterval' and twice
+-- 'IDM.Navigator.Web.Session.pacePatience' of it, it hands the time left to
+-- the callback, waits for the hour to turn with the lock released, and enters
+-- in a second call, 'Level.enterAfterTheHour'; what the link did with its
+-- session in either comes back, in order.
+enterInstaller :: (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure Entry))
+enterInstaller waits link = hourCall waits link EnterLevel
 
--- | 'Level.renewInstaller' through the link, as 'enterInstaller'.
-renewInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Renewal))
-renewInstaller link = hourCall link RenewLevel
-
--- | 'IDM.Navigator.Web.Clock.setClock' through the link, where the session
--- runs the software the table describes. Where the hour turns too soon it
+-- | Renew the installer level through the link: send the code of the
+-- controller's clock again, from installer level only. The level is never
+-- left, and the sixty minutes restart as after an entry. Near the hour it
 -- waits as 'enterInstaller' does.
-setClock :: Force -> LinkOn s v -> IO (WebReply v (Either Failure ClockSetting))
-setClock force link = hourCall link (SetClock force)
+renewInstaller :: (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure Renewal))
+renewInstaller waits link = hourCall waits link RenewLevel
 
--- | The write's first step, and where the hour turns too soon, a wait with
--- the lock released and its second step.
-hourCall :: LinkOn s v -> HourWrite a -> IO (WebReply v (Either Failure a))
-hourCall link h = do
+-- | Set the controller's clock to the host's local time through the link,
+-- as 'Force' says, where the session runs the software the table
+-- describes. Where the hour turns too soon, 'IDM.Navigator.Web.Clock.hourWait',
+-- it waits as 'enterInstaller' does.
+setClock :: Force -> (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure ClockSetting))
+setClock force waits link = hourCall waits link (SetClock force)
+
+-- | The write's first step, and where the hour turns too soon, the time
+-- left handed to the callback, a wait with the lock released, and its
+-- second step.
+hourCall :: (NominalDiffTime -> IO ()) -> LinkOn s v -> HourWrite a -> IO (WebReply v (Either Failure a))
+hourCall waits link h = do
   first <- writeCall link (Once h)
   case replyResult first of
     Left why -> pure first {replyResult = Left why}
@@ -257,6 +267,7 @@ hourCall link h = do
       Left e -> pure first {replyResult = Right x {exchangeResult = Left e}}
       Right (StepDone e) -> pure first {replyResult = Right x {exchangeResult = Right e}}
       Right (HourTurnsIn t) -> do
+        waits t
         delayFor t
         second <- writeCall link (AfterTheHour h)
         -- the first call's loss of its session, which its result no longer
@@ -264,8 +275,8 @@ hourCall link h = do
         let lost = maybe [] (pure . SessionDropped) (exchangeEnded x)
         pure second {replyBefore = replyBefore first <> lost <> replyBefore second}
 
--- | 'Level.leaveInstaller' through the link, where the session runs the
--- software the table describes.
+-- | Leave the installer level through the link, as 'Level.leaveInstaller'
+-- does, where the session runs the software the table describes.
 leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Leave))
 leaveInstaller link = writeCall link LeaveLevel
 

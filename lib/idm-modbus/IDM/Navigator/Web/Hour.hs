@@ -1,5 +1,3 @@
-{-# LANGUAGE LambdaCase #-}
-
 -- |
 -- Module      :  IDM.Navigator.Web.Hour
 -- Description :  Waiting for the hour to turn before a write that depends on it
@@ -15,13 +13,11 @@ module IDM.Navigator.Web.Hour
   ( HourStep (..),
     hourMargin,
     untilTheHour,
-    waitingForTheHour,
   )
 where
 
 import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..))
-import IDM.Navigator.Duration (delayFor)
-import IDM.Navigator.Web.Connection (Failure (..), Pace (..), andThen)
+import IDM.Navigator.Web.Connection (Pace (..))
 
 -- | What a write that waits for the hour came to without its wait.
 data HourStep a
@@ -44,10 +40,3 @@ untilTheHour :: LocalTime -> NominalDiffTime
 untilTheHour t = 3600 - realToFrac (fromIntegral (todMin tod * 60) + todSec tod)
   where
     tod = localTimeOfDay t
-
--- | The first step, and where the hour turns too soon, a wait and the
--- second.
-waitingForTheHour :: IO (Either Failure (HourStep a)) -> IO (Either Failure a) -> IO (Either Failure a)
-waitingForTheHour once afterTheHour = andThen once $ \case
-  HourTurnsIn t -> delayFor t >> afterTheHour
-  StepDone e -> pure (Right e)

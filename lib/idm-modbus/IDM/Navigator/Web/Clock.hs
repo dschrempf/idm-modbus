@@ -16,7 +16,7 @@
 -- notice, no line in the log, and the end of an installer level where it was
 -- (@doc/verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md@).
 --
--- When to set it is the caller's choice. 'setClock' reads the offset first
+-- When to set it is the caller's choice. A write reads the offset first
 -- and writes only where it is past 'clockThreshold' and within
 -- 'clockBound', so that a host whose own clock is off does not set the
 -- controller's wrong, unless 'Forced'. It goes only to a controller running
@@ -29,7 +29,10 @@
 -- another program just spelled the previous hour's: the write waits where
 -- the hour turns too soon on either clock, as an entry or a renewal does
 -- ('hourWait'), by a margin that adds the write's own time to theirs
--- ('clockMargin').
+-- ('clockMargin'). So it comes in two steps, 'setClockOnce' and
+-- 'setClockAfterTheHour', as an entry does; a program sends them through
+-- its link, whose 'IDM.Navigator.Web.Link.setClock' waits between the two
+-- with the session released.
 --
 -- A 'Left' says that nothing was sent. Once the write is tried, the result
 -- is a 'ClockSent', which says what came of it, a failure included.
@@ -46,7 +49,6 @@ module IDM.Navigator.Web.Clock
     Force (..),
     ClockSetting (..),
     ClockSent (..),
-    setClock,
     HourStep (..),
     setClockOnce,
     setClockAfterTheHour,
@@ -66,7 +68,7 @@ import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), changeJSON, clockText)
 import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Timed (..), andThen, exchange, paceOf)
-import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
+import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour)
 import IDM.Navigator.Web.Session (Writable, answerOf, askTimedWith, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
 
@@ -126,7 +128,7 @@ data Force
     Forced
   deriving (Show, Eq)
 
--- | What 'setClock' came to.
+-- | What a write of the clock came to.
 data ClockSetting
   = -- | possibly within 'clockThreshold'; nothing was sent
     ClockWithin Offset
@@ -153,14 +155,9 @@ data ClockSent = ClockSent
   }
   deriving (Show, Eq)
 
--- | Set the controller's clock to the host's local time, as 'Force' says.
--- Where the hour turns too soon, 'hourWait', it waits for the hour to turn
--- first.
-setClock :: Force -> Writable -> IO (Either Failure ClockSetting)
-setClock force w = waitingForTheHour (setClockOnce force w) (setClockAfterTheHour force w)
-
--- | 'setClock' without its wait for the hour, so that a caller that shares
--- the session waits without holding it.
+-- | Set the controller's clock to the host's local time, as 'Force' says;
+-- where the hour turns too soon, 'hourWait', send nothing and say when it
+-- turns.
 setClockOnce :: Force -> Writable -> IO (Either Failure (HourStep ClockSetting))
 setClockOnce force w = andThen (readOffset s) $ \r -> case decided force r of
   Just c -> pure (Right (StepDone c))
@@ -170,7 +167,7 @@ setClockOnce force w = andThen (readOffset s) $ \r -> case decided force r of
   where
     s = writableSession w
 
--- | 'setClock' once the hour has turned after 'HourTurnsIn': on the offset
+-- | 'setClockOnce' once the hour has turned after 'HourTurnsIn': on the offset
 -- it reads, however close the hour.
 setClockAfterTheHour :: Force -> Writable -> IO (Either Failure ClockSetting)
 setClockAfterTheHour force w = andThen (readOffset s) $ \r -> case decided force r of

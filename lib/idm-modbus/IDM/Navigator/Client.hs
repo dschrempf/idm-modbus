@@ -14,7 +14,8 @@
 -- A read goes through a 'Session', which reads the controller's software
 -- when it opens, so that what was read can be said to have been read on it.
 -- A write needs a 'Writable', which only a session on the software the table
--- describes gives.
+-- describes gives. A program asks through its link, "IDM.Navigator.Link",
+-- which opens its sessions with 'open'.
 --
 -- A session judges against the one table, "IDM.Navigator.Table", whatever
 -- controller it reaches: 'writable' and 'viewWritable' compare the software
@@ -23,7 +24,7 @@
 -- table's enumeration at its address, also for a 'Register' a consumer
 -- built rather than took from the table.
 --
--- 'Session', 'open', 'close', 'ended', 'withSession', 'SessionView',
+-- 'Session', 'open', 'close', 'ended', 'SessionView',
 -- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware' and 'Unread' share their names with those of the web
 -- channel, "IDM.Navigator.Web.Session", and so does 'UnreadRefused': import
@@ -42,7 +43,6 @@ module IDM.Navigator.Client
     OpenFailure (..),
     open,
     close,
-    withSession,
     SessionView (..),
     sessionView,
     viewWritable,
@@ -56,13 +56,11 @@ module IDM.Navigator.Client
     sampleOf,
     readOne,
     readRaw,
-    readMany,
-    probe,
   )
 where
 
 import Control.Applicative (liftA3)
-import Control.Exception (IOException, bracket, onException, try)
+import Control.Exception (IOException, onException, try)
 import qualified Data.ByteString as B
 import Data.Text (Text)
 import Data.Time (NominalDiffTime)
@@ -138,12 +136,6 @@ sessionIdleTime = idleTime . sessionConnection
 -- fails unsent.
 ended :: Session -> IO (Maybe Ending)
 ended = endedWith . sessionConnection
-
--- | Open a session, run an action, close it again.
-withSession :: Patience -> Poll -> Host -> Port -> UnitId -> (Session -> IO a) -> IO (Either OpenFailure a)
-withSession patience poll host port unit action =
-  bracket (open patience poll host port unit) (either (const (pure ())) close) $
-    either (pure . Left) (fmap Right . action)
 
 -- | Major, minor and patch, 'softwareMajor', 'softwareMinor' and
 -- 'softwarePatch'. 'Left' where a read ended the connection, the first that
@@ -253,28 +245,3 @@ sampleOf view reg raw =
       Right bytes -> case (asWritten reg bytes, decode reg bytes) of
         (Just written, Just v) -> Right (Answer bytes written v)
         _ -> Left (WidthDiffers bytes)
-
--- | Read registers one after another, pausing in between.
---
--- Registers that cannot be read at all are skipped rather than reported as
--- failures: asking a write-only address for its value is a mistake in the
--- caller, not a fault of the machine.
-readMany :: Session -> [Register] -> IO [Sample]
-readMany s = probe s . filter (isReadable . registerAccess)
-
--- | Read every register given, whatever its access right.
---
--- This is what a capture does. An address the parameter list marks write-only
--- answers all the same, and recording that is the point of the capture; see
--- @doc\/verification\/2026-09-19-scan.md@.
-probe :: Session -> [Register] -> IO [Sample]
-probe s = go
-  where
-    go [] = pure []
-    go (r : rs) = do
-      sample <- readOne s r
-      case sampleResult sample of
-        -- nothing was sent, so there is nothing to pace
-        Left (ReadFailed (Unsent _)) -> pure ()
-        _ -> delayFor (pollInterval (sessionPoll s))
-      (sample :) <$> go rs

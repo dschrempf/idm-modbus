@@ -18,8 +18,15 @@
 -- meanwhile (@doc/verification/2026-11-09-heating-run-as-on-1574.md@). A
 -- renewal never leaves the level, and restarts the sixty minutes
 -- (@doc/verification/2026-12-10-an-entry-at-fachmann-restarts-the-sixty-minutes.md@):
--- 'enterInstaller' sends the code from customer level only, 'renewInstaller'
--- from installer level only.
+-- an entry sends the code from customer level only, a renewal from
+-- installer level only.
+--
+-- The code changes on the hour, so an entry and a renewal come in two
+-- steps: 'enterOnce' sends the code, or says that the hour turns too soon,
+-- and 'enterAfterTheHour' sends it once the hour has turned. A program
+-- sends them through its link, whose
+-- 'IDM.Navigator.Web.Link.enterInstaller' waits between the two with the
+-- session released.
 --
 -- Entering and renewing save the code of the hour into the settings item
 -- @N2_CODE_ENTRY_EXPERT@, of type @actioncode@, as the settings page does.
@@ -41,8 +48,6 @@ module IDM.Navigator.Web.Level
     Leave (..),
     Unleavable (..),
     LevelSent (..),
-    enterInstaller,
-    renewInstaller,
     HourStep (..),
     enterOnce,
     enterAfterTheHour,
@@ -60,7 +65,7 @@ import Data.Time (LocalTime (..), TimeOfDay (..), toGregorian)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), InstallerCode (..), changeJSON, settleTime)
 import IDM.Navigator.Web.Connection (Failure (..), andThen, exchange, paceOf)
-import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
+import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
 import IDM.Navigator.Web.Types (Entry (..), Leave (..), LevelSent (..), Renewal (..), Unleavable (..))
@@ -77,27 +82,19 @@ installerCode t = InstallerCode $ foldl (\acc digit -> acc * 10 + digit) 0 [h `m
     h = todHour (localTimeOfDay t)
 
 -- | Enter the installer level with the code of the controller's clock, from
--- customer level only. Near the hour it waits for the hour to turn first:
--- within 'IDM.Navigator.Web.Session.paceInterval' and twice
--- 'IDM.Navigator.Web.Session.pacePatience' of it.
-enterInstaller :: Writable -> IO (Either Failure Entry)
-enterInstaller w = waitingForTheHour (enterOnce w) (enterAfterTheHour w)
-
--- | Renew the installer level: send the code of the controller's clock again,
--- from installer level only. The level is never left, and the sixty minutes
--- restart as after an entry. Near the hour it waits as 'enterInstaller' does.
-renewInstaller :: Writable -> IO (Either Failure Renewal)
-renewInstaller w = waitingForTheHour (renewOnce w) (renewAfterTheHour w)
-
--- | 'enterInstaller' without its wait for the hour, so that a caller that
--- shares the session waits without holding it.
+-- customer level only; near the hour, within
+-- 'IDM.Navigator.Web.Session.paceInterval' and twice
+-- 'IDM.Navigator.Web.Session.pacePatience' of it, send nothing and say when
+-- it turns.
 --
 -- The code arrives later than the clock was read, by at most the answer's
 -- way back, the pause and the send.
 enterOnce :: Writable -> IO (Either Failure (HourStep Entry))
 enterOnce = codeOnce enterAt
 
--- | 'renewInstaller' without its wait for the hour, as 'enterOnce'.
+-- | Renew the installer level: send the code of the controller's clock again,
+-- from installer level only, near the hour as 'enterOnce'. The level is
+-- never left, and the sixty minutes restart as after an entry.
 renewOnce :: Writable -> IO (Either Failure (HourStep Renewal))
 renewOnce = codeOnce renewAt
 
@@ -108,12 +105,12 @@ codeOnce at w = andThen (askStatus s) $ \st ->
   where
     s = writableSession w
 
--- | 'enterInstaller' once the hour has turned after 'HourTurnsIn': with the
+-- | 'enterOnce' once the hour has turned after 'HourTurnsIn': with the
 -- code of the status it reads, however close the hour.
 enterAfterTheHour :: Writable -> IO (Either Failure Entry)
 enterAfterTheHour = codeAfterTheHour enterAt
 
--- | 'renewInstaller' once the hour has turned, as 'enterAfterTheHour'.
+-- | 'renewOnce' once the hour has turned, as 'enterAfterTheHour'.
 renewAfterTheHour :: Writable -> IO (Either Failure Renewal)
 renewAfterTheHour = codeAfterTheHour renewAt
 

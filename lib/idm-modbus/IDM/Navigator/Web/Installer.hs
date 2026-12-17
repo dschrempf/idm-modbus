@@ -112,8 +112,8 @@ holdRequestsOn :: HoldLock IO -> (v -> Writability) -> LinkOn s v -> HoldRequest
 holdRequestsOn lock canWrite link =
   HoldRequests
     { holdStatus = Link.askStatus link,
-      holdEnter = enterInstaller link,
-      holdRenew = renewInstaller link,
+      holdEnter = enterInstaller (const (pure ())) link,
+      holdRenew = renewInstaller (const (pure ())) link,
       holdLeave = leaveInstaller link,
       holdWritable = canWrite,
       holdReopen = dropSession link,

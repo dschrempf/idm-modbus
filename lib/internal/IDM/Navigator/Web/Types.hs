@@ -96,7 +96,7 @@ data Ending
     Closed
   deriving (Show, Eq)
 
--- | What 'IDM.Navigator.Web.Level.enterInstaller' came to.
+-- | What 'IDM.Navigator.Web.Link.enterInstaller' came to.
 data Entry
   = -- | nothing was sent: the level is Installer already
     EntryAtInstaller
@@ -106,7 +106,7 @@ data Entry
   | EntrySent LevelSent
   deriving (Show, Eq)
 
--- | What 'IDM.Navigator.Web.Level.renewInstaller' came to: the code sent
+-- | What 'IDM.Navigator.Web.Link.renewInstaller' came to: the code sent
 -- again at installer level, which never leaves the level.
 data Renewal
   = -- | nothing was sent: the level fell back before the renewal

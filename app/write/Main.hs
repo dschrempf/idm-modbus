@@ -8,11 +8,13 @@
 module Main (main) where
 
 import qualified Data.ByteString as B
+import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Cli (Unparsed (..))
 import IDM.Navigator.Cli.Write (Plan (..), registerText, writeArguments)
-import IDM.Navigator.Client (defaultPoll, navigatorPort, navigatorUnit, withSession, writable)
+import IDM.Navigator.Client (defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
+import IDM.Navigator.Link (Exchange (..), LinkEvent, LinkEventOn (..), Reply (..), SkipReason (..), withLink, writeTo)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (mismatchText, modbusVersionText)
 import IDM.Navigator.Table (navigator10Software)
@@ -58,18 +60,30 @@ usage h = do
 run :: Host -> Plan -> IO ()
 run host (Plan t v) = do
   let reg = targetRegister t
-  outcome <-
-    withSession defaultPatience defaultPoll host navigatorPort navigatorUnit (\s -> either (die . refusal) (\w -> write w t v) (writable s))
-      >>= either (die . ("no session, nothing written: " <>) . show) pure
+  reply <- withLink (open defaultPatience defaultPoll host navigatorPort navigatorUnit) (\link -> writeTo link t v)
+  outcome <- case replyResult reply of
+    Right x -> pure (exchangeResult x)
+    Left (NotWritableOn view) -> die (refusal view)
+    Left NoSession -> die ("no session, nothing written" <> concatMap (": " <>) (mapMaybe notOpened (replyBefore reply)))
   let (line, verdict) = report reg (targetCost t) v outcome
   putStrLn (registerText reg <> ": " <> line)
   case verdict of
     AsAsked -> pure ()
     NotAsAsked -> exitFailure
   where
-    refusal m =
+    refusal view =
       "refused, nothing written: "
-        <> T.unpack (mismatchText (T.pack . show) modbusVersionText navigator10Software m)
+        <> either
+          (T.unpack . mismatchText (T.pack . show) modbusVersionText navigator10Software)
+          (const "the session runs other software than the table describes")
+          (viewWritable view)
+
+-- | Why the link opened no session, where the event says.
+notOpened :: LinkEvent -> Maybe String
+notOpened e = case e of
+  SessionNotOpened why -> Just (show why)
+  SessionOpeningThrew what -> Just what
+  _ -> Nothing
 
 -- | A line for a person, and its verdict.
 report :: Register -> SCost c -> Value -> Outcome c -> (String, Verdict)

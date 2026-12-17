@@ -30,6 +30,7 @@ import Control.Concurrent (forkIO, myThreadId, newEmptyMVar, putMVar, readMVar, 
 import Control.Monad (forever, replicateM)
 import qualified Data.Aeson as A
 import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.Time (NominalDiffTime)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Fatal (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
 import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Web
@@ -148,10 +149,10 @@ levelOnTableSoftware :: IO Check
 levelOnTableSoftware = do
   f <- newFake 1
   link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing))
-  entry <- WL.enterInstaller link
-  renewal <- WL.renewInstaller link
+  entry <- WL.enterInstaller unwaited link
+  renewal <- WL.renewInstaller unwaited link
   exit <- WL.leaveInstaller link
-  clock <- WL.setClock Forced link
+  clock <- WL.setClock Forced unwaited link
   pure
     ( "a web link changes the level or the clock only on a session on the table's software, and sends nothing on another",
       do
@@ -173,16 +174,16 @@ entryWaitsUnlocked = do
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
-  _ <- forkIO (WL.enterInstaller link >>= putMVar done)
+  _ <- forkIO (WL.enterInstaller (said f . ("wait " <>) . show) link >>= putMVar done)
   threadDelay 100000
   asked <- timeout 150000 (WL.askStatus link)
   entry <- takeMVar done
   order <- sayings f
   pure
-    ( "an entry near the hour waits for it to turn with the web link's lock released",
+    ( "an entry near the hour says how long it waits for the hour to turn, and waits with the web link's lock released",
       do
         that "a request waited for the entry's wait" (maybe False (const True) asked)
-        expect order ["Once EnterLevel", "status", "AfterTheHour EnterLevel"]
+        expect order ["Once EnterLevel", "wait 0.3s", "status", "AfterTheHour EnterLevel"]
         expect (replyBefore entry) [SessionOpened 10]
         expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
     )
@@ -198,7 +199,7 @@ entryLossReported = do
         WL.AfterTheHour WL.EnterLevel -> pure (Right entered)
         _ -> unexpected
   link <- WL.newLink (fakeRequests f (answeringAfter 0) writes)
-  entry <- WL.enterInstaller link
+  entry <- WL.enterInstaller unwaited link
   pure
     ( "an entry whose first step ended its session reports the loss before its second step's session",
       do
@@ -220,16 +221,16 @@ clockWaitsUnlocked = do
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
-  _ <- forkIO (WL.setClock Forced link >>= putMVar done)
+  _ <- forkIO (WL.setClock Forced (said f . ("wait " <>) . show) link >>= putMVar done)
   threadDelay 100000
   asked <- timeout 150000 (WL.askStatus link)
   clock <- takeMVar done
   order <- sayings f
   pure
-    ( "a write of the clock near the hour waits for it to turn with the web link's lock released",
+    ( "a write of the clock near the hour says how long it waits for the hour to turn, and waits with the web link's lock released",
       do
         that "a request waited for the clock's wait" (maybe False (const True) asked)
-        expect order ["Once (SetClock Forced)", "status", "AfterTheHour (SetClock Forced)"]
+        expect order ["Once (SetClock Forced)", "wait 0.3s", "status", "AfterTheHour (SetClock Forced)"]
         expect (replyBefore clock) [SessionOpened 10]
         expect (fmap exchangeResult (replyResult clock)) (Right (Right written))
     )
@@ -254,6 +255,10 @@ failingLeave f s
   where
     entered = EntrySent (LevelSent Customer (Right Installer) (Right []))
     renewed = RenewalSent (LevelSent Installer (Right Installer) (Right []))
+
+-- | A wait for the hour a check does not watch.
+unwaited :: NominalDiffTime -> IO ()
+unwaited = const (pure ())
 
 -- | What a fake's writes answer to a write the check does not expect: a
 -- failure, so that the check sees it.
