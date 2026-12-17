@@ -33,3 +33,21 @@ agreement function) in one place.
 No program opens a session but through a link; the session-level waiting
 writes, `readMany` and `probe` are gone, and `Changelog.md` says so (they
 are exported).
+
+## Outcome
+
+Done on 2026-12-17. `idm-web` `--status`, `--enter-installer`,
+`--leave-installer` and `--set-clock` go through `firstLink`, as the
+other modes do; `idm-write` writes with `withLink` and `writeTo`. Gone:
+`withSession` on both channels, `Level.enterInstaller` and
+`renewInstaller`, `Clock.setClock`, `Hour.waitingForTheHour`,
+`Client.readMany` and `probe`, and `Session.askOperation`, whose only
+caller was `--status`. The wait for the hour is now `Web.Link.hourCall`'s
+alone: the link's `enterInstaller`, `renewInstaller` and `setClock` take a
+callback it hands the time left before it waits, which `idm-web` prints,
+for `--enter-installer` too, and the hold ignores, as before.
+
+On other software a one-shot write no longer warns on opening: its
+refusal, `unwritableText`, says the same. The generic `SessionView` moved
+to `one-generic-link-for-both-channels-in-link-core`, which merges what
+the two channels copy.

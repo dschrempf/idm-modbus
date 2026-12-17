@@ -17,3 +17,9 @@ and its lifecycle in `Link.Core`, with one `ioSessions` builder that takes
 the channel's open, close, view and ended. Each channel module keeps its
 typed requests only: `readAt`/`writeTo`, and `ask`/`hourCall`. Decide
 whether `dropSession` belongs to both channels or neither.
+
+The session layer is copied too: `Session`/`SessionView`/`Writable`/
+`writable` in `Client.hs` and `Web/Session.hs`, differing in the version
+type only. Since every program asks through its link, make `SessionView`
+generic over the version (`SessionView u v`, `viewWritable` taking the
+agreement function) in one place.

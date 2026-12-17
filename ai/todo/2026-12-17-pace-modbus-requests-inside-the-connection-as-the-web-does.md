@@ -2,12 +2,13 @@
 
 A todo since 2026-12-17, from the design review of that day; Dominik
 agreed. After `every-program-asks-through-its-link-so-the-session-level-api-goes`,
-which removes two of the four places.
+which removed one of the four places, `Client.probe`.
 
-Modbus pacing lives in four places: `Link.Core.pace` (through
-`pauseBetween = pollInterval`), `Client.readSoftware` (`Client.hs`
-160-162), `Client.probe` (276-279) and `Write.requestPause` (`Write.hs:52`).
-The rule that no pause follows an `Unsent` is written twice. The web
+Modbus pacing lives in three places: `Link.Core.pace` (through
+`pauseBetween = pollInterval`), `Client.readSoftware` and
+`Write.requestPause` (`Write.hs:52`), which paces a write's requests
+inside the link's lock. The rule that no pause follows an `Unsent` is
+written in `readSoftware`. The web
 connection paces itself, and its link sets the link's pacing to 0
 (`Web/Link.hs` 152-154).
 

@@ -33,12 +33,11 @@ Sixteen todos, one session each, in this order: what removes code before
 what merges it, and what reshapes a type before what builds on it; the
 small single-source fixes last, since nothing waits on them. The first,
 `one-rule-for-the-answer-among-a-web-query-s-messages`, a possible defect,
-closed on 2026-12-17 as none; the numbers stay, since the entries cite
-each other by them.
+closed on 2026-12-17 as none, and the second,
+`every-program-asks-through-its-link-so-the-session-level-api-goes`, the
+same day, leaving the session layer's copies to 6; the numbers stay,
+since the entries cite each other by them.
 
-2. `every-program-asks-through-its-link-so-the-session-level-api-goes`:
-   decides how much of the session layer survives to be merged, and
-   removes two of the four places Modbus paces.
 3. `pace-modbus-requests-inside-the-connection-as-the-web-does`: shrinks
    `Sessions` before the link is made generic.
 4. `one-clocks-record-in-duration-for-every-requests-record-and-fake`:
