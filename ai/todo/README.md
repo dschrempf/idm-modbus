@@ -35,11 +35,11 @@ small single-source fixes last, since nothing waits on them. The first,
 `one-rule-for-the-answer-among-a-web-query-s-messages`, a possible defect,
 closed on 2026-12-17 as none, and the second,
 `every-program-asks-through-its-link-so-the-session-level-api-goes`, the
-same day, leaving the session layer's copies to 6; the numbers stay,
-since the entries cite each other by them.
+same day, leaving the session layer's copies to 6, and the third,
+`pace-modbus-requests-inside-the-connection-as-the-web-does`, the same
+day, shrinking `Sessions`; the numbers stay, since the entries cite each
+other by them.
 
-3. `pace-modbus-requests-inside-the-connection-as-the-web-does`: shrinks
-   `Sessions` before the link is made generic.
 4. `one-clocks-record-in-duration-for-every-requests-record-and-fake`:
    shrinks `Sessions` and every requests record the merges move.
 5. `one-private-sublibrary-for-all-modules-and-a-public-library-of-reexports`:
