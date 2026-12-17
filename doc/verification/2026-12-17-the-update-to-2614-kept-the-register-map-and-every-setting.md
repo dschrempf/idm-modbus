@@ -67,6 +67,8 @@ customer level, `…-webapi-20.24-2614-2026-12-17-2001.json`, with
   ([2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone](2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone.md));
   whether the update changed that, or the least time lies between 3.6 and
   8 s, is not known.
+- **A write over Modbus** went ahead on 20.24-2614 and read back: 0 to 88,
+  which held 0 (`captures/navigator-10-write-20.24-2614-2026-12-17-2039.log`).
 
 ## Reproducing
 
