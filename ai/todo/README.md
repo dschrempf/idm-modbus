@@ -9,6 +9,8 @@ each waits on something different: the write during an outage on an outage,
 the writes beyond PV on the machine. The walk and `runtable.py` in
 Haskell, which went first, closed on 2026-12-16, as did the data types
 of the review of that day and the faster, narrower reads of the web.
+The design review of 2026-12-17 adds a third track, the code's own,
+which waits on nothing outside.
 
 ## 1. A write during a 20101
 
@@ -24,3 +26,39 @@ the same of a consumer that dies, is done. The targets pipeline is built,
 so target 1710 can be added without the manual; the two fixes of
 section 5 it waited on, the `BOOL` decode and a target's datatype pinned,
 are in since 2026-12-16.
+
+## 3. The design review of 2026-12-17
+
+Sixteen todos, one session each, in this order. A possible defect goes
+first; then what removes code before what merges it, and what reshapes a
+type before what builds on it; the small single-source fixes last, since
+nothing waits on them.
+
+1. `one-rule-for-the-answer-among-a-web-query-s-messages`: a walk and a
+   session may read the same messages differently, so it may be a defect.
+2. `every-program-asks-through-its-link-so-the-session-level-api-goes`:
+   decides how much of the session layer survives to be merged, and
+   removes two of the four places Modbus paces.
+3. `pace-modbus-requests-inside-the-connection-as-the-web-does`: shrinks
+   `Sessions` before the link is made generic.
+4. `one-clocks-record-in-duration-for-every-requests-record-and-fake`:
+   shrinks `Sessions` and every requests record the merges move.
+5. `one-private-sublibrary-for-all-modules-and-a-public-library-of-reexports`:
+   before the merges, so that they move code once.
+6. `one-generic-link-for-both-channels-in-link-core`.
+7. `link-core-reports-a-reply-s-events-so-callers-stop-deriving-sessiondropped`:
+   on the generic link; shrinks every caller of 8 and 9.
+8. `one-round-for-both-channels-in-rounds-core`.
+9. `the-hold-s-entry-and-renewal-share-one-try`: on 2 and 7.
+10. `period-and-every-by-smart-constructor-save-a-constant-web-writes-a-record`:
+    `Period` and `Every` where 8 put them, the web's writes as 2 left them.
+11. `modbus-unread-as-the-bad-answer-of-a-read-s-failure`: adds
+    `failureEnding`.
+12. `one-fake-modbus-link-for-the-tests`: after 3, 4 and 6 change what it
+    fakes, with 11's `failureEnding`.
+13. `executables-share-their-main-usage-beside-the-parser-opening-and-signals`:
+    after 2 changed idm-web's and idm-write's mains.
+14. `addresses-ranges-and-unit-spellings-stated-once`.
+15. `capture-names-stated-once-and-no-derived-show-in-a-capture`.
+16. `messages-a-person-reads-stated-once`: builds on 15's name functions
+    and 11's texts.
