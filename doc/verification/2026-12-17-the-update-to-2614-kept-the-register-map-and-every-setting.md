@@ -1,9 +1,9 @@
-# The update to 20.24-2614 kept the register map and every setting but the circulation program
+# The update to 20.24-2614 kept the register map and every setting
 
 2026-12-17. The controller restarted at 16:47:57 on a new software,
 20.24-2614. Read between 19:59 and 20:08, the update kept the register map,
-the register page and the settings tree, changed one component, the BE
-version, and one setting, the circulation program. The log of versions is in
+the register page, the settings tree and every setting, and changed one
+component, the BE version. The log of versions is in
 [software-versions.md](../software-versions.md).
 
 ## The update
@@ -45,10 +45,9 @@ customer level, `…-webapi-20.24-2614-2026-12-17-2001.json`, with
   the controller lists the same items, 276 settings at installer level.
   Graph channels are the same.
 - **Settings values:** the same at installer level but for the clock,
-  `SETDATETIME`, and 10235 `N2_CIRCULATION_PROGRAM`: without a slot in
-  every walk of 20.24-2608 up to 2026-12-16 21:11, and one hour every day on
-  20.24-2614. Whether the update or whoever ran it set the program is not
-  known.
+  `SETDATETIME`, and 10235 `N2_CIRCULATION_PROGRAM`, which was changed by
+  hand between the last walk on 20.24-2608, 2026-12-16 21:11, and the
+  update.
 - **The table** was rebuilt on 20.24-2614 from the scan, the widths and the
   installer-level walk above. The two TSVs and `IDM.Navigator.Target` came
   out byte-identical; `tools/transcribe.py` found every id of

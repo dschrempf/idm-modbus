@@ -46,7 +46,7 @@ of the same kind from the previous software. Where they agree,
 `data/navigator-10-software.tsv` names the new software and
 `tools/transcribe.py` rebuilds the table from them; where a row moved, a
 target on it is refused until it is tried again
-([2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting-but-the-circulation-program](verification/2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting-but-the-circulation-program.md)
+([2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting](verification/2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting.md)
 lists the commands).
 
 ## Log
@@ -113,9 +113,9 @@ the hot water charge
 
 The controller restarted on 20.24-2614 at 16:47:57, an update no one
 started at the display or over the network here. It kept the register map,
-`N2_GLTMON` and the settings tree, changed the BE version, and changed one
-setting, 10235 `N2_CIRCULATION_PROGRAM`, from no slot to one hour a day
-([2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting-but-the-circulation-program](verification/2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting-but-the-circulation-program.md)).
+`N2_GLTMON`, the settings tree and every setting, and changed the BE
+version
+([2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting](verification/2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting.md)).
 The table was rebuilt on 20.24-2614 the same day and came out unchanged.
 
 ## Open
@@ -126,6 +126,6 @@ The table was rebuilt on 20.24-2614 the same day and came out unchanged.
   measured on 20.24-1574 only.
 - **How soon after an entry a leave takes on 20.24-2614**: one about 8 s
   after took, where on 20.24-2608 one 3.6 s after did not
-  ([2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting-but-the-circulation-program](verification/2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting-but-the-circulation-program.md)).
+  ([2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting](verification/2026-12-17-the-update-to-2614-kept-the-register-map-and-every-setting.md)).
 - **Who runs an update.** The controller's log shows only the restart, and
   the one of 2026-12-17 was not started at the machine.
