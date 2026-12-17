@@ -85,7 +85,7 @@ import IDM.Navigator.Capture.Web (failureText, software, unreadText, webSoftware
 import IDM.Navigator.Software (webVersionText)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), askTimed)
-import IDM.Navigator.Web.Session (Ending, Failure (..), SessionView (..), Timed (..))
+import IDM.Navigator.Web.Session (Ending, Failure (..), SessionView (..), Timed (..), timedMessages)
 
 -- | A request of the walk, with what came of it.
 data Entry = Entry
@@ -98,12 +98,8 @@ data Entry = Entry
 
 -- | What came of a request that went out.
 data EntryReply
-  = Responses
-      { -- | when the reply arrived
-        respondedAt :: ZonedTime,
-        -- | every message that arrived until the reply, the reply last
-        responseMessages :: [Value]
-      }
+  = -- | the reply, and what arrived before it
+    Responses (Timed ZonedTime)
   | -- | no reply: why
     NoResponse Failure
 
@@ -127,7 +123,7 @@ linkAsking report link q = do
       let v = exchangeSession x
           entry = Entry q (sentLocal (exchangeSent x))
        in case exchangeResult x of
-            Right t -> Replied v (entry (Responses (timedAnswered t) (timedMessages t)))
+            Right t -> Replied v (entry (Responses t))
             Left failure@(Unsent _) -> NotSent (SessionHadEnded failure)
             Left failure -> NoReply v (entry (NoResponse failure)) failure
   where
@@ -138,11 +134,9 @@ linkAsking report link q = do
 -- | The payload of an entry's reply, as the walk reads it: 'Nothing' where
 -- none came, or a setting was 'Inaccessible'.
 payloadOf :: Entry -> Maybe Value
-payloadOf (Entry q _ reply) = case reply of
-  NoResponse _ -> Nothing
-  Responses _ ms -> case reverse (mapMaybe (replyTo q) ms) of
-    Answered a : _ -> Just a
-    _ -> Nothing
+payloadOf (Entry _ _ reply) = case reply of
+  Responses t | Answered a <- timedResponse t -> Just a
+  _ -> Nothing
 
 -- | The spans the walk asks of every graph, as the web interface's own tabs
 -- ask them: the last 30 hours at the resolution the controller chooses, and
@@ -343,11 +337,11 @@ restartDating es
   | any (not . answered) logReplies = LogRefused
   | otherwise = LogMissing
   where
-    messages = concat [ms | Entry _ _ (Responses _ ms) <- es]
+    messages = concat [timedMessages t | Entry _ _ (Responses t) <- es]
     plotted = fromMaybe False . parseMaybe (withObject "message" (\o -> o .: "graphDetail" >>= withObject "graphDetail" (\g -> not . null <$> channels g)))
     channels g = g .: "channels" :: Parser [Value]
     logQuery = SettingDetail n2LogHistory
-    logReplies = mapMaybe (replyTo logQuery) (concat [ms | Entry q _ (Responses _ ms) <- es, q == logQuery])
+    logReplies = [timedResponse t | Entry q _ (Responses t) <- es, q == logQuery]
     answered r = case r of
       Answered _ -> True
       Inaccessible _ -> False
@@ -378,7 +372,7 @@ webapiCapture below w =
         "request" .= queryJSON (entryQuery e)
           <> E.pair "captured" (stamp (entryCaptured e))
           <> case entryReply e of
-            Responses at ms -> E.pair "answered" (stamp at) <> "responses" .= ms
+            Responses t -> E.pair "answered" (stamp (timedAnswered t)) <> "responses" .= timedMessages t
             NoResponse why -> "error" .= failureText why <> "responses" .= ([] :: [Value])
     incomplete i =
       E.pairs $

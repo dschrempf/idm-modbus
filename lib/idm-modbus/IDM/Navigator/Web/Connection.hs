@@ -8,9 +8,11 @@
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- Sends a 'Request', a 'IDM.Navigator.Web.Query' or a
+-- Sends a 'IDM.Navigator.Web.Query' or a
 -- 'IDM.Navigator.Web.Change.Change', and nothing else, and tells its reply
--- by what the request is. The package does not expose it, since a change
+-- by what the request is: a query's is the first message 'replyTo' reads as
+-- its reply, so that no one after the connection reads a query's messages
+-- for it again. The package does not expose it, since a change
 -- writes: "IDM.Navigator.Web.Session" sends only a query, and
 -- "IDM.Navigator.Web.Level" the changes that open, renew and close a code
 -- level, and "IDM.Navigator.Web.Clock" the one that sets the controller's
@@ -22,7 +24,6 @@ module IDM.Navigator.Web.Connection
     Failure (..),
     Ending (..),
     Session,
-    Request (..),
     webPort,
     paceOf,
     open,
@@ -30,7 +31,8 @@ module IDM.Navigator.Web.Connection
     ended,
     exchange,
     Timed (..),
-    exchangeTimed,
+    timedMessages,
+    askTimed,
     andThen,
   )
 where
@@ -39,11 +41,11 @@ import Control.Applicative ((<|>))
 import Control.Concurrent (ThreadId, forkIO, killThread)
 import Control.Concurrent.STM
 import Control.Exception (IOException, SomeException, bracketOnError, catch, finally, fromException, onException, throwIO, try)
-import Control.Monad (forever, void)
+import Control.Monad (forever, guard, void)
 import Data.Aeson (Value (..), decodeStrict, encode)
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as B
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
@@ -51,7 +53,7 @@ import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
 import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
 import IDM.Navigator.Web.Envelope (Awaited (..))
-import IDM.Navigator.Web.Query (Query, queryJSON, replyTo)
+import IDM.Navigator.Web.Query (Query, Response, queryJSON, replyTo)
 import IDM.Navigator.Web.Redact (redact, redacted)
 import IDM.Navigator.Web.Types (Ending (..), Failure (..))
 import qualified Network.Socket as N
@@ -162,58 +164,82 @@ ended = readTVarIO . sessionLost
 loseWith :: TVar (Maybe Ending) -> Ending -> IO ()
 loseWith lost reason = atomically (modifyTVar' lost (<|> Just reason))
 
--- | What a session sends: a read, or a write.
-data Request
-  = Ask Query
-  | Make Change
-
-requestJSON :: Request -> Value
-requestJSON r = case r of
-  Ask q -> queryJSON q
-  Make c -> changeJSON c
-
--- | How the request's reply is told: a query's is the message 'replyTo'
--- reads as its reply, a change's as 'changeAwaited' says.
-awaited :: Request -> Awaited
-awaited r = case r of
-  Ask q -> Until (isJust . replyTo q)
-  Make c -> changeAwaited c
-
--- | Send a request and collect the messages that arrive until its reply,
+-- | Send a change and collect the messages that arrive until its reply,
 -- which is last in the list, or, where its reply is not known, for the time
--- its 'Awaited' gives. What arrived before the request was sent comes first
+-- its 'Awaited' gives. What arrived before the change was sent comes first
 -- and is not tested. Every message is redacted.
-exchange :: Session -> Request -> IO (Either Failure [Value])
-exchange s request = fmap timedMessages <$> exchangeTimed (pure ()) s request
+exchange :: Session -> Change -> IO (Either Failure [Value])
+exchange s c = case changeAwaited c of
+  Until p -> (>>= replied) <$> collected (pacePatience (sessionPace s)) (guard . p)
+  Collecting listening -> fmap collectedEarlier <$> collected listening (const Nothing)
+  where
+    collected waiting readReply = exchangeWith (pure ()) s (changeJSON c) waiting readReply
+    replied x = maybe (Left (Ended NoAnswer)) (\r -> Right (collectedEarlier x <> [repliedMessage r])) (collectedReply x)
 
--- | What 'exchangeTimed' returned, stamped on a clock of type @t@.
+-- | A query's reply, stamped on a clock of type @t@.
 data Timed t = Timed
-  { -- | just before the request was sent
+  { -- | just before the query was sent
     timedSent :: t,
-    -- | as 'exchange' returns them
-    timedMessages :: [Value],
-    -- | just after the answer arrived, or the time to collect it ran out,
-    -- before the pause after it
+    -- | what arrived before the reply, since the request before it was
+    -- answered, in the order it arrived
+    timedEarlier :: [Value],
+    -- | the first message 'replyTo' read as the query's reply
+    timedReply :: Value,
+    -- | 'timedReply' as 'replyTo' read it
+    timedResponse :: Response,
+    -- | just after the reply arrived, before the pause after it
     timedAnswered :: t
   }
 
--- | 'exchange', stamped by the clock given.
-exchangeTimed :: IO t -> Session -> Request -> IO (Either Failure (Timed t))
-exchangeTimed clock s request = do
+-- | Every message, the reply last, redacted but otherwise verbatim: what a
+-- capture keeps.
+timedMessages :: Timed t -> [Value]
+timedMessages t = timedEarlier t <> [timedReply t]
+
+-- | Send a query and collect the messages that arrive until its reply,
+-- stamped by the clock given. A message that arrives after the reply is the
+-- next request's. Every message is redacted, and the reply is read
+-- redacted.
+askTimed :: IO t -> Session -> Query -> IO (Either Failure (Timed t))
+askTimed clock s q = (>>= timed) <$> exchangeWith clock s (queryJSON q) (pacePatience (sessionPace s)) (replyTo q)
+  where
+    timed x = case collectedReply x of
+      Just r -> Right (Timed (collectedSent x) (collectedEarlier x) (repliedMessage r) (repliedAs r) (collectedEnded x))
+      Nothing -> Left (Ended NoAnswer)
+
+-- | What a request collected, stamped on a clock of type @t@, its reply read
+-- as an @r@.
+data Collected t r = Collected
+  { -- | just before the request was sent
+    collectedSent :: t,
+    -- | every message but the reply, in the order it arrived
+    collectedEarlier :: [Value],
+    -- | 'Nothing' where the time ran out first
+    collectedReply :: Maybe (Replied r),
+    -- | just after the reply arrived, or the time ran out, before the pause
+    -- after it
+    collectedEnded :: t
+  }
+
+data Replied r = Replied
+  { repliedMessage :: Value,
+    repliedAs :: r
+  }
+
+-- | Send a request and collect the messages that arrive, each redacted,
+-- until the function given reads one as its reply, or the time given runs
+-- out. What arrived before the request was sent comes first and is not
+-- read.
+exchangeWith :: IO t -> Session -> Value -> NominalDiffTime -> (Value -> Maybe r) -> IO (Either Failure (Collected t r))
+exchangeWith clock s request waiting readReply = do
   started <- monotonicNow
-  let (deadline, done, ranOut) = case awaited request of
-        Until p -> (started + pacePatience (sessionPace s), p, const (Left (Ended NoAnswer)))
-        Collecting listening -> (started + listening, const False, Right)
   paced s $
     traverse decoded <$> atomically (flushTQueue (sessionInbox s)) >>= \case
       Left e -> pure (Left (Unsent e))
       Right earlier -> do
         sent <- clock
-        andThen (send s (requestJSON request)) $ \() ->
-          collect s deadline done (map redact earlier) >>= \case
-            Right (ms, True) -> Right . Timed sent ms <$> clock
-            Right (ms, False) -> traverse (\m -> Timed sent m <$> clock) (ranOut ms)
-            Left e -> pure (Left e)
+        andThen (send s request) $ \() ->
+          collect clock sent s (started + waiting) readReply (map redact earlier)
 
 -- | A send cut short leaves half a frame on the wire, after which the
 -- controller cannot read another.
@@ -222,21 +248,22 @@ send s request =
   maybe (Left (Ended SendCut)) Right
     <$> timeoutAfter (pacePatience (sessionPace s)) (WS.sendTextData (sessionConnection s) (encode request))
 
-collect :: Session -> NominalDiffTime -> (Value -> Bool) -> [Value] -> IO (Either Failure ([Value], Bool))
-collect s deadline done earlier = go (reverse earlier)
+collect :: IO t -> t -> Session -> NominalDiffTime -> (Value -> Maybe r) -> [Value] -> IO (Either Failure (Collected t r))
+collect clock sent s deadline readReply earlier = go (reverse earlier)
   where
     go acc = do
       now <- monotonicNow
       let remaining = deadline - now
       message <- if remaining <= 0 then pure Nothing else timeoutAfter remaining (atomically next)
       case message of
-        Nothing -> pure (Right (reverse acc, False))
+        Nothing -> collectedWith acc Nothing
         Just (Left reason) -> pure (Left (Ended reason))
         Just (Right bytes) -> case decoded bytes of
           Left e -> pure (Left (Ended e))
-          Right v
-            | done v -> pure (Right (reverse (redact v : acc), True))
-            | otherwise -> go (redact v : acc)
+          Right v ->
+            let m = redact v
+             in maybe (go (m : acc)) (collectedWith acc . Just . Replied m) (readReply m)
+    collectedWith acc reply = Right . Collected sent (reverse acc) reply <$> clock
     -- what arrived before the connection was lost comes first
     next = (Right <$> readTQueue (sessionInbox s)) `orElse` (readTVar (sessionLost s) >>= maybe retry (pure . Left))
 

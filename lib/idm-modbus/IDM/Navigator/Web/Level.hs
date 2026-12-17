@@ -59,7 +59,7 @@ import Data.List (find)
 import Data.Time (LocalTime (..), TimeOfDay (..), toGregorian)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), InstallerCode (..), changeJSON, settleTime)
-import IDM.Navigator.Web.Connection (Failure (..), Request (..), andThen, exchange, paceOf)
+import IDM.Navigator.Web.Connection (Failure (..), andThen, exchange, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
@@ -172,7 +172,7 @@ leaveRequest = changeJSON . acknowledging
 -- 'Left' only where the request did not go out.
 change :: Session -> UserLevel -> Change -> IO (Either Failure LevelSent)
 change s before c =
-  exchange (sessionLink s) (Make c) >>= \case
+  exchange (sessionLink s) c >>= \case
     Left f@(Unsent _) -> pure (Left f)
     responses -> do
       -- after a request that ended the session, this fails unsent at once

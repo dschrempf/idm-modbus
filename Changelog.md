@@ -414,10 +414,14 @@ Nothing has been released yet; this is the package as it stands.
   close frame to go out, and closes the socket whatever interrupts it.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
-  whether the level may be changed on it. `answerOf` reads the answer to a
-  query off the messages `ask` returned for it, and `askTimed` stamps them
-  with the local time the query was sent and its answer came,
-  `askTimedWith` with the clock given.
+  whether the level may be changed on it. `askTimed` returns a query's
+  reply as a `Timed`: the first message `replyTo` reads as its reply, the
+  `Response` it reads, and what arrived before it, stamped with the local
+  time the query was sent and its reply came, `askTimedWith` with the
+  clock given; a message that arrives after the reply is the next
+  query's. `answerOf` reads the answer off a `Timed`, and `timedMessages`
+  gives its every message, the reply last, as `ask` and a capture keep
+  them.
 - `IDM.Navigator.Web.Link`, one web session shared by every part of a
   program, from any thread, on the core of `IDM.Navigator.Link` and with
   the same `Reply`, `Exchange` and `LinkEventOn`: a web request takes what

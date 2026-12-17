@@ -65,7 +65,7 @@ import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), addLocalTime,
 import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), changeJSON, clockText)
-import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Request (..), Timed (..), andThen, exchange, paceOf)
+import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Timed (..), andThen, exchange, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour, waitingForTheHour)
 import IDM.Navigator.Web.Session (Writable, answerOf, askTimedWith, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
@@ -100,7 +100,7 @@ offsetOf r = Offset (diffLocalTime c (readAnswered r)) (diffLocalTime c (readSen
 readOffset :: Session -> IO (Either Failure ClockRead)
 readOffset s =
   andThen (askTimedWith localNow s StatusOverview) $ \t ->
-    pure ((\st -> ClockRead st (timedSent t) (timedAnswered t)) <$> answerOf status StatusOverview (timedMessages t))
+    pure ((\st -> ClockRead st (timedSent t) (timedAnswered t)) <$> answerOf status t)
 
 localNow :: IO LocalTime
 localNow = zonedTimeToLocalTime <$> getZonedTime
@@ -229,7 +229,7 @@ writeClock s before = do
   now <- localNow
   let target = nextSecond now
   delayFor (diffLocalTime target now)
-  exchange (sessionLink s) (Make (SaveDateTime target)) >>= \case
+  exchange (sessionLink s) (SaveDateTime target) >>= \case
     Left f@(Unsent _) -> pure (Left f)
     responses -> do
       -- after a request that ended the session, this fails unsent at once

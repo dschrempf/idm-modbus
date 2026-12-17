@@ -15,6 +15,7 @@ module Web.Fake
     FakeLock (..),
     answeredOn,
     answeringAfter,
+    collectedFor,
     endSession,
     fakeLock,
     fakeRequests,
@@ -35,6 +36,7 @@ import Control.Exception (Exception, onException)
 import Control.Monad (when)
 import qualified Data.Aeson as A
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
+import Data.Maybe (isJust)
 import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, getZonedTime, parseTimeOrError)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Web
@@ -104,13 +106,17 @@ fakeRequests f answer writes =
             pacingSleep = delayFor,
             wallClock = getZonedTime
           },
-      WL.askOn = \s q -> asking f (answer s q) >>= traverse stamped,
+      WL.askOn = \s q -> asking f (answer s q) >>= \r -> (\t -> r >>= collectedFor q t) <$> getZonedTime,
       WL.writesOn = writes
     }
 
--- | Messages, stamped as a session stamps them.
-stamped :: [A.Value] -> IO (Session.Timed ZonedTime)
-stamped ms = (\t -> Session.Timed t ms t) <$> getZonedTime
+-- | Messages as a connection collects them for the query, up to the first
+-- that 'replyTo' reads as its reply, stamped at the time given; none such
+-- is no answer.
+collectedFor :: Query -> t -> [A.Value] -> Either Failure (Session.Timed t)
+collectedFor q t ms = case break (isJust . replyTo q) ms of
+  (earlier, m : _) | Just r <- replyTo q m -> Right (Session.Timed t earlier m r t)
+  _ -> Left (Ended NoAnswer)
 
 -- | A status answer at the level given.
 statusMessage :: UserLevel -> A.Value

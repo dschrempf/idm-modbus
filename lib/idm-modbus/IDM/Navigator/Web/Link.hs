@@ -82,7 +82,7 @@ import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setCl
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Query (Query (..))
-import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, writable)
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, timedMessages, writable)
 import qualified IDM.Navigator.Web.Session as Session
 import IDM.Navigator.Web.Status (Status, status)
 
@@ -220,7 +220,7 @@ askTimed link q = callIO (linkCore link) (\s -> Just (linkAsk link s q))
 -- | Send a query through the link and read its answer; a refusal is a
 -- 'Session.Refused'.
 askFor :: (Value -> Maybe a) -> LinkOn s v -> Query -> IO (WebReply v (Either Failure a))
-askFor parse link q = within (>>= answerOf parse q) <$> ask link q
+askFor parse link q = within (>>= answerOf parse) <$> askTimed link q
 
 -- | The reply, with the result of its request read on.
 within :: (a -> b) -> WebReply v a -> WebReply v b

@@ -32,6 +32,7 @@ import qualified IDM.Navigator.Web.Session as Session
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS
+import Support (json)
 import System.Timeout (timeout)
 import Web.Fake
 
@@ -49,6 +50,9 @@ data Answer
   | -- | as 'Serving', but answers the first request after the version read
     -- with a close frame of the reason given
     Closing String
+  | -- | as 'Serving', but pushes a message no query reads as its reply
+    -- before each answer and another after it
+    Pushing
 
 -- | Accept connections, each answered as the script's next 'Answer' says,
 -- 'Serving' once the script is done.
@@ -71,6 +75,9 @@ fakeBackend script lsock = forever $ do
         _ <- WS.receiveDataMessage conn
         WS.sendCloseCode conn 1011 (BL.pack why)
         forever (WS.receiveDataMessage conn)
+      Pushing -> do
+        conn <- accepted sock
+        forever (WS.receiveDataMessage conn >> mapM_ (WS.sendTextData conn . A.encode) [pushed "before", statusMessage Customer, pushed "after"])
     accepted sock = do
       conn <- WS.acceptRequest =<< WS.makePendingConnection sock WS.defaultConnectionOptions
       WS.sendTextData conn (BL.pack "{\"authorized\":true}")
@@ -82,23 +89,22 @@ fakeBackend script lsock = forever $ do
 -- interface, which answers each connection as a script says.
 backendChecks :: IO [Check]
 backendChecks = do
-  script <- newIORef [Unavailable ("503 Service Unavailable " <> mac), Silent, Closing (myIdm <> " " <> mac)]
-  results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
-    port <- N.socketPort lsock
-    let pace = Session.defaultPace {Session.paceInterval = 0, Session.pacePatience = 2}
-        opening = Session.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Session.Pin "0000")
-    bracket (forkIO (fakeBackend script lsock)) killThread $ \_ ->
-      WL.withLink opening $ \link -> do
-        asked <- try (replicateM 4 (WL.askStatus link))
-        pure $ case asked of
-          Left (e :: SomeException) -> let threw = Left ("a request threw: " <> show e) in [threw, threw]
-          Right replies -> [handshakes replies, closed replies]
+  results <- againstBackend [Unavailable ("503 Service Unavailable " <> mac), Silent, Closing (myIdm <> " " <> mac)] $ \opening ->
+    WL.withLink opening $ \link -> do
+      asked <- try (replicateM 4 (WL.askStatus link))
+      pure $ case asked of
+        Left (e :: SomeException) -> let threw = Left ("a request threw: " <> show e) in [threw, threw]
+        Right replies -> [handshakes replies, closed replies]
+  pushes <- againstBackend [Pushing] $ \opening ->
+    bracket opening (either (const (pure ())) Session.close) $
+      either (pure . Left . ("no session: " <>) . show) (fmap pushedAround . replicateM 2 . flip Session.askTimed StatusOverview)
   pure $
     zip
       [ "a web link fails to open where the handshake is answered 503 or not at all, throws nothing, and opens on the next request",
-        "a web session lost to a close frame says why redacted, as does a handshake's status line, and the web link opens another"
+        "a web session lost to a close frame says why redacted, as does a handshake's status line, and the web link opens another",
+        "a query's reply is the first message that replies to it, and a message pushed after it arrives before the next query's"
       ]
-      (fromMaybe (repeat timedOut) results)
+      (fromMaybe (repeat timedOut) results <> [fromMaybe timedOut pushes])
   where
     mac = "00:1A:2B:3C:4D:5E"
     myIdm = "m12345@abcdef"
@@ -120,6 +126,28 @@ backendChecks = do
     isOpened before = case before of
       [SessionOpened _] -> True
       _ -> False
+    pushedAround asked = case asked of
+      [Right first, Right second] -> do
+        expect (Session.timedMessages first) [pushed "before", statusMessage Customer]
+        expect (Session.timedMessages second) [pushed "after", pushed "before", statusMessage Customer]
+      _ -> Left ("not two replies: " <> show (map (fmap Session.timedMessages) asked))
+
+-- | A message a fake backend pushes, which no query reads as its reply.
+pushed :: String -> A.Value
+pushed tag = json ("{\"pushed\":\"" <> tag <> "\"}")
+
+-- | Run the action given against a fake backend on the loopback interface
+-- that answers each connection as the script says, handing it an opening of
+-- a session; 'Nothing' where it did not finish within 20 s.
+againstBackend :: [Answer] -> (IO (Either Failure Session.Session) -> IO a) -> IO (Maybe a)
+againstBackend answers action = do
+  script <- newIORef answers
+  timeout 20000000 $ bracket listener N.close $ \lsock -> do
+    port <- N.socketPort lsock
+    let pace = Session.defaultPace {Session.paceInterval = 0, Session.pacePatience = 2}
+    bracket (forkIO (fakeBackend script lsock)) killThread $ \_ ->
+      action (Session.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Session.Pin "0000"))
+  where
     listener = do
       sock <- N.socket N.AF_INET N.Stream N.defaultProtocol
       N.bind sock (N.SockAddrInet 0 (N.tupleToHostAddress (127, 0, 0, 1)))

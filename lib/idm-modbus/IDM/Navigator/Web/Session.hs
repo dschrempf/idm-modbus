@@ -49,6 +49,7 @@ module IDM.Navigator.Web.Session
     writable,
     ask,
     Timed (..),
+    timedMessages,
     askTimed,
     askTimedWith,
     askFor,
@@ -67,7 +68,7 @@ import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, WebVersion, checked, webAgreement, webVersion)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Ending (..), Failure (..), Pace (..), Pin (..), Timed (..), andThen, defaultPace, exchangeTimed, webPort)
+import IDM.Navigator.Web.Connection (Ending (..), Failure (..), Pace (..), Pin (..), Timed (..), andThen, defaultPace, timedMessages, webPort)
 import qualified IDM.Navigator.Web.Connection as C
 import IDM.Navigator.Web.Session.Internal (Session (..), Unread (..))
 
@@ -163,27 +164,20 @@ askOn :: C.Session -> Query -> IO (Either Failure [Value])
 askOn l q = fmap timedMessages <$> askTimedOn (pure ()) l q
 
 askTimedOn :: IO t -> C.Session -> Query -> IO (Either Failure (Timed t))
-askTimedOn clock l = exchangeTimed clock l . C.Ask
+askTimedOn = C.askTimed
 
 -- | Send a query and read its answer; a refusal is a 'Refused'.
 askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)
 askFor parse = askForOn parse . sessionLink
 
 askForOn :: (Value -> Maybe a) -> C.Session -> Query -> IO (Either Failure a)
-askForOn parse l q = andThen (askOn l q) (pure . answerOf parse q)
+askForOn parse l q = andThen (askTimedOn (pure ()) l q) (pure . answerOf parse)
 
--- | The answer to a query, read off the messages 'ask' returned for it; a
--- refusal is a 'Refused'.
-answerOf :: (Value -> Maybe a) -> Query -> [Value] -> Either Failure a
-answerOf parse q ms =
-  -- the answer is last
-  case reverse ms of
-    -- 'ask' returns the answer last, so none is no answer
-    [] -> Left (Ended NoAnswer)
-    (message : _) -> case replyTo q message of
-      Just (Answered a) -> maybe (Left (Unrecognized message)) Right (parse a)
-      Just (Inaccessible i) -> Left (Refused i)
-      Nothing -> Left (Unrecognized message)
+-- | The answer a query's reply gives; a refusal is a 'Refused'.
+answerOf :: (Value -> Maybe a) -> Timed t -> Either Failure a
+answerOf parse t = case timedResponse t of
+  Answered a -> maybe (Left (Unrecognized (timedReply t))) Right (parse a)
+  Inaccessible i -> Left (Refused i)
 
 askStatus :: Session -> IO (Either Failure Status)
 askStatus s = askFor status s StatusOverview

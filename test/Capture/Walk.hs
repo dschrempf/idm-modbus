@@ -29,6 +29,7 @@ import qualified IDM.Navigator.Web.Session as Web
 import Support (fakeWaitClock, json, spanOf, zoned)
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
+import Web.Fake (collectedFor)
 
 -- | The checks of a walk of a fake backend, whose answers are made up in
 -- the shapes the controller sends, and of the capture it prints, which is
@@ -152,7 +153,7 @@ sigtermWalk = flip finally restore $ do
 -- | The answer of the fake backend, on the software the table describes,
 -- at one time, to the millisecond, as the capture prints it.
 fakeStep :: Query -> Try Web.SessionView Web.Failure Web.Failure Walk.Entry
-fakeStep q = Replied (Web.SessionView (Right fakeVersion)) (Walk.Entry q t (Walk.Responses t [fakeAnswer q]))
+fakeStep q = Replied (Web.SessionView (Right fakeVersion)) (Walk.Entry q t (Walk.Responses (repliedWith q t (fakeAnswer q))))
   where
     t = zoned "2026-12-16T09:30:00.250+01:00"
     fakeVersion = case webVersion (T.pack "T_NAV10_20.24-2608-g0c686ed41") of
@@ -163,9 +164,13 @@ fakeStep q = Replied (Web.SessionView (Right fakeVersion)) (Walk.Entry q t (Walk
 fakeInstallerStep :: Query -> Try Web.SessionView Web.Failure Web.Failure Walk.Entry
 fakeInstallerStep q
   | q == SettingDetail n2LogHistory = case fakeStep q of
-      Replied v (Walk.Entry _ t (Walk.Responses at _)) -> Replied v (Walk.Entry q t (Walk.Responses at [json "{\"settingDetail\":{\"id\":\"4831\",\"name\":\"N2_LOG_HISTORY\",\"type\":\"info\",\"value\":\"<table></table>\"}}"]))
+      Replied v (Walk.Entry _ t (Walk.Responses r)) -> Replied v (Walk.Entry q t (Walk.Responses (repliedWith q (Web.timedAnswered r) (json "{\"settingDetail\":{\"id\":\"4831\",\"name\":\"N2_LOG_HISTORY\",\"type\":\"info\",\"value\":\"<table></table>\"}}"))))
       other -> other
   | otherwise = fakeStep q
+
+-- | The reply given to the query, as a connection hands it on.
+repliedWith :: Query -> t -> A.Value -> Web.Timed t
+repliedWith q t m = either (\e -> error ("the fake answer is no reply: " <> show e)) id (collectedFor q t [m])
 
 -- | The fake backend, where the log gets no reply.
 fakeUnrepliedLog :: Query -> Try Web.SessionView Web.Failure Web.Failure Walk.Entry
