@@ -21,6 +21,7 @@ module Texts
     notRenewedText,
     notLeftText,
     skipText,
+    unwritableText,
     notHeldText,
   )
 where
@@ -131,7 +132,14 @@ notLeftText n = case n of
 skipText :: SkipReason SessionView -> String
 skipText why = case why of
   NoSession -> "no session"
-  NotWritableOn v -> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
+  NotWritableOn v -> unwritableText v
+
+-- | Why a session may not write or change the user level: the program's
+-- own refusal, not the controller's.
+unwritableText :: SessionView -> String
+unwritableText v =
+  "this program changes the user level and writes only on the software its table describes: "
+    <> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
 
 notHeldText :: NotHeld SessionView -> String
 notHeldText n = case n of

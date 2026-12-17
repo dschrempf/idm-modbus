@@ -447,6 +447,7 @@ holdEvent h e = case e of
   LevelChanged v change level -> do
     case change of
       LevelUnread failure -> complain (failureText failure)
+      LevelNotWritable -> complain ("the user level is not changed: " <> unwritableText v)
       _ -> pure ()
     levelLine h (Just v) change level
   RenewalNotSent why -> complain ("the renewal sent nothing: " <> notRenewedText why)
@@ -459,7 +460,7 @@ holdEvent h e = case e of
 levelLine :: Handle -> Maybe SessionView -> Change -> Maybe UserLevel -> IO ()
 levelLine h v change level = do
   t <- getZonedTime
-  BL.hPutStrLn h (encodingToLazyByteString (Capture.levelLine (Capture.LevelLine t (Capture.webSoftware . viewSoftware <$> v) (Capture.levelChange change) level)))
+  BL.hPutStrLn h (encodingToLazyByteString (Capture.levelLine (Capture.LevelLine t (Capture.webSoftware . viewSoftware <$> v) (Capture.levelChange (maybe "no session" unwritableText v) change) level)))
 
 complain :: String -> IO ()
 complain = hPutStrLn stderr

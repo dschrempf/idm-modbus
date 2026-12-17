@@ -131,7 +131,10 @@ data LevelChange
   | -- | a try that did not take, and why
     ChangeFailed String
   | ChangeGaveUp
-  | ChangeNotWritable
+  | -- | the session runs other software than the table describes, so the
+    -- level is not changed, and why in words; 'Nothing' on a line written
+    -- before 2026-12-17, which gave no reason
+    ChangeNotWritable (Maybe String)
   | ChangeLeft
   | -- | a read of the level that failed, and why: the level is not known
     -- until a 'ChangeRead'
@@ -143,15 +146,16 @@ data LevelChange
     ChangeLeaving
   deriving (Show, Eq)
 
--- | A change of the hold, as its line names it.
-levelChange :: Change -> LevelChange
-levelChange c = case c of
+-- | A change of the hold, as its line names it, given why the session may
+-- not change the level, for a 'LevelNotWritable'.
+levelChange :: String -> Change -> LevelChange
+levelChange unwritable c = case c of
   LevelEntered -> ChangeEntered
   LevelRenewed -> ChangeRenewed
   LevelFellBack -> ChangeFellBack
   LevelFailed u -> ChangeFailed (untakenText u)
   LevelGaveUp -> ChangeGaveUp
-  LevelNotWritable -> ChangeNotWritable
+  LevelNotWritable -> ChangeNotWritable (Just unwritable)
   LevelLeft -> ChangeLeft
   LevelUnread failure -> ChangeUnread (failureText failure)
   LevelReadAgain -> ChangeRead
@@ -178,7 +182,7 @@ levelLine l =
       ChangeFellBack -> ("fell-back", Nothing)
       ChangeFailed w -> ("failed", Just w)
       ChangeGaveUp -> ("gave-up", Nothing)
-      ChangeNotWritable -> ("not-writable", Nothing)
+      ChangeNotWritable w -> ("not-writable", w)
       ChangeLeft -> ("left", Nothing)
       ChangeUnread w -> ("unread", Just w)
       ChangeRead -> ("read", Nothing)
@@ -194,6 +198,7 @@ parseLevelLine o = do
   change <- case (name :: String, why) of
     ("failed", Just w) -> pure (ChangeFailed w)
     ("unread", Just w) -> pure (ChangeUnread w)
+    ("not-writable", w) -> pure (ChangeNotWritable w)
     (_, Nothing) -> maybe (fail (name <> ": not a change of level")) pure (lookup name plain)
     _ -> fail (name <> " with an error")
   level <- o .: "userLevel" >>= traverse parseLevelText
@@ -204,7 +209,6 @@ parseLevelLine o = do
         ("renewed", ChangeRenewed),
         ("fell-back", ChangeFellBack),
         ("gave-up", ChangeGaveUp),
-        ("not-writable", ChangeNotWritable),
         ("left", ChangeLeft),
         ("read", ChangeRead),
         ("leaving", ChangeLeaving)

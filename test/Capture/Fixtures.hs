@@ -126,6 +126,15 @@ olderForms = do
     [(CaptureWeb.levelChanged l, CaptureWeb.levelUser l) | CaptureWeb.WebLevel l <- levels]
     [(CaptureWeb.ChangeLeaving, Just Customer), (CaptureWeb.ChangeEntered, Just Installer)]
   expect (map (rendered . CaptureWeb.webLine) levels) (map english [leaving, entered])
+  -- a not-writable line as written before 2026-12-17, without its reason, and since
+  let why = "this program changes the user level and writes only on the software its table describes: the controller runs T_NAV10_20.24-2614-g9d3f130d0; the table describes 20.24-2608, patch 0"
+      unreasoned = "{\"captured\":\"2026-12-17T18:51:02.000+01:00\",\"software\":\"T_NAV10_20.24-2614-g9d3f130d0\",\"level\":\"not-writable\",\"userLevel\":\"Customer (0)\",\"error\":null}"
+      reasoned = "{\"captured\":\"2026-12-17T18:51:02.000+01:00\",\"software\":\"T_NAV10_20.24-2614-g9d3f130d0\",\"level\":\"not-writable\",\"userLevel\":\"Customer (0)\",\"error\":" <> show why <> "}"
+  refusals <- mapM (line CaptureWeb.parseWebLine) [unreasoned, reasoned]
+  expect
+    [CaptureWeb.levelChanged l | CaptureWeb.WebLevel l <- refusals]
+    [CaptureWeb.ChangeNotWritable Nothing, CaptureWeb.ChangeNotWritable (Just why)]
+  expect (map (rendered . CaptureWeb.webLine) refusals) [unreasoned, reasoned]
   where
     line :: (A.Value -> Parser a) -> String -> Either String a
     line parse l = either (Left . ((l <> "\n") <>)) Right (A.eitherDecode (BL.pack l) >>= parseEither parse)

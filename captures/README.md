@@ -113,7 +113,9 @@ every round, whose `heatpump` holds `operationMode` and, while a request
 stands, `info`. With `--installer`, a change of level is a line of its own,
 with `level` and `userLevel` and no `request`: its `level` is `entered`,
 `renewed`, the code sent again at installer level, which never leaves the
-level, `fell-back`, `failed`, `gave-up`, `not-writable`, `left`, `unread`,
+level, `fell-back`, `failed`, `gave-up`, `not-writable`, the program's own
+refusal on other software than the table describes, with its `error`, both
+softwares, since 2026-12-17 and null before, `left`, `unread`,
 a read of the level that failed, with its `error` and a null `userLevel`,
 on every one that failed since 2026-12-16, or `read`, the first read
 answered after one. Before

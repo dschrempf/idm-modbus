@@ -587,7 +587,11 @@ Nothing has been released yet; this is the package as it stands.
   on stderr for `--show`, a webwatch's level line among the notices for
   `--notices`; a setting still refused is named on stderr, and the exit
   status is 1; `--enter-installer` and `--leave-installer`
-  change the level, on the table's software only, and `--leave-installer`
+  change the level, on the table's software only: on other software a
+  level line `not-writable` gives in its `error`, and stderr repeats, that
+  the program itself refuses, with the software the controller runs and
+  the one the table describes, and every program's warning on opening a
+  session says what it then refuses; `--leave-installer`
   refuses where a holder on the host holds the lock of the installer level,
   unless `--force`; `--set-clock [--force]`
   sets the controller's clock with `setClock`, prints the offset before and

@@ -148,14 +148,15 @@ captureEnding requestText texts c = (counted <> stopped, code)
 -- | On the terminal, both versions, where a Modbus session read another
 -- software than the table describes.
 warn :: Modbus.SessionView -> IO ()
-warn = warnOf (T.pack . show) modbusVersionText . Modbus.viewWritable
+warn = warnOf "write" (T.pack . show) modbusVersionText . Modbus.viewWritable
 
 -- | 'warn' for a web session.
 warnWeb :: Web.SessionView -> IO ()
-warnWeb = warnOf (T.pack . show) webVersionText . Web.viewWritable
+warnWeb = warnOf "write or change the user level" (T.pack . show) webVersionText . Web.viewWritable
 
-warnOf :: (e -> Text) -> (v -> Text) -> Either (Mismatch e v) () -> IO ()
-warnOf unread version =
+-- | The warning, given what the program refuses on other software.
+warnOf :: String -> (e -> Text) -> (v -> Text) -> Either (Mismatch e v) () -> IO ()
+warnOf refused unread version =
   either
-    (hPutStrLn stderr . ("warning: " <>) . T.unpack . mismatchText unread version navigator10Software)
+    (\m -> hPutStrLn stderr ("warning: " <> T.unpack (mismatchText unread version navigator10Software m) <> "; so this program reads, but does not " <> refused <> " until its table describes the software the controller runs"))
     pure
