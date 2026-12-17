@@ -80,14 +80,8 @@ two.
   `idm-web --status` reads, and by a clock that stops at the outage's
   start.
 - **Our captures do not keep outages away.** This one came 9.3 hours
-  into them, after 35.9 hours without one
-  ([2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on](2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on.md)).
+  into them, after 35.9 hours without one.
 - **It lasted 273 s** by the log, as the outages on `1.0-4103` did.
-- **The computer was on**, the one on whose on-time every 20101 since
-  2026-11-16 fell
-  ([2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on](2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on.md)),
-  from its boot at 06:57 throughout, as its user reports; this one fell
-  on it too.
 
 ## What it does not settle
 

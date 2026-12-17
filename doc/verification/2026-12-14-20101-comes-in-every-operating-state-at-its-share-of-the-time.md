@@ -5,8 +5,8 @@ of 2026-11-05 to 2026-12-12; the machine was not contacted for it. The
 outages 20101 the display logged, each lined up against what the heat
 pump was doing when it began: its mode, 1090 in the graphs, and its
 compressor, 1100, and whether either had changed in the minutes before.
-With the computer on, on whose on-time every outage since 2026-11-16 fell
-([2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on](2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on.md)),
+With the display on the building's network, outside of which none came
+since 2026-11-16,
 91 outages came in standby, heating, a hot water charge and a defrost
 each as often as the share of the time the heat pump spent in it, and as
 often as the same hour on other days gives; no start or stop of the
@@ -42,12 +42,11 @@ the 30 minutes before, 18 where the same hour gives 10.5.
   2026-11-01 to 11-11 22:41 and 2026-11-19 05:15 to 12-12 20:22: the 16
   outages from 2026-11-14 19:25 to 11-18 16:39 have no state, which
   leaves 114.
-- **When the computer was on**, the shutdowns and boots of the table of
-  [2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots](2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots.md),
-  and its night off from 2026-12-12 00:22 to 06:57
-  ([2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on](2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on.md));
-  its nine reboots of under 10 minutes are left out. Before its journal
-  begins, 2026-11-16 05:43, its on-time is not known.
+- **When the display was on the building's network**, which it reaches
+  through a host: that host's boot list,
+  `captures/host-boots-2026-12-12-1119.json`, which begins 2026-11-16
+  05:43; its nine reboots of under 10 minutes are left out. Before then
+  the display's time on the network is not known.
 - **The Modbus watches** whose span holds an outage and that read 1090
   and 1100, every 10 s or 60 s:
   `captures/navigator-10-watch-20.24-2608-2026-11-08-1852.jsonl`,
@@ -62,22 +61,22 @@ enter the comparison.
 ## How it was compared
 
 The main comparison takes the 91 outages from 2026-11-19 09:15 to
-2026-12-12 18:30 that came with the computer on and with the state
-known, and as the baseline the 18.05 days of the same span in which the
-log and the graphs are both covered and the computer was on, less each
-outage's 300 s: 5.0 outages a day. None came with it off. In them the
-heat pump started its compressor 106 times, defrosted 63 times and
-charged hot water 17 times.
+2026-12-12 18:30 that came with the display on the network and with the
+state known, and as the baseline the 18.05 days of the same span in
+which the log and the graphs are both covered and the display was on
+the network, less each outage's 300 s: 5.0 outages a day. None came
+with it off the network. In them the heat pump started its compressor
+106 times, defrosted 63 times and charged hot water 17 times.
 
 The state an outage began in is that of the graphs a second before its
 start. Two expectations stand beside the count:
 
 - **By its share**: the outages times the share of the baseline the
   heat pump spent in the state, as if outages fell evenly over the
-  computer's on-time.
+  display's time on the network.
 - **At the same hour**: each outage moved by whole days to another day
-  on which the same minute is covered with the computer on, 9 to 21
-  days for each, the median 20, and the state read there. This keeps
+  on which the same minute is covered with the display on the network,
+  9 to 21 days for each, the median 20, and the state read there. This keeps
   the hour of the day, with which the heat pump's operation varies:
   every day's heating begins at 05:15, and the charge runs at a fixed
   time. 10 000 such draws, one day for each outage, give the chance:
@@ -163,15 +162,15 @@ start, so they are no test of it.
 - **The bivalent stage.** 59 `T26x_BIVALENTSTAGE`, whose load no
   document here names, switched on seven times, all from 2026-12-03 to
   12-09 in heating mode; the graphs show no switching from 2026-11-18 to
-  12-03 or after 12-09. Of the six with the computer on, two were
-  followed by an outage within four minutes: 2026-12-08 05:43:47 by one
+  12-03 or after 12-09. Of the six with the display on the network, two
+  were followed by an outage within four minutes: 2026-12-08 05:43:47 by one
   at 05:45:36, and 2026-12-09 01:52:00 by one at 01:55:48. Within five
   minutes, the 43 outages since the stage's first switching would put
   0.09 there, and two or more has a chance of 0.004; but the channel and
   the window were chosen after seeing these two, among some 70
   statistics, and it switched off seven times with no outage after.
 - **The hot water charge at 10:00 in the first week.** The 23 outages
-  from 2026-11-05 16:12 to 11-11 12:51, before the computer's journal
+  from 2026-11-05 16:12 to 11-11 12:51, before the host's boot list
   begins, have a state too. Six of them came from 10:02 to 10:45, on
   2026-11-06 (two), 11-08, 11-09 (two) and 11-10, each in the daily hot
   water charge, which then ran from 10:00 for 40 to 80 minutes; that
@@ -184,15 +183,16 @@ start, so they are no test of it.
 ## What it shows
 
 - **20101 does not follow the heat pump's operating state.** With the
-  computer on, it comes at about five a day in standby, heating, a hot
-  water charge and a defrost alike, whether the compressor runs or not.
+  display on the network, it comes at about five a day in standby,
+  heating, a hot water charge and a defrost alike, whether the compressor
+  runs or not.
 - **No change of the state brings one on at once.** In the 10 minutes
   before an outage the compressor started, stopped, a defrost or a
   charge began or ended no more often than at the same hour on other
   days; one outage of 91 began within five minutes of a compressor
   start, against 1.8 by chance.
 - **The hour of the day is not the heat pump's.** What remained of the
-  rate's hour after the computer's off-time
+  rate's hour after the display's time off the network
   ([2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night](2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md))
   is not its operation.
 
@@ -207,17 +207,18 @@ start, so they are no test of it.
   record, and anything the graphs do not plot: the inverter's speed, the
   fan, the electric heater's power, the pumps' signals.
 - **The 16 outages from 2026-11-14 to 11-18**, which no walk's graphs
-  reach, and the computer's on-time before 2026-11-16.
+  reach, and the display's time on the network before 2026-11-16.
 
 ## Reproducing
 
 Collect every 20101 from the logs of the walks at installer level, and
 the spans they cover, as in
-[2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on](2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on.md).
+[2026-12-10-in-a-20101-the-display-serves-its-last-values-for-270-s](2026-12-10-in-a-20101-the-display-serves-its-last-values-for-270-s.md),
+and the display's time on the network from the host's boot list.
 Build each state channel's steps from the eight-day graphs of every
-walk, each instant from the first walk after it. Keep the minutes the log
-and the graphs both cover with the computer on, less 300 s from each
-outage's start. For each outage, read the state a second before its
-start and whether a change was stamped in the window before; compare
-with the share of the kept minutes, and with the same minute on the
-other kept days, drawn 10 000 times.
+walk, each instant from the first walk after it. Keep the minutes the
+log and the graphs both cover with the display on the network, less
+300 s from each outage's start. For each outage, read the state a
+second before its start and whether a change was stamped in the window
+before; compare with the share of the kept minutes, and with the same
+minute on the other kept days, drawn 10 000 times.

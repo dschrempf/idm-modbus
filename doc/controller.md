@@ -82,26 +82,11 @@ It came 0.38 times a day on `1.0-4002` and about 4 times a day since
 this project's tools hold a session, by Modbus or the web, as while none
 does
 ([2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night](verification/2026-12-11-20101-comes-as-often-with-a-session-of-ours-as-without-and-seldom-at-night.md)).
-It comes only while a certain computer on the building's network is on:
-since 2026-11-16, 98 while it was on, about 5 a day by night as by day,
-and none in the 4.3 days it was off, a chance of 10⁻⁶·⁶; the rate's
-fall after midnight is mostly that computer's off-time
-([2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on](verification/2026-12-12-20101-comes-only-while-a-computer-on-the-buildings-network-is-on.md)).
-The display's connection to myiDM depends on the same computer: 20017
-`N2_MYIDM_NO_CONNECTION` comes 61 minutes after each of its shutdowns
-and ends one to three minutes after it boots, so its on-time and the
-display's myiDM connection are almost the same span; the hour between
-them brought no 20101 in 15 nights, a chance of 0.04 to 0.08
-([2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots](verification/2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots.md)).
-Being on does not bring outages, though: none came from 2026-12-11
-06:38 to the walk of 2026-12-12 18:04, 28.8 hours of them with the
-computer on, where its rate gives 6.0, and 22.6 of those with three
-captures of ours running
-([2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on](verification/2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on.md)).
-Nor do our captures keep them away: the next came on 2026-12-12 at
-18:30:22, 9.3 hours into them
+Our captures do not keep them away either: one came on 2026-12-12 at
+18:30:22, 9.3 hours into them, after 35.9 hours without one
 ([2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice](verification/2026-12-12-in-a-20101-1952-reads-20101-and-the-web-lists-the-notice.md)).
-Nor does the heat pump's operation: with the computer on, 91 outages came
+Nor does the heat pump's operation: with the display on the building's
+network, outside of which none came since 2026-11-16, 91 outages came
 in standby, heating, a hot water charge and a defrost each at the share
 of the time spent in it, about five a day whether the compressor ran or
 not, and no start or stop of the compressor, a defrost or a charge in
@@ -126,16 +111,13 @@ minutes at rest.
 ## Open
 
 - **What drops the link**: the display's software, the cable `XS2`, a
-  port, or a central unit that hangs without restarting; and
-  how the computer that is on in every outage brings it on, by its
-  traffic on the building's network, to the internet, by the display's
-  connection to myiDM, which it carries, or by something switched with
-  it; and why none came from 06:38 on 2026-12-11 to 18:30 on
-  2026-12-12, 35.9 hours, with our captures running and without. Two
-  leads from the heat pump are within chance: the first half hour after
-  a compressor start, at 1.7 times the rate, and the bivalent stage
-  switching on, followed twice of six times by an outage within four
-  minutes
+  port, a central unit that hangs without restarting, or another device
+  on the building's network; and why none came from 06:38 on 2026-12-11
+  to 18:30 on 2026-12-12, 35.9 hours, with our captures running and
+  without. Two leads from the heat pump are within chance: the first
+  half hour after a compressor start, at 1.7 times the rate, and the
+  bivalent stage switching on, followed twice of six times by an outage
+  within four minutes
   ([2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time](verification/2026-12-14-20101-comes-in-every-operating-state-at-its-share-of-the-time.md)).
 - **Whether every outage lands in 1950 to 1958**, in 1952 or whichever
   alarm code is free, since 1950 held 20005 in the one read; the rounds'
