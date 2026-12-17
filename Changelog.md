@@ -446,10 +446,9 @@ Nothing has been released yet; this is the package as it stands.
   needs and loop of rounds, and with the names of its events.
   Each query is a `ReadDone`, stamped with the time the link sent it, and
   what the link did with its session a `LinkDid`, handed to a callback; a
-  round prints nothing. A query that found no session leaves the queries
-  after it unasked, each in the round, as a Modbus round does; a round goes
-  on after a query that lost its session, since the link opens one for the
-  next, and after one refused or not recognized. `readRound` and
+  round prints nothing. A query that found no session, or lost it, leaves
+  the queries after it unasked, each in the round, as a Modbus round does;
+  a round goes on after one refused or not recognized. `readRound` and
   `roundsWith` run on any `RoundRequests`, for the test suite.
 - `IDM.Navigator.Web.Level`, the writes of the web backend, sent as the
   web interface sends them: `enterInstaller`, with the code spelled from the

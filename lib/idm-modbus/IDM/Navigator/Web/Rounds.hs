@@ -16,11 +16,10 @@
 -- Each query takes the link's lock for itself, so another part of the
 -- program, the hold of the installer level among them, may ask between two
 -- of them. A round whose query found no session, as where the backend is
--- unreachable, asks nothing more, and each query it cost is in the round,
--- unasked; the next round's first query has the link open a new one. Unlike
--- a Modbus round, a round goes on after a query that lost its session: the
--- link opens a new one for the next query. A query refused or not
--- recognized lets it go on as well.
+-- unreachable, or lost it, asks nothing more, as a Modbus round does, and
+-- each query it cost is in the round, unasked; the next round's first
+-- query has the link open a new one. A query refused or not recognized
+-- lets it go on.
 --
 -- Nothing here prints. What a round does as it goes, a query, and what the
 -- link did with its session, is a 'RoundEvent', handed to a callback as it
@@ -104,8 +103,7 @@ data RoundEventOn v
     ReadDone (AskedOn v)
   | -- | what the link did with its session: before a query, or, as a
     -- 'SessionDropped', after the query that ended it. A round whose query
-    -- found no session asks nothing more; one that lost its session goes
-    -- on, on a new one.
+    -- found no session, or lost it, asks nothing more.
     LinkDid (LinkEventOn v Failure Ending)
   deriving (Show, Eq)
 
@@ -129,7 +127,8 @@ roundRequestsOn link = RoundRequests (ask link) getZonedTime monotonicNow delayF
 -- each as it is answered, after what the link did before it, and before a
 -- loss it caused.
 --
--- A query that found no session leaves the queries after it unasked.
+-- A query that found no session, or whose failure ended the connection,
+-- leaves the queries after it unasked.
 readRound :: (Monad m) => RoundRequests m v -> (RoundEventOn v -> m ()) -> [Query] -> m (RoundOn v)
 readRound requests report = fmap Round . go True
   where
@@ -147,8 +146,9 @@ readRound requests report = fmap Round . go True
           (a :) <$> go False qs
         Right x -> do
           a <- reported (Asked q (exchangeSent x) (Just (exchangeSession x, exchangeResult x)))
-          mapM_ (report . LinkDid . SessionDropped) (exchangeEnded x)
-          (a :) <$> go True qs
+          case exchangeEnded x of
+            Just why -> report (LinkDid (SessionDropped why)) >> (a :) <$> go False qs
+            Nothing -> (a :) <$> go True qs
     now = SentAt <$> localClock requests <*> monotonicClock requests
     reported a = a <$ report (ReadDone a)
 

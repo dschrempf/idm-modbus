@@ -78,7 +78,7 @@ webLinkChecks = do
 -- | Checks of a web round, read off a fake in 'State'.
 webRoundChecks :: [Check]
 webRoundChecks =
-  [ ( "a web round stamps a query with the time it was sent, reports a loss after its query, and goes on",
+  [ ( "a web round stamps a query with the time it was sent, reports a loss after its query, and asks nothing more, as a Modbus round does",
       do
         let (r, seen) = roundOf [StatusOverview, sensors, SystemOverview]
         expect (length (WR.roundAsked r)) 3
@@ -88,7 +88,6 @@ webRoundChecks =
             "asked StatusOverview at 5s on 10: answered",
             "asked SettingDetail (SettingId \"4768\") at 6s on 10: failed",
             "link dropped",
-            "link not opened",
             "asked SystemOverview at 1s on none: unsent"
           ]
     ),
