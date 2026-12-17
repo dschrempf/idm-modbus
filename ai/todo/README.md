@@ -29,13 +29,13 @@ are in since 2026-12-16.
 
 ## 3. The design review of 2026-12-17
 
-Sixteen todos, one session each, in this order. A possible defect goes
-first; then what removes code before what merges it, and what reshapes a
-type before what builds on it; the small single-source fixes last, since
-nothing waits on them.
+Sixteen todos, one session each, in this order: what removes code before
+what merges it, and what reshapes a type before what builds on it; the
+small single-source fixes last, since nothing waits on them. The first,
+`one-rule-for-the-answer-among-a-web-query-s-messages`, a possible defect,
+closed on 2026-12-17 as none; the numbers stay, since the entries cite
+each other by them.
 
-1. `one-rule-for-the-answer-among-a-web-query-s-messages`: a walk and a
-   session may read the same messages differently, so it may be a defect.
 2. `every-program-asks-through-its-link-so-the-session-level-api-goes`:
    decides how much of the session layer survives to be merged, and
    removes two of the four places Modbus paces.
