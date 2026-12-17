@@ -116,14 +116,9 @@ linger.
 By the walk at installer level at 18:04
 (`captures/navigator-10-webapi-20.24-2608-2026-12-12-1804.json`), they
 had met none either, and nor had the hours without them: the log holds
-no 20101 after 2026-12-11 06:38:44, 35.4 hours, 28.8 of them with the
-computer of `find-what-drops-the-link-between-display-and-central-unit`
-on, where its rate gives 6.0
-(`doc/verification/2026-12-12-no-20101-came-for-35-hours-29-of-them-with-the-computer-on.md`).
-The notice of the morning was 20017 `N2_MYIDM_NO_CONNECTION`, 01:22 to
-06:58, which follows that computer's shutdown by an hour
-(`doc/verification/2026-12-12-myidm-drops-an-hour-after-the-computer-shuts-down-and-returns-as-it-boots.md`).
-Our captures ran for 22.6 of the 28.8 hours and began two hours after
+no 20101 after 2026-12-11 06:38:44, 35.4 hours. The notice of the
+morning was 20017 `N2_MYIDM_NO_CONNECTION`, 01:22 to 06:58. Our
+captures ran for 22.6 of the hours and began two hours after
 the last outage, so whether they keep outages away is the question
 now, before more of the same: the 6.2 hours without them would bring
 none with a chance of 0.27.
@@ -149,7 +144,7 @@ Done: its question, what tells an outage while it stands, is answered.
 1952 read 20101 through the one met, and the web's current notices
 listed it; no round needs comparing with the one before. The captures
 were stopped at 20:42. What caused the outage is not this note's
-question but `find-what-drops-the-link-between-display-and-central-unit`'s.
+question.
 
 What was left goes on in two todos of its own:
 

@@ -32,7 +32,7 @@ line, and a few runs for flakiness.
 **C4 `web-and-dump-arguments-unchecked`.** Reported. `app/web/Main.hs:72-108`
 and `app/dump/Main.hs:51-81` parse their arguments in the executable;
 `periodArg` and `warn` are near copies. The flag-order rule of `--watch`
-regressed once (E7 of the earlier review, the smaller defects). `the NixOS configuration`
+regressed once (E7 of the earlier review, the smaller defects). A consumer
 will call these executables. Proposal: `IDM.Navigator.Cli.Web` and `Cli.Dump` in
 `cli`, pure, with checks beside `writeArguments`. 1 to 2 h.
 

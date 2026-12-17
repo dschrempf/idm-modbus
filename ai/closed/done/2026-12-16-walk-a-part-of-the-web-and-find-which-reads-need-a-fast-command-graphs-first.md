@@ -26,7 +26,7 @@ seconds: the hold renews the sixty minutes and needs a thread, which
 
 1. **Which reads are asked, and how often.** Go through the captures of
    the last weeks (`captures/README.md` names them by kind), the open
-   todos and `the house archive` for what each walk and `--graphs` was run
+   todos and the house archive for what each walk and `--graphs` was run
    for, and list the questions a dedicated command would answer faster
    than a walk. The graphs are the first candidate; the pages
    (`system`, a heating circuit's, the statistics) another.

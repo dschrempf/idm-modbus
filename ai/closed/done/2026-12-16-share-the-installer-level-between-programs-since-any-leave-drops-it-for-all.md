@@ -38,7 +38,7 @@ Decided with Dominik while building:
   `--leave-installer` refuse, the latter but with `--force`.
 - The lock is `IDM.Navigator.Web.Lock`, its requests the `HoldLock` of
   `HoldRequests`; the one-shot takes it from there. magix's
-  `withBuildLock` was not at hand (no `magix`); its points
+  `withBuildLock` was not at hand (no clone of magix); its points
   listed below were followed from this note.
 - The names were reassessed after it:
   `reassess-the-names-of-the-level-s-actions-renew-enter-leave-and-others`.

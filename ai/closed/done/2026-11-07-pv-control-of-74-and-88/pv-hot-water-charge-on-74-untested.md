@@ -27,14 +27,14 @@ past the start program whatever 74 says, at 2.2 to 2.5 kW. Open: it
 ended after 14 min 30 s, far below `PV005`, with 74 positive and the PV
 request standing on, so not for PV; the stop rule, a following store
 charge and the tank reaching `PV005` are still open, the last the
-household's legionella charge too.
+legionella charge's too.
 
-`IV017` stays at 2.0 (the household's choice), which a store charge has
+`IV017` is 2.0, which a store charge has
 not yet run at. `idm-drive` ends every run at a compressor stop, so a
 schedule cannot carry a run past one.
 
-Dominik suspects the regular hot water settings, switch-on 38 °C and
-switch-off 45 °C (1033, 1034), bound a PV charge too; no sensor crossed
+The regular hot water settings, switch-on 38 °C and switch-off 45 °C
+(1033, 1034), may bound a PV charge too; no sensor crossed
 45 °C during the charge, so not by a crossing.
 
 Next, a run that tells what ended it: a constant surplus of 3.0 kW,

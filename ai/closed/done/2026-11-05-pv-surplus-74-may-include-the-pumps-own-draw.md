@@ -74,5 +74,3 @@ for import; 0 keeps a running charge running.
 The worry under "Why it comes first" did not bear out on the morning's hot
 water charge: it ended at its own target with 74 at 0 and left the pump in
 standby, by eye at the display. `PV008` stays at `N2_GLTSF`.
-
-`PV006` is back at 40 °C, where the house may leave it.

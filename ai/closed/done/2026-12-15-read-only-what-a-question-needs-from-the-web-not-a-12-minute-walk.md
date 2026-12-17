@@ -44,8 +44,8 @@ None of the recent ones needed the settings tree:
 - **The outage count**: the `history` of `notification` `overview`, the
   display's last 100 notices, which only the installer level returns
   (at customer level the answer holds `current` alone). One request.
-  `find-what-drops-the-link-between-display-and-central-unit` asks for it
-  weekly, and `the house archive` asks whether a 20101 came during a capture,
+  The outage investigation asks for it
+  weekly, and the house archive asks whether a 20101 came during a capture,
   which is this one request too.
 - **The controller's last restart**: `N2_LOG_HISTORY`, one `setting`
   `detail`, installer level only, which dates the graphs.
@@ -78,8 +78,7 @@ it, and it nothing of them.
    on exit now waits until `tryGap` after the last code. From customer
    level a run takes 37 s, under another program's level 1.1 s
    (`doc/verification/2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone.md`).
-   The weekly outage count of
-   `find-what-drops-the-link-between-display-and-central-unit` is
+   The weekly outage count of the outage investigation is
    `idm-web --notices` since.
 2. **A walk of a part**: `--walk` takes what to walk, `pages`, `graphs`,
    or the settings below an id, all of it the default (`graphs` over

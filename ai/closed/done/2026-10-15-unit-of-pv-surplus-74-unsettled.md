@@ -26,8 +26,8 @@ test its activation goes with:
 1. Set `N2_PV_SIGNAL` to `N2_GLTSF` (key 5), the building management option.
    This is an EEPROM setting, so it costs one cycle. A consumer that feeds
    the surplus needs it set anyway.
-2. Set the PV menu (812184, "Parameter Photovoltaik") for what the house
-   wants, a store charge rather than hot water: `PV001` Wärmespeicher laden
+2. Set the PV menu (812184, "Parameter Photovoltaik") for a store charge
+   rather than hot water: `PV001` Wärmespeicher laden
    "Ja", `PV006` Wärmespeicher Maximaltemperatur 35 °C if its range allows,
    `PV002` Trinkwarmwasserbereitung "Nein", `PV013` Heizgrenze überspringen
    as wanted outside the heating season. The menu is not in the 2026-10-01
@@ -54,8 +54,7 @@ every minute from 21:14:16. The PV page showed `Überschuss` 3.0 kW at once,
 1090 went to `Heizbetrieb` at 21:15:30 and the compressor started at
 21:16:20, against a threshold the page printed as 0.7 kW. The charge ran
 until B38 reached `PV006`'s 35 °C at 21:35, with 74 still at 3.0
-(`doc/verification-2026-11-05-pv-surplus.md`, and `doc/research.md`). The
-settings stay: the house uses them.
+(`doc/verification-2026-11-05-pv-surplus.md`, and `doc/research.md`).
 
 The draw rose to 4.05 kW against the 3.0 written, which left
 `pv-surplus-74-may-include-the-pumps-own-draw`. The Haddock of `PvSurplus`
