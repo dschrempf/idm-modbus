@@ -43,7 +43,7 @@ Nothing has been released yet; this is the package as it stands.
   812663 revision 0, "Modbus TCP Navigator 10", to
   `data/navigator-10-registers.tsv` and `data/navigator-10-enums.tsv`, and
   parsed when the library is compiled, so a row that does not parse fails
-  the build. It describes software 20.24-2608 and has 612 registers: 582
+  the build. It describes software 20.24-2614 and has 612 registers: 582
   from 812663 and 30 from the controller's register page `N2_GLTMON`,
   among them the minimum and maximum flow temperatures of circuits A, C and
   D at 1520 to 1540, the heat sink's 1068 to 1072, the software at 520 to

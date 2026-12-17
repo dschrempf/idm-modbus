@@ -22,7 +22,7 @@ the library on a Navigator 2.0 yet.
 ## Status
 
 The project is at an early stage. The table describes the controller
-software 20.24-2608 and has 612 registers: 582 from revision 0 of 812663,
+software 20.24-2614 and has 612 registers: 582 from revision 0 of 812663,
 and 30 from the controller's register page `N2_GLTMON`. We have read every
 address in it on the machine. Reading works, both over Modbus and over the
 web backend. Writing works for three targets, each tried on the machine:
