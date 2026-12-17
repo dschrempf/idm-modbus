@@ -126,8 +126,7 @@ minutes at rest.
 ## Open
 
 - **What drops the link**: the display's software, the cable `XS2`, a
-  port, or a central unit that hangs without restarting
-  (`find-what-drops-the-link-between-display-and-central-unit`); and
+  port, or a central unit that hangs without restarting; and
   how the computer that is on in every outage brings it on, by its
   traffic on the building's network, to the internet, by the display's
   connection to myiDM, which it carries, or by something switched with

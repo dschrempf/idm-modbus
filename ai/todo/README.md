@@ -27,9 +27,6 @@ are in since 2026-12-16.
 
 ## 3. At the machine, by hand
 
-`find-what-drops-the-link-between-display-and-central-unit`: the question
-to iDM first, asked on 2026-12-10 and waiting for an answer; then the
-computer's network cable out for a day, and the cable and the building's
-network after, each a week of the display's log. The heat pump's operation
-is ruled out since 2026-12-14. It runs beside the rest, and a PV run that
-meets an outage is void either way.
+What drops the link between display and central unit: kept out of the
+repository, since its steps are the installation's. It runs beside the
+rest, and a PV run that meets an outage is void either way.
