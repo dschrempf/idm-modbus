@@ -1,5 +1,20 @@
 # Check tracked files for what names the house
 
+Done on 2026-12-17, broadened with Dominik from what names the house to
+what must not reach a public repository at all. gitleaks does the
+matching, so its maintained rules for secrets come along: `.gitleaks.toml`
+holds the generic list, `tools/leaks-words.toml` the words, and
+`tools/check-leaks.py` adds the private terms of `.git/info/private-terms`
+(derived through `nix eval` from a private repository's data, never
+allowable), a tracked file an ignore rule covers, and an author or
+committer email but the maintainer's of `idm-modbus.cabal`. Decided: a word
+fails the commit, in what it adds and its message only, and passes with an
+allowlist line or `LEAKS_ACCEPT_WORDS=1`; the suite `leaks` reads the
+untracked terms; the dev shell sets `core.hooksPath`; no pre-push hook.
+`history` with the private terms finds nothing on the rewritten history
+but the scratchpad's tilde path, allowed in `.gitleaksignore`. Below, the
+plan as it stood.
+
 A todo since 2026-12-17. Twice now, on 2026-11-28 and 2026-12-17, notes
 and documents written in sessions here carried what `CLAUDE.md` keeps out
 of this public repository: the installation's network and a computer on

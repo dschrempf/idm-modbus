@@ -1,0 +1,5 @@
+# Hits of gitleaks in the history that are no leak, by commit, file, rule and
+# line, so that each allows that hit alone; read by tools/check-leaks.py. A
+# hit in the current files is allowed in .gitleaks.toml instead.
+# The repository's doc/, written with a tilde, in a scratchpad tracked for a while:
+5601a888e1fc6fe9eee5ff02dd274e7dfa7946b5:SCRATCHPAD.md:home-path:1

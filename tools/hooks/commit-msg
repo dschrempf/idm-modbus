@@ -1,0 +1,7 @@
+#!/bin/sh
+# Installed by the development shell as git's core.hooksPath; what it refuses
+# is in tools/check-leaks.py.
+if command -v python3 >/dev/null; then
+  exec python3 tools/check-leaks.py message "$1"
+fi
+exec nix run nixpkgs#python3 -- tools/check-leaks.py message "$1"

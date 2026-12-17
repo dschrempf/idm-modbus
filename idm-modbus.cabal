@@ -398,3 +398,14 @@ test-suite readme
   build-depends:
     , base
     , idm-modbus
+
+-- The leak check of tools/check-leaks.py over every commit and message.
+test-suite leaks
+  import:         test
+  type:           exitcode-stdio-1.0
+  main-is:        Main.hs
+  hs-source-dirs: test/leaks
+  build-depends:
+    , base
+    , directory
+    , process

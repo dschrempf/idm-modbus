@@ -4,11 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-    nix develop                        # toolchain: cabal, HLS, ormolu, cabal-fmt, pdftotext
+    nix develop                        # toolchain: cabal, HLS, ormolu, cabal-fmt, pdftotext, gitleaks; installs the hooks of tools/hooks/
     cabal build
     cabal test                         # prints one line per check
     cabal test --test-options='unit eeprom'   # only the checks whose name contains one of the words
     python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/, and what it carries over without the manual
+    python3 tools/test_check_leaks.py  # the leak check's rules, run through gitleaks
+    tools/check-leaks.py history       # the leak check over every commit and message, the suite `leaks`
     tools/transcribe.py manual/812663-rev0.pdf --scan SCAN [--webapi WEBAPI --widths WIDTHS]
     tools/transcribe.py                # without the manual: its rows carried over from the TSVs, as it prints them
     ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
@@ -18,7 +20,7 @@ What each executable is for: `Readme.md`'s "The programs"; how it is run,
 `cabal run NAME -- --help`. The name of each capture and the command that
 writes it: `captures/README.md`; `tools/capture-dump` names its capture
 itself. `cabal test` also compiles the Haskell of `Readme.md`, the suite
-`readme`.
+`readme`, and runs the leak check over the history, the suite `leaks`.
 
 ## Architecture
 
@@ -157,6 +159,13 @@ controller's software, so it says which software a measurement was made on.
 
 ## Conventions
 
+- The repository is public. Before a commit, the hooks run
+  `tools/check-leaks.py`, whose docstring says what it refuses: secrets, what
+  names a network, a device or a person, the house's private terms, and, in
+  new prose, words for the house. A hit that is no leak is allowed by file
+  and phrase in `.gitleaks.toml` or `tools/leaks-words.toml`, and a word hit
+  a person has read passes with `LEAKS_ACCEPT_WORDS=1`; never `--no-verify`,
+  which skips the private terms too.
 - Documents go straight into `doc/`, not into the AI directory's `doc/`. They
   are part of the project's argument for why the table can be trusted, so they
   are written and reviewed like source. Plans, TODOs and scratch notes still go

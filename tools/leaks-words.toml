@@ -1,0 +1,25 @@
+# Words that point at the house rather than the controller, as gitleaks rules
+# on top of .gitleaks.toml. tools/check-leaks.py runs them on what a commit
+# adds and on its message, not on the history, whose prose has them, and
+# LEAKS_ACCEPT_WORDS=1 lets a commit through whose hits a person has read.
+# Code and data are left out: the words are a heuristic for prose.
+
+[extend]
+path = ".gitleaks.toml"
+
+[[rules]]
+id = "word-house"
+description = "A word for the house, its network or a computer on it, rather than the controller"
+regex = '''(?i)\b(?:computer|laptop|router|bridge|house(?:'s|hold(?:'s)?)?|LAN|wi-?fi|WLAN|tailnet|tailscale|NixOS|VPN|neighbou?ring repositor(?:y|ies)|basement|cellar|attic|garage|Keller)\b'''
+
+[[rules.allowlists]]
+description = "Code and data, where the words are no heuristic"
+paths = [
+  '''^(?:app|data|lib|schedules|test|tools)/''',
+  '''\.(?:cabal|hs|json|lock|nix|py|toml|tsv)$''',
+]
+
+[[rules.allowlists]]
+description = "The controller's own terms"
+regexTarget = "line"
+regexes = ['''(?i)house consumption''']

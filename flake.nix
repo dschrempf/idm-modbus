@@ -49,10 +49,17 @@
               hpkgs.cabal-fmt
               hpkgs.cabal-install
               hpkgs.haskell-language-server
+              gitleaks
               ormolu
               poppler-utils
               python3
             ];
+            # The leak check of tools/check-leaks.py, before every commit.
+            shellHook = ''
+              if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                git config core.hooksPath tools/hooks
+              fi
+            '';
           };
         };
     in

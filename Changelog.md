@@ -731,3 +731,14 @@ Nothing has been released yet; this is the package as it stands.
 - `doc/`, the topic documents listed in `doc/README.md`, and
   `doc/verification/`, the measurements, one per file, that every claim
   about the machine cites.
+- `tools/check-leaks.py`, the leak check, which refuses what must not reach
+  this public repository: through gitleaks and `.gitleaks.toml`, secrets, a
+  path into a home directory, an IP or MAC address outside loopback and the
+  documentation ranges, an email address but the maintainer's, and a name
+  in a private domain; the terms a clone lists in
+  `.git/info/private-terms`, which no allowlist lets through; in what a
+  commit adds and its message, the words of `tools/leaks-words.toml`; a
+  tracked file an ignore rule covers; and an author or committer email
+  but the maintainer's. The development shell installs it as the
+  `pre-commit` and `commit-msg` hooks, and the suite `leaks` runs it over
+  every commit and message; `tools/test_check_leaks.py` tests its rules.
