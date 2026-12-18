@@ -86,9 +86,9 @@ driveChecks = do
   (releasedThrowing, c16) <- rig (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   -- release runs masked, so a timeout bounds only the wait for its thread
   releasedClosed <- do
-    done <- newEmptyMVar
-    _ <- forkIO (rig (Rigged [] (const False) [] [] []) [s1] [] [] (\_ rq report -> ML.closeLink (driveLink rq) >> release rq defaultReopening report exampleFinals) >>= putMVar done)
-    timeoutAfter 5 (takeMVar done)
+    outcome <- newEmptyMVar
+    _ <- forkIO (rig (Rigged [] (const False) [] [] []) [s1] [] [] (\_ rq report -> ML.closeLink (driveLink rq) >> release rq defaultReopening report exampleFinals) >>= putMVar outcome)
+    timeoutAfter 5 (takeMVar outcome)
   let twoPhases =
         either (error . unlines) id . parseSchedule . T.pack $
           withPhases [["target = 1.0", "surplus = 1.0", "until = \"start\""], ["target = -0.5", "surplus = 2.0", "until = \"stop\""]]
