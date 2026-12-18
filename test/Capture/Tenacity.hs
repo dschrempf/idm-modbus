@@ -25,7 +25,7 @@ import IDM.Navigator.Link (LinkEventOn (..))
 import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Web
 import qualified IDM.Navigator.Web.Session as Web
-import Support (fakeWaitClock, zoned)
+import Support (fakeWaitClocks, zoned)
 
 -- | How a capture goes on past a failed request, and when it gives up, on
 -- a scripted trying and a clock only its pauses advance.
@@ -41,7 +41,7 @@ tenacityChecks = do
   silence <- scripted quick ([Replied 1 "r", NotSent (SessionHadEnded "a"), NotSent (SessionHadEnded "b"), Replied 1 "s"] <> repeat (NotSent (SessionHadEnded "c"))) ["q", "p", "o"]
   changed <- scripted quick [Replied 1 "r", Replied 2 "other"] ["q", "p"]
   threw <- do
-    (clock, _) <- fakeWaitClock
+    (clock, _) <- fakeWaitClocks
     c <- capture quick clock (\q -> pure (Replied (1 :: Int) q)) (\ask -> ask "q" >> ioError (userError "body"))
     pure (c :: Captured String Int String String String)
   pure
@@ -131,7 +131,7 @@ tenacityChecks = do
     scripted t script asks = do
       left <- newIORef script
       tried <- newIORef []
-      (clock, slept) <- fakeWaitClock
+      (clock, slept) <- fakeWaitClocks
       let trying q = do
             modifyIORef' tried (q :)
             atomicModifyIORef' left (\case x : xs -> (xs, x); [] -> ([], Fatal ReadRefused))

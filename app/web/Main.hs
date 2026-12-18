@@ -18,7 +18,7 @@ import Data.IORef (atomicModifyIORef', newIORef)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime, getZonedTime)
 import IDM.Modbus.TCP (Host (..))
-import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture, waitClockIO)
+import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture)
 import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
@@ -422,7 +422,7 @@ walkCapture host pin hold tenacity below body = do
     HoldInstaller -> Just <$> lockOrDie host
   link <- firstLink host pin (openingFails hold)
   let walking = do
-        walked <- capture tenacity waitClockIO (Walk.linkAsking linkEvent link) (body (complain . ("warning: " <>)))
+        walked <- capture tenacity systemClocks (Walk.linkAsking linkEvent link) (body (complain . ("warning: " <>)))
         -- nothing cuts the capture short
         ignoreSignals
         BL.putStr (Walk.webapiCapture below walked)

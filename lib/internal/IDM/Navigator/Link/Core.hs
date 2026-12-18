@@ -27,6 +27,7 @@ module IDM.Navigator.Link.Core
     SkipReason (..),
     Exchange (..),
     SentAt (..),
+    sentNow,
     Reply (..),
 
     -- * A channel's sessions
@@ -52,6 +53,7 @@ import Control.Concurrent.MVar (MVar, newMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, catch, displayException, mask, mask_, onException, throwIO)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime, ZonedTime (..), zonedTimeToUTC)
+import IDM.Navigator.Duration (Clocks (..))
 
 -- | What a link did with its session in a call, beside the request, on
 -- sessions viewed as @v@ that fail to open for reasons of type @o@ and end
@@ -97,10 +99,14 @@ data Exchange v e a = Exchange
 -- opening. 'zonedTimeToUTC' compares two across processes.
 data SentAt = SentAt
   { sentLocal :: ZonedTime,
-    -- | 'stampClock', for durations within the process
+    -- | the 'monotonic' clock, for durations within the process
     sentMonotonic :: NominalDiffTime
   }
   deriving (Show)
+
+-- | Now, on the clocks given.
+sentNow :: (Applicative m) => Clocks m -> m SentAt
+sentNow c = SentAt <$> local c <*> monotonic c
 
 -- | The same instant, in the same zone, and the same monotonic time.
 instance Eq SentAt where
@@ -128,10 +134,9 @@ data Sessions m s v o e = Sessions
     -- is longer than the session may stay idle and still be asked;
     -- 'Nothing' for one that may be asked, as one that does not go idle
     idlePast :: s -> m (Maybe NominalDiffTime),
-    -- | the monotonic clock, which stamps a request as it is sent
-    stampClock :: m NominalDiffTime,
-    -- | the local time, which stamps a request as it is sent
-    wallClock :: m ZonedTime
+    -- | the clocks that stamp a request as it is sent; the link does not
+    -- sleep, since the connection paces
+    sessionClocks :: Clocks m
   }
 
 -- | What a link holds between calls, on sessions of type @s@ that fail to
@@ -194,7 +199,7 @@ stepCommitting rq commit st0 request = do
     Just s -> case request s of
       Nothing -> pure (replied st3 (Left (NotWritableOn (viewOf rq s))))
       Just send -> do
-        sentAt <- SentAt <$> wallClock rq <*> stampClock rq
+        sentAt <- sentNow (sessionClocks rq)
         a <- send
         why <- endedOf rq s
         st4 <- case why of

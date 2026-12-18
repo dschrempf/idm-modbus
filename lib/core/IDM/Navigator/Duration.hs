@@ -1,6 +1,7 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
@@ -17,7 +18,9 @@
 -- that converts. An instant on the monotonic clock is a 'NominalDiffTime'
 -- too, since an unspecified origin, as 'Data.Time.Clock.POSIX.POSIXTime' is
 -- since the epoch, so that the difference of two is a duration and an
--- instant plus a duration an instant.
+-- instant plus a duration an instant. A requests record takes the clocks
+-- it reads and the sleep it waits by as one 'Clocks', which the test suite
+-- fakes, and 'systemClocks' are the host's.
 --
 -- Where a person or a file states a duration, or the web backend takes
 -- one, it is a whole number of seconds, positive or not negative as the
@@ -31,6 +34,11 @@ module IDM.Navigator.Duration
 
     -- * The monotonic clock
     monotonicNow,
+
+    -- * The clocks of a requests record
+    Clocks (..),
+    systemClocks,
+    hoistClocks,
 
     -- * Whole seconds
     PositiveSeconds,
@@ -48,7 +56,7 @@ where
 import Control.Concurrent (threadDelay)
 import Data.Fixed (Fixed (..))
 import Data.Proxy (Proxy (..))
-import Data.Time (NominalDiffTime, secondsToNominalDiffTime)
+import Data.Time (NominalDiffTime, ZonedTime, getZonedTime, secondsToNominalDiffTime)
 import GHC.Clock (getMonotonicTimeNSec)
 import GHC.TypeLits (ErrorMessage (..), TypeError)
 import GHC.TypeNats (KnownNat, Nat, natVal)
@@ -73,6 +81,24 @@ timeoutAfter = timeout . microseconds
 -- | The monotonic clock, to the nanosecond.
 monotonicNow :: IO NominalDiffTime
 monotonicNow = secondsToNominalDiffTime . MkFixed . (* 1000) . toInteger <$> getMonotonicTimeNSec
+
+-- | The clocks a requests record reads, and the sleep it waits by.
+data Clocks m = Clocks
+  { -- | the monotonic clock, for durations within the process
+    monotonic :: m NominalDiffTime,
+    -- | wait the duration given; none for one not positive
+    sleep :: NominalDiffTime -> m (),
+    -- | the local time, for a stamp a person or another process reads
+    local :: m ZonedTime
+  }
+
+-- | The host's: 'monotonicNow', 'delayFor' and 'getZonedTime'.
+systemClocks :: Clocks IO
+systemClocks = Clocks monotonicNow delayFor getZonedTime
+
+-- | The same clocks in another monad.
+hoistClocks :: (forall a. m a -> n a) -> Clocks m -> Clocks n
+hoistClocks f c = Clocks (f (monotonic c)) (f . sleep c) (f (local c))
 
 -- | A whole number of seconds, at least 1.
 newtype PositiveSeconds = PositiveSeconds Natural

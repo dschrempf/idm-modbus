@@ -17,7 +17,7 @@ module Support
     limitOf,
     versionEnded,
     refusedConnect,
-    fakeWaitClock,
+    fakeWaitClocks,
     writableWhere,
     Signalled (..),
   )
@@ -33,10 +33,9 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, parseTimeOrError)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..))
-import IDM.Navigator.Capture.Tenacity (WaitClock (..))
 import IDM.Navigator.Client (OpenFailure (..))
 import IDM.Navigator.Drive (Command (..))
-import IDM.Navigator.Duration (PositiveSeconds, nonNegativeSeconds, positiveSeconds)
+import IDM.Navigator.Duration (Clocks (..), PositiveSeconds, nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule (Bounds, bounds)
 import qualified IDM.Navigator.Table as Table
@@ -115,11 +114,16 @@ data Signalled = Signalled
 
 instance Exception Signalled
 
--- | A clock a capture waits by, which only its sleeps advance, from 0, and
--- the sleeps it was asked for, in order.
-fakeWaitClock :: IO (WaitClock, IO [NominalDiffTime])
-fakeWaitClock = do
+-- | Clocks whose monotonic one only their sleeps advance, from 0, and whose
+-- local time stands still, and the sleeps they were asked for, in order.
+fakeWaitClocks :: IO (Clocks IO, IO [NominalDiffTime])
+fakeWaitClocks = do
   now <- newIORef 0
   slept <- newIORef []
-  let sleep d = atomicModifyIORef' now (\t -> (t + d, ())) >> atomicModifyIORef' slept (\ds -> (d : ds, ()))
-  pure (WaitClock (readIORef now) sleep, reverse <$> readIORef slept)
+  let clocks =
+        Clocks
+          { monotonic = readIORef now,
+            sleep = \d -> atomicModifyIORef' now (\t -> (t + d, ())) >> atomicModifyIORef' slept (\ds -> (d : ds, ())),
+            local = pure (zoned "2026-11-10T12:00:00.000+01:00")
+          }
+  pure (clocks, reverse <$> readIORef slept)

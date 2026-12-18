@@ -21,8 +21,7 @@ module FakeController
     besideAlarms,
     requestedBesideAlarms,
     fakeLink,
-    fakeLocalClock,
-    fakeMonotonicClock,
+    fakeClocks,
     requested,
     saw,
     seenRound,
@@ -37,10 +36,11 @@ import Control.Monad (foldM)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (State, StateT (..), gets, modify, runState, state)
 import qualified Data.ByteString as B
-import Data.Time (NominalDiffTime, ZonedTime)
+import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Address, Direction (..), Ending (..), Failure (..), ReadRequest (..))
 import IDM.Navigator.Client (Answer (..), OpenFailure, ReadFailure, Sample (..), sampleOf)
 import IDM.Navigator.Drive (Command, SkipReason, WrittenOn)
+import IDM.Navigator.Duration (hoistClocks)
 import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), Sessions (..))
 import IDM.Navigator.Link.Core (LinkState, holding, step)
 import IDM.Navigator.Register
@@ -132,19 +132,18 @@ fakeRounds :: RoundRequests (StateT (LinkState FakeSession OpenFailure Ending) (
 fakeRounds =
   RoundRequests
     { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> step (linkSessions fakeLink) st (\s -> Just (readSample fakeLink s r))),
-      localClock = lift fakeLocalClock,
-      monotonicClock = lift fakeMonotonicClock,
-      sleepUntilDue = lift . requested . SleepFor
+      roundClocks = hoistClocks lift fakeClocks
     }
 
--- | The controller's wall clock, which stands still.
-fakeLocalClock :: State Controller ZonedTime
-fakeLocalClock = pure (zoned "2026-11-10T12:00:00.000+01:00")
-
--- | The controller's monotonic clock, a quarter of a second on at every
--- look.
-fakeMonotonicClock :: State Controller NominalDiffTime
-fakeMonotonicClock = state (\c -> (controllerClock c, c {controllerClock = controllerClock c + 0.25}))
+-- | The controller's clocks: a monotonic one a quarter of a second on at
+-- every look, a sleep it records, and a local time that stands still.
+fakeClocks :: Clocks (State Controller)
+fakeClocks =
+  Clocks
+    { monotonic = state (\c -> (controllerClock c, c {controllerClock = controllerClock c + 0.25})),
+      sleep = requested . SleepFor,
+      local = pure (zoned "2026-11-10T12:00:00.000+01:00")
+    }
 
 -- | A link's requests of the fake controller, which writes nowhere and
 -- does not pause.
@@ -158,8 +157,7 @@ fakeLink =
             viewOf = id,
             endedOf = \s -> gets (lookup s . controllerEnded),
             idlePast = \s -> gets (\c -> if s `elem` controllerIdle c then Just 11 else Nothing),
-            stampClock = fakeMonotonicClock,
-            wallClock = fakeLocalClock
+            sessionClocks = fakeClocks
           },
       readSample = \s r -> do
         requested (ReadOn s (registerAddress r))

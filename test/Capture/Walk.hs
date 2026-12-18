@@ -26,7 +26,7 @@ import IDM.Navigator.Signals (Interruption (..), interruptOnSignals)
 import IDM.Navigator.Software
 import IDM.Navigator.Web
 import qualified IDM.Navigator.Web.Session as Web
-import Support (fakeWaitClock, json, spanOf, zoned)
+import Support (fakeWaitClocks, json, spanOf, zoned)
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
 import Web.Fake (collectedFor)
@@ -38,7 +38,7 @@ import Web.Fake (collectedFor)
 walkChecks :: IO [Check]
 walkChecks = do
   warnings <- newIORef []
-  (clock, _) <- fakeWaitClock
+  (clock, _) <- fakeWaitClocks
   let capturing = capture defaultTenacity clock (pure . fakeStep)
   walked <- capturing (Walk.walk [] (\w -> modifyIORef' warnings (w :)))
   warned <- reverse <$> readIORef warnings
@@ -46,7 +46,7 @@ walkChecks = do
   let settingOf = SettingId . T.pack
       partWalk below = do
         writeIORef partWarnings []
-        (partClock, _) <- fakeWaitClock
+        (partClock, _) <- fakeWaitClocks
         w <- capture defaultTenacity partClock (pure . fakeStep) (Walk.walk (map settingOf below) (\x -> modifyIORef' partWarnings (x :)))
         (,) w . reverse <$> readIORef partWarnings
   (menuWalked, menuWarned) <- partWalk ["10"]
@@ -54,9 +54,9 @@ walkChecks = do
   webapi <- BL.readFile "tools/fixtures/webapi.json"
   let graphing = Walk.graphs [spanOf 7200 0 Nothing, spanOf 86400 0 (Just 79200)] [GraphId 102]
   graphed <- capturing graphing
-  (installerClock, _) <- fakeWaitClock
+  (installerClock, _) <- fakeWaitClocks
   graphedInstaller <- capture defaultTenacity installerClock (pure . fakeInstallerStep) graphing
-  (unrepliedClock, _) <- fakeWaitClock
+  (unrepliedClock, _) <- fakeWaitClocks
   graphedUnreplied <- capture defaultTenacity unrepliedClock (pure . fakeUnrepliedLog) graphing
   stopped <- sigtermWalk
   let asked = map Walk.entryQuery . capturedRecords
@@ -137,7 +137,7 @@ sigtermWalk = flip finally restore $ do
         n <- atomicModifyIORef' count (\k -> (k + 1, k + 1))
         when (n == 2) (raiseSignal sigTERM >> threadDelay 2000000)
         pure (fakeStep q)
-  (clock, _) <- fakeWaitClock
+  (clock, _) <- fakeWaitClocks
   walked <- timeout 3000000 (capture defaultTenacity clock asking (Walk.walk [] (const (pure ()))))
   after <- installHandler sigTERM Default Nothing
   pure $ case walked of

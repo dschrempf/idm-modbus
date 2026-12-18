@@ -33,8 +33,6 @@ module IDM.Navigator.Capture.Tenacity
     Unsent (..),
     Fatal (..),
     skipped,
-    WaitClock (..),
-    waitClockIO,
     Failed (..),
     Cause (..),
     Texts (..),
@@ -50,7 +48,7 @@ import Control.Exception (Exception, SomeException, displayException, fromExcept
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Time (NominalDiffTime)
-import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Duration (Clocks (..))
 import IDM.Navigator.Link (LinkEventOn (..), SkipReason (..))
 import IDM.Navigator.Signals (Interruption (..), signalName)
 import Text.Printf (printf)
@@ -126,16 +124,6 @@ skipped refuses events reason = case reason of
   NotWritableOn _ -> Fatal ReadRefused
   where
     unopened = [o | SessionNotOpened o <- events]
-
--- | The monotonic clock and the sleep a capture waits by, which the test
--- suite fakes.
-data WaitClock = WaitClock
-  { waitClock :: IO NominalDiffTime,
-    waitSleep :: NominalDiffTime -> IO ()
-  }
-
-waitClockIO :: WaitClock
-waitClockIO = WaitClock monotonicNow delayFor
 
 -- | A failed request a capture went on past.
 data Failed o e
@@ -231,14 +219,14 @@ instance Exception Stop
 -- handed, which tries each as the trying given and returns its record where
 -- the controller replied. Whatever stops the body is caught, and what was
 -- captured is returned with it.
-capture :: (Eq v) => Tenacity -> WaitClock -> (q -> IO (Try v o e r)) -> ((q -> IO (Maybe r)) -> IO ()) -> IO (Captured q v o e r)
-capture t clock trying body = do
+capture :: (Eq v) => Tenacity -> Clocks IO -> (q -> IO (Try v o e r)) -> ((q -> IO (Maybe r)) -> IO ()) -> IO (Captured q v o e r)
+capture t clocks trying body = do
   records <- newIORef []
   unreplied <- newIORef 0
   first <- newIORef Nothing
   inFlight <- newIORef Nothing
   stopped <- newIORef Nothing
-  lastReply <- waitClock clock >>= newIORef
+  lastReply <- monotonic clocks >>= newIORef
   let stop c = writeIORef stopped (Just c) >> throwIO Stop
       onSession v =
         readIORef first >>= \case
@@ -251,10 +239,10 @@ capture t clock trying body = do
         modifyIORef' records (r :)
         writeIORef inFlight Nothing
       failed why next = do
-        silent <- (-) <$> waitClock clock <*> readIORef lastReply
+        silent <- (-) <$> monotonic clocks <*> readIORef lastReply
         case afterFailure t silent of
           GiveUpNow -> stop (GaveUp silent why)
-          PauseAndGoOn -> waitSleep clock (pauseAfterFailure t) >> next
+          PauseAndGoOn -> sleep clocks (pauseAfterFailure t) >> next
       ask q = do
         writeIORef inFlight (Just q)
         trying q >>= \case
@@ -265,7 +253,7 @@ capture t clock trying body = do
               Just _ -> failed (FailedUnsent why) (ask q)
           Replied v r -> do
             keep v r
-            waitClock clock >>= writeIORef lastReply
+            monotonic clocks >>= writeIORef lastReply
             pure (Just r)
           NoReply v r why -> do
             keep v r

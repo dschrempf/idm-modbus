@@ -15,11 +15,11 @@ import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (modbusTexts, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
 import IDM.Navigator.Capture.Fields (endingText, namesMachine, openFailureText)
-import IDM.Navigator.Capture.Tenacity (Captured (..), capture, waitClockIO)
+import IDM.Navigator.Capture.Tenacity (Captured (..), capture)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
 import IDM.Navigator.Client
-import IDM.Navigator.Link (LinkEvent, LinkEventOn (..), LinkReply, Reply (..), readAt, readRawAt, withLink)
+import IDM.Navigator.Link (LinkEvent, LinkEventOn (..), LinkReply, Reply (..), readAt, readRawAt, systemClocks, withLink)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period, RoundEventOn (..), need, rounds)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
@@ -112,7 +112,7 @@ run host mode = case mode of
     -- that nothing cuts the output short
     sweep tenacity trying qs = withLink opening $ \link -> do
       myThreadId >>= interruptOnSignals (const (pure ()))
-      c <- capture tenacity waitClockIO (trying link) (\ask -> mapM_ ask qs)
+      c <- capture tenacity systemClocks (trying link) (\ask -> mapM_ ask qs)
       ignoreSignals
       pure c
 

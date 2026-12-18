@@ -200,7 +200,7 @@ cadenceChecks = do
   started <- newIORef (0 :: Int)
   let note x = atomicModifyIORef' seen (\xs -> (x : xs, ()))
       advance t = atomicModifyIORef' clock (\c -> (c + t, ()))
-      local = zoned "2026-11-10T12:00:00.000+01:00"
+      stamp = zoned "2026-11-10T12:00:00.000+01:00"
       -- an alarm code's read takes no time, and is left out of the events
       answering r = do
         t <- readIORef clock
@@ -208,8 +208,8 @@ cadenceChecks = do
           note (Left (registerAddress r, t))
           atomicModifyIORef' costs (\cs -> (drop 1 cs, take 1 cs)) >>= mapM_ advance
         let sample = sampleOf tableView r (Right (B.replicate (2 * fromIntegral (quantityCount (registerWidth (registerDatatype r)))) 0))
-        pure (ML.Reply [] (Right (ML.Exchange (FakeSession 1) (ML.SentAt local t) sample Nothing)))
-      requests = RoundRequests answering (pure local) (readIORef clock) (\t -> note (Right t) >> advance t)
+        pure (ML.Reply [] (Right (ML.Exchange (FakeSession 1) (ML.SentAt stamp t) sample Nothing)))
+      requests = RoundRequests answering Clocks {monotonic = readIORef clock, sleep = \t -> note (Right t) >> advance t, local = pure stamp}
       -- the fourth round ends the rounds, once it has read
       counted _ = do
         n <- atomicModifyIORef' started (\k -> (k + 1, k + 1))

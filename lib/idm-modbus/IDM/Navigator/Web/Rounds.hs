@@ -40,6 +40,8 @@ module IDM.Navigator.Web.Rounds
 
     -- * Asking one round
     RoundRequests (..),
+    Clocks (..),
+    systemClocks,
     roundRequestsOn,
     readRound,
 
@@ -61,8 +63,8 @@ module IDM.Navigator.Web.Rounds
 where
 
 import Data.Aeson (Value)
-import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
-import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Duration (Clocks (..), systemClocks)
+import IDM.Navigator.Link.Core (sentNow)
 import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
 import qualified IDM.Navigator.Rounds.Core as Core
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, ask)
@@ -113,15 +115,14 @@ type RoundEvent = RoundEventOn SessionView
 data RoundRequests m v = RoundRequests
   { -- | a query through the link
     askThrough :: Query -> m (WebReply v (Either Failure [Value])),
-    localClock :: m ZonedTime,
-    monotonicClock :: m NominalDiffTime,
-    -- | wait the time given, until the next round is due
-    sleepUntilDue :: NominalDiffTime -> m ()
+    -- | the clocks a query is stamped by, where the link sent nothing, and
+    -- the rounds are timed by
+    roundClocks :: Clocks m
   }
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
-roundRequestsOn link = RoundRequests (ask link) getZonedTime monotonicNow delayFor
+roundRequestsOn link = RoundRequests (ask link) systemClocks
 
 -- | One round: ask every query given in order through the link, and report
 -- each as it is answered, after what the link did before it, and before a
@@ -149,7 +150,7 @@ readRound requests report = fmap Round . go True
           case exchangeEnded x of
             Just why -> report (LinkDid (SessionDropped why)) >> (a :) <$> go False qs
             Nothing -> (a :) <$> go True qs
-    now = SentAt <$> localClock requests <*> monotonicClock requests
+    now = sentNow (roundClocks requests)
     reported a = a <$ report (ReadDone a)
 
 -- | A part of a program: the queries it asks, how often, and what it does
@@ -192,7 +193,7 @@ rounds link = roundsWith (roundRequestsOn link)
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
 roundsWith requests report period needs =
-  Core.everyPeriod (monotonicClock requests) (sleepUntilDue requests) period () $ \n () -> do
+  Core.everyPeriod (roundClocks requests) period () $ \n () -> do
     let ns = dueAt n needs
     r <- readRound requests report (needed ns)
     Right () <$ mapM_ (handOver r) ns

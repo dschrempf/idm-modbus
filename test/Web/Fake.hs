@@ -38,7 +38,7 @@ import qualified Data.Aeson as A
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (isJust)
 import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, getZonedTime, parseTimeOrError)
-import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Link
@@ -100,8 +100,7 @@ fakeRequests f answer writes =
             viewOf = (* 10),
             endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
             idlePast = const (pure Nothing),
-            stampClock = monotonicNow,
-            wallClock = getZonedTime
+            sessionClocks = systemClocks
           },
       WL.askOn = \s q -> asking f (answer s q) >>= \r -> (\t -> r >>= collectedFor q t) <$> getZonedTime,
       WL.writesOn = writes

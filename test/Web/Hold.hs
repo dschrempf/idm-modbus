@@ -126,9 +126,13 @@ controllerRequests c =
       holdWritable = const CanWrite,
       holdReopen = logged c "reopen",
       holdLock = fakeLock (ctlLock c),
-      holdClock = readIORef (ctlClock c),
-      -- the action, in another thread, gets a turn between two rounds
-      holdSleep = \t -> modifyIORef' (ctlClock c) (+ t) >> threadDelay 100
+      holdClocks =
+        Clocks
+          { monotonic = readIORef (ctlClock c),
+            -- the action, in another thread, gets a turn between two rounds
+            sleep = \t -> modifyIORef' (ctlClock c) (+ t) >> threadDelay 100,
+            local = pure stamp
+          }
     }
 
 reportTo :: Controller -> HoldEventOn Int Ending -> IO ()

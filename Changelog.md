@@ -201,7 +201,11 @@ Nothing has been released yet; this is the package as it stands.
   `HourTurnsIn`, `settleTime` and the hold's timings. An instant on the
   monotonic clock, a `SentAt`'s and those of the clocks a test injects, is
   one too, since an unspecified origin, so that the difference of two is a
-  duration. A channel whose sessions do not go idle, as the web's, gives
+  duration. A requests record holds its clocks as one `Clocks`, the
+  monotonic clock, the sleep and the local time: a link's `Sessions`,
+  either channel's `RoundRequests`, `DriveRequests` and `HoldRequests`,
+  each of whose modules re-exports it with `systemClocks`, the host's. A
+  channel whose sessions do not go idle, as the web's, gives
   `Nothing` for `idlePast`. The executables' arguments stay whole seconds,
   and a capture writes its numbers as before.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or

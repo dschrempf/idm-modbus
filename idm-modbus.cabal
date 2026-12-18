@@ -99,10 +99,11 @@ library internal
 
   hs-source-dirs:  lib/internal
   build-depends:
-    , aeson  <2.3
-    , base   >=4.7 && <5
-    , text   <2.2
-    , time   <1.15
+    , aeson            <2.3
+    , base             >=4.7 && <5
+    , idm-modbus:core
+    , text             <2.2
+    , time             <1.15
 
 library
   import:             lib

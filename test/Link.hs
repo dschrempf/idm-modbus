@@ -28,7 +28,7 @@ import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..))
 import IDM.Navigator.Table (navigator10, navigator10Software)
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
-import Support (fakeWaitClock)
+import Support (fakeWaitClocks)
 import System.Timeout (timeout)
 
 -- | What a fake controller has seen, its sessions numbered from 1 in the
@@ -86,8 +86,7 @@ fakeRequests f answers =
             viewOf = id,
             endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
             idlePast = const (pure Nothing),
-            stampClock = monotonicNow,
-            wallClock = getZonedTime
+            sessionClocks = systemClocks
           },
       readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
       readRaw = \s _ -> asking f s (readAnswer answers s),
@@ -158,7 +157,7 @@ scanPastEnded = do
       regs = take 3 (filter (isReadable . registerAccess) navigator10)
       rq = fakeRequests f answers
   link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = const (10 :: Int)}}
-  (clock, slept) <- fakeWaitClock
+  (clock, slept) <- fakeWaitClocks
   scanned <- capture defaultTenacity clock (\r -> sampleTry <$> readAt link r) (\ask -> mapM_ ask regs)
   pauses <- slept
   opened <- readIORef (fakeOpened f)

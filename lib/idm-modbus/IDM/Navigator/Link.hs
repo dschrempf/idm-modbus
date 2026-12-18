@@ -44,6 +44,8 @@ module IDM.Navigator.Link
 
     -- * Requests
     Sessions (..),
+    Clocks (..),
+    systemClocks,
     LinkRequests (..),
     Writer (..),
     sessionRequests,
@@ -65,11 +67,10 @@ where
 import Control.Exception (IOException, bracket, try)
 import Control.Monad (guard)
 import qualified Data.ByteString as B
-import Data.Time (getZonedTime)
 import IDM.Modbus.TCP (Direction (..), Ending, Failure, ReadRequest)
 import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleTime, sessionPoll, sessionView, writable)
 import qualified IDM.Navigator.Client as Client
-import IDM.Navigator.Duration (monotonicNow)
+import IDM.Navigator.Duration (Clocks (..), systemClocks)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Register (Register, Value)
 import IDM.Navigator.Target (Target)
@@ -107,8 +108,7 @@ sessionRequests opening =
             viewOf = sessionView,
             endedOf = ended,
             idlePast = \s -> (\idle -> idle <$ guard (idle > pollIdleLimit (sessionPoll s))) <$> sessionIdleTime s,
-            stampClock = monotonicNow,
-            wallClock = getZonedTime
+            sessionClocks = systemClocks
           },
       readSample = readOne,
       readRaw = Client.readRaw,

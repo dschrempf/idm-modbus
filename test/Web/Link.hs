@@ -40,7 +40,7 @@ import IDM.Navigator.Web.Level (Entry (..), HourStep (..), LevelSent (..), Renew
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Session (Ending (..), Failure (..))
-import Support (fakeWaitClock, writableWhere)
+import Support (fakeWaitClocks, writableWhere)
 import System.Timeout (timeout)
 import Web.Fake
 
@@ -94,7 +94,7 @@ walkGoesOnPastNoReply = do
         | otherwise = answeringAfter 0 s q
       rq = fakeRequests f answer (const Nothing)
   link <- WL.newLink rq {WL.linkSessions = (WL.linkSessions rq) {viewOf = const (10 :: Int)}}
-  (clock, slept) <- fakeWaitClock
+  (clock, slept) <- fakeWaitClocks
   walked <- capture defaultTenacity clock (Walk.linkAsking (const (pure ())) link) (\walkAsk -> mapM_ walkAsk [StatusOverview, HomeOverview, StatusOverview])
   pauses <- slept
   opened <- readIORef (fakeOpened f)
@@ -118,7 +118,7 @@ walkStopsOnOtherSoftware = do
         | s == 1, q == HomeOverview = Left (Ended NoAnswer) <$ endSession f s NoAnswer
         | otherwise = answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const Nothing))
-  (clock, _) <- fakeWaitClock
+  (clock, _) <- fakeWaitClocks
   walked <- capture defaultTenacity clock (Walk.linkAsking (const (pure ())) link) (\walkAsk -> mapM_ walkAsk [StatusOverview, HomeOverview, HomeDetail])
   pure
     ( "a walk through a web link stops where a new session runs other software than its first, and keeps what it walked on the first",
@@ -132,7 +132,7 @@ walkStopsOnRefusedPin :: IO Check
 walkStopsOnRefusedPin = do
   f <- newFake 0
   link <- WL.newLink (fakeRequests f (answeringAfter 0) (const Nothing))
-  (clock, slept) <- fakeWaitClock
+  (clock, slept) <- fakeWaitClocks
   walked <- capture defaultTenacity clock (Walk.linkAsking (const (pure ())) link) (\walkAsk -> mapM_ walkAsk [StatusOverview, HomeOverview])
   pauses <- slept
   pure
@@ -284,8 +284,9 @@ holdThrough f = do
   -- depend on how far that thread got
   clock <- newIORef 0
   caller <- myThreadId
-  let sleep t = myThreadId >>= \me -> if me == caller then modifyIORef' clock (+ t) else forever (threadDelay maxBound)
-      rq = (holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link) {holdClock = readIORef clock, holdSleep = sleep}
+  let held = holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link
+      asCaller t = myThreadId >>= \me -> if me == caller then modifyIORef' clock (+ t) else forever (threadDelay maxBound)
+      rq = held {holdClocks = (holdClocks held) {monotonic = readIORef clock, sleep = asCaller}}
   r <- withInstallerOn rq report (takeMVar entered)
   (,) r . reverse <$> readIORef events
 

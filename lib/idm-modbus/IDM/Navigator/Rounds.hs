@@ -56,6 +56,8 @@ module IDM.Navigator.Rounds
 
     -- * Reading one round
     RoundRequests (..),
+    Clocks (..),
+    systemClocks,
     roundRequestsOn,
     readRound,
 
@@ -79,11 +81,11 @@ where
 import Data.Function (on)
 import Data.List (find, nubBy)
 import Data.Maybe (isJust)
-import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (Answer (..), OpenFailure, Sample (..), SessionView)
-import IDM.Navigator.Duration (delayFor, monotonicNow)
+import IDM.Navigator.Duration (Clocks (..), systemClocks)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
+import IDM.Navigator.Link.Core (sentNow)
 import IDM.Navigator.Named (NoticeCode (..), alarmCodes, centralUnitLost)
 import IDM.Navigator.Register (Register (..), Value (..))
 import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
@@ -192,15 +194,14 @@ type RoundEvent = RoundEventOn SessionView
 data RoundRequests m v = RoundRequests
   { -- | a read through the link
     readThrough :: Register -> m (LinkReply v Sample),
-    localClock :: m ZonedTime,
-    monotonicClock :: m NominalDiffTime,
-    -- | wait the time given, until the next round is due
-    sleepUntilDue :: NominalDiffTime -> m ()
+    -- | the clocks a read is stamped by, where the link sent nothing, and
+    -- the rounds are timed by
+    roundClocks :: Clocks m
   }
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
-roundRequestsOn link = RoundRequests (readAt link) getZonedTime monotonicNow delayFor
+roundRequestsOn link = RoundRequests (readAt link) systemClocks
 
 -- | One round: read the 'alarmCodes', then every register given in order,
 -- each once, through the link, report each read as it is made, after what
@@ -229,7 +230,7 @@ readRound requests report = go True Nothing [] . nubBy ((==) `on` registerAddres
           case exchangeEnded x of
             Just why -> report (LinkDid (SessionDropped why)) >> go False Nothing (a : done) rs
             Nothing -> go True (Just (exchangeSession x)) (a : done) rs
-    now = SentAt <$> localClock requests <*> monotonicClock requests
+    now = sentNow (roundClocks requests)
     reported a = a <$ report (ReadDone a)
 
 -- | A part of a program: the registers it reads, how often, and what it
@@ -272,7 +273,7 @@ rounds link = roundsWith (roundRequestsOn link)
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
 roundsWith requests report period needs =
-  Core.everyPeriod (monotonicClock requests) (sleepUntilDue requests) period () $ \n () -> do
+  Core.everyPeriod (roundClocks requests) period () $ \n () -> do
     let ns = dueAt n needs
     r <- readRound requests report (needed ns)
     Right () <$ mapM_ (handOver r) ns

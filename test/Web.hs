@@ -117,7 +117,7 @@ webRoundChecks =
     sensors = SettingDetail (SettingId (T.pack "4768"))
     roundOf qs = (\(a, s) -> (a, reverse s)) (runState (WR.readRound requests saw qs) [])
     requests :: WR.RoundRequests (State [String]) Int
-    requests = WR.RoundRequests answer (pure stamp) (pure 1) (const (pure ()))
+    requests = WR.RoundRequests answer (WR.Clocks (pure 1) (const (pure ())) (pure stamp))
     answer q = pure $ case q of
       StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
       SystemOverview -> Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession)

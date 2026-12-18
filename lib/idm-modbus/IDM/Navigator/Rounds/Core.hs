@@ -41,7 +41,7 @@ import Data.List (nubBy)
 import Data.Proxy (Proxy (..))
 import Data.Time (NominalDiffTime)
 import GHC.TypeNats (KnownNat, natVal)
-import IDM.Navigator.Duration (Positive)
+import IDM.Navigator.Duration (Clocks (..), Positive)
 import Numeric.Natural (Natural)
 
 -- | The time from the start of one round to the start of the next.
@@ -97,19 +97,17 @@ handOver restrictTo r (Need _ named handle) = handle (restrictTo named r)
 -- the next at once, without catching up.
 everyPeriod ::
   (Monad m) =>
-  -- | the monotonic clock
-  m NominalDiffTime ->
-  -- | sleep the time given
-  (NominalDiffTime -> m ()) ->
+  -- | its 'monotonic' clock and its 'sleep'
+  Clocks m ->
   Period ->
   s ->
   (Int -> s -> m (Either a s)) ->
   m a
-everyPeriod clock sleep (Period period) s0 oneRound = clock >>= go 0 s0
+everyPeriod c (Period period) s0 oneRound = monotonic c >>= go 0 s0
   where
     go n s due = do
-      now <- clock
-      sleep (max 0 (due - now))
+      now <- monotonic c
+      sleep c (max 0 (due - now))
       oneRound n s >>= \case
         Left a -> pure a
-        Right s' -> clock >>= go (n + 1) s' . max (due + period)
+        Right s' -> monotonic c >>= go (n + 1) s' . max (due + period)

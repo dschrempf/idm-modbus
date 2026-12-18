@@ -42,6 +42,8 @@ module IDM.Navigator.Web.Link
 
     -- * Requests
     Sessions (..),
+    Clocks (..),
+    systemClocks,
     LinkRequests (..),
     HourWrite (..),
     WebWrite (..),
@@ -76,8 +78,8 @@ where
 
 import Control.Exception (IOException, bracket, try)
 import Data.Aeson (Value)
-import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
-import IDM.Navigator.Duration (delayFor, monotonicNow)
+import Data.Time (NominalDiffTime, ZonedTime)
+import IDM.Navigator.Duration (Clocks (..), delayFor, systemClocks)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
@@ -151,8 +153,7 @@ sessionRequests opening =
             viewOf = sessionView,
             endedOf = ended,
             idlePast = const (pure Nothing),
-            stampClock = monotonicNow,
-            wallClock = getZonedTime
+            sessionClocks = systemClocks
           },
       askOn = Session.askTimed,
       writesOn = either (const Nothing) (Just . writesOf) . writable

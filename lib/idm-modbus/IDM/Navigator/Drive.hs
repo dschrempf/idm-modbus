@@ -56,6 +56,8 @@ module IDM.Navigator.Drive
 
     -- * Driving
     DriveRequests (..),
+    Clocks (..),
+    systemClocks,
     driveRequestsOn,
     driveWith,
     drive,
@@ -71,9 +73,8 @@ import Control.Exception (SomeException, mask, mask_, throwIO, try)
 import Control.Monad (void)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Maybe (isNothing)
-import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
+import Data.Time (NominalDiffTime)
 import IDM.Navigator.Client (OpenFailure, Session, SessionView)
-import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), linkOpenings, readAt, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
 import IDM.Navigator.Rounds
@@ -163,9 +164,8 @@ data DriveRequests s v = DriveRequests
   { -- | what the rounds read through, and the commands and the finals are
     -- written through
     driveLink :: LinkOn s v,
-    driveLocalClock :: IO ZonedTime,
-    driveMonotonicClock :: IO NominalDiffTime,
-    sleepFor :: NominalDiffTime -> IO ()
+    -- | the clocks the rounds and the pause before a reopening go by
+    driveClocks :: Clocks IO
   }
 
 -- | The requests of a drive through the link given.
@@ -173,9 +173,7 @@ driveRequestsOn :: LinkOn s v -> DriveRequests s v
 driveRequestsOn link =
   DriveRequests
     { driveLink = link,
-      driveLocalClock = getZonedTime,
-      driveMonotonicClock = monotonicNow,
-      sleepFor = delayFor
+      driveClocks = systemClocks
     }
 
 -- | 'driveWith' on the controller, on a link of its own, whose session is
@@ -238,7 +236,7 @@ driveWith rq report period needs d = do
               Just why -> roundReport (LinkDid (SessionDropped why)) >> (w :) <$> mapM (skip NoSession) cs
               Nothing -> (w :) <$> sending cs
   mask $ \restore -> do
-    ended <- try (restore (Core.everyPeriod (driveMonotonicClock rq) (sleepFor rq) period [] oneRound))
+    ended <- try (restore (Core.everyPeriod (driveClocks rq) period [] oneRound))
     released <- release rq (driveReopening d) report (driveFinal d)
     pure $ case (ended, releasedThrown released) of
       (Left e, _) -> Interrupted e
@@ -251,7 +249,7 @@ driveWith rq report period needs d = do
       InOutage -> Just InOutage
       OutageUnknown | not (lost r) -> Just OutageUnknown
       _ -> Nothing
-    rr = RoundRequests (readAt link) (driveLocalClock rq) (driveMonotonicClock rq) (sleepFor rq)
+    rr = RoundRequests (readAt link) (driveClocks rq)
 
 -- | What the finals came to, on sessions viewed as @v@.
 data ReleasedOn v = Released
@@ -303,7 +301,7 @@ release rq reopening report commands = mask_ $ do
         | otherwise = do
             case how of
               AtOnce -> pure ()
-              AfterPause -> void (guarded (sleepFor rq (reopeningPause reopening)))
+              AfterPause -> void (guarded (sleep (driveClocks rq) (reopeningPause reopening)))
             before <- linkOpenings link
             replied <- guarded (writeTo link t v)
             opened <- subtract before <$> linkOpenings link
