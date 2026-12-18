@@ -85,7 +85,7 @@ import IDM.Navigator.Capture.Web (failureText, software, unreadText, webSoftware
 import IDM.Navigator.Software (webVersionText)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), askTimed)
-import IDM.Navigator.Web.Session (Ending, Failure (..), SessionView (..), Timed (..), timedMessages)
+import IDM.Navigator.Web.Session (Ending, Failure (..), SessionView, SessionViewOn (..), Timed (..), timedMessages)
 
 -- | A request of the walk, with what came of it.
 data Entry = Entry

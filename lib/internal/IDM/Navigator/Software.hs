@@ -30,6 +30,10 @@ module IDM.Navigator.Software
     Mismatch (..),
     mismatchText,
     checked,
+    SessionViewOn (..),
+    Writable,
+    writableSession,
+    writableBy,
     Writability (..),
     writability,
   )
@@ -151,6 +155,26 @@ checked agreement expected = either (Left . NotRead) $ \v -> case agreement expe
   Agrees -> Right ()
   Disagrees -> Left (OtherSoftware v)
   Undecided -> Left (Unconfirmable v)
+
+-- | What a link, a round and a capture say of a session of either channel:
+-- the software it read, and so whether a write may go out on it. It holds
+-- nothing to ask the session with. Each channel names its own,
+-- @SessionView@, by why its version could not be read, @u@, and the version
+-- it reads, @v@.
+newtype SessionViewOn u v = SessionView
+  { -- | the channel's @sessionSoftware@
+    viewSoftware :: Either u v
+  }
+  deriving (Show, Eq)
+
+-- | A session, of type @s@, on the software the table describes; only
+-- 'writableBy' makes one. A write of either channel needs one.
+newtype Writable s = Writable {writableSession :: s}
+
+-- | The session, where its view, by the first function, is writable, by
+-- the second: the channel's @viewWritable@.
+writableBy :: (s -> SessionViewOn u v) -> (SessionViewOn u v -> Either (Mismatch u v) ()) -> s -> Either (Mismatch u v) (Writable s)
+writableBy view ok s = Writable s <$ ok (view s)
 
 -- | Whether a session may write: whether it gives the channel's
 -- @Writable@, which it does only on the software the table describes.

@@ -27,7 +27,7 @@ import IDM.Navigator.Client (OpenFailure)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Duration (delayFor, hoistClocks, timeoutAfter)
-import IDM.Navigator.Link (LinkRequests (..), Sessions (..), Writer (..), withLinkOn)
+import IDM.Navigator.Link (LinkRequestsOn (..), ModbusRequests (..), Sessions (..), Writer (..), withLinkOn)
 import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -482,7 +482,7 @@ rig rigged writables openings answers act = do
           Just e -> run (requested Opening) >> throwIO e
           Nothing -> run (openSession (linkSessions fakeLink))
       fake = linkSessions fakeLink
-      linkRequests =
+      linked =
         LinkRequests
           { linkSessions =
               Sessions
@@ -493,9 +493,12 @@ rig rigged writables openings answers act = do
                   idlePast = run . idlePast fake,
                   sessionClocks = hoistClocks run (sessionClocks fake)
                 },
-            readSample = \s r -> run (readSample fakeLink s r),
-            readRaw = \s rq -> run (readRaw fakeLink s rq),
-            writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing
+            linkRequests =
+              ModbusRequests
+                { readSample = \s r -> run (readSample (linkRequests fakeLink) s r),
+                  readRaw = \s rq -> run (readRaw (linkRequests fakeLink) s rq),
+                  writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing
+                }
           }
       requests link = DriveRequests link (hoistClocks run fakeClocks)
       report e = do
@@ -507,7 +510,7 @@ rig rigged writables openings answers act = do
               Drive.Finals -> SawFinals
         run (saw seen)
         when (riggedReport rigged seen) (throwIO (userError "report"))
-  finish <- try (withLinkOn linkRequests (\link -> act run (requests link) report))
+  finish <- try (withLinkOn linked (\link -> act run (requests link) report))
   (,) finish <$> readIORef controller
 
 -- | The writes a drive made of the fake controller, in order.

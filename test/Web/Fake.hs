@@ -102,8 +102,11 @@ fakeRequests f answer writes =
             idlePast = const (pure Nothing),
             sessionClocks = systemClocks
           },
-      WL.askOn = \s q -> asking f (answer s q) >>= \r -> (\t -> r >>= collectedFor q t) <$> getZonedTime,
-      WL.writesOn = writes
+      WL.linkRequests =
+        WL.WebRequests
+          { WL.askOn = \s q -> asking f (answer s q) >>= \r -> (\t -> r >>= collectedFor q t) <$> getZonedTime,
+            WL.writesOn = writes
+          }
     }
 
 -- | Messages as a connection collects them for the query, up to the first

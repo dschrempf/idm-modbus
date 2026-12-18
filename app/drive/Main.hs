@@ -26,7 +26,7 @@ import IDM.Navigator.Capture.Fields (value)
 import IDM.Navigator.Cli (Unparsed (..), warn)
 import qualified IDM.Navigator.Cli.Drive as Cli
 import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)
-import IDM.Navigator.Client (SessionView (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
+import IDM.Navigator.Client (SessionViewOn (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Duration (PositiveSeconds, monotonicNow, wholeSeconds)

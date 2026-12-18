@@ -61,7 +61,7 @@ import Data.Time (ZonedTime)
 import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..), ReadRequest (..), quantityCount)
 import IDM.Navigator.Capture.Fields
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..), Try (..), Unsent (..), causeText, requests, skipped)
-import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..))
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView, SessionViewOn (..), Unread (..))
 import IDM.Navigator.Link (Exchange (..), Reply (..), SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (AskedOn (..))

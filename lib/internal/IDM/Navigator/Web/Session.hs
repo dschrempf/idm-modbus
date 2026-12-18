@@ -21,12 +21,13 @@
 -- it read with the table's.
 --
 -- 'Session', 'open', 'close', 'ended', 'SessionView',
--- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
+-- 'sessionView', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware', 'Unread', 'Failure' and 'Ending' share their names with
 -- those of the Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP",
 -- and so do 'UnreadRefused', 'Ended', 'Unsent', 'NoAnswer', 'Lost',
 -- 'Abandoned' and 'Closed', which mean there what they mean here: import this module
--- qualified where both channels are in scope.
+-- qualified where both channels are in scope. 'SessionViewOn' and
+-- 'writableSession' are the same in both, "IDM.Navigator.Software"'s.
 module IDM.Navigator.Web.Session
   ( Pin (..),
     Pace (..),
@@ -41,7 +42,8 @@ module IDM.Navigator.Web.Session
     open,
     close,
     ended,
-    SessionView (..),
+    SessionViewOn (..),
+    SessionView,
     sessionView,
     viewWritable,
     Writable,
@@ -64,7 +66,8 @@ import Control.Exception (onException)
 import Data.Aeson (Value)
 import Data.Time (ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Host, Port)
-import IDM.Navigator.Software (Mismatch, WebVersion, checked, webAgreement, webVersion)
+import IDM.Navigator.Software (Mismatch, SessionViewOn (..), WebVersion, checked, webAgreement, webVersion, writableBy, writableSession)
+import qualified IDM.Navigator.Software as Software
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Connection (Ending (..), Failure (..), Pace (..), Pin (..), Timed (..), andThen, defaultPace, timedMessages, webPort)
@@ -112,14 +115,9 @@ softwareOf st = case settingValue st of
         maybe (Left (Unspelled t)) Right (webVersion t)
   _ -> Left (NoVersionRow st)
 
--- | What a link, a round and a capture say of a session: the software it
--- read, and so whether a level may be changed on it. It holds nothing to ask
--- the session with.
-newtype SessionView = SessionView
-  { -- | as 'sessionSoftware'
-    viewSoftware :: Either Unread WebVersion
-  }
-  deriving (Show, Eq)
+-- | What a link, a round and a capture say of a web session; whether a
+-- level may be changed on it too.
+type SessionView = SessionViewOn Unread WebVersion
 
 sessionView :: Session -> SessionView
 sessionView = SessionView . sessionSoftware
@@ -130,14 +128,14 @@ viewWritable :: SessionView -> Either (Mismatch Unread WebVersion) ()
 viewWritable = checked webAgreement navigator10Software . viewSoftware
 
 -- | A session on the software the table describes; see 'writable'.
-newtype Writable = Writable {writableSession :: Session}
+type Writable = Software.Writable Session
 
 -- | The session, if it read the software the table describes, series, major
 -- and minor; the page states no patch. Another session would answer the
 -- same: the controller answered the version read, or 'open' would have
 -- failed.
 writable :: Session -> Either (Mismatch Unread WebVersion) Writable
-writable s = Writable s <$ viewWritable (sessionView s)
+writable = writableBy sessionView viewWritable
 
 -- | Send a query and return every message that arrived until its reply, the
 -- reply last, redacted but otherwise verbatim. This is what a capture keeps.

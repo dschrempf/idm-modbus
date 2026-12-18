@@ -69,7 +69,7 @@ import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Software (WebVersion (..), webVersion)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
 import IDM.Navigator.Web.Query (Query, SettingId (..), parseQuery, queryJSON)
-import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView (..), Unread (..))
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView, SessionViewOn (..), Unread (..))
 import IDM.Navigator.Web.Setting (Setting (..))
 import IDM.Navigator.Web.Status (LoggedNotice (..), OtherLevel, UserLevel (..), noticeTimeText, parseNoticeTime, userLevel, userLevelNumber)
 

@@ -26,10 +26,11 @@
 -- turn is outside it ('enterInstaller'), and is handed to a callback
 -- before it begins.
 --
--- 'LinkOn', 'Link', 'newLink', 'closeLink', 'withLinkOn', 'withLink',
--- 'sessionRequests' and 'linkOpenings' share their names with those of
--- "IDM.Navigator.Link": import one of the two qualified where both are in
--- scope. The types of a reply are the same.
+-- 'LinkRequests', 'LinkOn', 'Link', 'withLink' and
+-- 'sessionRequests' share their names with those of "IDM.Navigator.Link":
+-- import one of the two qualified where both are in scope. The types of a
+-- reply are the same, and so are 'newLink', 'closeLink', 'dropSession',
+-- 'withLinkOn' and 'linkOpenings'.
 module IDM.Navigator.Web.Link
   ( -- * What a call came to
     LinkEventOn (..),
@@ -47,13 +48,16 @@ module IDM.Navigator.Web.Link
     Instant (..),
     diffInstant,
     addInstant,
-    LinkRequests (..),
+    LinkRequestsOn (..),
+    LinkRequests,
+    WebRequests (..),
     HourWrite (..),
     WebWrite (..),
     Writes (..),
     sessionRequests,
 
     -- * The link
+    ChannelLink,
     LinkOn,
     Link,
     newLink,
@@ -79,7 +83,6 @@ module IDM.Navigator.Web.Link
   )
 where
 
-import Control.Exception (IOException, bracket, try)
 import Data.Aeson (Value)
 import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, delayFor, diffInstant, systemClocks)
@@ -131,16 +134,18 @@ deriving instance Eq (WebWrite a)
 -- describes: the level's and the clock's.
 newtype Writes m = Writes {runWrite :: forall a. WebWrite a -> m (Either Failure a)}
 
--- | The requests a web link is made of, on sessions of type @s@, viewed as
--- @v@.
-data LinkRequests m s v = LinkRequests
-  { linkSessions :: Sessions m s v Failure Ending,
-    -- | 'Session.askTimed'
+-- | A web link's requests on one session, of type @s@.
+data WebRequests m s = WebRequests
+  { -- | 'Session.askTimed'
     askOn :: s -> Query -> m (Either Failure (Timed ZonedTime)),
     -- | 'Nothing' on a session that runs other software than the table
     -- describes
     writesOn :: s -> Maybe (Writes m)
   }
+
+-- | The requests a web link is made of, on sessions of type @s@, viewed as
+-- @v@.
+type LinkRequests m s v = LinkRequestsOn WebRequests m s v Failure Ending
 
 -- | The requests of a link on the controller's web backend, a session made
 -- by the action given. An opening that fails opens none, and says why; one
@@ -150,16 +155,21 @@ sessionRequests :: IO (Either Failure Session) -> LinkRequests IO Session Sessio
 sessionRequests opening =
   LinkRequests
     { linkSessions =
-        Sessions
-          { openSession = either (Left . Ended . Lost . show) id <$> (try opening :: IO (Either IOException (Either Failure Session))),
-            closeSession = close,
-            viewOf = sessionView,
-            endedOf = ended,
-            idlePast = const (pure Nothing),
-            sessionClocks = systemClocks
-          },
-      askOn = Session.askTimed,
-      writesOn = either (const Nothing) (Just . writesOf) . writable
+        openingCaught
+          (Ended . Lost . show)
+          Sessions
+            { openSession = opening,
+              closeSession = close,
+              viewOf = sessionView,
+              endedOf = ended,
+              idlePast = const (pure Nothing),
+              sessionClocks = systemClocks
+            },
+      linkRequests =
+        WebRequests
+          { askOn = Session.askTimed,
+            writesOn = either (const Nothing) (Just . writesOf) . writable
+          }
     }
 
 -- | The writes on a session that runs the software the table describes.
@@ -175,40 +185,13 @@ writesOf w = Writes $ \case
 
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
-data LinkOn s v = Link
-  { linkCore :: LinkCore s v Failure Ending,
-    linkAsk :: s -> Query -> IO (Either Failure (Timed ZonedTime)),
-    linkWrites :: s -> Maybe (Writes IO)
-  }
+type LinkOn s v = ChannelLink WebRequests s v Failure Ending
 
 type Link = LinkOn Session SessionView
-
--- | A link that opens its session when first asked.
-newLink :: LinkRequests IO s v -> IO (LinkOn s v)
-newLink rq = (\c -> Link c (askOn rq) (writesOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
-
--- | Close the session the link holds, once the call in progress, if any, has
--- returned, and the link: it opens no session after, and a call answers
--- 'NoSession'.
-closeLink :: LinkOn s v -> IO ()
-closeLink = closeLinkCore . linkCore
-
--- | Close the session the link holds, once the call in progress, if any, has
--- returned. The link opens a new one when next asked, unless it is closed.
-dropSession :: LinkOn s v -> IO ()
-dropSession = dropSessionCore . linkCore
-
--- | A link for the action given, closed when it returns or throws.
-withLinkOn :: LinkRequests IO s v -> (LinkOn s v -> IO a) -> IO a
-withLinkOn rq = bracket (newLink rq) closeLink
 
 -- | 'withLinkOn' the controller, a session made by the action given.
 withLink :: IO (Either Failure Session) -> (Link -> IO a) -> IO a
 withLink = withLinkOn . sessionRequests
-
--- | How many openings the link has begun, an opening that threw among them.
-linkOpenings :: LinkOn s v -> IO Int
-linkOpenings = coreOpenings . linkCore
 
 -- | Send a query through the link, and return every message that arrived
 -- until its reply, as 'Session.ask' does.
@@ -217,7 +200,7 @@ ask link q = within (fmap timedMessages) <$> askTimed link q
 
 -- | 'ask', stamped as 'Session.askTimed' stamps it.
 askTimed :: LinkOn s v -> Query -> IO (WebReply v (Either Failure (Timed ZonedTime)))
-askTimed link q = callIO (linkCore link) (\s -> Just (linkAsk link s q))
+askTimed link q = callIO link (\rq s -> Just (askOn rq s q))
 
 -- | Send a query through the link and read its answer; a refusal is a
 -- 'Session.Refused'.
@@ -282,4 +265,4 @@ leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Leave))
 leaveInstaller link = writeCall link LeaveLevel
 
 writeCall :: LinkOn s v -> WebWrite a -> IO (WebReply v (Either Failure a))
-writeCall link w = callIO (linkCore link) (fmap (`runWrite` w) . linkWrites link)
+writeCall link w = callIO link (\rq -> fmap (`runWrite` w) . writesOn rq)

@@ -24,7 +24,7 @@ import FakeController (FakeSession (..))
 import IDM.Modbus.TCP.Internal (Direction (..), Ending (..), ExceptionCode (..), Failure (..), UnitId (..))
 import IDM.Navigator.Capture (watchLine, watchRead)
 import IDM.Navigator.Capture.Fields (parseValueOf, value)
-import IDM.Navigator.Client (SessionView (..), Unread (..), sampleOf)
+import IDM.Navigator.Client (Unread (..), sampleOf)
 import IDM.Navigator.Drive (DriveEventOn (RoundEvent))
 import IDM.Navigator.Link (LinkEventOn (..))
 import qualified IDM.Navigator.Link as ML

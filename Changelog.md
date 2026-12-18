@@ -127,7 +127,10 @@ Nothing has been released yet; this is the package as it stands.
   channel reads it, and whether the two agree; `Mismatch` is `NotRead`,
   `OtherSoftware` or `Unconfirmable`. `writability` reads from either
   channel's `viewWritable` whether a session may write, a `Writability`,
-  `CanWrite` or `CannotWrite`.
+  `CanWrite` or `CannotWrite`. Each channel's `SessionView` is a
+  `SessionViewOn`, its `viewSoftware` the software the session read, and
+  its `Writable` a `Writable` of its session, which only `writableBy`
+  makes.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and its
@@ -186,14 +189,17 @@ Nothing has been released yet; this is the package as it stands.
   the monotonic clock, after the wait for the lock and for an opening. `withLink` makes one of the controller,
   `newLink` and `withLinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
   channel, how they open, close, end and idle, and its reads and
-  writes. A link opens its session when first asked, and takes none from
+  writes, a `ModbusRequests`. A link opens its session when first asked, and takes none from
   its caller, which would ask on it beside the lock. `closeLink` closes
   its session and the link, which opens none after: a call answers
   `NoSession`, so that a thread that outlives `withLinkOn` leaves no
-  session open.
-  What does not depend on the channel is a module of its own, in a private
-  sublibrary, which the web backend's link shares and the test suite
-  reaches.
+  session open. `dropSession` closes the session it holds and leaves the
+  link open, which opens a new one when next asked, and `linkOpenings`
+  counts the openings it began.
+  What does not depend on the channel is a module of its own, which the
+  web backend's link shares and the test suite reaches: the link, a
+  `ChannelLink` of the channel's requests, and the functions that make
+  and close it.
 - Every duration the package takes or gives is a `NominalDiffTime`, from
   `time`, so that a pause of 150 ms is `0.15` and a period of 10 s `10`
   wherever they go: `Patience`, `Poll`, the web's `Pace`, `Period`,
@@ -435,7 +441,8 @@ Nothing has been released yet; this is the package as it stands.
   them.
 - `IDM.Navigator.Web.Link`, one web session shared by every part of a
   program, from any thread, on the core of `IDM.Navigator.Link` and with
-  the same `Reply`, `Exchange` and `LinkEventOn`: a web request takes what
+  the same `Reply`, `Exchange` and `LinkEventOn`, and the same `newLink`,
+  `closeLink`, `dropSession`, `withLinkOn` and `linkOpenings`: a web request takes what
   arrived before it off the session's one inbox, so two at once would take
   each other's answers. `ask`, `askFor` and `askStatus` send a `Query`,
   and `askTimed` stamps its reply with when it was sent and when its
@@ -443,7 +450,7 @@ Nothing has been released yet; this is the package as it stands.
   `enterInstaller`, `renewInstaller` and `leaveInstaller` change the level,
   and `setClock` sets the controller's clock, where the session runs the
   table's software, and skip with `NotWritableOn` otherwise; a
-  `LinkRequests` gives them as `Writes`, which runs a `WebWrite`: an
+  `LinkRequests`'s `WebRequests` gives them as `Writes`, which runs a `WebWrite`: an
   `HourWrite`, `EnterLevel`, `RenewLevel` or `SetClock`, in either of its
   steps, `Once` and `AfterTheHour`, or `LeaveLevel`, so that a fake logs
   what it was asked as data. A write holds the lock for all
@@ -451,10 +458,10 @@ Nothing has been released yet; this is the package as it stands.
   hour hands the time left to the callback it takes and waits for the
   hour to turn with the lock released. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a
-  `LinkRequests`; as on Modbus, a link opens its session itself, and
-  `closeLink` closes it for good. `dropSession` closes the session it
-  holds and leaves the link open, which opens a new one when next asked,
-  as the hold does for a second try of its leave.
+  `LinkRequests`; as on Modbus, a link opens its session itself,
+  `closeLink` closes it for good, and `dropSession` closes the session it
+  holds and leaves the link open, as the hold does for a second try of its
+  leave.
 - `IDM.Navigator.Web.Rounds`, what `IDM.Navigator.Rounds` is for Modbus,
   for the web backend: `rounds` asks the union of the queries of the
   `Need`s due once per `Period` through a web link, and hands each need the

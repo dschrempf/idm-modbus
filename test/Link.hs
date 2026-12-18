@@ -18,7 +18,7 @@ import Data.Time (NominalDiffTime, diffUTCTime, getZonedTime, zonedTimeToUTC)
 import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..))
 import IDM.Navigator.Capture (modbusTexts, sampleTry)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Tenacity (..), Texts (..), capture, causeText, defaultTenacity)
-import IDM.Navigator.Client (SessionView (..), sampleOf, sampleRegister)
+import IDM.Navigator.Client (SessionView, SessionViewOn (..), sampleOf, sampleRegister)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
@@ -88,9 +88,12 @@ fakeRequests f answers =
             idlePast = const (pure Nothing),
             sessionClocks = systemClocks
           },
-      readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
-      readRaw = \s _ -> asking f s (readAnswer answers s),
-      writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
+      linkRequests =
+        ModbusRequests
+          { readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
+            readRaw = \s _ -> asking f s (readAnswer answers s),
+            writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
+          }
     }
 
 -- | A request on a session, as the fake sees it.

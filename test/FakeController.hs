@@ -41,7 +41,7 @@ import IDM.Modbus.TCP.Internal (Address, Direction (..), Ending (..), Failure (.
 import IDM.Navigator.Client (Answer (..), OpenFailure, ReadFailure, Sample (..), sampleOf)
 import IDM.Navigator.Drive (Command, SkipReason, WrittenOn)
 import IDM.Navigator.Duration (hoistClocks)
-import IDM.Navigator.Link (LinkEventOn (..), LinkRequests (..), Sessions (..))
+import IDM.Navigator.Link (LinkEventOn (..), LinkRequests, LinkRequestsOn (..), ModbusRequests (..), Sessions (..))
 import IDM.Navigator.Link.Core (LinkState, holding, step)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -131,7 +131,7 @@ roundsOn alarms idle openings answers held regss =
 fakeRounds :: RoundRequests (StateT (LinkState FakeSession OpenFailure Ending) (State Controller)) FakeSession
 fakeRounds =
   RoundRequests
-    { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> step (linkSessions fakeLink) st (\s -> Just (readSample fakeLink s r))),
+    { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> step (linkSessions fakeLink) st (\s -> Just (readSample (linkRequests fakeLink) s r))),
       roundClocks = hoistClocks lift fakeClocks
     }
 
@@ -159,17 +159,20 @@ fakeLink =
             idlePast = \s -> gets (\c -> if s `elem` controllerIdle c then Just 11 else Nothing),
             sessionClocks = fakeClocks
           },
-      readSample = \s r -> do
-        requested (ReadOn s (registerAddress r))
-        a <- state (if isAlarmCode (registerAddress r) then alarm else answer)
-        either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
-        pure (sampleOf tableView r a),
-      readRaw = \s rq -> do
-        requested (ReadOn s (readAddress rq))
-        r <- state answer
-        either (mapM_ (endedWith s) . endingOf) (const (pure ())) r
-        pure r,
-      writerOn = const Nothing
+      linkRequests =
+        ModbusRequests
+          { readSample = \s r -> do
+              requested (ReadOn s (registerAddress r))
+              a <- state (if isAlarmCode (registerAddress r) then alarm else answer)
+              either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
+              pure (sampleOf tableView r a),
+            readRaw = \s rq -> do
+              requested (ReadOn s (readAddress rq))
+              r <- state answer
+              either (mapM_ (endedWith s) . endingOf) (const (pure ())) r
+              pure r,
+            writerOn = const Nothing
+          }
     }
   where
     opening c = case controllerOpenings c of

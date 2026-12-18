@@ -30,7 +30,8 @@
 -- A reply and an event carry a view of the session, never the session: what
 -- a caller says of a request, such as the software it went out on, it reads
 -- off the view. What does not depend on the channel is shared with the web
--- backend's link, and so are the types of a reply.
+-- backend's link: the types of a reply, and a link's making and closing,
+-- 'newLink', 'closeLink', 'dropSession', 'withLinkOn' and 'linkOpenings'.
 module IDM.Navigator.Link
   ( -- * What a call came to
     LinkEventOn (..),
@@ -49,15 +50,19 @@ module IDM.Navigator.Link
     Instant (..),
     diffInstant,
     addInstant,
-    LinkRequests (..),
+    LinkRequestsOn (..),
+    LinkRequests,
+    ModbusRequests (..),
     Writer (..),
     sessionRequests,
 
     -- * The link
+    ChannelLink,
     LinkOn,
     Link,
     newLink,
     closeLink,
+    dropSession,
     withLinkOn,
     withLink,
     readAt,
@@ -67,7 +72,6 @@ module IDM.Navigator.Link
   )
 where
 
-import Control.Exception (IOException, bracket, try)
 import Control.Monad (guard)
 import qualified Data.ByteString as B
 import IDM.Modbus.TCP (Direction (..), Ending, Failure, ReadRequest)
@@ -87,16 +91,19 @@ type LinkReply v a = Reply v OpenFailure Ending a
 -- | A write of any target on one session.
 newtype Writer m = Writer (forall c. Target c -> Value -> m (Outcome c))
 
--- | The requests a link is made of, on sessions of type @s@, viewed as @v@.
-data LinkRequests m s v = LinkRequests
-  { linkSessions :: Sessions m s v OpenFailure Ending,
-    readSample :: s -> Register -> m Sample,
+-- | A Modbus link's requests on one session, of type @s@.
+data ModbusRequests m s = ModbusRequests
+  { readSample :: s -> Register -> m Sample,
     -- | as 'IDM.Navigator.Client.readRaw'
     readRaw :: s -> ReadRequest -> m (Either (Failure 'Reading) B.ByteString),
     -- | 'Nothing' on a session that runs other software than the table
     -- describes
     writerOn :: s -> Maybe (Writer m)
   }
+
+-- | The requests a Modbus link is made of, on sessions of type @s@, viewed
+-- as @v@.
+type LinkRequests m s v = LinkRequestsOn ModbusRequests m s v OpenFailure Ending
 
 -- | The requests of a link on the controller, a session made by the action
 -- given, as 'IDM.Navigator.Client.open' makes one. An opening that throws an
@@ -105,43 +112,29 @@ sessionRequests :: IO (Either OpenFailure Session) -> LinkRequests IO Session Se
 sessionRequests opening =
   LinkRequests
     { linkSessions =
-        Sessions
-          { openSession = either (Left . CouldNotConnect) id <$> (try opening :: IO (Either IOException (Either OpenFailure Session))),
-            closeSession = close,
-            viewOf = sessionView,
-            endedOf = ended,
-            idlePast = \s -> (\idle -> idle <$ guard (idle > pollIdleLimit (sessionPoll s))) <$> sessionIdleTime s,
-            sessionClocks = systemClocks
-          },
-      readSample = readOne,
-      readRaw = Client.readRaw,
-      writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable
+        openingCaught
+          CouldNotConnect
+          Sessions
+            { openSession = opening,
+              closeSession = close,
+              viewOf = sessionView,
+              endedOf = ended,
+              idlePast = \s -> (\idle -> idle <$ guard (idle > pollIdleLimit (sessionPoll s))) <$> sessionIdleTime s,
+              sessionClocks = systemClocks
+            },
+      linkRequests =
+        ModbusRequests
+          { readSample = readOne,
+            readRaw = Client.readRaw,
+            writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable
+          }
     }
 
--- | A session, shared by whatever asks through it, on sessions of type @s@,
--- viewed as @v@.
-data LinkOn s v = Link
-  { linkCore :: LinkCore s v OpenFailure Ending,
-    linkReads :: s -> Register -> IO Sample,
-    linkReadsRaw :: s -> ReadRequest -> IO (Either (Failure 'Reading) B.ByteString),
-    linkWriterOn :: s -> Maybe (Writer IO)
-  }
+-- | A Modbus session, shared by whatever asks through it, on sessions of
+-- type @s@, viewed as @v@.
+type LinkOn s v = ChannelLink ModbusRequests s v OpenFailure Ending
 
 type Link = LinkOn Session SessionView
-
--- | A link that opens its session when first asked.
-newLink :: LinkRequests IO s v -> IO (LinkOn s v)
-newLink rq = (\c -> Link c (readSample rq) (readRaw rq) (writerOn rq)) <$> newLinkCore (linkSessions rq) (holding Nothing)
-
--- | Close the session the link holds, once the call in progress, if any, has
--- returned, and the link: it opens no session after, and a call answers
--- 'NoSession'.
-closeLink :: LinkOn s v -> IO ()
-closeLink = closeLinkCore . linkCore
-
--- | A link for the action given, closed when it returns or throws.
-withLinkOn :: LinkRequests IO s v -> (LinkOn s v -> IO a) -> IO a
-withLinkOn rq = bracket (newLink rq) closeLink
 
 -- | 'withLinkOn' the controller, a session made by the action given.
 withLink :: IO (Either OpenFailure Session) -> (Link -> IO a) -> IO a
@@ -149,20 +142,15 @@ withLink = withLinkOn . sessionRequests
 
 -- | Read a register through the link.
 readAt :: LinkOn s v -> Register -> IO (LinkReply v Sample)
-readAt link reg = callIO (linkCore link) (\s -> Just (linkReads link s reg))
+readAt link reg = callIO link (\rq s -> Just (readSample rq s reg))
 
 -- | Read registers through the link, the table's or not, as
 -- 'IDM.Navigator.Client.readRaw' does.
 readRawAt :: LinkOn s v -> ReadRequest -> IO (LinkReply v (Either (Failure 'Reading) B.ByteString))
-readRawAt link rq = callIO (linkCore link) (\s -> Just (linkReadsRaw link s rq))
+readRawAt link r = callIO link (\rq s -> Just (readRaw rq s r))
 
 -- | Write a value to a target through the link, as 'write' does, where the
 -- session runs the software the table describes.
 writeTo :: LinkOn s v -> Target c -> Value -> IO (LinkReply v (Outcome c))
 writeTo link t v =
-  callIO (linkCore link) (fmap (\(Writer w) -> w t v) . linkWriterOn link)
-
--- | How many openings the link has begun, an opening that threw among them:
--- what a caller that bounds its openings counts.
-linkOpenings :: LinkOn s v -> IO Int
-linkOpenings = coreOpenings . linkCore
+  callIO link (\rq -> fmap (\(Writer w) -> w t v) . writerOn rq)

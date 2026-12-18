@@ -15,7 +15,7 @@ import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Client (Poll (..), Unread (..), defaultPoll)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Duration (diffInstant, monotonicNow)
-import IDM.Navigator.Link (LinkRequests (..), Sessions (..), sessionRequests)
+import IDM.Navigator.Link (LinkRequestsOn (..), Sessions (..), sessionRequests)
 import IDM.Navigator.Software
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB

@@ -12,7 +12,7 @@ import qualified Data.ByteString as B
 import Data.Maybe (isJust)
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Direction (..), Ending (..), ExceptionCode (..), Failure (..))
-import IDM.Navigator.Client (Answer (..), ReadFailure (..), Sample (..), SessionView (..), Unread (..), sampleOf, viewWritable)
+import IDM.Navigator.Client (Answer (..), ReadFailure (..), Sample (..), Unread (..), sampleOf, viewWritable)
 import IDM.Navigator.Software
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web

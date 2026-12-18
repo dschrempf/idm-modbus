@@ -10,10 +10,11 @@
 -- where none is held, sends, and drops the session where the request ended
 -- its connection.
 --
--- This module runs any request on the session it holds, which is why the
--- package does not expose it: a channel's link, "IDM.Navigator.Link" for
--- Modbus, gives a consumer only that channel's typed requests. A channel
--- states how its sessions open, end and idle in a 'Sessions'. Each
+-- Its 'callIO' runs any request on the session a link holds, which is why
+-- the package does not expose this module: a channel's link,
+-- "IDM.Navigator.Link" for Modbus, re-exports a link's making and closing
+-- and gives a consumer only that channel's typed requests, of type @r@. A
+-- channel states how its sessions open, end and idle in a 'Sessions'. Each
 -- channel's connection paces its own requests, waiting a pause after an
 -- answer before the request returns, so that the lock, held through the
 -- pause, paces the requests of every thread, and the request that ended a
@@ -32,6 +33,7 @@ module IDM.Navigator.Link.Core
 
     -- * A channel's sessions
     Sessions (..),
+    openingCaught,
 
     -- * One call at a time
     LinkState,
@@ -39,18 +41,19 @@ module IDM.Navigator.Link.Core
     step,
 
     -- * The link
-    LinkCore,
-    coreSessions,
-    newLinkCore,
-    closeLinkCore,
-    dropSessionCore,
+    LinkRequestsOn (..),
+    ChannelLink,
+    newLink,
+    closeLink,
+    dropSession,
+    withLinkOn,
+    linkOpenings,
     callIO,
-    coreOpenings,
   )
 where
 
 import Control.Concurrent.MVar (MVar, newMVar, putMVar, takeMVar)
-import Control.Exception (SomeException, catch, displayException, mask, mask_, onException, throwIO)
+import Control.Exception (IOException, SomeException, bracket, catch, displayException, mask, mask_, onException, throwIO, try)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime, ZonedTime (..), zonedTimeToUTC)
 import IDM.Navigator.Duration (Clocks (..), Instant)
@@ -138,6 +141,12 @@ data Sessions m s v o e = Sessions
     -- sleep, since the connection paces
     sessionClocks :: Clocks m
   }
+
+-- | The sessions given, whose opening, where it throws an 'IOException',
+-- opens none and fails as the function given makes it, as one that could
+-- not connect.
+openingCaught :: (IOException -> o) -> Sessions IO s v o e -> Sessions IO s v o e
+openingCaught failed rq = rq {openSession = either (Left . failed) id <$> try (openSession rq)}
 
 -- | What a link holds between calls, on sessions of type @s@ that fail to
 -- open for reasons of type @o@ and end for reasons of type @e@.
@@ -231,57 +240,68 @@ stepCommitting rq commit st0 request = do
               Left why -> st {statePending = statePending st <> [SessionNotOpened why]}
         st' <$ commit st'
 
--- | A session of a channel, shared by whatever asks through it.
-data LinkCore s v o e = LinkCore
-  { coreSessions :: Sessions IO s v o e,
-    coreState :: MVar (LinkState s o e),
-    coreOpened :: IORef Int
+-- | The requests a link is made of: its channel's sessions, of type @s@,
+-- and the channel's requests on one, of type @r m s@.
+data LinkRequestsOn r m s v o e = LinkRequests
+  { linkSessions :: Sessions m s v o e,
+    linkRequests :: r m s
   }
 
--- | A link in the state given; 'holding' 'Nothing' for one that opens its
--- session when first asked.
-newLinkCore :: Sessions IO s v o e -> LinkState s o e -> IO (LinkCore s v o e)
-newLinkCore rq st = LinkCore rq <$> newMVar st <*> newIORef 0
+-- | A session of a channel, shared by whatever asks through it, with the
+-- channel's requests, of type @r@.
+data ChannelLink r s v o e = ChannelLink
+  { linkMadeOf :: LinkRequestsOn r IO s v o e,
+    linkState :: MVar (LinkState s o e),
+    linkOpened :: IORef Int
+  }
+
+-- | A link that opens its session when first asked.
+newLink :: LinkRequestsOn r IO s v o e -> IO (ChannelLink r s v o e)
+newLink rq = ChannelLink rq <$> newMVar (holding Nothing) <*> newIORef 0
 
 -- | Close the session the link holds, once the call in progress, if any, has
 -- returned, and the link: it opens no session after, and a call answers
 -- 'NoSession'.
-closeLinkCore :: LinkCore s v o e -> IO ()
-closeLinkCore = endSession (const Closed)
+closeLink :: ChannelLink r s v o e -> IO ()
+closeLink = endSession (const Closed)
 
 -- | Close the session the link holds, once the call in progress, if any, has
 -- returned. The link opens a new one when next asked, unless it is closed.
-dropSessionCore :: LinkCore s v o e -> IO ()
-dropSessionCore = endSession id
+dropSession :: ChannelLink r s v o e -> IO ()
+dropSession = endSession id
+
+-- | A link for the action given, closed when it returns or throws.
+withLinkOn :: LinkRequestsOn r IO s v o e -> (ChannelLink r s v o e -> IO a) -> IO a
+withLinkOn rq = bracket (newLink rq) closeLink
 
 -- | Close the session the link holds, and its use as the function given
 -- makes it.
-endSession :: (Use -> Use) -> LinkCore s v o e -> IO ()
+endSession :: (Use -> Use) -> ChannelLink r s v o e -> IO ()
 endSession after link = mask_ $ do
-  st <- takeMVar (coreState link)
-  let rest = putMVar (coreState link) st {stateSession = Nothing, stateUse = after (stateUse st)}
-  maybe (pure ()) (closeSession (coreSessions link)) (stateSession st) `onException` rest
+  st <- takeMVar (linkState link)
+  let rest = putMVar (linkState link) st {stateSession = Nothing, stateUse = after (stateUse st)}
+  maybe (pure ()) (closeSession (linkSessions (linkMadeOf link))) (stateSession st) `onException` rest
   rest
 
 -- | How many openings the link has begun, an opening that threw among them:
 -- what a caller that bounds its openings counts.
-coreOpenings :: LinkCore s v o e -> IO Int
-coreOpenings = readIORef . coreOpened
+linkOpenings :: ChannelLink r s v o e -> IO Int
+linkOpenings = readIORef . linkOpened
 
--- | A call under the link's lock. An exception puts the state back as the
--- call last committed it, with an opening that threw as a
--- 'SessionOpeningThrew'.
-callIO :: LinkCore s v o e -> (s -> Maybe (IO a)) -> IO (Reply v o e a)
+-- | A call under the link's lock, of a request the channel's requests make
+-- on the session. An exception puts the state back as the call last
+-- committed it, with an opening that threw as a 'SessionOpeningThrew'.
+callIO :: ChannelLink r s v o e -> (r IO s -> s -> Maybe (IO a)) -> IO (Reply v o e a)
 callIO link request = mask $ \restore -> do
-  st <- takeMVar (coreState link)
+  st <- takeMVar (linkState link)
   latest <- newIORef st
-  let rq = coreSessions link
+  let rq = linkSessions (linkMadeOf link)
       opening = do
-        atomicModifyIORef' (coreOpened link) (\n -> (n + 1, ()))
+        atomicModifyIORef' (linkOpened link) (\n -> (n + 1, ()))
         openSession rq `catch` \e -> do
           modifyIORef' latest (\l -> l {statePending = statePending l <> [SessionOpeningThrew (displayException (e :: SomeException))]})
           throwIO e
-      interrupted = readIORef latest >>= putMVar (coreState link)
-  (st', reply) <- restore (stepCommitting rq {openSession = opening} (writeIORef latest) st request) `onException` interrupted
-  putMVar (coreState link) st'
+      interrupted = readIORef latest >>= putMVar (linkState link)
+  (st', reply) <- restore (stepCommitting rq {openSession = opening} (writeIORef latest) st (request (linkRequests (linkMadeOf link)))) `onException` interrupted
+  putMVar (linkState link) st'
   pure reply

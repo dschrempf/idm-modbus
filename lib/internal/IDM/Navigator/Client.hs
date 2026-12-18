@@ -25,10 +25,11 @@
 -- built rather than took from the table.
 --
 -- 'Session', 'open', 'close', 'ended', 'SessionView',
--- 'sessionView', 'viewSoftware', 'viewWritable', 'Writable', 'writable',
+-- 'sessionView', 'viewWritable', 'Writable', 'writable',
 -- 'sessionSoftware' and 'Unread' share their names with those of the web
 -- channel, "IDM.Navigator.Web.Session", and so does 'UnreadRefused': import
--- one of the two qualified where both are in scope.
+-- one of the two qualified where both are in scope. 'SessionViewOn' and
+-- 'writableSession' are the same in both, "IDM.Navigator.Software"'s.
 module IDM.Navigator.Client
   ( navigatorPort,
     navigatorUnit,
@@ -43,7 +44,8 @@ module IDM.Navigator.Client
     OpenFailure (..),
     open,
     close,
-    SessionView (..),
+    SessionViewOn (..),
+    SessionView,
     sessionView,
     viewWritable,
     viewAgreement,
@@ -68,7 +70,8 @@ import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client.Internal
 import IDM.Navigator.Named (softwareMajor, softwareMinor, softwarePatch)
 import IDM.Navigator.Register
-import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), checked, modbusAgreement)
+import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), SessionViewOn (..), checked, modbusAgreement, writableBy, writableSession)
+import qualified IDM.Navigator.Software as Software
 import IDM.Navigator.Table (enumLabel, navigator10Software)
 
 -- | The port a Navigator's Modbus TCP server listens on.
@@ -79,14 +82,8 @@ navigatorPort = Port 502
 navigatorUnit :: UnitId
 navigatorUnit = UnitId 1
 
--- | What a link, a round and a capture say of a session: the software it
--- read, and so whether a write may go out on it. It holds nothing to ask the
--- session with.
-newtype SessionView = SessionView
-  { -- | as 'sessionSoftware'
-    viewSoftware :: Either Unread ModbusVersion
-  }
-  deriving (Show, Eq)
+-- | What a link, a round and a capture say of a Modbus session.
+type SessionView = SessionViewOn Unread ModbusVersion
 
 sessionView :: Session -> SessionView
 sessionView = SessionView . sessionSoftware
@@ -94,7 +91,7 @@ sessionView = SessionView . sessionSoftware
 -- | 'Right' where the session runs the software the table describes, major,
 -- minor and patch, as 'writable' requires.
 viewWritable :: SessionView -> Either (Mismatch Unread ModbusVersion) ()
-viewWritable = (() <$) . checked modbusAgreement navigator10Software . viewSoftware
+viewWritable = checked modbusAgreement navigator10Software . viewSoftware
 
 -- | How the software the session read agrees with the software the table
 -- describes, by which every read on it is decoded; 'Nothing' where the
@@ -164,12 +161,12 @@ unreadOf f = case f of
   UnexpectedCount n -> Right (UnreadCount n)
 
 -- | A session on the software the table describes; see 'writable'.
-newtype Writable = Writable {writableSession :: Session}
+type Writable = Software.Writable Session
 
 -- | The session, if it read the software the table describes, major, minor
 -- and patch.
 writable :: Session -> Either (Mismatch Unread ModbusVersion) Writable
-writable s = Writable s <$ viewWritable (sessionView s)
+writable = writableBy sessionView viewWritable
 
 -- | A register that answered, at both levels: the number the machine sent, and
 -- that number read the Navigator's way. A capture keeps the first, a reader

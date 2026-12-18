@@ -24,7 +24,7 @@ import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), F
 import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..), WidthRead (..), scanCapture, widthsCapture)
 import IDM.Navigator.Capture.Tenacity
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
-import IDM.Navigator.Client (Sample, SessionView (..), Unread (..), sampleOf)
+import IDM.Navigator.Client (Sample, Unread (..), sampleOf)
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Software
 import IDM.Navigator.Web
