@@ -20,3 +20,26 @@ sublibrary, which the test suite depends on; the public library only
 
 Cabal and imports only, no logic. Update `CLAUDE.md`'s module list and the
 cabal comments.
+
+## Outcome
+
+Done on 2026-12-18. `core`, `internal` and the library's modules are one
+private sublibrary `internal`, in `lib/internal` like every other
+sublibrary in its own directory, so `transcribe.py` writes
+`lib/internal/IDM/Navigator/Target.hs`. The library holds no module: its
+`reexported-modules` are the 25 a consumer reached before, less
+`IDM.Navigator.Writability`.
+
+`Web.Types` folded back: `SettingId` into `Query`, `UserLevel`,
+`OtherLevel` and `otherLevelNumber` into `Status`, `Failure` and `Ending`
+into `Connection`, `Entry`, `Renewal`, `Leave`, `Unleavable` and
+`LevelSent` into `Level`; `Installer.Core` imports them from `Level`,
+`Session` and `Status`. `Writability` folded into `Software`, beside
+`writability`, which is a change a consumer sees, in `Changelog.md`.
+
+`internal` exposing every module, a component that depends on it and on
+the library uses only `internal` (`-Wunused-packages` says so), so every
+component that used `core` before, the test suite, `capture`, `schedule`,
+`runtable`, `cli`, `idm-dump`, `idm-drive` and `idm-web`, now depends on
+`internal` alone; `idm-write` and the `readme` suite keep to the library.
+`IDM.Navigator.Duration` stays out of the library, as it was.
