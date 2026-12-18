@@ -12,5 +12,9 @@ Holding NominalDiffTime -> NominalDiffTime`, `everyPeriod`'s clock and
 already.
 
 An `Instant` in `IDM.Navigator.Duration`, the difference of two a
-`NominalDiffTime`, would tell them apart. It touches every clock a test
-fakes, and changes the convention `CLAUDE.md` states.
+`NominalDiffTime`, would tell them apart. It changes the convention
+`CLAUDE.md` states. Since 2026-12-18 every requests record and fake takes
+its clocks as one `Clocks`, so the type changes in its field `monotonic`;
+the subtractions of instants still change one by one. Left out of that
+todo, `one-clocks-record-in-duration-for-every-requests-record-and-fake`,
+on Dominik's choice.
