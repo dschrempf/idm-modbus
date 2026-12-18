@@ -23,3 +23,31 @@ The session layer is copied too: `Session`/`SessionView`/`Writable`/
 type only. Since every program asks through its link, make `SessionView`
 generic over the version (`SessionView u v`, `viewWritable` taking the
 agreement function) in one place.
+
+## Outcome
+
+Done on 2026-12-18. `Link.Core` folds `LinkCore` into one generic
+`ChannelLink r s v o e`, which holds a `LinkRequestsOn r m s v o e`
+(`linkSessions`, and the channel's typed requests `linkRequests :: r m s`)
+beside its state and opening count. `newLink`, `closeLink`, `dropSession`,
+`withLinkOn`, `linkOpenings` and `callIO` are defined there once; each
+channel re-exports the first five and keeps `ModbusRequests` or
+`WebRequests`, `sessionRequests`, `withLink` and its typed calls. Each
+channel's `LinkOn s v` and `LinkRequests m s v` are synonyms.
+
+Decided with the user, against the change as proposed:
+
+- No `ioSessions` builder of positional arguments: the copy was only the
+  `try IOException` wrapper, now `openingCaught`, which wraps a channel's
+  `Sessions` record and keeps its named fields.
+- `dropSession` belongs to both channels: the web hold uses it, and the
+  generic definition costs Modbus nothing.
+
+The session layer: `IDM.Navigator.Software` holds `SessionViewOn u v`
+(constructor `SessionView`, field `viewSoftware`) and `Writable s`, which
+only `writableBy` makes. Each channel's `SessionView` and `Writable` are
+synonyms. `viewWritable` stays in each channel as `checked agreement
+navigator10Software . viewSoftware`: `Software` cannot import the table,
+which imports it, and a generic version taking the expected software too
+would only restate `checked`. The Modbus `viewWritable`'s `(() <$)` was a
+no-op and is gone.

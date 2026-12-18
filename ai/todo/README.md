@@ -39,12 +39,13 @@ same day, leaving the session layer's copies to 6, the third,
 `pace-modbus-requests-inside-the-connection-as-the-web-does`, the same
 day, shrinking `Sessions`, the fourth,
 `one-clocks-record-in-duration-for-every-requests-record-and-fake`, on
-2026-12-18, giving every requests record one `Clocks`, and the fifth,
+2026-12-18, giving every requests record one `Clocks`, the fifth,
 `one-private-sublibrary-for-all-modules-and-a-public-library-of-reexports`,
-the same day, putting every module in `internal`; the numbers stay, since
+the same day, putting every module in `internal`, and the sixth,
+`one-generic-link-for-both-channels-in-link-core`, the same day, giving
+both channels one `ChannelLink` in `Link.Core`; the numbers stay, since
 the entries cite each other by them.
 
-6. `one-generic-link-for-both-channels-in-link-core`.
 7. `link-core-reports-a-reply-s-events-so-callers-stop-deriving-sessiondropped`:
    on the generic link; shrinks every caller of 8 and 9.
 8. `one-round-for-both-channels-in-rounds-core`.
