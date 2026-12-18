@@ -53,8 +53,10 @@ where
 
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (Instant, addInstant)
-import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, Renewal (..), UserLevel (..))
-import IDM.Navigator.Writability (Writability (..))
+import IDM.Navigator.Software (Writability (..))
+import IDM.Navigator.Web.Level (Entry (..), LevelSent (..), Renewal (..))
+import IDM.Navigator.Web.Session (Failure)
+import IDM.Navigator.Web.Status (OtherLevel, UserLevel (..))
 
 -- | Tries in a row that did not take. A try that takes resets them.
 newtype Tries = Tries Int

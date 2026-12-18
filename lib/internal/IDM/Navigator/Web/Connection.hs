@@ -53,9 +53,8 @@ import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Duration (Instant, addInstant, delayFor, diffInstant, monotonicNow, timeoutAfter)
 import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
 import IDM.Navigator.Web.Envelope (Awaited (..))
-import IDM.Navigator.Web.Query (Query, Response, queryJSON, replyTo)
+import IDM.Navigator.Web.Query (Query, Response, SettingId, queryJSON, replyTo)
 import IDM.Navigator.Web.Redact (redact, redacted)
-import IDM.Navigator.Web.Types (Ending (..), Failure (..))
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
 import qualified Network.WebSockets.Stream as WS
@@ -81,6 +80,49 @@ defaultPace =
     { paceInterval = 0.5,
       pacePatience = 5
     }
+
+-- | Why a request did not produce its answer, in the shape of the Modbus
+-- channel's 'IDM.Modbus.TCP.Failure': whether the request went out, and,
+-- where the session ended, why.
+data Failure
+  = -- | the controller refused the PIN; its greeting, if it sent one,
+    -- redacted
+    NotAuthorized (Maybe Value)
+  | -- | the request went out, or may have, and ended the session; every
+    -- later request fails 'Unsent' with the same reason. Also the opening's
+    -- failure where the connection did not come up.
+    Ended Ending
+  | -- | not sent: the session had ended, or ended before the request went
+    -- out, on a message that arrived before it
+    Unsent Ending
+  | -- | an answer the parsers of "IDM.Navigator.Web" do not read
+    Unrecognized Value
+  | -- | the user level does not reach the setting; see
+    -- 'IDM.Navigator.Web.Inaccessible'
+    Refused SettingId
+  deriving (Show, Eq)
+
+-- | Why a session ended. Each leaves it out of step, or gone: an answer
+-- still on its way would be taken for the answer to the next request.
+data Ending
+  = -- | no answer in time, which may still come
+    NoAnswer
+  | -- | a message that is not JSON, of so many bytes; the answer may still
+    -- be on its way. It is not kept, since only JSON is redacted.
+    NotJson Int
+  | -- | a send was cut short, leaving half a frame on the wire
+    SendCut
+  | -- | an exception interrupted a request, as a signal's or a timeout's;
+    -- the exception goes on to the caller, so no 'Failure' carries this, but
+    -- every later request fails 'Unsent' with it
+    Abandoned
+  | -- | the connection, as the websocket library or the socket says,
+    -- redacted as a message is
+    Lost String
+  | -- | 'IDM.Navigator.Web.Session.close' closed it, where no request had
+    -- ended it; nothing was sent after
+    Closed
+  deriving (Show, Eq)
 
 -- | A thread receives every message as it arrives, so a request that runs out
 -- of patience never interrupts a frame half read.

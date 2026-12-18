@@ -44,7 +44,26 @@ import qualified Data.Text as T
 import Data.Time (LocalTime, defaultTimeLocale, formatTime, parseTimeM, utc, utcToLocalTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import IDM.Navigator.Named (NoticeCode (..))
-import IDM.Navigator.Web.Types (OtherLevel (..), UserLevel (..), otherLevelNumber)
+
+-- | Who the controller takes the web interface to be. The house document on
+-- the codes names three levels; the captures have seen 0 and 2 only.
+data UserLevel
+  = -- | the customer level, "Kundenebene"; no code
+    Customer
+  | -- | the installer level, "Fachmannebene"; the code of the hour,
+    -- 'IDM.Navigator.Web.Level.installerCode'
+    Installer
+  | OtherLevel OtherLevel
+  deriving (Show, Eq)
+
+-- | A level neither 'Customer' nor 'Installer', which only
+-- 'IDM.Navigator.Web.userLevel' builds.
+newtype OtherLevel = MkOtherLevel Int
+  deriving (Show, Eq)
+
+-- | The number the controller sends for the level.
+otherLevelNumber :: OtherLevel -> Int
+otherLevelNumber (MkOtherLevel n) = n
 
 -- | The level the controller sends as the number given.
 userLevel :: Int -> UserLevel

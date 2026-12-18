@@ -31,7 +31,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR
 import IDM.Navigator.Register (ParameterId (..))
-import IDM.Navigator.Web.Types (SettingId (..))
+import IDM.Navigator.Web.Query (SettingId (..))
 import Text.Read (readMaybe)
 
 -- | A setting of the settings tree, as its @detail@ answers it.

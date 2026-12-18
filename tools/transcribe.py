@@ -82,7 +82,7 @@ Of the writable registers, those listed in data/navigator-10-targets.tsv,
 which this script reads and never writes, are the ones a write may go to. The
 file gives each an English name and the register's name and datatype in the
 table, which must match, and the script writes them as the type
-lib/idm-modbus/IDM/Navigator/Target.hs, with what a write to each costs taken
+lib/internal/IDM/Navigator/Target.hs, with what a write to each costs taken
 from the table.
 
 The column layout is what carries the meaning: the list is not consistent about
@@ -1120,7 +1120,7 @@ def main():
         )
         w.writerows(rows)
 
-    (HERE / "lib" / "idm-modbus" / "IDM" / "Navigator" / "Target.hs").write_text(
+    (HERE / "lib" / "internal" / "IDM" / "Navigator" / "Target.hs").write_text(
         module, encoding="utf-8"
     )
 

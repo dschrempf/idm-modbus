@@ -98,9 +98,8 @@ import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..),
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Signals (Interruption (..))
-import IDM.Navigator.Software (ModbusVersion)
+import IDM.Navigator.Software (ModbusVersion, Writability (..))
 import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister, targets)
-import IDM.Navigator.Writability (Writability (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
 import System.Posix.Types (ProcessID)
 

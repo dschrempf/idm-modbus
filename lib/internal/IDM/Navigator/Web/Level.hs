@@ -68,7 +68,58 @@ import IDM.Navigator.Web.Connection (Failure (..), andThen, exchange, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour)
 import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
 import IDM.Navigator.Web.Session.Internal (Session (..))
-import IDM.Navigator.Web.Types (Entry (..), Leave (..), LevelSent (..), Renewal (..), Unleavable (..))
+
+-- | What 'IDM.Navigator.Web.Link.enterInstaller' came to.
+data Entry
+  = -- | nothing was sent: the level is Installer already
+    EntryAtInstaller
+  | -- | a level neither customer nor installer. Nothing was sent: what the code
+    -- does there is unknown.
+    EntryDeclined OtherLevel
+  | EntrySent LevelSent
+  deriving (Show, Eq)
+
+-- | What 'IDM.Navigator.Web.Link.renewInstaller' came to: the code sent
+-- again at installer level, which never leaves the level.
+data Renewal
+  = -- | nothing was sent: the level fell back before the renewal
+    RenewalAtCustomer
+  | -- | a level neither customer nor installer. Nothing was sent: what the code
+    -- does there is unknown.
+    RenewalDeclined OtherLevel
+  | RenewalSent LevelSent
+  deriving (Show, Eq)
+
+-- | What 'IDM.Navigator.Web.Level.leaveInstaller' came to.
+data Leave
+  = -- | nothing was sent: the level is Customer already
+    LeaveAtCustomer
+  | -- | nothing was sent
+    LeaveDeclined Unleavable
+  | LeaveSent LevelSent
+  deriving (Show, Eq)
+
+-- | Why a leave sent nothing at a level other than Customer.
+data Unleavable
+  = -- | a level neither customer nor installer: what acknowledging the
+    -- notice does there is unknown
+    UnleavableAt OtherLevel
+  | -- | Installer without the notice that would close it
+    NoNotice
+  deriving (Show, Eq)
+
+-- | A request to change the level that went out, or may have, with the
+-- level by the controller's own account before and after.
+data LevelSent = LevelSent
+  { sentBefore :: UserLevel,
+    -- | the level read after the request, or why it was not: a request
+    -- that ended the session leaves it unread
+    sentAfter :: Either Failure UserLevel,
+    -- | what arrived before the level was asked for again, possibly
+    -- nothing, or the failure that ended the session in the request
+    sentResponses :: Either Failure [Value]
+  }
+  deriving (Show, Eq)
 
 -- | The code of the installer level, from the controller's clock: the last
 -- digit of the hour, the first digit of the hour, and the last digits of the

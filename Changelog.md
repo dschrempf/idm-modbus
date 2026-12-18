@@ -126,8 +126,8 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Software`: a version as the table states it and as each
   channel reads it, and whether the two agree; `Mismatch` is `NotRead`,
   `OtherSoftware` or `Unconfirmable`. `writability` reads from either
-  channel's `viewWritable` whether a session may write, a `Writability` of
-  `IDM.Navigator.Writability`, `CanWrite` or `CannotWrite`.
+  channel's `viewWritable` whether a session may write, a `Writability`,
+  `CanWrite` or `CannotWrite`.
 - `IDM.Navigator.Client`: `navigatorPort` and `navigatorUnit`, 502 and 1,
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and its

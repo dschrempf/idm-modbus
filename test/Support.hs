@@ -38,10 +38,10 @@ import IDM.Navigator.Drive (Command (..))
 import IDM.Navigator.Duration (Clocks (..), Instant (..), PositiveSeconds, addInstant, nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule (Bounds, bounds)
+import IDM.Navigator.Software (Writability (..))
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Web (Span (..))
-import IDM.Navigator.Writability (Writability (..))
 import System.IO.Error (doesNotExistErrorType, ioeSetErrorString, mkIOError)
 
 -- | The register of the table at the address given.

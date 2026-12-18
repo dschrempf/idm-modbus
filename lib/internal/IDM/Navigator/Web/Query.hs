@@ -58,7 +58,11 @@ import IDM.Navigator.Duration (NonNegativeSeconds, PositiveSeconds, WholeSeconds
 import IDM.Navigator.Table.Parse (settingIdOf)
 import IDM.Navigator.Web.Envelope (Controller (..), Envelope (..), answerKeyOf, controllerName, parseEnvelope, request)
 import IDM.Navigator.Web.Operation (Circuit, circuitLetter, circuitOfLetter)
-import IDM.Navigator.Web.Types (SettingId (..))
+
+-- | A node of the settings tree. The protocol sends it as a string of digits,
+-- and the root as @-1@.
+newtype SettingId = SettingId Text
+  deriving (Show, Eq, Ord)
 
 settingsRoot :: SettingId
 settingsRoot = SettingId "-1"

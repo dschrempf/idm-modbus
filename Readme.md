@@ -169,7 +169,7 @@ The Haddock header of each module says what the module does.
 
 The register table is data. `tools/transcribe.py` generates
 `data/navigator-10-registers.tsv`, `data/navigator-10-enums.tsv` and
-`lib/idm-modbus/IDM/Navigator/Target.hs` from the manual's PDF, and the
+`lib/internal/IDM/Navigator/Target.hs` from the manual's PDF, and the
 library parses the TSVs at compile time. Please do not edit these three
 files by hand; otherwise, the next revision of the manual cannot be applied
 cleanly. To correct the table, put a newer revision of the manual in

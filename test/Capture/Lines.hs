@@ -32,7 +32,6 @@ import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Software
-import IDM.Navigator.Writability (Writability (..))
 import Support (register, rendered, zoned)
 
 -- | The checks of a watch line, and of a drive log's line of a retirement.

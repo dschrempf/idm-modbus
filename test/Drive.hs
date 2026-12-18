@@ -35,8 +35,8 @@ import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Drive
 import IDM.Navigator.Schedule.Parse (parseSchedule)
 import IDM.Navigator.Schedule.Step
+import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Target
-import IDM.Navigator.Writability (Writability (..))
 import IDM.Navigator.Write.Core
 import Schedule (withPhases)
 import Support (Signalled (..), refusedConnect, register, surplusOf, versionEnded, writableWhere)

@@ -6,7 +6,7 @@ names this note.
 
 `write` sends nothing to an EEPROM target whose read equals `wire` of the
 encoded value, byte for byte (`writeWith` in
-`lib/core/IDM/Navigator/Write/Core.hs`, the `SEepromCycle` branch). That
+`lib/internal/IDM/Navigator/Write/Core.hs`, the `SEepromCycle` branch). That
 only spares a cycle if the controller hands back exactly the bytes it was
 sent. If it stores a setpoint at its own resolution, as a `FLOAT` rounded
 to 0.1 or a whole number behind a `FLOAT`, then `write t 21.3` reads back

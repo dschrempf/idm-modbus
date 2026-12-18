@@ -29,7 +29,7 @@ import IDM.Navigator.Register (Register (..))
 import IDM.Navigator.Rounds (AskedOn (..), RoundOn (..), roundSample)
 import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Step
-import IDM.Navigator.Writability (Writability (..))
+import IDM.Navigator.Software (Writability (..))
 
 -- | A round the schedule stepped in, on sessions viewed as @v@.
 data SteppedOn v = Stepped

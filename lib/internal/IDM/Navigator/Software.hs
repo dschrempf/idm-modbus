@@ -30,6 +30,7 @@ module IDM.Navigator.Software
     Mismatch (..),
     mismatchText,
     checked,
+    Writability (..),
     writability,
   )
 where
@@ -37,7 +38,6 @@ where
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR
-import IDM.Navigator.Writability (Writability (..))
 import Language.Haskell.TH.Syntax (Lift)
 
 -- | A software version, as far as it is known. The web page spells
@@ -151,6 +151,11 @@ checked agreement expected = either (Left . NotRead) $ \v -> case agreement expe
   Agrees -> Right ()
   Disagrees -> Left (OtherSoftware v)
   Undecided -> Left (Unconfirmable v)
+
+-- | Whether a session may write: whether it gives the channel's
+-- @Writable@, which it does only on the software the table describes.
+data Writability = CanWrite | CannotWrite
+  deriving (Show, Eq)
 
 -- | Whether a session may write, by what 'checked' found of its software:
 -- @writability . viewWritable@ of either channel.

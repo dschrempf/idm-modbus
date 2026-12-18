@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     tools/check-leaks.py history       # the leak check over every commit and message, the suite `leaks`
     tools/transcribe.py manual/812663-rev0.pdf --scan SCAN [--webapi WEBAPI --widths WIDTHS]
     tools/transcribe.py                # without the manual: its rows carried over from the TSVs, as it prints them
-    ormolu -i $(git ls-files '*.hs' ':!lib/idm-modbus/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
+    ormolu -i $(git ls-files '*.hs' ':!lib/internal/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs
     cabal-fmt -i idm-modbus.cabal
 
 What each executable is for: `Readme.md`'s "The programs"; how it is run,
@@ -33,7 +33,7 @@ The register table is data, not code, and it flows one way:
 
     manual/812663-rev0.pdf → pdftotext -layout and -bbox → tools/transcribe.py
       → data/navigator-10-{registers,enums}.tsv → splice → IDM.Navigator.Table
-      → lib/idm-modbus/IDM/Navigator/Target.hs (with data/navigator-10-targets.tsv)
+      → lib/internal/IDM/Navigator/Target.hs (with data/navigator-10-targets.tsv)
 
 `tools/transcribe.py` is the only thing that may write those two TSVs and
 `IDM.Navigator.Target`: editing them by hand makes the next revision of the
@@ -75,26 +75,24 @@ changing the walk or the web modules, or reading a web capture as evidence.
 A module's Haddock header is the source for what it does and what it
 refuses to know; read it before changing the module.
 `rg -m1 Description lib app` gives a line per module, and the comments of
-`idm-modbus.cabal` say what each sublibrary is for and why it is private. The modules stack,
-each refusing to know the next one's business; hidden ones (`other-modules`)
-in parentheses:
+`idm-modbus.cabal` say what each sublibrary is for and why it is private.
+Every module of the package is in `internal`, private, in `lib/internal`,
+which the test suite, the private sublibraries and the executables but
+`idm-write` depend on; the library holds no module and only re-exports
+those a consumer may reach. The modules stack, each refusing to know the
+next one's business; those the library leaves out in parentheses:
 
-- `core`, private, re-exported but for `IDM.Modbus.TCP.Internal`,
-  `IDM.Navigator.Write.Core` and `IDM.Navigator.Duration`:
-  `IDM.Modbus.TCP.Internal`, `IDM.Modbus.TCP`, `IDM.Navigator.Register`,
-  `IDM.Navigator.Write.Core`, `IDM.Navigator.Duration`.
-- `internal`, private, the test suite reaches it: `IDM.Navigator.Link.Core`,
-  `IDM.Navigator.Writability`, `IDM.Navigator.Web.Types`,
-  `IDM.Navigator.Web.Installer.Core`.
-- The library, Modbus, all under `IDM.Navigator`: `Table`
-  (`Table.Parse`), `Named`, `Software`, `Client` (`Client.Internal`),
-  `Target` (generated; `Target.Splice`), `Write`, `Link`, `Rounds`
+- Modbus and what both channels share: `IDM.Modbus.TCP`
+  (`IDM.Modbus.TCP.Internal`), `IDM.Navigator.Register`
+  (`IDM.Navigator.Write.Core`, `IDM.Navigator.Duration`).
+- Modbus, all under `IDM.Navigator`: `Table` (`Table.Parse`), `Named`,
+  `Software`, `Client` (`Client.Internal`), `Target` (generated;
+  `Target.Splice`), `Write`, (`Link.Core`), `Link`, `Rounds`
   (`Rounds.Core`), `Drive`, `Signals`.
-- The library, web, all under `IDM.Navigator.Web`: `Web`, which
-  re-exports `Query`, `Status`, `Operation`, `Setting` and `Redact`
-  (`Envelope`),
-  (`Change`), (`Connection`), `Session` (`Session.Internal`), `Level`,
-  `Clock` (`Hour`), `Link`, `Rounds`, `Installer`, `Lock`.
+- Web, all under `IDM.Navigator.Web`: `Web`, which re-exports `Query`,
+  `Status`, `Operation`, `Setting` and `Redact` (`Envelope`), (`Change`),
+  (`Connection`), `Session` (`Session.Internal`), `Level`, `Clock`
+  (`Hour`), `Link`, `Rounds`, (`Installer.Core`), `Installer`, `Lock`.
 - Private, evidence and tools rather than interface: `capture`
   (`IDM.Navigator.Capture`, `.Fields`, `.Tenacity`, `.Walk`, `.Web`), `schedule`
   (`IDM.Navigator.Schedule`, `.Parse`, `.Step`, `.Drive`, `.Control`,
@@ -185,7 +183,7 @@ controller's software, so it says which software a measurement was made on.
   clock an `Instant`, with no `Num`: the duration between two is
   `diffInstant`, an instant a duration later `addInstant`, so that an
   instant is never taken for a duration. `IDM.Navigator.Duration`,
-  in `core`, is the one place that converts to the microseconds
+  in `internal`, is the one place that converts to the microseconds
   `threadDelay` and `timeout` take, and reads that clock; a requests
   record takes the clocks and the sleep as its `Clocks`. A duration a
   person, a file or the web backend states in whole seconds is held as

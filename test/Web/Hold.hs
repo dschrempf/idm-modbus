@@ -47,13 +47,13 @@ import Control.Monad (when)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (mapMaybe)
 import Data.Time (LocalTime (..), NominalDiffTime, fromGregorian, midnight)
+import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal (..), Unleavable (..))
 import IDM.Navigator.Web.Link
 import IDM.Navigator.Web.Lock (SharedExclusive (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure (..))
-import IDM.Navigator.Writability (Writability (..))
 import Support (writableWhere)
 import System.Timeout (timeout)
 import Web.Fake

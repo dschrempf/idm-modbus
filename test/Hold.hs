@@ -9,13 +9,13 @@ module Hold (holdChecks) where
 
 import Check (Check, expect, inCase, that)
 import Data.Time (NominalDiffTime)
+import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Installer hiding (HoldEventOn (..))
 import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Renewal (..))
 import qualified IDM.Navigator.Web.Level as Level
 import qualified IDM.Navigator.Web.Session as Web
-import IDM.Navigator.Writability (Writability (..))
 import Support (json)
 import Web.Fake (otherLevel)
 

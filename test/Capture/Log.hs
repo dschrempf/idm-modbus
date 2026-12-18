@@ -39,7 +39,6 @@ import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software
 import IDM.Navigator.Target
-import IDM.Navigator.Writability (Writability (..))
 import IDM.Navigator.Write.Core
 import Link (tableView)
 import Support (boundsOf, limitOf, refusedConnect, register, rendered, seconds, surplusOf, targetOf, zoned)
