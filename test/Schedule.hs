@@ -82,7 +82,7 @@ stepChecks =
           without =
             stepping
               [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]]
-              [Observation (Instant t) c Nothing | (t, c) <- [(0, Nothing), (10, Just CompressorOn), (20, Nothing), (30, Just CompressorOff)]]
+              [Observation (SinceBegun t) c Nothing | (t, c) <- [(0, Nothing), (10, Just CompressorOn), (20, Nothing), (30, Just CompressorOff)]]
        in do
             expect (map fst first') [[CompressorStarted, BeganPhase 0 constantUntilStart, BeganPhase 1 constantUntilStop]]
             expect (map (filter (`elem` [CompressorStarted, CompressorStopped]) . fst) without) [[], [CompressorStarted], [], [CompressorStopped]]
@@ -440,11 +440,11 @@ phasesOf = schedulePhases . schedule
 
 -- | A round in which 1100 read this, and 4122 nothing.
 running :: NominalDiffTime -> Compressor -> Observation
-running t c = Observation (Instant t) (Just c) Nothing
+running t c = Observation (SinceBegun t) (Just c) Nothing
 
 -- | A round in which the compressor ran and drew this.
 drawing :: NominalDiffTime -> Maybe Double -> Observation
-drawing t = Observation (Instant t) (Just CompressorOn)
+drawing t = Observation (SinceBegun t) (Just CompressorOn)
 
 began :: [Event] -> [Int]
 began es = [i | BeganPhase i _ <- es]

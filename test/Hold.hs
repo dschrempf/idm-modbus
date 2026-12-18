@@ -43,7 +43,7 @@ holdChecks =
         that "a period of the margin fits" (not (periodFits renewalMargin))
     ),
     ( "the hold's next round is due at a renewal or a try after the round, and a period on where that instant has passed",
-      let next began since = nextDue began (began + 30) (held (Tries 0) since)
+      let next began since = case nextDue (Instant began) (Instant (began + 30)) (Instant <$> held (Tries 0) since) of Instant t -> t
        in do
             expect (next 0 (Tried 0)) 30
             expect (next 10 (Tried 0)) 30

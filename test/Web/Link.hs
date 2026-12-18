@@ -286,7 +286,7 @@ holdThrough f = do
   caller <- myThreadId
   let held = holdRequestsOn (fakeLock lock) (writableWhere (== 10)) link
       asCaller t = myThreadId >>= \me -> if me == caller then modifyIORef' clock (+ t) else forever (threadDelay maxBound)
-      rq = held {holdClocks = (holdClocks held) {monotonic = readIORef clock, sleep = asCaller}}
+      rq = held {holdClocks = (holdClocks held) {monotonic = Instant <$> readIORef clock, sleep = asCaller}}
   r <- withInstallerOn rq report (takeMVar entered)
   (,) r . reverse <$> readIORef events
 

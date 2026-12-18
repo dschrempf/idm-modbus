@@ -99,7 +99,7 @@ driveChecks = do
   -- the second round reads Ein, then loses the session on 4122
   (scheduled, c19) <-
     rig (Rigged [] (const False) [] [] []) [s1, s2] [] [compressorOffRead, drawn, compressorOnRead, Left (Ended NoAnswer), compressorOnRead, drawn, compressorOffRead, drawn] $ \run rq report -> do
-      begun <- run (gets controllerClock)
+      begun <- run (gets (Instant . controllerClock))
       (d, _) <- scheduleDrive (writableWhere (`elem` [s1, s2])) (monotonic (driveClocks rq)) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
       (,) begun <$> driveWith rq report (roundPeriod twoPhases) [] d
   stepped <- reverse <$> readIORef steps
@@ -139,7 +139,7 @@ driveChecks = do
   refused <- readIORef refusals
   -- the record of a change tries to close the steering, which takes the
   -- lock a round steps under
-  (_, recording) <- scheduleDrive (const CanWrite) (pure 0) (const (pure ())) twoPhases
+  (_, recording) <- scheduleDrive (const CanWrite) (pure (Instant 0)) (const (pure ())) twoPhases
   records <- newIORef []
   let recordTrying r = do
         closed <- timeoutAfter 0.2 (closeSteering recording)
@@ -322,7 +322,7 @@ driveChecks = do
             Right (begun, _) ->
               expect
                 (map (observedAt . steppedObservation) stepped)
-                [Instant (ML.sentMonotonic (askedTime a) - begun) | st <- stepped, a <- roundReads (steppedRound st), registerAddress (askedRegister a) == Address 1100]
+                [SinceBegun (diffInstant (ML.sentMonotonic (askedTime a)) begun) | st <- stepped, a <- roundReads (steppedRound st), registerAddress (askedRegister a) == Address 1100]
       ),
       ( "phases steered in from a report go out from the next round, and a schedule that ended takes none",
         do

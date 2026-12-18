@@ -140,7 +140,7 @@ fakeRounds =
 fakeClocks :: Clocks (State Controller)
 fakeClocks =
   Clocks
-    { monotonic = state (\c -> (controllerClock c, c {controllerClock = controllerClock c + 0.25})),
+    { monotonic = state (\c -> (Instant (controllerClock c), c {controllerClock = controllerClock c + 0.25})),
       sleep = requested . SleepFor,
       local = pure (zoned "2026-11-10T12:00:00.000+01:00")
     }

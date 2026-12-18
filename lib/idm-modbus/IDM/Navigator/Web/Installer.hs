@@ -50,6 +50,9 @@ module IDM.Navigator.Web.Installer
     HoldRequests (..),
     Clocks (..),
     systemClocks,
+    Instant (..),
+    diffInstant,
+    addInstant,
     HoldLock (..),
     holdRequestsOn,
     HoldEventOn (..),
@@ -75,7 +78,7 @@ import Control.Exception (SomeException, finally, mask, onException, throwIO, tr
 import Control.Monad (unless, void, when)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
-import IDM.Navigator.Duration (Clocks (..), systemClocks)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Software (writability)
 import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal, Unleavable, settleTime)
@@ -338,14 +341,14 @@ readAtInstallerOn rq report beforeExit firstRead = mask $ \restore -> do
 
 -- | The one-shot's entry: rounds until the level reads Installer, or the
 -- entry ends; see 'readAtInstallerOn'. 'Arrived' where it reads Installer.
-entering :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> IO EntryStep
+entering :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode Instant) -> IO EntryStep
 entering rq report code = monotonic (holdClocks rq) >>= go fresh
   where
     go h due = roundDue rq (entryRound rq report code) h due >>= either pure (uncurry go)
 
 -- | A round of the one-shot's entry: where it stands after it, or how it
 -- ended.
-entryRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> Holding NominalDiffTime -> IO (Either EntryStep (Holding NominalDiffTime))
+entryRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode Instant) -> Holding Instant -> IO (Either EntryStep (Holding Instant))
 entryRound rq report code h =
   readLevel rq report h >>= \case
     Nothing -> pure (Left (Ending Wait))
@@ -370,7 +373,7 @@ share rq report =
 
 -- | Let the shared lock go, and leave the level where the hold takes the
 -- lock exclusive; see 'withInstallerOn'.
-exitHold :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> IO () -> IO ()
+exitHold :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode Instant) -> IO () -> IO ()
 exitHold rq report code unshare = do
   unshare
   lockTry (holdLock rq) Exclusive >>= \case
@@ -410,21 +413,21 @@ lastFailure reply = case reverse [why | SessionNotOpened why <- replyBefore repl
 
 -- | The hold's rounds after the first, each due when the one before says,
 -- until it gives up.
-holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> (Holding NominalDiffTime, NominalDiffTime) -> IO ()
+holdLoop :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode Instant) -> (Holding Instant, Instant) -> IO ()
 holdLoop rq report code (h, due) = roundDue rq (holdRound rq report code) h due >>= either pure (holdLoop rq report code)
 
 -- | The round given once the instant on the monotonic clock given has come:
 -- where it stands after it, and when the next round is due, or how it ended.
-roundDue :: HoldRequests IO v e -> (Holding NominalDiffTime -> IO (Either r (Holding NominalDiffTime))) -> Holding NominalDiffTime -> NominalDiffTime -> IO (Either r (Holding NominalDiffTime, NominalDiffTime))
+roundDue :: HoldRequests IO v e -> (Holding Instant -> IO (Either r (Holding Instant))) -> Holding Instant -> Instant -> IO (Either r (Holding Instant, Instant))
 roundDue rq act h due = do
   now <- monotonic (holdClocks rq)
-  sleep (holdClocks rq) (max 0 (due - now))
-  act h >>= traverse (\h' -> (\after -> (h', max after (nextDue due (due + holdPeriod) h'))) <$> monotonic (holdClocks rq))
+  sleep (holdClocks rq) (max 0 (diffInstant due now))
+  act h >>= traverse (\h' -> (\after -> (h', max after (nextDue due (addInstant holdPeriod due) h'))) <$> monotonic (holdClocks rq))
 
 -- | Read the level and act on it, where the hold stands at instants on the
 -- monotonic clock, and keep for the leave on exit what came of its last
 -- code. 'Left' once the hold has given up.
-holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> Holding NominalDiffTime -> IO (Either () (Holding NominalDiffTime))
+holdRound :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode Instant) -> Holding Instant -> IO (Either () (Holding Instant))
 holdRound rq report code h =
   readLevel rq report h >>= \case
     -- no level read: nothing to decide on
@@ -434,10 +437,10 @@ holdRound rq report code h =
 -- | What the decision function given makes of a round's read, given the time
 -- since what the hold did last.
 decided :: HoldRequests IO v e -> LevelRead -> (Writability -> Maybe UserLevel -> Holding NominalDiffTime -> d) -> IO d
-decided rq r f = (\now -> f (readWritability r) (readUserLevel r) (fmap (now -) (readHolding r))) <$> monotonic (holdClocks rq)
+decided rq r f = (\now -> f (readWritability r) (readUserLevel r) (fmap (diffInstant now) (readHolding r))) <$> monotonic (holdClocks rq)
 
 -- | 'holdAct' on a round's read.
-actOn :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> LevelRead -> Decision -> IO (Maybe (Holding NominalDiffTime))
+actOn :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode Instant) -> LevelRead -> Decision -> IO (Maybe (Holding Instant))
 actOn rq report code r d = holdAct rq report code (lifted (readWritability r) (readHolding r)) d (readNoted r)
 
 -- | What a round's read of the level came to, where a session answered.
@@ -447,14 +450,14 @@ data LevelRead = LevelRead
     -- | the level, where it was read
     readUserLevel :: Maybe UserLevel,
     -- | where the hold stands after the read
-    readHolding :: Holding NominalDiffTime,
+    readHolding :: Holding Instant,
     -- | report a change on the round's session, with the level it read
     readNoted :: Change -> IO ()
   }
 
 -- | Read the level, reporting what the read says beside it; 'Nothing' where
 -- no session answered.
-readLevel :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> Holding NominalDiffTime -> IO (Maybe LevelRead)
+readLevel :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> Holding Instant -> IO (Maybe LevelRead)
 readLevel rq report h = do
   reply <- holdStatus rq
   linked report reply
@@ -478,12 +481,12 @@ readLevel rq report h = do
 holdAct ::
   HoldRequests IO v e ->
   (HoldEventOn v e -> IO ()) ->
-  IORef (LastCode NominalDiffTime) ->
-  Holding NominalDiffTime ->
+  IORef (LastCode Instant) ->
+  Holding Instant ->
   Decision ->
   -- | report a change on the round's session, with the level it read
   (Change -> IO ()) ->
-  IO (Maybe (Holding NominalDiffTime))
+  IO (Maybe (Holding Instant))
 holdAct rq report code h decision noted =
   case decision of
     Wait -> pure (Just h)
@@ -556,7 +559,7 @@ data LeaveTry
     Finished
 
 -- | The leave on exit; see 'withInstallerOn'.
-leaveAtExit :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode NominalDiffTime) -> IO ()
+leaveAtExit :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IORef (LastCode Instant) -> IO ()
 leaveAtExit rq report code =
   readIORef code >>= \last' ->
     settled last' >> case last' of
@@ -572,7 +575,7 @@ leaveAtExit rq report code =
       CodeTaken t -> waitFrom t
     waitFrom t = do
       now <- monotonic (holdClocks rq)
-      let wait = t + tryGap - now
+      let wait = diffInstant (addInstant tryGap t) now
       when (wait > 0) (report (LeaveWaits wait) >> sleep (holdClocks rq) wait)
     leaving =
       leaveOnce >>= \case

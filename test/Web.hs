@@ -117,11 +117,11 @@ webRoundChecks =
     sensors = SettingDetail (SettingId (T.pack "4768"))
     roundOf qs = (\(a, s) -> (a, reverse s)) (runState (WR.readRound requests saw qs) [])
     requests :: WR.RoundRequests (State [String]) Int
-    requests = WR.RoundRequests answer (WR.Clocks (pure 1) (const (pure ())) (pure stamp))
+    requests = WR.RoundRequests answer (WR.Clocks (pure (Instant 1)) (const (pure ())) (pure stamp))
     answer q = pure $ case q of
-      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp 5) (Right [statusMessage Customer]) Nothing))
+      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp (Instant 5)) (Right [statusMessage Customer]) Nothing))
       SystemOverview -> Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession)
-      _ -> Reply [] (Right (Exchange 10 (SentAt stamp 6) (Left (Ended NoAnswer)) (Just NoAnswer)))
+      _ -> Reply [] (Right (Exchange 10 (SentAt stamp (Instant 6)) (Left (Ended NoAnswer)) (Just NoAnswer)))
     saw :: WR.RoundEventOn Int -> State [String] ()
     saw e = modify (describe e :)
     describe e = case e of
@@ -129,7 +129,7 @@ webRoundChecks =
         "asked "
           <> show (WR.askedQuery a)
           <> " at "
-          <> show (sentMonotonic (WR.askedTime a))
+          <> (case sentMonotonic (WR.askedTime a) of Instant t -> show t)
           <> " on "
           <> maybe "none" (show . fst) (WR.askedSent a)
           <> ": "

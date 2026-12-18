@@ -14,7 +14,7 @@ import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), F
 import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Client (Poll (..), Unread (..), defaultPoll)
 import qualified IDM.Navigator.Client as Client
-import IDM.Navigator.Duration (monotonicNow)
+import IDM.Navigator.Duration (diffInstant, monotonicNow)
 import IDM.Navigator.Link (LinkRequests (..), Sessions (..), sessionRequests)
 import IDM.Navigator.Software
 import qualified Network.Socket as N
@@ -137,7 +137,7 @@ connectionChecks = do
           t0 <- monotonicNow
           r <- act
           t1 <- monotonicNow
-          pure (r, t1 - t0)
+          pure (r, diffInstant t1 t0)
         ask conn = readRegisters conn ReadHoldingRegisters (ReadRequest (Address 1100) singleRegister)
     interrupted <- serving lsock $ \(request, rest) -> bracket (open 10) disconnect $ \conn -> do
       done <- newEmptyMVar

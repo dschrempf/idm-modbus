@@ -22,7 +22,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import IDM.Modbus.TCP.Internal (Host (..), Port (..))
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
-import IDM.Navigator.Duration (monotonicNow, timeoutAfter)
+import IDM.Navigator.Duration (diffInstant, monotonicNow, timeoutAfter)
 import IDM.Navigator.Web
 import qualified IDM.Navigator.Web.Session as Web
 import qualified Network.Socket as N
@@ -101,7 +101,7 @@ webChecks = do
           lost <- Web.ended s
           started <- monotonicNow
           closed <- timeoutAfter (4 * patience) (Web.close s)
-          took <- subtract started <$> monotonicNow
+          took <- (`diffInstant` started) <$> monotonicNow
           pure $ do
             that ("the requests did not fill the send buffer: " <> show filled) (isJust lost)
             that ("the close took " <> show took) (isJust closed)

@@ -52,6 +52,7 @@ module IDM.Navigator.Web.Installer.Core
 where
 
 import Data.Time (NominalDiffTime)
+import IDM.Navigator.Duration (Instant, addInstant)
 import IDM.Navigator.Web.Types (Entry (..), Failure, LevelSent (..), OtherLevel, Renewal (..), UserLevel (..))
 import IDM.Navigator.Writability (Writability (..))
 
@@ -178,15 +179,15 @@ decide writability level (Holding tries since bar _)
 -- 'IDM.Navigator.Web.Session.Writable', the next round decides again at the latest, not at once.
 nextDue ::
   -- | when the round was due
-  NominalDiffTime ->
+  Instant ->
   -- | the latest the next round is due
-  NominalDiffTime ->
-  -- | where the hold stands after the round, at instants
-  Holding NominalDiffTime ->
-  NominalDiffTime
+  Instant ->
+  -- | where the hold stands after the round
+  Holding Instant ->
+  Instant
 nextDue began latest (Holding _ since _ _) = case since of
-  Taken t -> sooner (t + renewAfter)
-  Tried t -> sooner (t + tryGap)
+  Taken t -> sooner (addInstant renewAfter t)
+  Tried t -> sooner (addInstant tryGap t)
   Unknown -> latest
   where
     sooner i = if i > began then min latest i else latest

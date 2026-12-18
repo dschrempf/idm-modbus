@@ -48,7 +48,7 @@ import Control.Exception (Exception, SomeException, displayException, fromExcept
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Time (NominalDiffTime)
-import IDM.Navigator.Duration (Clocks (..))
+import IDM.Navigator.Duration (Clocks (..), diffInstant)
 import IDM.Navigator.Link (LinkEventOn (..), SkipReason (..))
 import IDM.Navigator.Signals (Interruption (..), signalName)
 import Text.Printf (printf)
@@ -239,7 +239,7 @@ capture t clocks trying body = do
         modifyIORef' records (r :)
         writeIORef inFlight Nothing
       failed why next = do
-        silent <- (-) <$> monotonic clocks <*> readIORef lastReply
+        silent <- diffInstant <$> monotonic clocks <*> readIORef lastReply
         case afterFailure t silent of
           GiveUpNow -> stop (GaveUp silent why)
           PauseAndGoOn -> sleep clocks (pauseAfterFailure t) >> next

@@ -58,7 +58,7 @@ import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import Data.Word (Word16, Word8)
-import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
+import IDM.Navigator.Duration (Instant, delayFor, diffInstant, monotonicNow, timeoutAfter)
 import Language.Haskell.TH.Syntax (Lift)
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
@@ -224,7 +224,7 @@ data Connection = Connection
     connectionEnded :: IORef (Maybe Ending),
     -- | when the last answer arrived, or the connection opened, on the
     -- monotonic clock
-    connectionLastAnswer :: IORef NominalDiffTime
+    connectionLastAnswer :: IORef Instant
   }
 
 -- | Open a connection, run an action, close it again.
@@ -285,7 +285,7 @@ disconnect conn = do
 -- connection opened. A Navigator closes a connection idle for some seconds
 -- (@doc\/modbus.md@), and a request after that fails.
 idleTime :: Connection -> IO NominalDiffTime
-idleTime conn = (-) <$> monotonicNow <*> readIORef (connectionLastAnswer conn)
+idleTime conn = diffInstant <$> monotonicNow <*> readIORef (connectionLastAnswer conn)
 
 -- | Why the connection ended, if it has: a request's failure, an exception
 -- that interrupted one, or 'disconnect'.

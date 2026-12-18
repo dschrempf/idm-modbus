@@ -15,12 +15,13 @@
 --
 -- Every duration of the package is a 'NominalDiffTime'. 'threadDelay' and
 -- 'timeout' take microseconds instead, and this module is the one place
--- that converts. An instant on the monotonic clock is a 'NominalDiffTime'
--- too, since an unspecified origin, as 'Data.Time.Clock.POSIX.POSIXTime' is
--- since the epoch, so that the difference of two is a duration and an
--- instant plus a duration an instant. A requests record takes the clocks
--- it reads and the sleep it waits by as one 'Clocks', which the test suite
--- fakes, and 'systemClocks' are the host's.
+-- that converts. An instant on the monotonic clock is an 'Instant', a time
+-- since an unspecified origin: the duration between two is 'diffInstant',
+-- and an instant a duration later 'addInstant', as 'Data.Time.diffUTCTime'
+-- and 'Data.Time.addUTCTime' are for 'Data.Time.UTCTime'. It has no 'Num',
+-- so that an instant is never taken for a duration. A requests record
+-- takes the clocks it reads and the sleep it waits by as one 'Clocks',
+-- which the test suite fakes, and 'systemClocks' are the host's.
 --
 -- Where a person or a file states a duration, or the web backend takes
 -- one, it is a whole number of seconds, positive or not negative as the
@@ -33,6 +34,9 @@ module IDM.Navigator.Duration
     timeoutAfter,
 
     -- * The monotonic clock
+    Instant (..),
+    diffInstant,
+    addInstant,
     monotonicNow,
 
     -- * The clocks of a requests record
@@ -78,14 +82,29 @@ delayFor = threadDelay . microseconds
 timeoutAfter :: NominalDiffTime -> IO a -> IO (Maybe a)
 timeoutAfter = timeout . microseconds
 
+-- | An instant on the monotonic clock: the time since an unspecified
+-- origin, which a fake clock may put where it likes. Only the difference of
+-- two instants of one clock means anything.
+newtype Instant = Instant NominalDiffTime
+  deriving (Show, Eq, Ord)
+
+-- | The duration from the second instant to the first, as
+-- 'Data.Time.diffUTCTime': negative where the first is the earlier.
+diffInstant :: Instant -> Instant -> NominalDiffTime
+diffInstant (Instant a) (Instant b) = a - b
+
+-- | The instant the duration after the one given, as 'Data.Time.addUTCTime'.
+addInstant :: NominalDiffTime -> Instant -> Instant
+addInstant d (Instant a) = Instant (a + d)
+
 -- | The monotonic clock, to the nanosecond.
-monotonicNow :: IO NominalDiffTime
-monotonicNow = secondsToNominalDiffTime . MkFixed . (* 1000) . toInteger <$> getMonotonicTimeNSec
+monotonicNow :: IO Instant
+monotonicNow = Instant . secondsToNominalDiffTime . MkFixed . (* 1000) . toInteger <$> getMonotonicTimeNSec
 
 -- | The clocks a requests record reads, and the sleep it waits by.
 data Clocks m = Clocks
   { -- | the monotonic clock, for durations within the process
-    monotonic :: m NominalDiffTime,
+    monotonic :: m Instant,
     -- | wait the duration given; none for one not positive
     sleep :: NominalDiffTime -> m (),
     -- | the local time, for a stamp a person or another process reads

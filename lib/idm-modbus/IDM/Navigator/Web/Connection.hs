@@ -50,7 +50,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
-import IDM.Navigator.Duration (delayFor, monotonicNow, timeoutAfter)
+import IDM.Navigator.Duration (Instant, addInstant, delayFor, diffInstant, monotonicNow, timeoutAfter)
 import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
 import IDM.Navigator.Web.Envelope (Awaited (..))
 import IDM.Navigator.Web.Query (Query, Response, queryJSON, replyTo)
@@ -239,7 +239,7 @@ exchangeWith clock s request waiting readReply = do
       Right earlier -> do
         sent <- clock
         andThen (send s request) $ \() ->
-          collect clock sent s (started + waiting) readReply (map redact earlier)
+          collect clock sent s (addInstant waiting started) readReply (map redact earlier)
 
 -- | A send cut short leaves half a frame on the wire, after which the
 -- controller cannot read another.
@@ -248,12 +248,12 @@ send s request =
   maybe (Left (Ended SendCut)) Right
     <$> timeoutAfter (pacePatience (sessionPace s)) (WS.sendTextData (sessionConnection s) (encode request))
 
-collect :: IO t -> t -> Session -> NominalDiffTime -> (Value -> Maybe r) -> [Value] -> IO (Either Failure (Collected t r))
+collect :: IO t -> t -> Session -> Instant -> (Value -> Maybe r) -> [Value] -> IO (Either Failure (Collected t r))
 collect clock sent s deadline readReply earlier = go (reverse earlier)
   where
     go acc = do
       now <- monotonicNow
-      let remaining = deadline - now
+      let remaining = diffInstant deadline now
       message <- if remaining <= 0 then pure Nothing else timeoutAfter remaining (atomically next)
       case message of
         Nothing -> collectedWith acc Nothing

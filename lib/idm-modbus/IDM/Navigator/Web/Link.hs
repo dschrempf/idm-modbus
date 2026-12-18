@@ -44,6 +44,9 @@ module IDM.Navigator.Web.Link
     Sessions (..),
     Clocks (..),
     systemClocks,
+    Instant (..),
+    diffInstant,
+    addInstant,
     LinkRequests (..),
     HourWrite (..),
     WebWrite (..),
@@ -79,7 +82,7 @@ where
 import Control.Exception (IOException, bracket, try)
 import Data.Aeson (Value)
 import Data.Time (NominalDiffTime, ZonedTime)
-import IDM.Navigator.Duration (Clocks (..), delayFor, systemClocks)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, delayFor, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)

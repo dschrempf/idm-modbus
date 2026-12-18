@@ -60,7 +60,7 @@ roundChecks =
             -- take half a second each, asked and sent; 74 asked at 2.5 and
             -- sent at 2.75; 88 asked at 3 and sent at 3.25; 4108 asked at
             -- 3.5, unsent
-            expect (map (map (ML.sentMonotonic . askedTime) . roundReads . restrict [register 74, register 88, register 4108]) rs) [[2.75, 3.25, 3.5]]
+            expect (map (map (ML.sentMonotonic . askedTime) . roundReads . restrict [register 74, register 88, register 4108]) rs) [map Instant [2.75, 3.25, 3.5]]
             expect
               [sampleResult <$> roundSample r (Address a) | r <- rs, a <- [88, 4108]]
               [Just (Left (ReadFailed (Ended NoAnswer))), Nothing]
@@ -208,8 +208,8 @@ cadenceChecks = do
           note (Left (registerAddress r, t))
           atomicModifyIORef' costs (\cs -> (drop 1 cs, take 1 cs)) >>= mapM_ advance
         let sample = sampleOf tableView r (Right (B.replicate (2 * fromIntegral (quantityCount (registerWidth (registerDatatype r)))) 0))
-        pure (ML.Reply [] (Right (ML.Exchange (FakeSession 1) (ML.SentAt stamp t) sample Nothing)))
-      requests = RoundRequests answering Clocks {monotonic = readIORef clock, sleep = \t -> note (Right t) >> advance t, local = pure stamp}
+        pure (ML.Reply [] (Right (ML.Exchange (FakeSession 1) (ML.SentAt stamp (Instant t)) sample Nothing)))
+      requests = RoundRequests answering Clocks {monotonic = Instant <$> readIORef clock, sleep = \t -> note (Right t) >> advance t, local = pure stamp}
       -- the fourth round ends the rounds, once it has read
       counted _ = do
         n <- atomicModifyIORef' started (\k -> (k + 1, k + 1))

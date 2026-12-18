@@ -53,7 +53,7 @@ import Control.Concurrent.MVar (MVar, newMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, catch, displayException, mask, mask_, onException, throwIO)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime, ZonedTime (..), zonedTimeToUTC)
-import IDM.Navigator.Duration (Clocks (..))
+import IDM.Navigator.Duration (Clocks (..), Instant)
 
 -- | What a link did with its session in a call, beside the request, on
 -- sessions viewed as @v@ that fail to open for reasons of type @o@ and end
@@ -100,7 +100,7 @@ data Exchange v e a = Exchange
 data SentAt = SentAt
   { sentLocal :: ZonedTime,
     -- | the 'monotonic' clock, for durations within the process
-    sentMonotonic :: NominalDiffTime
+    sentMonotonic :: Instant
   }
   deriving (Show)
 

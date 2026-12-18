@@ -35,7 +35,7 @@ import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, parseTimeOrErro
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..))
 import IDM.Navigator.Client (OpenFailure (..))
 import IDM.Navigator.Drive (Command (..))
-import IDM.Navigator.Duration (Clocks (..), PositiveSeconds, nonNegativeSeconds, positiveSeconds)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), PositiveSeconds, addInstant, nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule (Bounds, bounds)
 import qualified IDM.Navigator.Table as Table
@@ -118,12 +118,12 @@ instance Exception Signalled
 -- local time stands still, and the sleeps they were asked for, in order.
 fakeWaitClocks :: IO (Clocks IO, IO [NominalDiffTime])
 fakeWaitClocks = do
-  now <- newIORef 0
+  now <- newIORef (Instant 0)
   slept <- newIORef []
   let clocks =
         Clocks
           { monotonic = readIORef now,
-            sleep = \d -> atomicModifyIORef' now (\t -> (t + d, ())) >> atomicModifyIORef' slept (\ds -> (d : ds, ())),
+            sleep = \d -> atomicModifyIORef' now (\t -> (addInstant d t, ())) >> atomicModifyIORef' slept (\ds -> (d : ds, ())),
             local = pure (zoned "2026-11-10T12:00:00.000+01:00")
           }
   pure (clocks, reverse <$> readIORef slept)

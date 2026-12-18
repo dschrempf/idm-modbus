@@ -341,8 +341,8 @@ outputChecks = do
           Nothing -> timedOut
           Just (returned, drained) -> do
             expect drained Dropped
-            that "the program waited for the print" (returned - started < 0.1)
-            that "the exit did not wait for the grace" (ended - started >= 0.2)
+            that "the program waited for the print" (diffInstant returned started < 0.1)
+            that "the exit did not wait for the grace" (diffInstant ended started >= 0.2)
             expect dropped []
       )
     ]

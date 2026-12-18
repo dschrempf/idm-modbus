@@ -58,6 +58,9 @@ module IDM.Navigator.Rounds
     RoundRequests (..),
     Clocks (..),
     systemClocks,
+    Instant (..),
+    diffInstant,
+    addInstant,
     roundRequestsOn,
     readRound,
 
@@ -83,7 +86,7 @@ import Data.List (find, nubBy)
 import Data.Maybe (isJust)
 import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (Answer (..), OpenFailure, Sample (..), SessionView)
-import IDM.Navigator.Duration (Clocks (..), systemClocks)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
 import IDM.Navigator.Link.Core (sentNow)
 import IDM.Navigator.Named (NoticeCode (..), alarmCodes, centralUnitLost)

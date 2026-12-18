@@ -89,7 +89,7 @@ logged c m = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlLog c) ((t, m) :)
 
 -- | A reply on session 1, sent at once.
 onSession :: a -> Reply Int Failure Ending a
-onSession a = Reply [] (Right (Exchange 1 (SentAt stamp 0) a Nothing))
+onSession a = Reply [] (Right (Exchange 1 (SentAt stamp (Instant 0)) a Nothing))
 
 controllerRequests :: Controller -> HoldRequests IO Int Ending
 controllerRequests c =
@@ -128,7 +128,7 @@ controllerRequests c =
       holdLock = fakeLock (ctlLock c),
       holdClocks =
         Clocks
-          { monotonic = readIORef (ctlClock c),
+          { monotonic = Instant <$> readIORef (ctlClock c),
             -- the action, in another thread, gets a turn between two rounds
             sleep = \t -> modifyIORef' (ctlClock c) (+ t) >> threadDelay 100,
             local = pure stamp

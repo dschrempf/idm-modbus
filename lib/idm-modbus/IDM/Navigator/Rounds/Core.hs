@@ -41,7 +41,7 @@ import Data.List (nubBy)
 import Data.Proxy (Proxy (..))
 import Data.Time (NominalDiffTime)
 import GHC.TypeNats (KnownNat, natVal)
-import IDM.Navigator.Duration (Clocks (..), Positive)
+import IDM.Navigator.Duration (Clocks (..), Positive, addInstant, diffInstant)
 import Numeric.Natural (Natural)
 
 -- | The time from the start of one round to the start of the next.
@@ -107,7 +107,7 @@ everyPeriod c (Period period) s0 oneRound = monotonic c >>= go 0 s0
   where
     go n s due = do
       now <- monotonic c
-      sleep c (max 0 (due - now))
+      sleep c (max 0 (diffInstant due now))
       oneRound n s >>= \case
         Left a -> pure a
-        Right s' -> monotonic c >>= go (n + 1) s' . max (due + period)
+        Right s' -> monotonic c >>= go (n + 1) s' . max (addInstant period due)

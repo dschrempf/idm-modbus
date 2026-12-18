@@ -15,7 +15,7 @@
 module IDM.Navigator.Schedule.Step
   ( -- * A round as the schedule sees it
     Observation (..),
-    Instant (..),
+    SinceBegun (..),
     Compressor (..),
     compressorOf,
     drawOf,
@@ -47,7 +47,7 @@ import IDM.Navigator.Write (Outcome (..))
 -- | What a round read of the two registers the schedule follows.
 data Observation = Observation
   { -- | the time the read of 1100 went out
-    observedAt :: Instant,
+    observedAt :: SinceBegun,
     -- | 1100, where it gave a value this round
     observedCompressor :: Maybe Compressor,
     -- | 4122, in kW, where it gave a value this round
@@ -55,8 +55,8 @@ data Observation = Observation
   }
   deriving (Show, Eq)
 
--- | An instant on the monotonic clock.
-newtype Instant = Instant NominalDiffTime
+-- | The time since the drive began, on the monotonic clock.
+newtype SinceBegun = SinceBegun NominalDiffTime
   deriving (Show, Eq, Ord)
 
 -- | 1100, @Status Verdichter 1@, by the codes it reads.
@@ -83,11 +83,11 @@ drawOf r = case r of
 -- | Where a schedule stands between rounds.
 data Progress = Progress
   { -- | the run's start: the round in which 1100 first read 'CompressorOn'
-    progressStart :: Maybe Instant,
+    progressStart :: Maybe SinceBegun,
     -- | Nothing before the first round
     progressPhase :: Maybe Current,
     -- | the last round stepped, whose commands 'settle' is handed
-    progressLast :: Maybe Instant,
+    progressLast :: Maybe SinceBegun,
     -- | the phases a person gave while the schedule ran, which the next
     -- round begins in place of the current phase and the later ones
     progressSteered :: Maybe Phases
@@ -99,10 +99,10 @@ data Current = Current
     currentPhase :: Phase LastEnd,
     currentLater :: [Phase LastEnd],
     -- | the phase's first round
-    currentBegan :: Instant,
+    currentBegan :: SinceBegun,
     currentTarget :: TargetWrite,
     -- | the last round whose 74 went out in this phase
-    currentWrote :: Maybe Instant
+    currentWrote :: Maybe SinceBegun
   }
 
 -- | Where the phase's 88 stands.
@@ -160,7 +160,7 @@ steer s ps p = case phaseEnd (phasesLast ps) of
   where
     listed = phaseList ps
     steered = p {progressSteered = Just ps}
-    at = fromMaybe (Instant 0) (progressLast p)
+    at = fromMaybe (SinceBegun 0) (progressLast p)
 
 -- | What a round did, besides its commands.
 data Event
@@ -243,7 +243,7 @@ step s p o = case (progressStart p, observedCompressor o) of
                in (Progress start (Just c) (Just now) Nothing, begun <> advanced <> es, Right cs)
 
 -- | Ends phases until one runs on; Nothing where the last ended.
-advance :: PositiveSeconds -> Maybe Instant -> Instant -> Current -> ([Event], Maybe Current)
+advance :: PositiveSeconds -> Maybe SinceBegun -> SinceBegun -> Current -> ([Event], Maybe Current)
 advance r start now c
   | ended = case currentLater c of
       next : later ->
@@ -292,8 +292,8 @@ finalCommands f =
   ]
 
 -- | Whether a span from one round has passed by another; see 'step'.
-passed :: PositiveSeconds -> PositiveSeconds -> Instant -> Instant -> Bool
-passed round' span' (Instant from) (Instant to) =
+passed :: PositiveSeconds -> PositiveSeconds -> SinceBegun -> SinceBegun -> Bool
+passed round' span' (SinceBegun from) (SinceBegun to) =
   to - from >= (fromIntegral periods - 0.5) * fromIntegral p
   where
     p = wholeSeconds round'

@@ -181,8 +181,10 @@ controller's software, so it says which software a measurement was made on.
   does each target's `note` in `data/navigator-10-targets.tsv`. A
   measurement that changes what a target does updates all three.
 - Haddock header on every module: name, description, copyright, license.
-- Every duration is a `NominalDiffTime`, and so is an instant on the
-  monotonic clock, since an unspecified origin. `IDM.Navigator.Duration`,
+- Every duration is a `NominalDiffTime`, and an instant on the monotonic
+  clock an `Instant`, with no `Num`: the duration between two is
+  `diffInstant`, an instant a duration later `addInstant`, so that an
+  instant is never taken for a duration. `IDM.Navigator.Duration`,
   in `core`, is the one place that converts to the microseconds
   `threadDelay` and `timeout` take, and reads that clock; a requests
   record takes the clocks and the sleep as its `Clocks`. A duration a

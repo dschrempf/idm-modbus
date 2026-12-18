@@ -121,6 +121,6 @@ watchLineAt t version a result =
   rendered . watchLine . watchRead id $
     Asked
       { askedRegister = register a,
-        askedTime = ML.SentAt (zoned t) 0,
+        askedTime = ML.SentAt (zoned t) (Instant 0),
         askedSent = (\v r -> (v, sampleOf (SessionView v) (register a) r)) <$> version <*> result
       }

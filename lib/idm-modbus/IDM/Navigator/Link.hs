@@ -46,6 +46,9 @@ module IDM.Navigator.Link
     Sessions (..),
     Clocks (..),
     systemClocks,
+    Instant (..),
+    diffInstant,
+    addInstant,
     LinkRequests (..),
     Writer (..),
     sessionRequests,
@@ -70,7 +73,7 @@ import qualified Data.ByteString as B
 import IDM.Modbus.TCP (Direction (..), Ending, Failure, ReadRequest)
 import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleTime, sessionPoll, sessionView, writable)
 import qualified IDM.Navigator.Client as Client
-import IDM.Navigator.Duration (Clocks (..), systemClocks)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Register (Register, Value)
 import IDM.Navigator.Target (Target)

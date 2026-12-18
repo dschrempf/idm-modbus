@@ -49,8 +49,8 @@ data Fake = Fake
 -- | When a request the fake answered began and ended, on the monotonic
 -- clock.
 data Done = Done
-  { doneStart :: NominalDiffTime,
-    doneEnd :: NominalDiffTime
+  { doneStart :: Instant,
+    doneEnd :: Instant
   }
 
 -- | How the fake answers a request on a session.
@@ -207,7 +207,7 @@ sentAfterWait = do
       case (roundReads (restrict [register1100] r), done) of
         ([a], d : _ : _) -> do
           that "the read is stamped before the other request ended" (sentMonotonic (askedTime a) >= doneEnd d)
-          let waited = sentMonotonic (askedTime a) - asked
+          let waited = diffInstant (sentMonotonic (askedTime a)) asked
               stamped = diffUTCTime (zonedTimeToUTC (sentLocal (askedTime a))) (zonedTimeToUTC askedLocal)
           that ("the local stamp is " <> show stamped <> " after the ask, the monotonic one " <> show waited) (abs (stamped - waited) < 0.05)
         _ -> Left ("not one read of 1100 in the round, and two reads or more at the fake\n      got " <> show r)
@@ -343,5 +343,5 @@ finalsBehindRequest = do
         expect [(c, o) | Wrote c o <- seen] [(c, Sent Confirmed) | c <- finals]
         expect overlapped False
         expect opened 1
-        that "a final went out before the read had its answer" (case done of d : rest -> all ((>= doneEnd d) . doneStart) rest && doneEnd d - doneStart d >= 0.3; [] -> False)
+        that "a final went out before the read had its answer" (case done of d : rest -> all ((>= doneEnd d) . doneStart) rest && diffInstant (doneEnd d) (doneStart d) >= 0.3; [] -> False)
     )

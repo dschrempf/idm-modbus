@@ -20,9 +20,9 @@ where
 
 import Control.Concurrent.MVar (modifyMVar, modifyMVar_, newMVar)
 import Data.List (find)
-import Data.Time (NominalDiffTime)
 import IDM.Navigator.Client (Answer (..), Sample (..))
 import IDM.Navigator.Drive (DriveOn (..), defaultReopening)
+import IDM.Navigator.Duration (Instant, diffInstant)
 import IDM.Navigator.Link (SentAt (..))
 import IDM.Navigator.Named (compressor1Status, heatPumpElectricPower)
 import IDM.Navigator.Register (Register (..))
@@ -101,7 +101,7 @@ scheduleDrive ::
   -- | whether a session runs the software the table describes
   (v -> Writability) ->
   -- | the monotonic clock, the drive's
-  IO NominalDiffTime ->
+  IO Instant ->
   -- | handed every round the schedule stepped in, its last included
   (SteppedOn v -> IO ()) ->
   Schedule ->
@@ -138,12 +138,12 @@ scheduleDrive writable clock report s = do
 -- | What the schedule sees of a round: 1100 and 4122, and the time the read
 -- of 1100 went out, since the drive began; the time of the step where the
 -- round did not ask 1100.
-observation :: IO NominalDiffTime -> NominalDiffTime -> RoundOn v -> IO Observation
+observation :: IO Instant -> Instant -> RoundOn v -> IO Observation
 observation clock begun r = do
   at <- maybe clock (pure . sentMonotonic) (compressorSent r)
   pure
     Observation
-      { observedAt = Instant (at - begun),
+      { observedAt = SinceBegun (diffInstant at begun),
         observedCompressor = compressorOf =<< readingAt compressor1Status,
         observedDraw = drawOf =<< readingAt heatPumpElectricPower
       }
