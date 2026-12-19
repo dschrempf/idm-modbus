@@ -30,6 +30,9 @@ module IDM.Navigator.Link.Core
     SentAt (..),
     sentNow,
     Reply (..),
+    replyAfter,
+    replyKept,
+    aroundReply,
 
     -- * A channel's sessions
     Sessions (..),
@@ -123,6 +126,26 @@ data Reply v o e a = Reply
     replyResult :: Either (SkipReason v) (Exchange v e a)
   }
   deriving (Show, Eq)
+
+-- | What the link did with its session after the request, as 'replyBefore'
+-- says before it: the loss of a session whose connection the request ended.
+replyAfter :: Reply v o e a -> [LinkEventOn v o e]
+replyAfter r = case replyResult r of
+  Right x | Just why <- exchangeEnded x -> [SessionDropped why]
+  _ -> []
+
+-- | The session the request went out on, where it did not end its
+-- connection.
+replyKept :: Reply v o e a -> Maybe v
+replyKept r = case replyResult r of
+  Right x | Nothing <- exchangeEnded x -> Just (exchangeSession x)
+  _ -> Nothing
+
+-- | The action given, with what the link did reported around it by the
+-- callback given: 'replyBefore' first, 'replyAfter' once the action has
+-- returned, so that what the action reports of the request comes between.
+aroundReply :: (Monad m) => (LinkEventOn v o e -> m ()) -> Reply v o e a -> m b -> m b
+aroundReply report r act = mapM_ report (replyBefore r) *> act <* mapM_ report (replyAfter r)
 
 -- | How a channel's sessions, of type @s@, open, close, end and idle.
 data Sessions m s v o e = Sessions

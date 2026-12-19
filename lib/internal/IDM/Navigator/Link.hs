@@ -41,6 +41,9 @@ module IDM.Navigator.Link
     Exchange (..),
     SentAt (..),
     Reply (..),
+    replyAfter,
+    replyKept,
+    aroundReply,
     LinkReply,
 
     -- * Requests

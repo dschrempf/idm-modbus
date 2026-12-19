@@ -39,6 +39,9 @@ module IDM.Navigator.Web.Link
     Exchange (..),
     SentAt (..),
     Reply (..),
+    replyAfter,
+    replyKept,
+    aroundReply,
     WebReply,
 
     -- * Requests
@@ -256,8 +259,7 @@ hourCall waits link h = do
         second <- writeCall link (AfterTheHour h)
         -- the first call's loss of its session, which its result no longer
         -- carries
-        let lost = maybe [] (pure . SessionDropped) (exchangeEnded x)
-        pure second {replyBefore = replyBefore first <> lost <> replyBefore second}
+        pure second {replyBefore = replyBefore first <> replyAfter first <> replyBefore second}
 
 -- | Leave the installer level through the link, as 'Level.leaveInstaller'
 -- does, where the session runs the software the table describes.

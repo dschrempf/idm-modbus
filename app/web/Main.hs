@@ -30,7 +30,7 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), WebReply, closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), WebReply, aroundReply, closeLink, newLink, sessionRequests)
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period (..))
@@ -201,8 +201,7 @@ answered parse link q =
 -- session on other software is refused, which says what a warning would.
 written :: WebReply SessionView a -> IO a
 written reply = do
-  mapM_ writeEvent (replyBefore reply)
-  case replyResult reply of
+  aroundReply writeEvent reply $ case replyResult reply of
     Left NoSession -> die "no session, nothing sent"
     Left (NotWritableOn v) -> printSoftware v >> die ("refused, nothing sent: " <> unwritableText v)
     Right x -> exchangeResult x <$ printSoftware (exchangeSession x)
@@ -243,8 +242,7 @@ type Asked a = Either String (SessionView, SentAt, Either Failure a)
 askOn :: (Value -> Maybe a) -> Link -> Query -> IO (Asked a)
 askOn parse link q = do
   reply <- WL.askFor parse link q
-  mapM_ linkEvent (replyBefore reply)
-  pure $ case replyResult reply of
+  aroundReply linkEvent reply . pure $ case replyResult reply of
     Left why -> Left (skipText why)
     Right x -> Right (exchangeSession x, exchangeSent x, exchangeResult x)
 

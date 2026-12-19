@@ -87,7 +87,7 @@ import Data.Maybe (isJust)
 import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (Answer (..), OpenFailure, Sample (..), SessionView)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
-import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), readAt)
+import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), aroundReply, readAt, replyKept)
 import IDM.Navigator.Link.Core (sentNow)
 import IDM.Navigator.Named (NoticeCode (..), alarmCodes, centralUnitLost)
 import IDM.Navigator.Register (Register (..), Value (..))
@@ -223,16 +223,10 @@ readRound requests report = go True Nothing [] . nubBy ((==) `on` registerAddres
     go True _ done (r : rs) = do
       t <- now
       reply <- readThrough requests r
-      mapM_ (report . LinkDid) (replyBefore reply)
-      case replyResult reply of
-        Left _ -> do
-          a <- reported (Asked r t Nothing)
-          go False Nothing (a : done) rs
-        Right x -> do
-          a <- reported (Asked r (exchangeSent x) (Just (exchangeSession x, exchangeResult x)))
-          case exchangeEnded x of
-            Just why -> report (LinkDid (SessionDropped why)) >> go False Nothing (a : done) rs
-            Nothing -> go True (Just (exchangeSession x)) (a : done) rs
+      a <- aroundReply (report . LinkDid) reply . reported $ case replyResult reply of
+        Left _ -> Asked r t Nothing
+        Right x -> Asked r (exchangeSent x) (Just (exchangeSession x, exchangeResult x))
+      go (isJust (replyKept reply)) (replyKept reply) (a : done) rs
     now = sentNow (roundClocks requests)
     reported a = a <$ report (ReadDone a)
 

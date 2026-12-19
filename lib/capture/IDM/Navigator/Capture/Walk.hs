@@ -84,7 +84,7 @@ import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..
 import IDM.Navigator.Capture.Web (failureText, software, unreadText, webSoftware)
 import IDM.Navigator.Software (webVersionText)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), askTimed)
+import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), aroundReply, askTimed)
 import IDM.Navigator.Web.Session (Ending, Failure (..), SessionView, SessionViewOn (..), Timed (..), timedMessages)
 
 -- | A request of the walk, with what came of it.
@@ -112,12 +112,12 @@ type Ask v = Query -> IO (Try v Failure Failure Entry)
 -- | Asking through a link: a query that went out is an 'Entry', replied or
 -- not; one the link found no session for is 'NotSent', unless the
 -- controller refused the PIN, which is 'Fatal'. What the link did with its
--- session is handed to the callback first.
+-- session is handed to the callback before the call returns, a loss the
+-- query caused included.
 linkAsking :: (LinkEventOn v Failure Ending -> IO ()) -> LinkOn s v -> Ask v
 linkAsking report link q = do
   r <- askTimed link q
-  mapM_ report (replyBefore r)
-  pure $ case replyResult r of
+  aroundReply report r . pure $ case replyResult r of
     Left reason -> skipped refusesPin (replyBefore r) reason
     Right x ->
       let v = exchangeSession x

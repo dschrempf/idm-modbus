@@ -82,7 +82,7 @@ import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstan
 import IDM.Navigator.Software (Writability (..), writability)
 import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal, Unleavable, settleTime)
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), dropSession, enterInstaller, leaveInstaller, renewInstaller)
+import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), aroundReply, dropSession, enterInstaller, leaveInstaller, renewInstaller)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Lock (HoldLock (..), InstallerLock, SharedExclusive (..), fileLock)
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
@@ -379,30 +379,24 @@ exitHold rq report code unshare = do
     Nothing -> report (ExitNotLeft LeaveToOthers)
     Just unlock -> leaveAtExit rq report code `finally` unlock
 
--- | What the link did with its session in a call, as the hold reports it.
-linked :: (HoldEventOn v e -> IO ()) -> Reply v Failure e a -> IO ()
-linked report = mapM_ (report . LinkDid) . replyBefore
-
--- | A loss the request caused, as the hold reports it.
-dropped :: (HoldEventOn v e -> IO ()) -> Exchange v e a -> IO ()
-dropped report = mapM_ (report . LinkDid . SessionDropped) . exchangeEnded
+-- | The action given, with what the link did in the call reported around
+-- it as the hold reports it, as 'aroundReply' says.
+linked :: (HoldEventOn v e -> IO ()) -> Reply v Failure e a -> IO b -> IO b
+linked report = aroundReply (report . LinkDid)
 
 -- | Read the level before the first round, and whether the hold may begin.
 begin :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> IO (Either (NotHeld v) ())
 begin rq report = do
   reply <- holdStatus rq
-  linked report reply
-  case replyResult reply of
-    Left _ -> pure (Left (maybe UnheldNoSession UnheldNotOpened (lastFailure reply)))
-    Right x -> do
-      dropped report x
-      pure $ case exchangeResult x of
-        Left e -> Left (UnheldUnread e)
-        Right st
-          | holdWritable rq (exchangeSession x) == CannotWrite -> Left (UnheldUnwritable (exchangeSession x))
-          | otherwise -> case statusUserLevel st of
-              OtherLevel o -> Left (UnheldAt o)
-              _ -> Right ()
+  linked report reply . pure $ case replyResult reply of
+    Left _ -> Left (maybe UnheldNoSession UnheldNotOpened (lastFailure reply))
+    Right x -> case exchangeResult x of
+      Left e -> Left (UnheldUnread e)
+      Right st
+        | holdWritable rq (exchangeSession x) == CannotWrite -> Left (UnheldUnwritable (exchangeSession x))
+        | otherwise -> case statusUserLevel st of
+            OtherLevel o -> Left (UnheldAt o)
+            _ -> Right ()
 
 -- | Why the link last failed to open a session in a call, if it did.
 lastFailure :: Reply v o e a -> Maybe o
@@ -459,11 +453,9 @@ data LevelRead = LevelRead
 readLevel :: HoldRequests IO v e -> (HoldEventOn v e -> IO ()) -> Holding Instant -> IO (Maybe LevelRead)
 readLevel rq report h = do
   reply <- holdStatus rq
-  linked report reply
-  case replyResult reply of
+  linked report reply $ case replyResult reply of
     Left _ -> pure Nothing
     Right x -> do
-      dropped report x
       let v = exchangeSession x
           level = either (const Nothing) (Just . statusUserLevel) (exchangeResult x)
           (h', read') = afterRead (exchangeResult x) h
@@ -502,8 +494,7 @@ holdAct rq report code h decision noted =
       writeIORef code (CodePending started)
       reply <- holdEnter rq
       answered <- monotonic (holdClocks rq)
-      linked report reply
-      case replyResult reply of
+      linked report reply $ case replyResult reply of
         -- nothing was sent
         Left _ -> h <$ writeIORef code before
         Right x -> do
@@ -514,7 +505,6 @@ holdAct rq report code h decision noted =
             Took -> report (LevelChanged v LevelEntered (Just Installer))
             Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
             FoundInstaller -> pure ()
-          dropped report x
           pure (afterTry started h a)
     untakenLevel u = case u of
       AnsweredAt l -> Just l
@@ -526,12 +516,11 @@ holdAct rq report code h decision noted =
       before <- readIORef code
       reply <- holdRenew rq
       answered <- monotonic (holdClocks rq)
-      linked report reply
-      case replyResult reply of
+      linked report reply $ case replyResult reply of
         Left why -> h <$ report (RenewalNotSent (RenewalSkipped why))
         Right x -> do
           let v = exchangeSession x
-          h' <- case renewalAttempt (exchangeResult x) of
+          case renewalAttempt (exchangeResult x) of
             RenewalTried a -> do
               writeIORef code (codeAfter answered before a)
               case a of
@@ -544,7 +533,6 @@ holdAct rq report code h decision noted =
               report (LevelChanged v LevelFellBack (Just Customer))
               pure h {holdingSince = Unknown}
             RenewalUnsent e -> h <$ report (RenewalNotSent (RenewalUnread e))
-          h' <$ dropped report x
 
 -- | What a try of the leave on exit came to.
 data LeaveTry
@@ -583,21 +571,18 @@ leaveAtExit rq report code =
     notLeft why = report (ExitNotLeft why)
     leaveOnce = do
       reply <- holdLeave rq
-      linked report reply
-      case replyResult reply of
+      linked report reply $ case replyResult reply of
         Left NoSession -> TryAnother <$ notLeft (LeaveSkipped NoSession)
         -- a session on other software is one whose controller answered
         Left why@(NotWritableOn _) -> Finished <$ notLeft (LeaveSkipped why)
-        Right x -> do
-          r <- case exchangeResult x of
-            Right (LeaveSent sent) -> case sentAfter sent of
-              Right after -> do
-                report (LevelChanged (exchangeSession x) LevelLeft (Just after))
-                unless (after == Customer) (notLeft (LeaveUnchanged after))
-                pure Finished
-              -- the level is not known: another session reads it
-              Left e -> TryAnother <$ notLeft (LeaveUnreadAfter e)
-            Right LeaveAtCustomer -> pure FoundCustomer
-            Right (LeaveDeclined u) -> Finished <$ notLeft (Unleavable u)
-            Left e -> TryAnother <$ notLeft (LeaveFailed e)
-          r <$ dropped report x
+        Right x -> case exchangeResult x of
+          Right (LeaveSent sent) -> case sentAfter sent of
+            Right after -> do
+              report (LevelChanged (exchangeSession x) LevelLeft (Just after))
+              unless (after == Customer) (notLeft (LeaveUnchanged after))
+              pure Finished
+            -- the level is not known: another session reads it
+            Left e -> TryAnother <$ notLeft (LeaveUnreadAfter e)
+          Right LeaveAtCustomer -> pure FoundCustomer
+          Right (LeaveDeclined u) -> Finished <$ notLeft (Unleavable u)
+          Left e -> TryAnother <$ notLeft (LeaveFailed e)

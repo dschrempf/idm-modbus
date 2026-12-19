@@ -78,7 +78,7 @@ import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Maybe (isNothing)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Client (OpenFailure, Session, SessionView)
-import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), linkOpenings, readAt, withLink, writeTo)
+import IDM.Navigator.Link (Exchange (..), LinkOn, Reply (..), SkipReason (..), aroundReply, linkOpenings, readAt, replyKept, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
 import IDM.Navigator.Rounds
 import qualified IDM.Navigator.Rounds.Core as Core
@@ -229,15 +229,15 @@ driveWith rq report period needs d = do
       sending [] = pure []
       sending (c@(Command t v) : cs) = do
         replied <- writeTo link t v
-        mapM_ (roundReport . LinkDid) (replyBefore replied)
-        case replyResult replied of
+        wrote <- aroundReply (roundReport . LinkDid) replied $ case replyResult replied of
+          Left why -> pure (Left why)
+          Right x -> Right (exchangeResult x) <$ report (Wrote c (exchangeResult x))
+        case wrote of
           Left why -> mapM (skip why) (c : cs)
-          Right x -> do
-            report (Wrote c (exchangeResult x))
-            let w = Written c (Right (exchangeResult x))
-            case exchangeEnded x of
-              Just why -> roundReport (LinkDid (SessionDropped why)) >> (w :) <$> mapM (skip NoSession) cs
-              Nothing -> (w :) <$> sending cs
+          Right o ->
+            (Written c (Right o) :) <$> case replyKept replied of
+              Nothing -> mapM (skip NoSession) cs
+              Just _ -> sending cs
   mask $ \restore -> do
     ended <- try (restore (Core.everyPeriod (driveClocks rq) period [] oneRound))
     released <- release rq (driveReopening d) report (driveFinal d)
@@ -312,18 +312,18 @@ release rq reopening report commands = mask_ $ do
             case replied of
               Left _ -> final left' AfterPause cs
               Right reply -> do
-                mapM_ (toldRound . LinkDid) (replyBefore reply)
-                case replyResult reply of
+                wrote <- aroundReply (toldRound . LinkDid) reply $ case replyResult reply of
+                  Left why -> pure (Left why)
+                  Right x -> Right (exchangeResult x) <$ told (Wrote c (exchangeResult x))
+                case wrote of
                   -- a link without a session opens one when asked, unless
                   -- it is closed, which no try opens again
                   Left NoSession | opened == 0 -> skipAll NoSession cs
                   Left NoSession -> final left' AfterPause cs
                   Left why@(NotWritableOn _) -> skipAll why cs
-                  Right x -> do
-                    told (Wrote c (exchangeResult x))
-                    case exchangeEnded x of
-                      Just why -> toldRound (LinkDid (SessionDropped why)) >> final left' AfterPause cs
-                      Nothing -> (Written c (Right (exchangeResult x)) :) <$> final left' AtOnce rest
+                  Right o -> case replyKept reply of
+                    Nothing -> final left' AfterPause cs
+                    Just _ -> (Written c (Right o) :) <$> final left' AtOnce rest
   told Finals
   written <- final (reopenings reopening) AtOnce commands
   readIORef reportFailed >>= mapM_ throwIO

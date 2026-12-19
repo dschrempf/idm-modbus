@@ -19,7 +19,7 @@ import IDM.Navigator.Capture.Tenacity (Captured (..), capture)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
 import IDM.Navigator.Client
-import IDM.Navigator.Link (LinkEvent, LinkEventOn (..), LinkReply, Reply (..), readAt, readRawAt, systemClocks, withLink)
+import IDM.Navigator.Link (LinkEvent, LinkEventOn (..), LinkReply, aroundReply, readAt, readRawAt, systemClocks, withLink)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period, RoundEventOn (..), need, rounds)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
@@ -119,7 +119,7 @@ run host mode = case mode of
 -- | Report what the link did with its session, then say what the reply
 -- came to.
 reported :: (LinkReply SessionView a -> b) -> LinkReply SessionView a -> IO b
-reported f reply = f reply <$ mapM_ linkEvent (replyBefore reply)
+reported f reply = aroundReply linkEvent reply (pure (f reply))
 
 -- | Say on stderr what the capture came to, and exit as 'captureEnding' says.
 finish :: (q -> String) -> Captured q SessionView OpenFailure Ending r -> IO ()

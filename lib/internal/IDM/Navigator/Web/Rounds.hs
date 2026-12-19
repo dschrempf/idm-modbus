@@ -66,11 +66,12 @@ module IDM.Navigator.Web.Rounds
 where
 
 import Data.Aeson (Value)
+import Data.Maybe (isJust)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core (sentNow)
 import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
 import qualified IDM.Navigator.Rounds.Core as Core
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, ask)
+import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, aroundReply, ask, replyKept)
 import IDM.Navigator.Web.Query (Query)
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView)
 
@@ -143,16 +144,10 @@ readRound requests report = fmap Round . go True
     go True (q : qs) = do
       t <- now
       reply <- askThrough requests q
-      mapM_ (report . LinkDid) (replyBefore reply)
-      case replyResult reply of
-        Left _ -> do
-          a <- reported (Asked q t Nothing)
-          (a :) <$> go False qs
-        Right x -> do
-          a <- reported (Asked q (exchangeSent x) (Just (exchangeSession x, exchangeResult x)))
-          case exchangeEnded x of
-            Just why -> report (LinkDid (SessionDropped why)) >> (a :) <$> go False qs
-            Nothing -> (a :) <$> go True qs
+      a <- aroundReply (report . LinkDid) reply . reported $ case replyResult reply of
+        Left _ -> Asked q t Nothing
+        Right x -> Asked q (exchangeSent x) (Just (exchangeSession x, exchangeResult x))
+      (a :) <$> go (isJust (replyKept reply)) qs
     now = sentNow (roundClocks requests)
     reported a = a <$ report (ReadDone a)
 

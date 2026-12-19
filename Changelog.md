@@ -179,7 +179,11 @@ Nothing has been released yet; this is the package as it stands.
   for the caller to report once the lock is released, and the request's
   `Exchange` or why it was skipped, a `SkipReason`: `NoSession`, or
   `NotWritableOn` with the view of a session a write may not go out on,
-  whose `viewWritable` gives the `Mismatch`. A `SessionNotOpened`
+  whose `viewWritable` gives the `Mismatch`. `replyAfter` gives what the
+  link did after the request, the `SessionDropped` of a connection it
+  ended, `replyKept` the session it left standing, and `aroundReply`
+  reports a reply's events around an action, so that what the action
+  reports of the request comes between them. A `SessionNotOpened`
   carries the channel's failure, the `OpenFailure` of the Modbus session
   and the `Failure` of the web's, so that a refused PIN, which is
   permanent, is told from a connection that did not come up; an opening
@@ -588,9 +592,10 @@ Nothing has been released yet; this is the package as it stands.
   does not read as the register. The table, `--json` and `--widths` are
   captures that read once, through a link, and go on past a failed read
   as `idm-web --walk` does, with the same flags and exit status: a read
-  that ends the connection is recorded and the next goes out on a new
-  one, and SIGINT, SIGTERM and SIGHUP print what was read. A scan and a
-  widths capture end with `incomplete`, null where they got to their end.
+  that ends the connection is recorded, its loss named on stderr as
+  `--watch` names it, and the next goes out on a new one, and SIGINT,
+  SIGTERM and SIGHUP print what was read. A scan and a widths capture
+  end with `incomplete`, null where they got to their end.
 - `idm-write HOST ADDRESS VALUE`, which writes a target through a link, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions. Its
