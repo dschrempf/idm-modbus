@@ -119,7 +119,7 @@ watchLineAt :: String -> Maybe (Either Unread ModbusVersion) -> Int -> Maybe (Ei
 watchLineAt t version a result =
   rendered . watchLine . watchRead id $
     Asked
-      { askedRegister = register a,
+      { askedKey = register a,
         askedTime = ML.SentAt (zoned t) (Instant 0),
         askedSent = (\v r -> (v, sampleOf (SessionView v) (register a) r)) <$> version <*> result
       }

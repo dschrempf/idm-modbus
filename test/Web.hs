@@ -81,7 +81,7 @@ webRoundChecks =
   [ ( "a web round stamps a query with the time it was sent, reports a loss after its query, and asks nothing more, as a Modbus round does",
       do
         let (r, seen) = roundOf [StatusOverview, sensors, SystemOverview]
-        expect (length (WR.roundAsked r)) 3
+        expect (length (WR.roundReads r)) 3
         expect
           seen
           [ "link opened 10",
@@ -94,7 +94,7 @@ webRoundChecks =
     ( "a web round asks nothing after a query that found no session, and has each query it cost in it, unasked",
       do
         let (r, seen) = roundOf [SystemOverview, StatusOverview, sensors]
-        expect (length (WR.roundAsked r)) 3
+        expect (length (WR.roundReads r)) 3
         expect
           seen
           [ "link not opened",
@@ -102,15 +102,6 @@ webRoundChecks =
             "asked StatusOverview at 1s on none: unsent",
             "asked SettingDetail (SettingId \"4768\") at 1s on none: unsent"
           ]
-    ),
-    ( "a web round asks each query some need names once, in the order of first mention",
-      expect
-        (WR.needed [WR.need [StatusOverview, sensors] (const (pure ())), WR.need [sensors, SystemOverview] (const (pure ()))] :: [Query])
-        [StatusOverview, sensors, SystemOverview]
-    ),
-    ( "a web need is due in every so many rounds, the first included",
-      let needs = [WR.need [StatusOverview] (const (pure ())), WR.needEvery (WR.every @2) [sensors] (const (pure ()))]
-       in expect [WR.needed (WR.dueAt n needs) :: [Query] | n <- [0 .. 2]] [[StatusOverview, sensors], [StatusOverview], [StatusOverview, sensors]]
     )
   ]
   where
@@ -127,7 +118,7 @@ webRoundChecks =
     describe e = case e of
       WR.ReadDone a ->
         "asked "
-          <> show (WR.askedQuery a)
+          <> show (WR.askedKey a)
           <> " at "
           <> (case sentMonotonic (WR.askedTime a) of Instant t -> show t)
           <> " on "

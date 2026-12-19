@@ -144,12 +144,12 @@ outageChecks =
       let (rs, c) = roundsAgainst [] [Right (B.pack [0, 0, 0xbf, 0])] (Just s0) [[register 1952, register 74]]
        in do
             expect [a | ReadOn _ (Address a) <- requestsOf c] [1950, 1952, 1954, 1956, 1958, 74]
-            expect (map roundOutage rs) [NoOutage]
+            expect (map roundMark rs) [NoOutage]
     ),
     ( "an alarm code that reads 20101 marks the round InOutage, beside a failed one too, and its values are kept",
       let (rs, _) = roundsAlarmed [zero, lost20101, zero, zero, zero, Left busy, lost20101] [] [Right (B.pack [0, 0, 0xbf, 0]), Right (B.pack [0, 0, 0xbf, 0])] (Just s0) [[register 74], [register 74]]
        in do
-            expect (map roundOutage rs) [InOutage, InOutage]
+            expect (map roundMark rs) [InOutage, InOutage]
             expect (map (fmap sampleResult . (`roundSample` Address 74)) rs) (replicate 2 (Just (Right (answered 74 [0, 0, 0xbf, 0]))))
     ),
     ( "a round is marked OutageUnknown where an alarm code failed on a standing session, where the session was lost in them, and where none opened",
@@ -157,10 +157,10 @@ outageChecks =
           (lost, cLost) = roundsAlarmed [Left (Ended NoAnswer)] [] [] (Just s0) [[register 1100]]
           (unopened, _) = roundsAgainst [Left refusedConnect] [] Nothing [[register 1100]]
        in do
-            expect (map (\r -> (roundOutage r, roundSession r)) failed) [(OutageUnknown, Just s0)]
-            expect (map (\r -> (roundOutage r, roundSession r)) lost) [(OutageUnknown, Nothing)]
+            expect (map (\r -> (roundMark r, roundSession r)) failed) [(OutageUnknown, Just s0)]
+            expect (map (\r -> (roundMark r, roundSession r)) lost) [(OutageUnknown, Nothing)]
             expect [a | ReadOn _ (Address a) <- requestsOf cLost] [1950]
-            expect (map (\r -> (roundOutage r, roundSession r)) unopened) [(OutageUnknown, Nothing)]
+            expect (map (\r -> (roundMark r, roundSession r)) unopened) [(OutageUnknown, Nothing)]
     )
   ]
   where
@@ -184,7 +184,7 @@ handedChecks = do
   pure
     [ ( "a need is handed the round's mark, and the reads of the alarm codes only where it names them",
         expect
-          [(map (registerAddress . askedRegister) (roundReads r), roundOutage r) | r <- got]
+          [(map (registerAddress . askedKey) (roundReads r), roundMark r) | r <- got]
           [([Address 1100], InOutage), ([Address 1950], InOutage)]
       )
     ]

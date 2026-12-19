@@ -93,7 +93,7 @@ import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipRe
 import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
 import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..), SCost (..), Value)
-import IDM.Navigator.Rounds (Outage (..), RoundEventOn (..))
+import IDM.Navigator.Rounds (Outage (..), RoundEventOver (..))
 import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..), boundMax, boundMin, bounds)
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))

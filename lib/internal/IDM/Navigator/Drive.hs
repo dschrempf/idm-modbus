@@ -78,7 +78,7 @@ import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Maybe (isNothing)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Client (OpenFailure, Session, SessionView)
-import IDM.Navigator.Link (Exchange (..), LinkOn, Reply (..), SkipReason (..), aroundReply, linkOpenings, readAt, replyKept, withLink, writeTo)
+import IDM.Navigator.Link (Exchange (..), LinkOn, Reply (..), SkipReason (..), aroundReply, linkOpenings, replyKept, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
 import IDM.Navigator.Rounds
 import qualified IDM.Navigator.Rounds.Core as Core
@@ -216,9 +216,7 @@ driveWith rq report period needs d = do
   let roundReport = report . RoundEvent
       skip why c = Written c (Left why) <$ report (Skipped c why)
       oneRound n previous = do
-        let ns = dueAt n needs
-        r <- readRound rr roundReport (needed (ns <> [need (driveRegisters d) (const (pure ()))]))
-        mapM_ (handOver r) ns
+        r <- neededRound rr roundReport needs (driveRegisters d) n
         case unstepped r of
           Just o -> Right previous <$ report (Unstepped o)
           Nothing -> do
@@ -248,11 +246,11 @@ driveWith rq report period needs d = do
   where
     link = driveLink rq
     lost r = isNothing (roundSession r)
-    unstepped r = case roundOutage r of
+    unstepped r = case roundMark r of
       InOutage -> Just InOutage
       OutageUnknown | not (lost r) -> Just OutageUnknown
       _ -> Nothing
-    rr = RoundRequests (readAt link) (driveClocks rq)
+    rr = (roundRequestsOn link) {roundClocks = driveClocks rq}
 
 -- | What the finals came to, on sessions viewed as @v@.
 data ReleasedOn v = Released

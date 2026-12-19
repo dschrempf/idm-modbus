@@ -23,7 +23,7 @@ import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finis
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..), isReadable)
-import IDM.Navigator.Rounds (AskedOn (..), Period (..), RoundOn (..), readRound, restrict, roundRequestsOn)
+import IDM.Navigator.Rounds (AskedOver (..), Period (..), RoundOver (..), readRound, restrict, roundRequestsOn)
 import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..))
 import IDM.Navigator.Table (navigator10, navigator10Software)
 import IDM.Navigator.Target (Target (..))

@@ -248,8 +248,8 @@ Nothing has been released yet; this is the package as it stands.
   which does not compile for 0, and `everyRounds n` otherwise, which
   refuses one below 1; so `every @6` at a period of 10 s reads every 60 s;
   `dueAt` says which are due in a round. Every round reads
-  `alarmCodes`, 1950 to 1958, first, besides the needs, and its
-  `roundOutage` says what they say of its values: `InOutage` where one
+  `alarmCodes`, 1950 to 1958, first, besides the needs, and its mark,
+  `roundMark`, an `Outage`, says what they say of its values: `InOutage` where one
   read 20101, the display's notice that it has lost the central unit,
   while it serves the values of the moment it did with status `ok`;
   `OutageUnknown` where none read 20101 and one was not read, as after a
@@ -261,14 +261,23 @@ Nothing has been released yet; this is the package as it stands.
   reads only where it names them. A read is stamped with the time the link sent it, and one
   it did not send with the time it was asked, its `askedTime`, a `SentAt`;
   its `askedSent` holds the session's view and the `Sample` together, or
-  `Nothing` where nothing was sent. A web round's `AskedOn` has the same
-  two fields. Both channels' `AskedOn`, `RoundOn` and `RoundEventOn` have `Show` and `Eq`. A read that finds no session, or loses it, ends the
+  `Nothing` where nothing was sent; `askedAt` finds the read of an
+  address, and `roundSample` what came back. A round, its reads, its
+  events, its requests and its needs are those of the web backend's
+  rounds, `RoundOver`, `AskedOver`, `RoundEventOver`, `RoundRequestsOver`
+  and `NeedOver` of `IDM.Navigator.Rounds.Core`, over the channel's key,
+  the read's `askedKey`, a `Register` here, and the round's mark; each
+  channel names them as `RoundOn`, `AskedOn`, `RoundEventOn`,
+  `RoundRequests` and `NeedOn`, all with `Show` and `Eq` but the requests
+  and the needs. A read that finds no session, or loses it, ends the
   round, and the next round's first read opens a new one. The library
   prints nothing: each read is a `ReadDone`, and each opening, failed
   opening, loss and retirement the `LinkDid` of the link's event, a
   `RoundEvent` handed to a callback. `roundsWith` and `readRound` read
   through any `RoundRequests`, whose clocks and sleep the test suite fakes,
   and `NeedOn`, `restrict` and `handOver` serve a need on any session.
+  `neededRound` reads one round of the needs beside registers of the
+  caller's, as a drive does.
 - The private sublibrary `capture`, which a consumer does not reach: every
   line of a capture the executables print, written with aeson, and read
   back. A line kind is one record, which its writer takes and its parser
@@ -470,7 +479,9 @@ Nothing has been released yet; this is the package as it stands.
   for the web backend: `rounds` asks the union of the queries of the
   `Need`s due once per `Period` through a web link, and hands each need the
   answers it named; `needEvery` and `Every` as for Modbus, on the same
-  needs and loop of rounds, and with the names of its events.
+  round, needs and loop of rounds, and with the names of its events: a
+  query is the `askedKey` of its read, and a web round's `roundMark` is
+  `()`.
   Each query is a `ReadDone`, stamped with the time the link sent it, and
   what the link did with its session a `LinkDid`, handed to a callback; a
   round prints nothing. A query that found no session, or lost it, leaves

@@ -440,7 +440,7 @@ walkCapture host pin hold tenacity below body = do
 roundEvent :: Rounds.RoundEvent -> IO ()
 roundEvent e = case e of
   Rounds.ReadDone a -> do
-    let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine . Capture.RequestLine (sentLocal (Rounds.askedTime a)) (Capture.sessionSoftware (fst <$> Rounds.askedSent a)) (Rounds.askedQuery a)
+    let line = BL.putStrLn . encodingToLazyByteString . Capture.watchLine . Capture.RequestLine (sentLocal (Rounds.askedTime a)) (Capture.sessionSoftware (fst <$> Rounds.askedSent a)) (Rounds.askedKey a)
     case snd <$> Rounds.askedSent a of
       Nothing -> line (Left "not connected")
       Just (Left failure) -> complain (failureText failure) >> line (Left (failureText failure))

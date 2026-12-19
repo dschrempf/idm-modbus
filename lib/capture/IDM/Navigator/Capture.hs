@@ -64,7 +64,7 @@ import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView, SessionViewOn (..), Unread (..))
 import IDM.Navigator.Link (Exchange (..), Reply (..), SentAt (..))
 import IDM.Navigator.Register
-import IDM.Navigator.Rounds (AskedOn (..))
+import IDM.Navigator.Rounds (AskedOn, AskedOver (..))
 import IDM.Navigator.Software (ModbusVersion (..), modbusVersionText)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web.Redact (redacted)
@@ -96,7 +96,7 @@ watchRead softwareOf a =
   WatchLine
     { watchTime = sentLocal (askedTime a),
       watchSoftware = maybe NoSessionSoftware (SessionSoftware . versionStatus . softwareOf . fst) (askedSent a),
-      watchReading = Listed (askedRegister a) (maybe StatusError (sampleStatus (askedRegister a) . sampleResult . snd) (askedSent a))
+      watchReading = Listed (askedKey a) (maybe StatusError (sampleStatus (askedKey a) . sampleResult . snd) (askedSent a))
     }
 
 -- | A watch's line: its stamp, the software of the session it was asked on,

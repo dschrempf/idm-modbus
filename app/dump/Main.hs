@@ -21,7 +21,7 @@ import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, 
 import IDM.Navigator.Client
 import IDM.Navigator.Link (LinkEvent, LinkEventOn (..), LinkReply, aroundReply, readAt, readRawAt, systemClocks, withLink)
 import IDM.Navigator.Register
-import IDM.Navigator.Rounds (Period, RoundEventOn (..), need, rounds)
+import IDM.Navigator.Rounds (Period, RoundEventOver (..), need, rounds)
 import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web.Redact (redacted)

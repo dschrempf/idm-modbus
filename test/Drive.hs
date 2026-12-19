@@ -322,7 +322,7 @@ driveChecks = do
             Right (begun, _) ->
               expect
                 (map (observedAt . steppedObservation) stepped)
-                [SinceBegun (diffInstant (ML.sentMonotonic (askedTime a)) begun) | st <- stepped, a <- roundReads (steppedRound st), registerAddress (askedRegister a) == Address 1100]
+                [SinceBegun (diffInstant (ML.sentMonotonic (askedTime a)) begun) | st <- stepped, a <- roundReads (steppedRound st), registerAddress (askedKey a) == Address 1100]
       ),
       ( "phases steered in from a report go out from the next round, and a schedule that ended takes none",
         do

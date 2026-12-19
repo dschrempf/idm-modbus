@@ -19,14 +19,13 @@ module IDM.Navigator.Schedule.Drive
 where
 
 import Control.Concurrent.MVar (modifyMVar, modifyMVar_, newMVar)
-import Data.List (find)
 import IDM.Navigator.Client (Answer (..), Sample (..))
 import IDM.Navigator.Drive (DriveOn (..), defaultReopening)
 import IDM.Navigator.Duration (Instant, diffInstant)
 import IDM.Navigator.Link (SentAt (..))
 import IDM.Navigator.Named (compressor1Status, heatPumpElectricPower)
 import IDM.Navigator.Register (Register (..))
-import IDM.Navigator.Rounds (AskedOn (..), RoundOn (..), roundSample)
+import IDM.Navigator.Rounds (AskedOver (..), RoundOn, RoundOver (..), askedAt, roundSample)
 import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Software (Writability (..))
@@ -48,7 +47,7 @@ observedRegisters = [compressor1Status, heatPumpElectricPower]
 
 -- | When the round's read of 1100 went out, where it asked 1100.
 compressorSent :: RoundOn v -> Maybe SentAt
-compressorSent r = askedTime <$> find ((== registerAddress compressor1Status) . registerAddress . askedRegister) (roundReads r)
+compressorSent r = askedTime <$> askedAt r (registerAddress compressor1Status)
 
 -- | Changing the phases of a running schedule, from any thread.
 data Steering = Steering

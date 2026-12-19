@@ -1,6 +1,3 @@
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE TypeApplications #-}
-
 -- |
 -- Module      :  IDM.Navigator.Web.Rounds
 -- Description :  Asking what every part of a program needs of the web backend, round after round
@@ -25,21 +22,26 @@
 -- link did with its session, is a 'RoundEvent', handed to a callback as it
 -- happens.
 --
--- Its names are those of "IDM.Navigator.Rounds", whose needs and loop of
--- rounds it shares: import one of the two qualified where both are in
--- scope.
+-- Its names are those of "IDM.Navigator.Rounds", whose round, events,
+-- needs and loop of rounds it shares, from "IDM.Navigator.Rounds.Core",
+-- named here for queries; a web round's mark is @()@. Import one of the two
+-- qualified where both are in scope.
 module IDM.Navigator.Web.Rounds
   ( -- * A round
-    AskedOn (..),
+    AskedOver (..),
+    AskedOn,
     Asked,
-    RoundOn (..),
+    RoundOver (..),
+    RoundOn,
     Round,
     restrict,
-    RoundEventOn (..),
+    RoundEventOver (..),
+    RoundEventOn,
     RoundEvent,
 
     -- * Asking one round
-    RoundRequests (..),
+    RoundRequestsOver (..),
+    RoundRequests,
     Clocks (..),
     systemClocks,
     Instant (..),
@@ -66,110 +68,52 @@ module IDM.Navigator.Web.Rounds
 where
 
 import Data.Aeson (Value)
-import Data.Maybe (isJust)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
-import IDM.Navigator.Link.Core (sentNow)
-import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
+import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period (..), RoundEventOver (..), RoundOver (..), RoundRequestsOver (..), dueAt, every, everyRounds, need, needEvery)
 import qualified IDM.Navigator.Rounds.Core as Core
-import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), WebReply, aroundReply, ask, replyKept)
+import IDM.Navigator.Web.Link (LinkOn, ask)
 import IDM.Navigator.Web.Query (Query)
 import IDM.Navigator.Web.Session (Ending, Failure, SessionView)
 
--- | One query of a round: what was asked, when, on which session, and what
--- came back. The session's view is a parameter so that the test suite can
--- ask a round of a fake backend.
-data AskedOn v = Asked
-  { askedQuery :: Query,
-    -- | when the link sent the query; where nothing was sent, when it was
-    -- asked of the link. Its 'sentLocal' is the stamp of its capture line.
-    askedTime :: SentAt,
-    -- | the session the query went out on, and every message that arrived
-    -- until the answer, as 'IDM.Navigator.Web.Session.ask' returns them;
-    -- 'Nothing' where no session was open, so nothing was sent
-    askedSent :: Maybe (v, Either Failure [Value])
-  }
-  deriving (Show, Eq)
+-- | One query of a round, with every message that arrived until the
+-- answer, as 'IDM.Navigator.Web.Session.ask' returns them.
+type AskedOn v = AskedOver Query v (Either Failure [Value])
 
 type Asked = AskedOn SessionView
 
--- | Every query asked, each once, in the order given.
-newtype RoundOn v = Round {roundAsked :: [AskedOn v]}
-  deriving (Show, Eq)
+-- | A round of queries, which the web marks by nothing.
+type RoundOn v = RoundOver Query v (Either Failure [Value]) ()
 
 type Round = RoundOn SessionView
 
 -- | The round with the answers to the queries given only.
 restrict :: [Query] -> RoundOn v -> RoundOn v
-restrict named (Round as) = Round (filter ((`elem` named) . askedQuery) as)
+restrict = Core.restrict id
 
--- | What a round reports as it goes, so that a capture can print each query
--- when it is answered, and a session's opening and loss are in the stream.
-data RoundEventOn v
-  = -- | a query, as the round asked it
-    ReadDone (AskedOn v)
-  | -- | what the link did with its session: before a query, or, as a
-    -- 'SessionDropped', after the query that ended it. A round whose query
-    -- found no session, or lost it, asks nothing more.
-    LinkDid (LinkEventOn v Failure Ending)
-  deriving (Show, Eq)
+-- | What a round reports as it goes.
+type RoundEventOn v = RoundEventOver Query v (Either Failure [Value]) Failure Ending
 
 type RoundEvent = RoundEventOn SessionView
 
--- | The requests a round is made of.
-data RoundRequests m v = RoundRequests
-  { -- | a query through the link
-    askThrough :: Query -> m (WebReply v (Either Failure [Value])),
-    -- | the clocks a query is stamped by, where the link sent nothing, and
-    -- the rounds are timed by
-    roundClocks :: Clocks m
-  }
+-- | The requests a round is made of: a query through the link, and the
+-- clocks.
+type RoundRequests m v = RoundRequestsOver m Query v (Either Failure [Value]) Failure Ending
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
 roundRequestsOn link = RoundRequests (ask link) systemClocks
 
--- | One round: ask every query given in order through the link, and report
--- each as it is answered, after what the link did before it, and before a
--- loss it caused.
---
--- A query that found no session, or whose failure ended the connection,
--- leaves the queries after it unasked.
+-- | One round: ask every query given in order, each once, through the link,
+-- as 'Core.readRound' does. A query refused or not recognized lets the
+-- round go on.
 readRound :: (Monad m) => RoundRequests m v -> (RoundEventOn v -> m ()) -> [Query] -> m (RoundOn v)
-readRound requests report = fmap Round . go True
-  where
-    go _ [] = pure []
-    go False (q : qs) = do
-      a <- now >>= \t -> reported (Asked q t Nothing)
-      (a :) <$> go False qs
-    go True (q : qs) = do
-      t <- now
-      reply <- askThrough requests q
-      a <- aroundReply (report . LinkDid) reply . reported $ case replyResult reply of
-        Left _ -> Asked q t Nothing
-        Right x -> Asked q (exchangeSent x) (Just (exchangeSession x, exchangeResult x))
-      (a :) <$> go (isJust (replyKept reply)) qs
-    now = sentNow (roundClocks requests)
-    reported a = a <$ report (ReadDone a)
+readRound = Core.readRound id (const ())
 
 -- | A part of a program: the queries it asks, how often, and what it does
 -- with the answers.
-type NeedOn v = Core.NeedOver Query (RoundOn v)
+type NeedOn v = NeedOver Query (RoundOn v)
 
 type Need = NeedOn SessionView
-
--- | A need of the queries given, due in every round, which a round hands
--- the answers to those queries, and to no others.
-need :: [Query] -> (RoundOn v -> IO ()) -> NeedOn v
-need = needEvery (every @1)
-
--- | 'need', due in every so many rounds only.
-needEvery :: Every -> [Query] -> (RoundOn v -> IO ()) -> NeedOn v
-needEvery = Core.needEvery
-
--- | The needs due in the round of the number given, the first round being
--- 0.
-dueAt :: Int -> [NeedOn v] -> [NeedOn v]
-dueAt = Core.dueAt
 
 -- | The queries a round of the needs asks: every one some need names, each
 -- once, in the order of first mention.
@@ -178,7 +122,7 @@ needed = Core.needed id
 
 -- | Hand a need the answers of a round to the queries it named.
 handOver :: RoundOn v -> NeedOn v -> IO ()
-handOver = Core.handOver restrict
+handOver = Core.handOver id
 
 -- | Round after round, every period, through the link, until an exception.
 rounds :: LinkOn s v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
@@ -190,8 +134,4 @@ rounds link = roundsWith (roundRequestsOn link)
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
-roundsWith requests report period needs =
-  Core.everyPeriod (roundClocks requests) period () $ \n () -> do
-    let ns = dueAt n needs
-    r <- readRound requests report (needed ns)
-    Right () <$ mapM_ (handOver r) ns
+roundsWith requests report = Core.roundsOver id (roundClocks requests) (readRound requests report)

@@ -1,6 +1,3 @@
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE TypeApplications #-}
-
 -- |
 -- Module      :  IDM.Navigator.Rounds
 -- Description :  Reading what every part of a program needs, round after round
@@ -36,26 +33,32 @@
 -- link did with its session, an opening, a loss, is a 'RoundEvent', handed
 -- to a callback as it happens.
 --
--- The needs and the loop of rounds are those of the web backend's rounds,
--- "IDM.Navigator.Web.Rounds", which share them and the names of their
--- events with this module: import one of the two qualified where both are
--- in scope.
+-- A round, its reads, its events, the needs and the loop of rounds are
+-- those of the web backend's rounds, "IDM.Navigator.Web.Rounds", which
+-- share them, from "IDM.Navigator.Rounds.Core", with this module: this one
+-- names them for registers, keyed by their address, and the web's for
+-- queries. Import one of the two qualified where both are in scope.
 module IDM.Navigator.Rounds
   ( -- * A round
-    AskedOn (..),
+    AskedOver (..),
+    AskedOn,
     Asked,
-    RoundOn (..),
+    RoundOver (..),
+    RoundOn,
     Round,
     Outage (..),
     alarmCodes,
     outageFrom,
+    askedAt,
     roundSample,
     restrict,
-    RoundEventOn (..),
+    RoundEventOver (..),
+    RoundEventOn,
     RoundEvent,
 
     -- * Reading one round
-    RoundRequests (..),
+    RoundRequestsOver (..),
+    RoundRequests,
     Clocks (..),
     systemClocks,
     Instant (..),
@@ -76,58 +79,35 @@ module IDM.Navigator.Rounds
     dueAt,
     needed,
     handOver,
+    neededRound,
     rounds,
     roundsWith,
   )
 where
 
-import Data.Function (on)
-import Data.List (find, nubBy)
 import Data.Maybe (isJust)
 import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (Answer (..), OpenFailure, Sample (..), SessionView)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
-import IDM.Navigator.Link (Exchange (..), LinkEventOn (..), LinkOn, LinkReply, Reply (..), SentAt (..), aroundReply, readAt, replyKept)
-import IDM.Navigator.Link.Core (sentNow)
+import IDM.Navigator.Link (LinkOn, readAt)
 import IDM.Navigator.Named (NoticeCode (..), alarmCodes, centralUnitLost)
 import IDM.Navigator.Register (Register (..), Value (..))
-import IDM.Navigator.Rounds.Core (Every, Period (..), every, everyRounds)
+import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period (..), RoundEventOver (..), RoundOver (..), RoundRequestsOver (..), dueAt, every, everyRounds, need, needEvery)
 import qualified IDM.Navigator.Rounds.Core as Core
 
--- | One read of a round: what was asked, when, on which session, and what
--- came back. A session is seen as its view, of type @v@, a parameter so that
--- the test suite can read a round off a fake controller; a program reads
--- it as a 'SessionView'.
-data AskedOn v = Asked
-  { askedRegister :: Register,
-    -- | when the link sent the read, after its wait for another request
-    -- and the pause after it; where it sent nothing, when the read was
-    -- asked of it. Its 'sentLocal' is the stamp of its capture line.
-    askedTime :: SentAt,
-    -- | the session the read went out on, and what came back; 'Nothing'
-    -- where no session was open, so nothing was sent
-    askedSent :: Maybe (v, Sample)
-  }
-  deriving (Show, Eq)
+-- | One read of a round. A program sees its session as a 'SessionView'.
+type AskedOn v = AskedOver Register v Sample
 
 type Asked = AskedOn SessionView
 
-data RoundOn v = Round
-  { -- | every register asked, each once: the 'alarmCodes', then the
-    -- registers given in their order
-    roundReads :: [AskedOn v],
-    -- | the session the round's last read went out on, where that read did
-    -- not end it; 'Nothing' if it was lost or none could be opened
-    roundSession :: Maybe v,
-    -- | what the round's reads of the 'alarmCodes' say of its values
-    roundOutage :: Outage
-  }
-  deriving (Show, Eq)
+-- | A round of reads, marked by its 'Outage'.
+type RoundOn v = RoundOver Register v Sample Outage
 
 type Round = RoundOn SessionView
 
 -- | Whether a round was read while the display had lost the central unit,
--- notice 20101 @N2_ZENOTCONN@, by the round's reads of the 'alarmCodes'.
+-- notice 20101 @N2_ZENOTCONN@, by the round's reads of the 'alarmCodes':
+-- the 'roundMark' of a Modbus round.
 --
 -- The mark lags the outage: in the one outage read, 1952 read 20101 from
 -- 20 s after the values froze, so at a period of 10 s the first one or two
@@ -149,12 +129,12 @@ data Outage
     OutageUnknown
   deriving (Show, Eq)
 
--- | The mark of a round of the reads given.
-outageOf :: [AskedOn v] -> Outage
-outageOf asked = outageFrom codeAt
+-- | The mark of a round by its reads.
+outageOf :: RoundOver Register v Sample mark -> Outage
+outageOf r = outageFrom codeAt
   where
-    codeAt r = case find ((== registerAddress r) . registerAddress . askedRegister) asked >>= askedSent of
-      Just (_, sample) | Right a <- sampleResult sample, Count n <- answerWritten a -> Just (NoticeCode n)
+    codeAt c = case roundSample r (registerAddress c) of
+      Just sample | Right a <- sampleResult sample, Count n <- answerWritten a -> Just (NoticeCode n)
       _ -> Nothing
 
 -- | The mark of the 'alarmCodes' as the function given reads each:
@@ -168,96 +148,58 @@ outageFrom codeAt
   where
     codes = map codeAt alarmCodes
 
--- | The sample of an address, where the round asked it on a session: an
--- answer or a failure.
-roundSample :: RoundOn v -> Address -> Maybe Sample
-roundSample r a = snd <$> (find ((== a) . registerAddress . askedRegister) (roundReads r) >>= askedSent)
+-- | The read of the address given, where the round asked it.
+askedAt :: RoundOver Register v a mark -> Address -> Maybe (AskedOver Register v a)
+askedAt = Core.askedAt registerAddress
+
+-- | What came back for an address, where the round asked it on a session.
+roundSample :: RoundOver Register v a mark -> Address -> Maybe a
+roundSample r a = snd <$> (askedAt r a >>= askedSent)
 
 -- | The round with the reads of the registers given only, and its mark.
 restrict :: [Register] -> RoundOn v -> RoundOn v
-restrict named r =
-  r {roundReads = filter ((`elem` map registerAddress named) . registerAddress . askedRegister) (roundReads r)}
+restrict = Core.restrict registerAddress
 
--- | What a round reports as it goes, so that a capture can print each read
--- when it is made, and a session's opening and loss are in the stream.
--- The web backend's rounds report theirs alike
--- ("IDM.Navigator.Web.Rounds").
-data RoundEventOn v
-  = -- | a read, as the round made it
-    ReadDone (AskedOn v)
-  | -- | what the link did with its session: before a read, or, as a
-    -- 'SessionDropped', after the read that ended it. A round whose read
-    -- found no session, or lost it, asks nothing more.
-    LinkDid (LinkEventOn v OpenFailure Ending)
-  deriving (Show, Eq)
+-- | What a round reports as it goes. A read whose session is lost reports
+-- the loss as the 'LinkDid' of a 'IDM.Navigator.Link.SessionDropped'.
+type RoundEventOn v = RoundEventOver Register v Sample OpenFailure Ending
 
 type RoundEvent = RoundEventOn SessionView
 
--- | The requests a round is made of.
-data RoundRequests m v = RoundRequests
-  { -- | a read through the link
-    readThrough :: Register -> m (LinkReply v Sample),
-    -- | the clocks a read is stamped by, where the link sent nothing, and
-    -- the rounds are timed by
-    roundClocks :: Clocks m
-  }
+-- | The requests a round is made of: a read through the link, and the
+-- clocks.
+type RoundRequests m v = RoundRequestsOver m Register v Sample OpenFailure Ending
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
 roundRequestsOn link = RoundRequests (readAt link) systemClocks
 
 -- | One round: read the 'alarmCodes', then every register given in order,
--- each once, through the link, report each read as it is made, after what
--- the link did before it, and before a loss it caused, and mark the round
+-- each once, through the link, as 'Core.readRound' does, and mark the round
 -- by the alarm codes' reads.
---
--- A read that found no session, or whose failure ended the connection,
--- leaves the reads after it unasked.
 readRound :: (Monad m) => RoundRequests m v -> (RoundEventOn v -> m ()) -> [Register] -> m (RoundOn v)
-readRound requests report = go True Nothing [] . nubBy ((==) `on` registerAddress) . (alarmCodes <>)
-  where
-    go _ held done [] = let asked = reverse done in pure (Round asked held (outageOf asked))
-    go False _ done (r : rs) = do
-      a <- now >>= \t -> reported (Asked r t Nothing)
-      go False Nothing (a : done) rs
-    go True _ done (r : rs) = do
-      t <- now
-      reply <- readThrough requests r
-      a <- aroundReply (report . LinkDid) reply . reported $ case replyResult reply of
-        Left _ -> Asked r t Nothing
-        Right x -> Asked r (exchangeSent x) (Just (exchangeSession x, exchangeResult x))
-      go (isJust (replyKept reply)) (replyKept reply) (a : done) rs
-    now = sentNow (roundClocks requests)
-    reported a = a <$ report (ReadDone a)
+readRound requests report = Core.readRound registerAddress outageOf requests report . (alarmCodes <>)
 
 -- | A part of a program: the registers it reads, how often, and what it
 -- does with them.
-type NeedOn v = Core.NeedOver Register (RoundOn v)
+type NeedOn v = NeedOver Register (RoundOn v)
 
 type Need = NeedOn SessionView
-
--- | A need of the registers given, due in every round, which a round hands
--- the reads of those registers, and of no others, and the round's mark.
-need :: [Register] -> (RoundOn v -> IO ()) -> NeedOn v
-need = needEvery (every @1)
-
--- | 'need', due in every so many rounds only.
-needEvery :: Every -> [Register] -> (RoundOn v -> IO ()) -> NeedOn v
-needEvery = Core.needEvery
-
--- | The needs due in the round of the number given, the first round being
--- 0.
-dueAt :: Int -> [NeedOn v] -> [NeedOn v]
-dueAt = Core.dueAt
 
 -- | The registers a round of the needs reads: every one some need names,
 -- each once, in the order of first mention.
 needed :: [NeedOn v] -> [Register]
 needed = Core.needed registerAddress
 
--- | Hand a need the reads of a round that it named.
+-- | Hand a need the reads of a round that it named, and the round's mark.
 handOver :: RoundOn v -> NeedOn v -> IO ()
-handOver = Core.handOver restrict
+handOver = Core.handOver registerAddress
+
+-- | The round of the number given, the first being 0: read what the needs
+-- due in it name, then the registers given, and hand each of those needs
+-- its reads.
+neededRound :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> [NeedOn v] -> [Register] -> Int -> IO (RoundOn v)
+neededRound requests report = Core.neededRound registerAddress (readRound requests report)
 
 -- | Round after round, every period, through the link, until an exception.
 rounds :: LinkOn s v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
@@ -269,8 +211,4 @@ rounds link = roundsWith (roundRequestsOn link)
 -- The first round begins at once. A round that overran its period starts the
 -- next at once, without catching up.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
-roundsWith requests report period needs =
-  Core.everyPeriod (roundClocks requests) period () $ \n () -> do
-    let ns = dueAt n needs
-    r <- readRound requests report (needed ns)
-    Right () <$ mapM_ (handOver r) ns
+roundsWith requests report = Core.roundsOver registerAddress (roundClocks requests) (readRound requests report)

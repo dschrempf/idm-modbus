@@ -131,7 +131,7 @@ roundsOn alarms idle openings answers held regss =
 fakeRounds :: RoundRequests (StateT (LinkState FakeSession OpenFailure Ending) (State Controller)) FakeSession
 fakeRounds =
   RoundRequests
-    { readThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> step (linkSessions fakeLink) st (\s -> Just (readSample (linkRequests fakeLink) s r))),
+    { askThrough = \r -> StateT (\st -> (\(st', reply) -> (reply, st')) <$> step (linkSessions fakeLink) st (\s -> Just (readSample (linkRequests fakeLink) s r))),
       roundClocks = hoistClocks lift fakeClocks
     }
 
@@ -220,7 +220,7 @@ saw e = modify (\c -> c {controllerSeen = e : controllerSeen c})
 -- | A round's report, as far as the checks look.
 seenRound :: RoundEventOn FakeSession -> Seen
 seenRound e = case e of
-  ReadDone a -> SawRead (registerAddress (askedRegister a)) (fst <$> askedSent a) (fmap answerRaw . sampleResult . snd <$> askedSent a)
+  ReadDone a -> SawRead (registerAddress (askedKey a)) (fst <$> askedSent a) (fmap answerRaw . sampleResult . snd <$> askedSent a)
   LinkDid (SessionOpened s) -> SawOpened s
   LinkDid (SessionNotOpened why) -> SawNotOpened why
   LinkDid (SessionOpeningThrew what) -> SawOpeningThrew what
