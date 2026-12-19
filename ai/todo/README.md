@@ -45,10 +45,11 @@ the same day, putting every module in `internal`, the sixth,
 `one-generic-link-for-both-channels-in-link-core`, the same day, giving
 both channels one `ChannelLink` in `Link.Core`, and the seventh,
 `link-core-reports-a-reply-s-events-so-callers-stop-deriving-sessiondropped`,
-on 2026-12-19, giving every caller `aroundReply`; the numbers stay, since
-the entries cite each other by them.
+on 2026-12-19, giving every caller `aroundReply`, and the eighth,
+`one-round-for-both-channels-in-rounds-core`, the same day, giving both
+channels one `RoundOver`; the numbers stay, since the entries cite each
+other by them.
 
-8. `one-round-for-both-channels-in-rounds-core`.
 9. `the-hold-s-entry-and-renewal-share-one-try`: on 2 and 7.
 10. `period-and-every-by-smart-constructor-save-a-constant-web-writes-a-record`:
     `Period` and `Every` where 8 put them, the web's writes as 2 left them.
