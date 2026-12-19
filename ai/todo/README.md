@@ -41,13 +41,13 @@ day, shrinking `Sessions`, the fourth,
 `one-clocks-record-in-duration-for-every-requests-record-and-fake`, on
 2026-12-18, giving every requests record one `Clocks`, the fifth,
 `one-private-sublibrary-for-all-modules-and-a-public-library-of-reexports`,
-the same day, putting every module in `internal`, and the sixth,
+the same day, putting every module in `internal`, the sixth,
 `one-generic-link-for-both-channels-in-link-core`, the same day, giving
-both channels one `ChannelLink` in `Link.Core`; the numbers stay, since
+both channels one `ChannelLink` in `Link.Core`, and the seventh,
+`link-core-reports-a-reply-s-events-so-callers-stop-deriving-sessiondropped`,
+on 2026-12-19, giving every caller `aroundReply`; the numbers stay, since
 the entries cite each other by them.
 
-7. `link-core-reports-a-reply-s-events-so-callers-stop-deriving-sessiondropped`:
-   on the generic link; shrinks every caller of 8 and 9.
 8. `one-round-for-both-channels-in-rounds-core`.
 9. `the-hold-s-entry-and-renewal-share-one-try`: on 2 and 7.
 10. `period-and-every-by-smart-constructor-save-a-constant-web-writes-a-record`:
