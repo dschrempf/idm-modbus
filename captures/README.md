@@ -105,9 +105,12 @@ carries `quantity` and no `value`, since no datatype is known to spell the
 bytes as a number.
 
 A `webwatch` capture is a line per request, each an entry of a `webapi`
-capture — `request`, `captured`, `responses` — with the time to the
-millisecond and an `error`, null unless nothing came back, in words; before
-2026-12-07 it is what Haskell's `show` printed. Its requests are
+capture — `request`, `captured` — with the time to the millisecond and an
+`error`, null unless nothing came back, in words; before 2026-12-07 it is
+what Haskell's `show` printed. Since 2026-12-20 a line holds the message the
+connection read as the reply in `reply`, null with an `error`, and what
+arrived before it in `earlier`; before, `responses` held them all, the
+reply last. Its requests are
 `setting` `detail`s, and with `--reason` the `system` `overview` first in
 every round, whose `heatpump` holds `operationMode` and, while a request
 stands, `info`. With `--installer`, a change of level is a line of its own,

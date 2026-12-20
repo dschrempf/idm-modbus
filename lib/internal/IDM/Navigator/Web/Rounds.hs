@@ -71,22 +71,22 @@ module IDM.Navigator.Web.Rounds
   )
 where
 
-import Data.Aeson (Value)
+import Data.Time (ZonedTime)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), PositiveSeconds, addInstant, diffInstant, positiveSeconds, positiveSecondsOf, systemClocks)
 import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period, RoundEventOver (..), RoundOver (..), RoundRequestsOver (..), dueAt, every, everyRounds, need, needEvery, period)
 import qualified IDM.Navigator.Rounds.Core as Core
-import IDM.Navigator.Web.Link (LinkOn, ask)
+import IDM.Navigator.Web.Link (LinkOn, askTimed)
 import IDM.Navigator.Web.Query (Query)
-import IDM.Navigator.Web.Session (Ending, Failure, OpenFailure, SessionView)
+import IDM.Navigator.Web.Session (Ending, Failure, OpenFailure, SessionView, Timed)
 
--- | One query of a round, with every message that arrived until the
--- answer, as 'IDM.Navigator.Web.Session.ask' returns them.
-type AskedOn v = AskedOver Query v (Either Failure [Value])
+-- | One query of a round, with its reply and what arrived before it, as
+-- 'IDM.Navigator.Web.Session.askTimed' returns them.
+type AskedOn v = AskedOver Query v (Either Failure (Timed ZonedTime))
 
 type Asked = AskedOn SessionView
 
 -- | A round of queries, which the web marks by nothing.
-type RoundOn v = RoundOver Query v (Either Failure [Value]) ()
+type RoundOn v = RoundOver Query v (Either Failure (Timed ZonedTime)) ()
 
 type Round = RoundOn SessionView
 
@@ -95,17 +95,17 @@ restrict :: [Query] -> RoundOn v -> RoundOn v
 restrict = Core.restrict id
 
 -- | What a round reports as it goes.
-type RoundEventOn v = RoundEventOver Query v (Either Failure [Value]) OpenFailure Ending
+type RoundEventOn v = RoundEventOver Query v (Either Failure (Timed ZonedTime)) OpenFailure Ending
 
 type RoundEvent = RoundEventOn SessionView
 
 -- | The requests a round is made of: a query through the link, and the
 -- clocks.
-type RoundRequests m v = RoundRequestsOver m Query v (Either Failure [Value]) OpenFailure Ending
+type RoundRequests m v = RoundRequestsOver m Query v (Either Failure (Timed ZonedTime)) OpenFailure Ending
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v
-roundRequestsOn link = RoundRequests (ask link) systemClocks
+roundRequestsOn link = RoundRequests (askTimed link) systemClocks
 
 -- | One round: ask every query given in order, each once, through the link,
 -- as 'Core.readRound' does. A query refused or not recognized lets the

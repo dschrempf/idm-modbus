@@ -70,7 +70,7 @@ fixtureChecks = do
               expect (length ns) 100
               expect (map decoded written) (map decoded (filter isNotice notices))
       ),
-      ( "a line in a form older than its writer's reads: a read without software of an address the table no longer lists, a begin without a socket, a leave, and a level spelled in German",
+      ( "a line in a form older than its writer's reads: a read without software of an address the table no longer lists, a begin without a socket, a leave, a level spelled in German, and a request whose responses hold its reply last",
         olderForms
       ),
       ( "the scan fixture is the scan capture of its reads: a value, a code, the redacted myiDM identifier, a refusal, a NaN and an error",
@@ -135,6 +135,25 @@ olderForms = do
     [CaptureWeb.levelChanged l | CaptureWeb.WebLevel l <- refusals]
     [CaptureWeb.ChangeNotWritable Nothing, CaptureWeb.ChangeNotWritable (Just why)]
   expect (map (rendered . CaptureWeb.webLine) refusals) [unreasoned, reasoned]
+  -- a request as written before 2026-12-20, every message in its
+  -- responses and the reply last:
+  -- captures/navigator-10-webwatch-20.24-1574-2026-10-01-0828.jsonl, and a
+  -- request of 10263 with a status that arrived before its reply
+  let request = "\"request\":{\"command\":\"detail\",\"controller\":\"setting\",\"data\":{\"settingId\":\"10263\"}}"
+      pushedStatus = "{\"status\":{\"jsonVersion\":11,\"timestamp\":1790697120000,\"userlevel\":2}}"
+      reply = "{\"settingDetail\":{\"id\":\"10263\",\"name\":\"N2_PV_POWER\",\"type\":\"info\",\"value\":\"<table></table>\"}}"
+      sw = "\"software\":\"T_NAV10_20.24-2608-g0c686ed41\""
+      unanswered = "{\"captured\":\"2026-10-01T09:27:09.397+02:00\",\"error\":\"NoAnswer\",\"request\":{\"command\":\"detail\",\"controller\":\"setting\",\"data\":{\"settingId\":\"5888\"}},\"responses\":[]}"
+      pushed = "{\"captured\":\"2026-11-10T12:00:03.500+01:00\",\"error\":null," <> request <> ",\"responses\":[" <> pushedStatus <> "," <> reply <> "]," <> sw <> "}"
+  requestLines <- mapM (line CaptureWeb.parseWebLine) [unanswered, pushed]
+  expect
+    [(A.encode . CaptureWeb.lineEarlier <$> r, A.encode . CaptureWeb.lineReply <$> r) | CaptureWeb.WebRequest (CaptureWeb.RequestLine _ _ _ r) <- requestLines]
+    [(Left "NoAnswer", Left "NoAnswer"), (Right (BL.pack ("[" <> pushedStatus <> "]")), Right (BL.pack reply))]
+  expect
+    (map (rendered . CaptureWeb.webLine) requestLines)
+    [ "{\"captured\":\"2026-10-01T09:27:09.397+02:00\",\"earlier\":[],\"error\":\"NoAnswer\",\"reply\":null,\"request\":{\"command\":\"detail\",\"controller\":\"setting\",\"data\":{\"settingId\":\"5888\"}}}",
+      "{\"captured\":\"2026-11-10T12:00:03.500+01:00\",\"earlier\":[" <> pushedStatus <> "],\"error\":null,\"reply\":" <> reply <> "," <> request <> "," <> sw <> "}"
+    ]
   where
     line :: (A.Value -> Parser a) -> String -> Either String a
     line parse l = either (Left . ((l <> "\n") <>)) Right (A.eitherDecode (BL.pack l) >>= parseEither parse)

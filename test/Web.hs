@@ -111,7 +111,7 @@ webRoundChecks =
     requests :: WR.RoundRequests (State [String]) Int
     requests = WR.RoundRequests answer (WR.Clocks (pure (Instant 1)) (const (pure ())) (pure stamp))
     answer q = pure $ case q of
-      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp (Instant 5)) (Right [statusMessage Customer]) Nothing))
+      StatusOverview -> Reply [SessionOpened 10] (Right (Exchange 10 (SentAt stamp (Instant 5)) (timedFor StatusOverview stamp (statusMessage Customer)) Nothing))
       SystemOverview -> Reply [SessionNotOpened (NotAuthorized Nothing)] (Left NoSession)
       _ -> Reply [] (Right (Exchange 10 (SentAt stamp (Instant 6)) (Left (Ended NoAnswer)) (Just NoAnswer)))
     saw :: WR.RoundEventOn Int -> State [String] ()
