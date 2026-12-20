@@ -46,6 +46,9 @@ module IDM.Navigator.Capture.Fields
     namesMachine,
     redactedJSON,
     endingText,
+    noAnswerText,
+    abandonedText,
+    closedText,
     openFailureText,
     endedBeforeText,
     failureText,
@@ -240,14 +243,29 @@ namesMachine reg = Table.readsMyIdm (registerAddress reg) (registerWidth (regist
 -- | Why a connection ended, as a capture or a person reads it.
 endingText :: Ending -> String
 endingText e = case e of
-  NoAnswer -> "no answer in time"
+  NoAnswer -> noAnswerText
   UnexpectedTransaction (TransactionId t) -> "an answer to another request, transaction " <> show t
   -- its bytes could hold the myiDM identifier, as an answer to a read of it
   Malformed frame -> "a malformed frame of " <> show (B.length frame) <> " bytes"
   ConnectionClosed -> "connection closed"
   Lost why -> why
-  Abandoned -> "the request was interrupted"
-  Closed -> "closed at this end"
+  Abandoned -> abandonedText
+  Closed -> closedText
+
+-- | The ending @NoAnswer@ of either channel, as a capture or a person reads
+-- it.
+noAnswerText :: String
+noAnswerText = "no answer in time"
+
+-- | The ending @Abandoned@ of either channel, as a capture or a person
+-- reads it.
+abandonedText :: String
+abandonedText = "the request was interrupted"
+
+-- | The ending @Closed@ of either channel, as a capture or a person reads
+-- it.
+closedText :: String
+closedText = "closed at this end"
 
 -- | Why no session was opened, as a capture or a person reads it.
 openFailureText :: OpenFailure -> String

@@ -66,7 +66,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (LineSoftware (..))
-import IDM.Navigator.Capture.Fields (endedBeforeText, lineSoftwareField, parseLineSoftware, parseSpelled, parseStamp, stamp)
+import IDM.Navigator.Capture.Fields (abandonedText, closedText, endedBeforeText, lineSoftwareField, noAnswerText, parseLineSoftware, parseSpelled, parseStamp, stamp)
 import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText, webVersion)
 import IDM.Navigator.Table (navigator10Software)
@@ -337,15 +337,16 @@ mismatchLine :: Mismatch Unread WebVersion -> String
 mismatchLine = T.unpack . mismatchText (T.pack . unreadText) webVersionText navigator10Software
 
 -- | Why a session ended, as 'IDM.Navigator.Capture.Fields.endingText' says
--- it of a Modbus connection.
+-- it of a Modbus connection, in the same words where the two share an
+-- ending.
 endingText :: Ending -> String
 endingText e = case e of
-  NoAnswer -> "no answer in time"
+  NoAnswer -> noAnswerText
   NotJson n -> "a message that is not JSON, " <> show n <> " bytes"
   SendCut -> "a send was cut short"
-  Abandoned -> "the request was interrupted"
+  Abandoned -> abandonedText
   Lost why -> why
-  Closed -> "closed at this end"
+  Closed -> closedText
 
 -- | Read what 'levelText' writes, and the spellings @Kunde (0)@ and
 -- @Fachmann (2)@ of the lines before 2026-12-11.

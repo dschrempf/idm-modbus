@@ -639,8 +639,10 @@ Nothing has been released yet; this is the package as it stands.
   version not read by its answer, as `DeviceException IllegalDataAddress`,
   where it was `UnreadRefused IllegalDataAddress`, and a request not sent
   since the session had ended as `not sent, the session had ended: …`, as
-  a walk's `incomplete` does, where it was `not sent, the connection had
-  ended: …`; no capture holds either.
+  a walk's `incomplete` does, where it was
+  `not sent, the connection had ended: …`; no capture holds either. The
+  table shows such a read as `(not sent, the session had ended: …)` too,
+  where it was `(not sent: …)`.
 - `idm-write HOST ADDRESS VALUE`, which writes a target through a link, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions. Where it

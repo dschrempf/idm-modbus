@@ -12,7 +12,7 @@ import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (modbusTexts, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
-import IDM.Navigator.Capture.Fields (endingText, failureText, namesMachine, openFailureText)
+import IDM.Navigator.Capture.Fields (endedBeforeText, endingText, failureText, namesMachine, openFailureText)
 import IDM.Navigator.Capture.Tenacity (Captured (..), capture)
 import IDM.Navigator.Cli (captureEnding, runMain, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, dumpUsage, miss)
@@ -155,7 +155,7 @@ readFailureText :: ReadFailure -> String
 readFailureText f = case f of
   ReadFailed (BadAnswer (DeviceException IllegalDataAddress)) -> "(absent)"
   ReadFailed (Ended e) -> "(" <> endingText e <> ")"
-  ReadFailed (Unsent e) -> "(not sent: " <> endingText e <> ")"
+  ReadFailed (Unsent e) -> "(" <> endedBeforeText (endingText e) <> ")"
   ReadFailed e -> "(" <> failureText e <> ")"
   WidthDiffers bytes -> "(" <> show (B.length bytes) <> " bytes)"
 
