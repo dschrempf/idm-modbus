@@ -218,8 +218,8 @@ Nothing has been released yet; this is the package as it stands.
   `ChannelLink` of the channel's requests, and the functions that make
   and close it.
 - Every duration the package takes or gives is a `NominalDiffTime`, from
-  `time`, so that a pause of 150 ms is `0.15` and a period of 10 s `10`
-  wherever they go: `Patience`, `Poll`, the web's `Pace`,
+  `time`, so that a pause of 150 ms is `0.15` wherever it goes:
+  `Patience`, `Poll`, the web's `Pace`,
   `Reopening`, a link's `Sessions`, the idle time of a `SessionRetired`,
   `HourTurnsIn`, `settleTime` and the hold's timings. An instant on the
   monotonic clock, a `SentAt`'s and those of the clocks a test injects, is

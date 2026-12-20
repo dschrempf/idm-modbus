@@ -133,9 +133,6 @@ rounds :: LinkOn s v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO 
 rounds link = roundsWith (roundRequestsOn link)
 
 -- | Round after round, every period, until an exception, each asking what
--- the needs due in it name.
---
--- The first round begins at once. A round that overran its period starts the
--- next at once, without catching up.
+-- the needs due in it name, paced as 'Core.everyPeriod' says.
 roundsWith :: RoundRequests IO v -> (RoundEventOn v -> IO ()) -> Period -> [NeedOn v] -> IO a
 roundsWith requests report = Core.roundsOver id (roundClocks requests) (readRound requests report)

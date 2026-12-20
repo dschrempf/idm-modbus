@@ -186,8 +186,7 @@ drive opening report p needs d = withLink opening (\link -> driveWith (driveRequ
 
 -- | Round after round, every period, read the union of what the needs due
 -- in the round and the step name, hand each its reads, and write what the step answers, in
--- the order it answers. The first round begins at once; a round that
--- overran its period starts the next at once.
+-- the order it answers, paced as 'Core.everyPeriod' says.
 --
 -- After a round marked 'InOutage', or 'OutageUnknown' on a session that
 -- stands, the step is not called, which an 'Unstepped' reports, and the

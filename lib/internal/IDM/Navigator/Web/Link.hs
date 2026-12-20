@@ -21,7 +21,7 @@
 -- turn is outside it ('enterInstaller'), and is handed to a callback
 -- before it begins.
 --
--- 'LinkRequests', 'LinkOn', 'Link', 'withLink' and
+-- 'LinkEvent', 'LinkRequests', 'LinkOn', 'Link', 'withLink' and
 -- 'sessionRequests' share their names with those of "IDM.Navigator.Link":
 -- import one of the two qualified where both are in scope. The types of a
 -- reply are the same, and so are 'newLink', 'closeLink', 'dropSession',
@@ -203,9 +203,8 @@ askStatus link = askFor status link StatusOverview
 -- | Enter the installer level through the link with the code of the
 -- controller's clock, from customer level only, where the session runs the
 -- software the table describes. Near the hour, within
--- 'IDM.Navigator.Web.Session.paceInterval' and twice
--- 'IDM.Navigator.Web.Session.pacePatience' of it, it hands the time left to
--- the callback, waits for the hour to turn with the lock released, and enters
+-- 'IDM.Navigator.Web.Hour.hourMargin' of it, it hands the time left to the
+-- callback, waits for the hour to turn with the lock released, and enters
 -- in a second call, 'Level.enterAfterTheHour'; what the link did with its
 -- session in either comes back, in order.
 enterInstaller :: (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure Entry))

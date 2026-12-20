@@ -78,17 +78,18 @@ refuses to know; read it before changing the module.
 `idm-modbus.cabal` say what each sublibrary is for and why it is private.
 Every module of the package is in `internal`, private, in `lib/internal`,
 which the test suite, the private sublibraries and the executables but
-`idm-write` depend on; the library holds no module and only re-exports
+`idm-write` and `idm-runtable` depend on; the library holds no module and only re-exports
 those a consumer may reach. The modules stack, each refusing to know the
 next one's business; those the library leaves out in parentheses:
 
 - Modbus and what both channels share: `IDM.Modbus.TCP`
   (`IDM.Modbus.TCP.Internal`), `IDM.Navigator.Register`
-  (`IDM.Navigator.Write.Core`, `IDM.Navigator.Duration`).
+  (`IDM.Navigator.Write.Core`, `IDM.Navigator.Duration`),
+  `IDM.Navigator.Software`, (`IDM.Navigator.Link.Core`,
+  `IDM.Navigator.Rounds.Core`).
 - Modbus, all under `IDM.Navigator`: `Table` (`Table.Parse`), `Named`,
-  `Software`, `Client` (`Client.Internal`), `Target` (generated;
-  `Target.Splice`), `Write`, (`Link.Core`), `Link`, `Rounds`
-  (`Rounds.Core`), `Drive`, `Signals`.
+  `Client` (`Client.Internal`), `Target` (generated; `Target.Splice`),
+  `Write`, `Link`, `Rounds`, `Drive`, `Signals`.
 - Web, all under `IDM.Navigator.Web`: `Web`, which re-exports `Query`,
   `Status`, `Operation`, `Setting` and `Redact` (`Envelope`), (`Change`),
   (`Connection`), `Session` (`Session.Internal`), `Level`, `Clock`
