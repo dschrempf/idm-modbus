@@ -14,6 +14,13 @@ run". All of them were made on 20.24-2608, and the controller has run
 20.24-2614 since 2026-12-17 (`doc/software-versions.md`). Step 1 settles
 which holds now.
 
+One reading on 20.24-2614 already, from the cop todo's run 1 (`doc/verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md`,
+"The run"): 4108 at 1.0 written before the start let the start program
+draw 1.18 to 1.32 kW at 50.4 rps, with no stop, and when 4108 went to
+-1.0 5 min 21 s past the start the speed rose within 4 s, to 63.5 rps
+and 1.70 to 1.81 kW. Whether 4108 or the start program held 50.4 the run
+does not tell. A limit dropped, not lowered: no answer to step 1.
+
 Since 8fbc9c9 a run sets the draw through a clamped 74 and leaves 4108 at
 -1.0 (`CLAUDE.md`; `doc/pv-control.md`). Every schedule still writes it
 in every phase, though, so the format allows what the rule forbids. 4108
@@ -28,14 +35,14 @@ The questions are whether a limit at or above 1.0 that is lowered below
 the draw caps the run or ends it, and whether the line still lies
 between 0.9 and 1.0. One schedule, `schedules/pv-limit-steps-2614.toml`:
 
-| Phase | 74      | 4108 | Until                                         |
-| ----- | ------- | ---- | --------------------------------------------- |
-| 1     | 3.0     | -1.0 | the start                                     |
-| 2     | 3.0     | -1.0 | 10 min past the start, past the start program |
-| 3     | 3.0     | 2.0  | 5 min: below the top's 2.4 to 2.7 kW          |
-| 4     | 3.0     | 1.5  | 5 min                                         |
-| 5     | 3.0     | 1.0  | 5 min                                         |
-| 6     | 3.0     | 0.9  | the stop, expected within seconds             |
+| Phase | 74  | 4108 | Until                                         |
+| ----- | --- | ---- | --------------------------------------------- |
+| 1     | 3.0 | -1.0 | the start                                     |
+| 2     | 3.0 | -1.0 | 10 min past the start, past the start program |
+| 3     | 3.0 | 2.0  | 5 min: below the top's 2.4 to 2.7 kW          |
+| 4     | 3.0 | 1.5  | 5 min                                         |
+| 5     | 3.0 | 1.0  | 5 min                                         |
+| 6     | 3.0 | 0.9  | the stop, expected within seconds             |
 
 The finals are as usual: 4108 at -1.0, 74 at -0.5, 88 at 0.0. 74 at a
 constant 3.0 keeps the controller pushing against the cap throughout, so
@@ -151,10 +158,11 @@ takes to settle, up and down, and whether the draw overshoots. That
 reading goes into `doc/verification/`, and what it changes into
 `doc/pv-control.md`, "What sets the speed".
 
-Locked in on 2026-12-20. The cop todo keeps `IV017` at 2.0, and its run
-1 tries it there. The user moves `IV017` to 1.0 after that run, and that
-todo's later schedules to +0.1 to +0.4; the change is made in that todo,
-not here.
+Locked in on 2026-12-20. The cop todo's run 1 tried `IV017` at 2.0 with
+the clamp at ±0.1: the draw swung about every 45 s, 0.72 to 1.26 kW at
+1.0 and 1.66 to 2.28 at 2.0, and did not die down within a step
+(`doc/verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md`). The user set `IV017` to 1.0 after it, and that todo's
+schedule now has +0.1 to +0.4.
 
 ### Considered: `IV017` at 2.0 or 5.0, and a clamp that narrows to ±0.05
 
