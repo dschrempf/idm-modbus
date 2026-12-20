@@ -228,7 +228,7 @@ Nothing has been released yet; this is the package as it stands.
   between two, and `addInstant` the instant a duration later. A requests
   record holds its clocks as one `Clocks`, the
   monotonic clock, the sleep and the local time: a link's `Sessions`,
-  either channel's `RoundRequests`, `DriveRequests` and `HoldRequests`,
+  which a web link's wait for the hour sleeps by too, either channel's `RoundRequests`, `DriveRequests` and `HoldRequests`,
   each of whose modules re-exports it with `systemClocks`, the host's,
   and `Instant`. A
   channel whose sessions do not go idle, as the web's, gives
@@ -496,7 +496,8 @@ Nothing has been released yet; this is the package as it stands.
   fake gives as functions of its own. A write holds the lock for all
   its requests, but an entry, a renewal or a write of the clock near the
   hour hands the time left to the callback it takes and waits for the
-  hour to turn with the lock released. `withLink` makes one of
+  hour to turn with the lock released, by the sleep of the link's
+  `Clocks`. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a
   `LinkRequests`; as on Modbus, a link opens its session itself,
   `closeLink` closes it for good, and `dropSession` closes the session it
@@ -559,7 +560,9 @@ Nothing has been released yet; this is the package as it stands.
   write is tried, the result is a `ClockSent`, with the offset before, the
   time sent, the answer, and the offset read after or why it was not.
   `readOffset` reads the offset alone, on any session, as a `ClockRead`,
-  which `offsetOf` bounds.
+  which `offsetOf` bounds. Each of the three takes the `Clocks` that give
+  the host's local time a read is stamped with and a write names, and the
+  sleep to its whole second; a web link gives them its own.
 - `IDM.Navigator.Web.Installer`, holding the installer level while a program
   reads. `withInstaller LOCK LINK REPORT ACTION` takes the host's lock of
   the installer level shared, waiting while another holder leaves the level

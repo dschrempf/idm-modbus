@@ -51,6 +51,7 @@ module IDM.Navigator.Link.Core
     dropSession,
     withLinkOn,
     linkOpenings,
+    linkClocks,
     callIO,
   )
 where
@@ -160,8 +161,9 @@ data Sessions m s v o e = Sessions
     -- is longer than the session may stay idle and still be asked;
     -- 'Nothing' for one that may be asked, as one that does not go idle
     idlePast :: s -> m (Maybe NominalDiffTime),
-    -- | the clocks that stamp a request as it is sent; the link does not
-    -- sleep, since the connection paces
+    -- | the clocks that stamp a request as it is sent, and that a wait
+    -- between two calls sleeps by, as a web write's for the hour; a call
+    -- does not sleep, since the connection paces
     sessionClocks :: Clocks m
   }
 
@@ -310,6 +312,10 @@ endSession after link = mask_ $ do
 -- what a caller that bounds its openings counts.
 linkOpenings :: ChannelLink r s v o e -> IO Int
 linkOpenings = readIORef . linkOpened
+
+-- | The clocks of the link's sessions, 'sessionClocks'.
+linkClocks :: ChannelLink r s v o e -> Clocks IO
+linkClocks = sessionClocks . linkSessions . linkMadeOf
 
 -- | A call under the link's lock, of a request the channel's requests make
 -- on the session. An exception puts the state back as the call last

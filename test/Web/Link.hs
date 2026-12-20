@@ -25,13 +25,14 @@ module Web.Link
 where
 
 import Check (Check, expect, that)
-import Control.Concurrent (forkIO, myThreadId, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
-import Control.Monad (forever, replicateM)
+import Control.Concurrent (MVar, forkIO, myThreadId, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
+import Control.Monad (forever, replicateM, void)
 import qualified Data.Aeson as A
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Fatal (..), Incomplete (..), Tenacity (..), capture, defaultTenacity)
 import qualified IDM.Navigator.Capture.Walk as Walk
+import IDM.Navigator.Duration (timeoutAfter)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock (ClockSetting (..), Force (..), Offset (..))
 import IDM.Navigator.Web.Installer
@@ -40,7 +41,6 @@ import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Session (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..))
 import Support (fakeWaitClocks, writableWhere)
-import System.Timeout (timeout)
 import Web.Fake
 
 -- | Several threads at once: one request at a time, each reply naming the
@@ -173,20 +173,20 @@ entryWaitsUnlocked = do
                 (said f "enter after the hour" >> pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
           }
       answer s q = said f "status" >> answeringAfter 0 s q
-  link <- WL.newLink (fakeRequests f answer (const (Just writes)))
-  done <- newEmptyMVar
-  _ <- forkIO (WL.enterInstaller (said f . ("wait " <>) . show) link >>= putMVar done)
-  threadDelay 100000
-  asked <- timeout 150000 (WL.askStatus link)
-  entry <- takeMVar done
+  linked <- newEmptyMVar
+  (clock, slept) <- fakeWaitClocks
+  link <- WL.newLink (onClocks (askingWhileAsleep linked clock) (fakeRequests f answer (const (Just writes))))
+  putMVar linked link
+  entry <- timeoutAfter 5 (WL.enterInstaller (said f . ("wait " <>) . show) link)
+  sleeps <- slept
   order <- sayings f
   pure
-    ( "an entry near the hour says how long it waits for the hour to turn, and waits with the web link's lock released",
+    ( "an entry near the hour says how long it waits for the hour to turn, and sleeps by the web link's clocks with its lock released",
       do
-        that "a request waited for the entry's wait" (maybe False (const True) asked)
+        expect sleeps [0.3]
         expect order ["enter once", "wait 0.3s", "status", "enter after the hour"]
-        expect (replyBefore entry) [SessionOpened 10]
-        expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
+        expect (replyBefore <$> entry) (Just [SessionOpened 10])
+        expect (fmap exchangeResult . replyResult <$> entry) (Just (Right (Right (EntrySent (LevelSent Customer (Right Installer) (Right []))))))
     )
 
 -- | An entry whose first step ended its session reports the loss before
@@ -196,11 +196,14 @@ entryLossReported = do
   f <- newFake 2
   let entered = EntrySent (LevelSent Customer (Right Installer) (Right []))
       writes s = Just unexpectedWrites {WL.enterWrite = WL.HourWrite (endSession f s NoAnswer >> pure (Right (HourTurnsIn 0.05))) (pure (Right entered))}
-  link <- WL.newLink (fakeRequests f (answeringAfter 0) writes)
+  (clock, slept) <- fakeWaitClocks
+  link <- WL.newLink (onClocks clock (fakeRequests f (answeringAfter 0) writes))
   entry <- WL.enterInstaller unwaited link
+  sleeps <- slept
   pure
     ( "an entry whose first step ended its session reports the loss before its second step's session",
       do
+        expect sleeps [0.05]
         expect (replyBefore entry) [SessionOpened 10, SessionDropped NoAnswer, SessionOpened 20]
         expect (fmap exchangeResult (replyResult entry)) (Right (Right entered))
     )
@@ -219,21 +222,32 @@ clockWaitsUnlocked = do
                 (said f ("clock after the hour " <> show force) >> pure (Right written))
           }
       answer s q = said f "status" >> answeringAfter 0 s q
-  link <- WL.newLink (fakeRequests f answer (const (Just writes)))
-  done <- newEmptyMVar
-  _ <- forkIO (WL.setClock Forced (said f . ("wait " <>) . show) link >>= putMVar done)
-  threadDelay 100000
-  asked <- timeout 150000 (WL.askStatus link)
-  clock <- takeMVar done
+  linked <- newEmptyMVar
+  (clock, slept) <- fakeWaitClocks
+  link <- WL.newLink (onClocks (askingWhileAsleep linked clock) (fakeRequests f answer (const (Just writes))))
+  putMVar linked link
+  set <- timeoutAfter 5 (WL.setClock Forced (said f . ("wait " <>) . show) link)
+  sleeps <- slept
   order <- sayings f
   pure
-    ( "a write of the clock near the hour says how long it waits for the hour to turn, and waits with the web link's lock released",
+    ( "a write of the clock near the hour says how long it waits for the hour to turn, and sleeps by the web link's clocks with its lock released",
       do
-        that "a request waited for the clock's wait" (maybe False (const True) asked)
+        expect sleeps [0.3]
         expect order ["clock once Forced", "wait 0.3s", "status", "clock after the hour Forced"]
-        expect (replyBefore clock) [SessionOpened 10]
-        expect (fmap exchangeResult (replyResult clock)) (Right (Right written))
+        expect (replyBefore <$> set) (Just [SessionOpened 10])
+        expect (fmap exchangeResult . replyResult <$> set) (Just (Right (Right written)))
     )
+
+-- | The requests given, on the clocks given.
+onClocks :: Clocks IO -> WL.LinkRequests IO Int Int -> WL.LinkRequests IO Int Int
+onClocks clocks rq = rq {WL.linkSessions = (WL.linkSessions rq) {sessionClocks = clocks}}
+
+-- | The clocks given, whose sleep asks for the status through the link
+-- once it is put, as another thread would while the sleeper waits: a
+-- sleep under the link's lock would not return, which the check's timeout
+-- ends.
+askingWhileAsleep :: MVar (WL.LinkOn Int Int) -> Clocks IO -> Clocks IO
+askingWhileAsleep linked clocks = clocks {sleep = \d -> sleep clocks d >> readMVar linked >>= void . WL.askStatus}
 
 -- | The writes of a session on which an entry takes and a leave fails,
 -- ending the session.

@@ -18,8 +18,8 @@
 -- A write holds the lock for all its requests, so that nothing comes
 -- between the read of the level or the clock and the change it decides.
 -- The wait of an entry, a renewal or a write of the clock for the hour to
--- turn is outside it ('enterInstaller'), and is handed to a callback
--- before it begins.
+-- turn is outside it ('enterInstaller'), is handed to a callback before
+-- it begins, and sleeps by the link's 'Clocks'.
 --
 -- 'LinkEvent', 'LinkRequests', 'LinkOn', 'Link', 'withLink' and
 -- 'sessionRequests' share their names with those of "IDM.Navigator.Link":
@@ -82,7 +82,7 @@ where
 
 import Data.Aeson (Value)
 import Data.Time (NominalDiffTime, ZonedTime)
-import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, delayFor, diffInstant, systemClocks)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
@@ -135,9 +135,9 @@ data WebRequests m s = WebRequests
 type LinkRequests m s v = LinkRequestsOn WebRequests m s v OpenFailure Ending
 
 -- | The requests of a link on the controller's web backend, a session made
--- by the action given. An opening that fails opens none, and says why; one
--- that throws an 'IOException' fails as a connection that did not come up,
--- 'OpeningEnded' 'Lost'.
+-- by the action given, on the host's clocks. An opening that fails opens
+-- none, and says why; one that throws an 'IOException' fails as a
+-- connection that did not come up, 'OpeningEnded' 'Lost'.
 sessionRequests :: IO (Either OpenFailure Session) -> LinkRequests IO Session SessionView
 sessionRequests opening =
   LinkRequests
@@ -150,22 +150,25 @@ sessionRequests opening =
               viewOf = sessionView,
               endedOf = ended,
               idlePast = const (pure Nothing),
-              sessionClocks = systemClocks
+              sessionClocks = clocks
             },
       linkRequests =
         WebRequests
           { askOn = Session.askTimed,
-            writesOn = either (const Nothing) (Just . writesOf) . writable
+            writesOn = either (const Nothing) (Just . writesOf clocks) . writable
           }
     }
+  where
+    clocks = systemClocks
 
--- | The writes on a session that runs the software the table describes.
-writesOf :: Session.Writable -> Writes IO
-writesOf w =
+-- | The writes on a session that runs the software the table describes,
+-- the clock's on the clocks given.
+writesOf :: Clocks IO -> Session.Writable -> Writes IO
+writesOf clocks w =
   Writes
     { enterWrite = HourWrite (enterOnce w) (enterAfterTheHour w),
       renewWrite = HourWrite (renewOnce w) (renewAfterTheHour w),
-      clockWrite = \force -> HourWrite (setClockOnce force w) (setClockAfterTheHour force w),
+      clockWrite = \force -> HourWrite (setClockOnce clocks force w) (setClockAfterTheHour clocks force w),
       leaveWrite = Level.leaveInstaller w
     }
 
@@ -225,8 +228,8 @@ setClock :: Force -> (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v 
 setClock force waits link = hourCall waits link (`clockWrite` force)
 
 -- | The write's first step, and where the hour turns too soon, the time
--- left handed to the callback, a wait with the lock released, and its
--- second step.
+-- left handed to the callback, a wait with the lock released, on the
+-- link's 'Clocks', and its second step.
 hourCall :: (NominalDiffTime -> IO ()) -> LinkOn s v -> (Writes IO -> HourWrite IO a) -> IO (WebReply v (Either Failure a))
 hourCall waits link h = do
   first <- writeCall link (writeOnce . h)
@@ -237,7 +240,7 @@ hourCall waits link h = do
       Right (StepDone e) -> pure first {replyResult = Right x {exchangeResult = Right e}}
       Right (HourTurnsIn t) -> do
         waits t
-        delayFor t
+        sleep (linkClocks link) t
         second <- writeCall link (writeAfterTheHour . h)
         -- the first call's loss of its session, which its result no longer
         -- carries

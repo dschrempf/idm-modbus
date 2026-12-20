@@ -34,6 +34,10 @@
 -- its link, whose 'IDM.Navigator.Web.Link.setClock' waits between the two
 -- with the session released.
 --
+-- The host's local time a read is stamped with and a write names, and the
+-- wait for its whole second, are those of the 'Clocks' given: a link gives
+-- its own.
+--
 -- A 'Left' says that nothing was sent. Once the write is tried, the result
 -- is a 'ClockSent', which says what came of it, a failure included.
 module IDM.Navigator.Web.Clock
@@ -63,8 +67,8 @@ module IDM.Navigator.Web.Clock
 where
 
 import Data.Aeson (Value)
-import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), addLocalTime, diffLocalTime, getZonedTime, zonedTimeToLocalTime)
-import IDM.Navigator.Duration (delayFor)
+import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), addLocalTime, diffLocalTime, zonedTimeToLocalTime)
+import IDM.Navigator.Duration (Clocks (..))
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), changeJSON, clockText)
 import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Timed (..), andThen, exchange, paceOf)
@@ -98,14 +102,14 @@ offsetOf r = Offset (diffLocalTime c (readAnswered r)) (diffLocalTime c (readSen
   where
     c = statusClock (readStatus r)
 
--- | Read the status, stamped. Needs no 'Writable'.
-readOffset :: Session -> IO (Either Failure ClockRead)
-readOffset s =
-  andThen (askTimedWith localNow s StatusOverview) $ \t ->
+-- | Read the status, stamped by the clocks given. Needs no 'Writable'.
+readOffset :: Clocks IO -> Session -> IO (Either Failure ClockRead)
+readOffset clocks s =
+  andThen (askTimedWith (localNow clocks) s StatusOverview) $ \t ->
     pure ((\st -> ClockRead st (timedSent t) (timedAnswered t)) <$> answerOf status t)
 
-localNow :: IO LocalTime
-localNow = zonedTimeToLocalTime <$> getZonedTime
+localNow :: Clocks IO -> IO LocalTime
+localNow clocks = zonedTimeToLocalTime <$> local clocks
 
 -- | An offset the clock is left at: a read bounds it to about a second,
 -- the write sets it to about a quarter of a second, and the clock gains
@@ -158,21 +162,21 @@ data ClockSent = ClockSent
 -- | Set the controller's clock to the host's local time, as 'Force' says;
 -- where the hour turns too soon, 'hourWait', send nothing and say when it
 -- turns.
-setClockOnce :: Force -> Writable -> IO (Either Failure (HourStep ClockSetting))
-setClockOnce force w = andThen (readOffset s) $ \r -> case decided force r of
+setClockOnce :: Clocks IO -> Force -> Writable -> IO (Either Failure (HourStep ClockSetting))
+setClockOnce clocks force w = andThen (readOffset clocks s) $ \r -> case decided force r of
   Just c -> pure (Right (StepDone c))
   Nothing -> case hourWait (clockMargin (paceOf (sessionLink s))) r of
     Just t -> pure (Right (HourTurnsIn t))
-    Nothing -> fmap (StepDone . ClockWritten) <$> writeClock s (offsetOf r)
+    Nothing -> fmap (StepDone . ClockWritten) <$> writeClock clocks s (offsetOf r)
   where
     s = writableSession w
 
 -- | 'setClockOnce' once the hour has turned after 'HourTurnsIn': on the offset
 -- it reads, however close the hour.
-setClockAfterTheHour :: Force -> Writable -> IO (Either Failure ClockSetting)
-setClockAfterTheHour force w = andThen (readOffset s) $ \r -> case decided force r of
+setClockAfterTheHour :: Clocks IO -> Force -> Writable -> IO (Either Failure ClockSetting)
+setClockAfterTheHour clocks force w = andThen (readOffset clocks s) $ \r -> case decided force r of
   Just c -> pure (Right c)
-  Nothing -> fmap ClockWritten <$> writeClock s (offsetOf r)
+  Nothing -> fmap ClockWritten <$> writeClock clocks s (offsetOf r)
   where
     s = writableSession w
 
@@ -221,16 +225,16 @@ hourWait margin r
 -- | Wait for the host's next whole second, send it, and read the offset
 -- after. The write lands about a quarter of a second behind whatever it is
 -- sent ahead of the second it names, so it is sent at that second.
-writeClock :: Session -> Offset -> IO (Either Failure ClockSent)
-writeClock s before = do
-  now <- localNow
+writeClock :: Clocks IO -> Session -> Offset -> IO (Either Failure ClockSent)
+writeClock clocks s before = do
+  now <- localNow clocks
   let target = nextSecond now
-  delayFor (diffLocalTime target now)
+  sleep clocks (diffLocalTime target now)
   exchange (sessionLink s) (SaveDateTime target) >>= \case
     Left f@(Unsent _) -> pure (Left f)
     responses -> do
       -- after a request that ended the session, this fails unsent at once
-      after <- fmap offsetOf <$> readOffset s
+      after <- fmap offsetOf <$> readOffset clocks s
       pure (Right (ClockSent before target responses after))
 
 -- | The first whole second at or after the time given.
