@@ -70,7 +70,7 @@ the three read commands the controller's own JavaScript names, `overview`,
 only through `IDM.Navigator.Web`'s private `Command`, which has a constructor
 for each of the three reads and none other, and no `Query` opens the relay
 test or asks for user level 4; every `save` is a `Change` of the hidden
-`IDM.Navigator.Web.Change`, rendered through its private `Save`, which only
+`IDM.Navigator.Web.Change`, whose one command is `save` and which only
 `IDM.Navigator.Web.Level` and `IDM.Navigator.Web.Clock` send. Until
 2026-12-16 `tools/webprobe.py` walked, with the same fence as a list.
 
