@@ -8,9 +8,12 @@
 -- License     :  BSD-3-Clause
 --
 -- The arguments of @idm-write@ as a write it may send, or why it may not,
--- without IO, so that the test suite reaches them and the EEPROM consent.
+-- and its usage, without IO, so that the test suite reaches them and the
+-- EEPROM consent.
 module IDM.Navigator.Cli.Write
   ( writeArguments,
+    writeFlags,
+    writeUsage,
     Consent (..),
     MissingConsent (..),
     consentFor,
@@ -24,7 +27,7 @@ where
 
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Address (..), Host (..))
-import IDM.Navigator.Cli (Unparsed (..), orHelp)
+import IDM.Navigator.Cli (Unparsed (..), withFlags)
 import IDM.Navigator.Register (Register (..), SCost (..), Value, parseValue)
 import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister, targets)
 import Text.Read (readMaybe)
@@ -33,12 +36,38 @@ import Text.Read (readMaybe)
 -- [--eeprom]@: 'Usage' where they fit no such form, and where they do but
 -- 'plan' refuses the write, its 'unplannedText'.
 writeArguments :: [String] -> Either Unparsed (Host, Plan)
-writeArguments = orHelp $ \args -> case args of
+writeArguments = withFlags writeFlags $ \args -> case args of
   [host, addr, v] -> planned host addr v NotConsented
   [host, addr, v, "--eeprom"] -> planned host addr v Consented
   _ -> Left Usage
   where
     planned host addr v consent = either (Left . Invalid . unplannedText) (Right . (,) (Host host)) (plan addr v consent)
+
+-- | The flags 'writeArguments' takes, those 'writeUsage' names.
+writeFlags :: [String]
+writeFlags = ["--eeprom"]
+
+-- | The usage, given the name the program is called by.
+writeUsage :: String -> [String]
+writeUsage name =
+  [ "usage: " <> name <> " HOST ADDRESS VALUE [--eeprom]",
+    "",
+    "  Writes VALUE to the register at ADDRESS and reads it back.",
+    "  Only the targets of data/navigator-10-targets.tsv may be",
+    "  written. A write that changes a register stored in the EEPROM",
+    "  costs one of the controller's 300000 EEPROM cycles, so without",
+    "  --eeprom nothing is done for one, not even a read. With it, the",
+    "  register is read first and left alone if it holds VALUE already.",
+    "  Nothing is written unless the controller runs the software the",
+    "  table describes, data/navigator-10-software.tsv.",
+    "",
+    "  Targets:"
+  ]
+    <> map (\(SomeTarget t) -> "    " <> registerText (targetRegister t) <> costText (targetCost t)) targets
+  where
+    costText :: SCost c -> String
+    costText SFree = ""
+    costText SEepromCycle = " (EEPROM)"
 
 -- | Whether the caller has said that a write may cost an EEPROM cycle:
 -- @--eeprom@.

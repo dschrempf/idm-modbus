@@ -11,7 +11,9 @@ module Cli (cliChecks, outputChecks) where
 
 import Check (Check, expect, that, timedOut)
 import qualified Data.ByteString as B
+import Data.Char (isAsciiLower)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import Data.List (isPrefixOf, nub, sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
@@ -20,9 +22,9 @@ import IDM.Navigator.Cli (Unparsed (..), captureEnding, periodArg, tenacityArgs)
 import qualified IDM.Navigator.Cli.Drive as Drive
 import qualified IDM.Navigator.Cli.Dump as Dump
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
-import IDM.Navigator.Cli.Runtable (runtableArguments)
+import IDM.Navigator.Cli.Runtable (runtableArguments, runtableFlags, runtableUsage)
 import qualified IDM.Navigator.Cli.Web as WebCli
-import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan, writeArguments)
+import IDM.Navigator.Cli.Write (Consent (..), MissingConsent (..), Plan (..), Unplanned (..), consentFor, plan, writeArguments, writeFlags, writeUsage)
 import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Duration (delayFor, microseconds, monotonicNow, timeoutAfter)
 import IDM.Navigator.Register
@@ -40,22 +42,89 @@ import System.Posix.Signals (sigINT, sigTERM)
 cliChecks :: [Check]
 cliChecks = helpChecks <> writeChecks <> driveChecks <> readArguments
 
--- | What every executable does with @--help@ and @-h@.
+-- | An executable's arguments as the checks see them.
+data Program = Program
+  { programName :: String,
+    programParse :: [String] -> Either Unparsed (),
+    programFlags :: [String],
+    programUsage :: String -> [String],
+    -- | arguments it takes, which together name every flag it takes
+    programExamples :: [[String]]
+  }
+
+programs :: [Program]
+programs =
+  [ Program
+      "idm-dump"
+      (fmap (const ()) . Dump.dumpArguments)
+      Dump.dumpFlags
+      Dump.dumpUsage
+      [["h", "--all"], ["h", "--json"], ["h", "--watch", "10", "1066"], ["h", "--widths", "1534"], ["h", "--give-up-after", "1", "--pause-after-failure", "1"]],
+    Program
+      "idm-web"
+      (fmap (const ()) . WebCli.webArguments)
+      WebCli.webFlags
+      WebCli.webUsage
+      [ ["h", "--status"],
+        ["h", "--show", "4768"],
+        ["h", "--notices"],
+        ["h", "--watch", "10", "--reason", "--installer", "4768"],
+        ["h", "--give-up-after", "1", "--pause-after-failure", "1", "--walk", "--installer"],
+        ["h", "--graphs", "--span", "7200"],
+        ["h", "--enter-installer"],
+        ["h", "--leave-installer", "--force"],
+        ["h", "--set-clock"]
+      ],
+    Program "idm-write" (fmap (const ()) . writeArguments) writeFlags writeUsage [["h", "74", "3.0", "--eeprom"]],
+    Program
+      "idm-drive"
+      (fmap (const ()) . Drive.driveArguments)
+      Drive.driveFlags
+      Drive.driveUsage
+      [["--control", "c.sock", "h", "s.toml"], ["--check", "s.toml"], ["--steer", "c.sock", "p"]],
+    Program
+      "idm-runtable"
+      (fmap (const ()) . runtableArguments)
+      runtableFlags
+      runtableUsage
+      [["r", "--web", "w", "--writes", "l", "--mean", "60", "--from", "10:00:00", "--to=11:00:00", "--last"]]
+  ]
+
+-- | What every executable does with @--help@ and @-h@, and how its usage
+-- and its parser agree on the flags.
 helpChecks :: [Check]
 helpChecks =
   [ ( "every executable takes --help and -h, wherever they stand, for its usage",
       mapM_
-        (\(name, parse) -> mapM_ (\args -> that (name <> " " <> unwords args) (parse args == Left Help)) asking)
-        [ ("idm-dump", fmap (const ()) . Dump.dumpArguments),
-          ("idm-web", fmap (const ()) . WebCli.webArguments),
-          ("idm-write", fmap (const ()) . writeArguments),
-          ("idm-drive", fmap (const ()) . Drive.driveArguments),
-          ("idm-runtable", fmap (const ()) . runtableArguments)
-        ]
+        (\p -> mapM_ (\args -> that (programName p <> " " <> unwords args) (programParse p args == Left Help)) asking)
+        programs
+    ),
+    ( "every executable's usage names the flags its parser takes, and no other",
+      mapM_ (\p -> expect (programName p, usageFlags (programUsage p "PROGRAM")) (programName p, sorted (programFlags p))) programs
+    ),
+    ( "every executable's parser takes each of its flags, and refuses one it does not name wherever it stands",
+      mapM_
+        ( \p -> do
+            mapM_ (\args -> expect (programName p, args, programParse p args) (programName p, args, Right ())) (programExamples p)
+            expect (programName p, sorted [takeWhile (/= '=') a | args <- programExamples p, a <- args, "--" `isPrefixOf` a]) (programName p, sorted (programFlags p))
+            mapM_ (\args -> expect (programName p, args, programParse p args) (programName p, args, Left Usage)) [a <> ["--bogus"] | a <- programExamples p]
+        )
+        programs
     )
   ]
   where
     asking = [["--help"], ["-h"], ["h", "--help"], ["h", "74", "3.0", "-h"]]
+    sorted = nub . sort
+
+-- | The flags a usage names: each word that begins with @--@, after a
+-- bracket, a bar or a quote, up to what no flag spells; but for one that
+-- follows another executable's name, which is that executable's flag.
+usageFlags :: [String] -> [String]
+usageFlags ls = nub (sort [f | l <- ls, let ws = words l, (before, w) <- zip ("" : ws) ws, not ("idm-" `isPrefixOf` before), Just f <- [flag w]])
+  where
+    flag w = case dropWhile (`elem` "[(|'\"") w of
+      '-' : '-' : rest@(c : _) | isAsciiLower c -> Just ("--" <> takeWhile (\x -> isAsciiLower x || x == '-') rest)
+      _ -> Nothing
 
 -- | What @idm-write@ decides before it connects.
 writeChecks :: [Check]

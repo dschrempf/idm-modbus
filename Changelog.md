@@ -137,7 +137,9 @@ Nothing has been released yet; this is the package as it stands.
   connection waits `pollInterval` after each request it sends before the
   request returns, so that what goes out next, on it or on a session opened
   after it, goes a pause later; a program opens one only through its link,
-  `IDM.Navigator.Link`. `open` says why no
+  `IDM.Navigator.Link`, by `open`, or by `openAt` with the host alone and
+  `defaultPatience`, `defaultPoll`, `navigatorPort` and `navigatorUnit`.
+  `open` says why no
   session opened, an `OpenFailure`: `CouldNotConnect` with what connecting
   threw, or `VersionReadEnded` where the version read ended the
   connection, which a caller tries again as after a failed connect; a
@@ -357,8 +359,10 @@ Nothing has been released yet; this is the package as it stands.
   that the finals or the leave of the level go out under the ordinary mask.
   `ignoreSignals` ignores them for an exit that no signal began, and
   `interruptionExitCode` is the status a shell gives a process the signal
-  ended, and `signalName` its name. The package builds on a POSIX system
-  only.
+  ended, and `signalName` its name. `interruptible` runs an action under
+  `interruptOnSignals` in the calling thread, with no action of its own on
+  the signal, and exits with `interruptionExitCode` where a signal
+  interrupted it. The package builds on a POSIX system only.
 - `IDM.Navigator.Web` and `IDM.Navigator.Web.Session`, the web backend, the
   websocket on port 61220, `webPort`, which `open` takes
   as the Modbus session takes 502, and which tries each address the host
@@ -726,14 +730,21 @@ Nothing has been released yet; this is the package as it stands.
   waits 10 s at most for the lines left, and exits without them. Its
   arguments are read by `IDM.Navigator.Cli.Drive`, which the test suite
   checks, since scripts call it.
-- The four executables write UTF-8 to stdout and stderr whatever the
+- The five executables write UTF-8 to stdout and stderr whatever the
   locale, so a German name or unit does not end them under `LC_ALL=C`, as
   in a systemd unit without `LANG`.
 - The five executables print their usage on stderr, where arguments they
   do not take send them, so a capture redirected from stdout holds none of
-  it, and exit 1 (`idm-runtable` 2). Given `--help` or `-h` anywhere in
-  their arguments, they print it on stdout and exit 0, where `idm-dump`
-  and `idm-web` took `--help` for the host before.
+  it, and exit 2, as they do where an argument does not read, after saying
+  why; a failure of the run exits 1, as `idm-dump`, `idm-drive`, `idm-web`
+  and `idm-write` did for a usage error too. A flag the usage does not
+  name is a usage error wherever it stands, also where a value goes.
+  Given `--help` or `-h` anywhere in their arguments, they print it on
+  stdout and exit 0, where `idm-dump` and `idm-web` took `--help` for the
+  host before. Each usage is in its `IDM.Navigator.Cli.*` module, beside
+  the parser of the arguments and the flags that parser takes, and the
+  test suite checks that the usage names those flags and no other, and
+  that the parser takes each.
 - Every capture records the software its session read, and a capture's
   name carries it. `captures/README.md` names each kind, among them the
   text of `idm-dump HOST` with `idm-web HOST --status` and `--show`, as

@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
+{-# LANGUAGE LambdaCase #-}
 
 -- |
 -- Module      :  Main
@@ -23,10 +24,10 @@ import Data.Time (NominalDiffTime, ZonedTime, getZonedTime)
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (watchLine)
 import IDM.Navigator.Capture.Fields (value)
-import IDM.Navigator.Cli (Unparsed (..), warn)
+import IDM.Navigator.Cli (runMain, warn)
 import qualified IDM.Navigator.Cli.Drive as Cli
 import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)
-import IDM.Navigator.Client (SessionViewOn (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
+import IDM.Navigator.Client (SessionViewOn (..), openAt, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Duration (PositiveSeconds, monotonicNow, wholeSeconds)
@@ -41,72 +42,23 @@ import IDM.Navigator.Schedule.Parse (parseSchedule, parseSteer)
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode, signalName)
 import IDM.Navigator.Software (writability)
-import System.Environment (getArgs, getProgName)
-import System.Exit (ExitCode (..), exitFailure, exitWith)
-import System.IO (BufferMode (..), Handle, hPutStr, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
+import System.Exit (ExitCode (..), die, exitFailure, exitWith)
+import System.IO (BufferMode (..), hPutStr, hPutStrLn, hSetBuffering, stderr, stdout)
 import System.Posix.Process (exitImmediately, getProcessID)
 
 main :: IO ()
-main = do
-  -- names and units are German, which a locale such as C cannot encode
-  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
-  args <- getArgs
-  case Cli.driveArguments args of
-    Right (Cli.Check path) -> readSchedule path >>= check . snd
-    Right (Cli.Steer socket' phases) -> steerDrive socket' phases
-    Right (Cli.Run control host path) -> readSchedule path >>= run control host path
-    Left Help -> usage stdout
-    Left Usage -> usage stderr >> exitFailure
-    Left (Invalid e) -> hPutStrLn stderr e >> exitFailure
-
-usage :: Handle -> IO ()
-usage h = do
-  name <- getProgName
-  hPutStrLn h $ "usage: " <> name <> " [--control SOCKET] HOST SCHEDULE"
-  hPutStrLn h $ "       " <> name <> " --check SCHEDULE"
-  hPutStrLn h $ "       " <> name <> " --steer SOCKET PHASE..."
-  hPutStrLn h ""
-  hPutStrLn h "  Runs the schedule, a TOML file such as those in schedules/, on"
-  hPutStrLn h "  the controller at HOST: every round it reads the registers the"
-  hPutStrLn h "  schedule watches and 1100 and 4122, and writes what the current"
-  hPutStrLn h "  phase says to 74, 88 and 4108. On every exit, the end of the"
-  hPutStrLn h "  schedule, the compressor's stop, SIGINT, SIGTERM, SIGHUP or an"
-  hPutStrLn h "  error, it writes the schedule's final values, to 88, 4108 and 74"
-  hPutStrLn h "  in this order. It writes nothing, and steps no phase, unless the"
-  hPutStrLn h "  controller runs the software the table describes,"
-  hPutStrLn h "  data/navigator-10-software.tsv. On other software a warning on"
-  hPutStrLn h "  stderr names both, and it reads on until a signal stops it."
-  hPutStrLn h "  It prints one JSONL stream: a line per read, as idm-dump --watch"
-  hPutStrLn h "  prints it, and a line per event, with an \"event\" field. The"
-  hPutStrLn h "  first event names the pid to send SIGTERM to. Every round reads"
-  hPutStrLn h "  the alarm codes 1950 to 1958 first; after one that read 20101,"
-  hPutStrLn h "  the display's notice that it has lost the central unit and"
-  hPutStrLn h "  serves stale values, or one not read on a standing session, it"
-  hPutStrLn h "  steps nothing and writes nothing, and says so in an"
-  hPutStrLn h "  \"unstepped\" line."
-  hPutStrLn h "  --control listens on SOCKET, a path no file holds yet, which only"
-  hPutStrLn h "  its owner may open, for a change of phases while the drive runs."
-  hPutStrLn h "  --steer sends one there: the PHASEs, each the keys of a phase as"
-  hPutStrLn h "  a schedule states it, as one argument, such as"
-  hPutStrLn h "  'surplus = 1.0, until = \"stop\"', replace the current phase and"
-  hPutStrLn h "  every later one, from the next round, unless another change or"
-  hPutStrLn h "  the drive's end comes first. A change whose phases would all end"
-  hPutStrLn h "  in that round, as until = \"start\" after the start, is refused:"
-  hPutStrLn h "  it would end the run. The finals stay the schedule's. It prints"
-  hPutStrLn h "  the reply, and exits 1 where the drive refused the change; the"
-  hPutStrLn h "  stream records it in a \"steer\" line."
-  hPutStrLn h "  --check reads the schedule and prints its phases, and connects"
-  hPutStrLn h "  to nothing."
+main = runMain Cli.driveArguments Cli.driveUsage $ \case
+  Cli.Check path -> readSchedule path >>= check . snd
+  Cli.Steer socket' phases -> steerDrive socket' phases
+  Cli.Run control host path -> readSchedule path >>= run control host path
 
 -- | The file as read, and the schedule it holds; or the reasons it holds
 -- none, on stderr, and exit.
 readSchedule :: FilePath -> IO (T.Text, Schedule)
 readSchedule path = do
   bytes <- B.readFile path
-  text <- either (const (failWith [path <> ": not UTF-8"])) pure (TE.decodeUtf8' bytes)
-  either (failWith . map ((path <> ": ") <>)) (pure . (,) text) (parseSchedule text)
-  where
-    failWith es = mapM_ (hPutStrLn stderr) es >> exitFailure
+  text <- either (const (die (path <> ": not UTF-8"))) pure (TE.decodeUtf8' bytes)
+  either (die . intercalate "\n" . map ((path <> ": ") <>)) (pure . (,) text) (parseSchedule text)
 
 check :: Schedule -> IO ()
 check s = do
@@ -162,10 +114,9 @@ driving control host path (text, s) output = do
   handle interrupted . handle taken . listening $ do
     pid <- getProcessID
     emit (beginEntry pid path control text)
-    let opening = open defaultPatience defaultPoll host navigatorPort navigatorUnit
     finish <-
       drive
-        opening
+        (openAt host)
         (driveEvent output (closeSteering steering) line emit)
         (roundPeriod s)
         [need (scheduleWatch s) (const (pure ()))]

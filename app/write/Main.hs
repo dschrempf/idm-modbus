@@ -11,56 +11,25 @@ import qualified Data.ByteString as B
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Cli (Unparsed (..))
-import IDM.Navigator.Cli.Write (Plan (..), registerText, writeArguments)
-import IDM.Navigator.Client (defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
+import IDM.Navigator.Cli (runMain)
+import IDM.Navigator.Cli.Write (Plan (..), registerText, writeArguments, writeUsage)
+import IDM.Navigator.Client (openAt, viewWritable)
 import IDM.Navigator.Link (Exchange (..), LinkEvent, LinkEventOn (..), Reply (..), SkipReason (..), withLink, writeTo)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (mismatchText, modbusVersionText)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Target
 import IDM.Navigator.Write
-import System.Environment (getArgs, getProgName)
-import System.Exit (exitFailure)
-import System.IO (Handle, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
+import System.Exit (die, exitFailure)
 import Text.Printf (printf)
 
 main :: IO ()
-main = do
-  -- names and units are German, which a locale such as C cannot encode
-  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
-  args <- getArgs
-  case writeArguments args of
-    Left Help -> usage stdout
-    Left Usage -> usage stderr >> exitFailure
-    Left (Invalid e) -> die e
-    Right (host, p) -> run host p
-
-usage :: Handle -> IO ()
-usage h = do
-  name <- getProgName
-  hPutStrLn h $ "usage: " <> name <> " HOST ADDRESS VALUE [--eeprom]"
-  hPutStrLn h ""
-  hPutStrLn h "  Writes VALUE to the register at ADDRESS and reads it back."
-  hPutStrLn h "  Only the targets of data/navigator-10-targets.tsv may be"
-  hPutStrLn h "  written. A write that changes a register stored in the EEPROM"
-  hPutStrLn h "  costs one of the controller's 300000 EEPROM cycles, so without"
-  hPutStrLn h "  --eeprom nothing is done for one, not even a read. With it, the"
-  hPutStrLn h "  register is read first and left alone if it holds VALUE already."
-  hPutStrLn h "  Nothing is written unless the controller runs the software the"
-  hPutStrLn h "  table describes, data/navigator-10-software.tsv."
-  hPutStrLn h ""
-  hPutStrLn h "  Targets:"
-  mapM_ (\(SomeTarget t) -> hPutStrLn h ("    " <> registerText (targetRegister t) <> costText (targetCost t))) targets
-  where
-    costText :: SCost c -> String
-    costText SFree = ""
-    costText SEepromCycle = " (EEPROM)"
+main = runMain writeArguments writeUsage (uncurry run)
 
 run :: Host -> Plan -> IO ()
 run host (Plan t v) = do
   let reg = targetRegister t
-  reply <- withLink (open defaultPatience defaultPoll host navigatorPort navigatorUnit) (\link -> writeTo link t v)
+  reply <- withLink (openAt host) (\link -> writeTo link t v)
   outcome <- case replyResult reply of
     Right x -> pure (exchangeResult x)
     Left (NotWritableOn view) -> die (refusal view)
@@ -124,6 +93,3 @@ number v = case v of
 
 hex :: B.ByteString -> String
 hex = concatMap (printf "%02x") . B.unpack
-
-die :: String -> IO a
-die msg = hPutStrLn stderr msg >> exitFailure

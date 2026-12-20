@@ -8,8 +8,7 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
-import Control.Concurrent (myThreadId)
-import Control.Exception (finally, handle, onException)
+import Control.Exception (finally, onException)
 import Control.Monad ((>=>))
 import Data.Aeson (Value, encode)
 import Data.Aeson.Encoding (encodingToLazyByteString)
@@ -22,10 +21,10 @@ import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture)
 import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
-import IDM.Navigator.Cli (Unparsed (..), captureEnding)
+import IDM.Navigator.Cli (captureEnding, runMain)
 import qualified IDM.Navigator.Cli as Cli
-import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), webArguments)
-import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
+import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), minutes, pinVariable, seconds, webArguments, webUsage)
+import IDM.Navigator.Signals (ignoreSignals, interruptible)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
@@ -36,111 +35,16 @@ import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period (..))
 import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
-import System.Environment (getArgs, getProgName, lookupEnv)
-import System.Exit (ExitCode (..), exitFailure, exitSuccess, exitWith)
-import System.IO (BufferMode (..), Handle, hFlush, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
+import System.Environment (lookupEnv)
+import System.Exit (ExitCode (..), die, exitFailure, exitWith)
+import System.IO (BufferMode (..), Handle, hFlush, hPutStrLn, hSetBuffering, stderr, stdout)
 import Text.Printf (printf)
 import Texts
 
--- | Where the PIN comes from, so that it stays out of the shell history and
--- the process list.
-pinVariable :: String
-pinVariable = "IDM_PIN"
-
 main :: IO ()
-main = do
-  -- names and units are German, which a locale such as C cannot encode
-  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
-  args <- getArgs
-  (host, mode) <- case webArguments args of
-    Right parsed -> pure parsed
-    Left Help -> usage stdout >> exitSuccess
-    Left Usage -> usage stderr >> exitFailure
-    Left (Invalid e) -> die e
+main = runMain webArguments webUsage $ \(host, mode) -> do
   pin <- lookupEnv pinVariable >>= maybe (die (pinVariable <> " is not set")) (pure . Pin)
   run host pin mode
-
-usage :: Handle -> IO ()
-usage h = do
-  name <- getProgName
-  hPutStrLn h $ "usage: " <> name <> " HOST --status"
-  hPutStrLn h $ "       " <> name <> " HOST --show SETTING..."
-  hPutStrLn h $ "       " <> name <> " HOST --notices"
-  hPutStrLn h $ "       " <> name <> " HOST --watch SECONDS [--reason] [--installer] SETTING..."
-  hPutStrLn h $ "       " <> name <> " HOST [TENACITY] --walk [--installer] [SETTING...]"
-  hPutStrLn h $ "       " <> name <> " HOST [TENACITY] --graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]..."
-  hPutStrLn h $ "       " <> name <> " HOST --enter-installer | --leave-installer [--force]"
-  hPutStrLn h $ "       " <> name <> " HOST --set-clock [--force]"
-  hPutStrLn h ""
-  hPutStrLn h $ "  " <> pinVariable <> " holds the PIN of the web interface."
-  hPutStrLn h "  --status prints the user level, the controller's clock, the"
-  hPutStrLn h "  notices standing, and what the heat pump does and at whose"
-  hPutStrLn h "  request, by the keys the web interface translates. --show reads"
-  hPutStrLn h "  settings by the id the settings tree gives them, e.g. 4768 for the"
-  hPutStrLn h "  sensor values, and says where the user level does not reach one."
-  hPutStrLn h "  --notices prints the display's log of notices, its last 100, a line"
-  hPutStrLn h "  per notice, newest first, each with the software and the time it was"
-  hPutStrLn h "  asked; the controller shows it at installer level only."
-  hPutStrLn h "  --show and --notices read at whatever level the controller is at, and"
-  hPutStrLn h "  what it refused once more at installer level: they enter it, trying"
-  hPutStrLn h "  as --installer does, and leave it on exit where they entered it and no"
-  hPutStrLn h "  other holder on this host holds it; an installer level standing they"
-  hPutStrLn h "  read at, and neither renew nor leave. A change of level is a line, on"
-  hPutStrLn h "  stderr for --show, among the notices for --notices."
-  hPutStrLn h "  --watch asks the given settings every SECONDS until interrupted,"
-  hPutStrLn h "  and prints a line per request: the request, the local time it was"
-  hPutStrLn h "  asked, and the responses, verbatim but for what names the machine."
-  hPutStrLn h "  --reason asks the system overview as well, first in every round;"
-  hPutStrLn h "  its heatpump holds the mode and the request's reason."
-  hPutStrLn h $ "  --installer holds the installer level beside the rounds: it reads"
-  hPutStrLn h $ "  the user level every " <> show (round holdPeriod :: Int) <> " s, whatever SECONDS, enters the level, renews"
-  hPutStrLn h $ "  it " <> show (round (renewAfter / 60) :: Int) <> " minutes from each entry or renewal, and leaves it on every"
-  hPutStrLn h "  exit where no other holder on this host holds it still; a line"
-  hPutStrLn h "  records each change of level. A renewal sends the code again at"
-  hPutStrLn h "  installer level, which never leaves the level. A level it finds open"
-  hPutStrLn h $ "  it renews at once. It gives up after " <> show tries <> " tries in a row that did not take,"
-  hPutStrLn h "  and reads on."
-  hPutStrLn h "  The holders on this host share a lock in $XDG_RUNTIME_DIR, which must"
-  hPutStrLn h "  be set."
-  hPutStrLn h "  --walk asks every page of the web interface, every graph over the last"
-  hPutStrLn h "  30 hours and the last eight days, and the settings tree, of which it"
-  hPutStrLn h "  reads only the items that hold a value and opens no menu that acts on"
-  hPutStrLn h "  the machine, and prints a JSON object: the software, an entry per"
-  hPutStrLn h "  request with the responses, verbatim but for what names the machine,"
-  hPutStrLn h "  and where the walk stopped, if it did. Given settings, it walks only"
-  hPutStrLn h "  the settings tree below each, after the status, which names the user"
-  hPutStrLn h "  level: each must be a menu the whole walk opens, which it finds as the"
-  hPutStrLn h "  whole walk does, asking the menus above it; the capture names them."
-  hPutStrLn h "  --graphs asks the graphs given, or every graph the controller lists,"
-  hPutStrLn h "  over each span, its seconds back from now as the controller takes them:"
-  hPutStrLn h "  FROM, STEP 0 where not given, which lets the controller choose, and TO,"
-  hPutStrLn h "  where given, where the span ends; it prints as --walk does. A graph"
-  hPutStrLn h "  answers only its channels of the current level. --installer holds the"
-  hPutStrLn h "  level as for --watch, its changes printed on stderr."
-  hPutStrLn h "  After the graphs, --walk and --graphs ask the log N2_LOG_HISTORY,"
-  hPutStrLn h "  which dates the controller's last restart and answers at installer"
-  hPutStrLn h "  level only, and warn where it did not answer."
-  hPutStrLn h "  --walk and --graphs are captures that read once."
-  mapM_ (hPutStrLn h) Cli.tenacityUsage
-  hPutStrLn h "  --enter-installer sends the code of the controller's clock, from"
-  hPutStrLn h "  customer level only; --leave-installer acknowledges the notice that"
-  hPutStrLn h "  level raises, from installer level only, and refuses where a holder"
-  hPutStrLn h "  on this host holds the lock, unless --force. The level holds, for"
-  hPutStrLn h "  the display as well, until it is left or the controller ends it,"
-  hPutStrLn h "  sixty minutes from the last entry or renewal."
-  hPutStrLn h "  --set-clock sets the controller's clock to the host's local time, at"
-  hPutStrLn h $ "  customer or installer level, where it is surely more than " <> seconds clockThreshold <> " off and less"
-  hPutStrLn h $ "  than " <> minutes clockBound <> "; --force writes it whatever the offset. Where the hour"
-  hPutStrLn h "  turns too soon on either clock, it waits for the hour first, since"
-  hPutStrLn h "  the code of the installer level is spelled from the controller's"
-  hPutStrLn h "  clock. It prints the offset, the controller's clock less the host's,"
-  hPutStrLn h "  before and after, and fails where the clock is still off after it."
-  hPutStrLn h "  Each session first reads the controller's software, which every"
-  hPutStrLn h "  mode prints and every line of a watch records. Where it is not the"
-  hPutStrLn h "  software the table describes, a read warns on stderr and the level"
-  hPutStrLn h "  is left as it is."
-  where
-    Tries tries = maxTries
 
 run :: Host -> Pin -> Mode -> IO ()
 run host pin mode = case mode of
@@ -230,8 +134,7 @@ once :: Host -> Pin -> Handle -> (Link -> IO (FirstRead a)) -> IO a
 once host pin h firstRead = do
   lock <- lockOrDie host
   link <- firstLink host pin Dies
-  flip finally (closeLink link) . handle (exitWith . interruptionExitCode) $ do
-    myThreadId >>= interruptOnSignals (const (pure ()))
+  flip finally (closeLink link) . interruptible $
     readAtInstaller lock link (holdEvent h) ignoreSignals (firstRead link)
 
 -- | What a read through the link came to: the session it went out on, when
@@ -369,10 +272,10 @@ watch host pin period queries hold = do
       reading = Rounds.rounds link roundEvent period [Rounds.need queries (const (pure ()))]
   flip finally (closeLink link) $ case lock of
     Nothing -> reading
-    Just l -> handle (exitWith . interruptionExitCode) $ do
-      myThreadId >>= interruptOnSignals (const (pure ()))
-      withInstaller l link (holdEvent stdout) (reading `onException` ignoreSignals)
-        >>= either (die . notHeldText) pure
+    Just l ->
+      interruptible $
+        withInstaller l link (holdEvent stdout) (reading `onException` ignoreSignals)
+          >>= either (die . notHeldText) pure
 
 -- | What a failure to open the first session does to a program.
 data OpeningFails
@@ -427,8 +330,7 @@ walkCapture host pin hold tenacity below body = do
         hFlush stdout
         mapM_ complain (undatedWarning (Walk.restartDating (capturedRecords walked)))
         pure walked
-  walked <- flip finally (closeLink link) . handle (exitWith . interruptionExitCode) $ do
-    myThreadId >>= interruptOnSignals (const (pure ()))
+  walked <- flip finally (closeLink link) . interruptible $
     case lock of
       Nothing -> walking
       Just l -> withInstaller l link (holdEvent stderr) walking >>= either (die . notHeldText) pure
@@ -484,6 +386,3 @@ complain = hPutStrLn stderr
 
 orDie :: Either Failure a -> IO a
 orDie = either (die . failureText) pure
-
-die :: String -> IO a
-die m = hPutStrLn stderr m >> exitFailure

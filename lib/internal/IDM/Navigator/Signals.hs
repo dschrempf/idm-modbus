@@ -25,25 +25,30 @@
 -- An exit that no signal began ignores them too, with 'ignoreSignals', from
 -- the moment its finals begin.
 --
+-- 'interruptible' is the common case of a program whose action owes no
+-- record of the signal: the action ends on the first signal, and the
+-- program exits with 'interruptionExitCode'.
+--
 -- The handlers are POSIX signal handlers, so the package builds on a POSIX
 -- system only.
 module IDM.Navigator.Signals
   ( Interruption (..),
     interruptionExitCode,
     interruptOnSignals,
+    interruptible,
     firstLimit,
     ignoreSignals,
     signalName,
   )
 where
 
-import Control.Concurrent (ThreadId, throwTo)
-import Control.Exception (Exception (..), SomeException, asyncExceptionFromException, asyncExceptionToException, try)
+import Control.Concurrent (ThreadId, myThreadId, throwTo)
+import Control.Exception (Exception (..), SomeException, asyncExceptionFromException, asyncExceptionToException, handle, try)
 import Control.Monad (void, when)
 import Data.IORef (atomicModifyIORef', newIORef)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (timeoutAfter)
-import System.Exit (ExitCode (..))
+import System.Exit (ExitCode (..), exitWith)
 import System.Posix.Signals (Handler (..), Signal, installHandler, sigHUP, sigINT, sigTERM)
 
 -- | The signal that interrupted a program: what 'interruptOnSignals'
@@ -84,6 +89,16 @@ interruptOnSignals first thread = do
           void (try (timeoutAfter firstLimit (first signal)) :: IO (Either SomeException (Maybe ())))
           throwTo thread (Interruption signal)
   mapM_ (\signal -> void (installHandler signal (Catch (once signal)) Nothing)) signals
+
+-- | Run the action in the calling thread, the program's main thread, with
+-- 'interruptOnSignals' recording nothing; where a signal interrupts it, exit
+-- with 'interruptionExitCode'. What the action brackets, such as a link,
+-- is closed before the exit.
+interruptible :: IO a -> IO a
+interruptible action =
+  handle (exitWith . interruptionExitCode) $ do
+    myThreadId >>= interruptOnSignals (const (pure ()))
+    action
 
 -- | How long the action on the first signal may run before the
 -- interruption goes out without it.

@@ -5,17 +5,19 @@
 -- License     :  BSD-3-Clause
 --
 -- The arguments of @idm-runtable@ as the table they ask for, or why they ask
--- for none, without IO, so that the test suite reaches them.
+-- for none, and its usage, without IO, so that the test suite reaches them.
 module IDM.Navigator.Cli.Runtable
   ( Files (..),
     runtableArguments,
+    runtableFlags,
+    runtableUsage,
   )
 where
 
 import Data.List (isPrefixOf)
 import Data.Time (TimeOfDay, defaultTimeLocale, parseTimeM)
-import IDM.Navigator.Cli (Unparsed (..), orHelp)
-import IDM.Navigator.Duration (positiveSeconds)
+import IDM.Navigator.Cli (Unparsed (..), withFlags)
+import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
 import IDM.Navigator.Runtable (Options (..), Rows (..), defaultMean)
 import Text.Read (readMaybe)
 
@@ -41,13 +43,13 @@ data Given = Given
 -- argument, the run, and the flags in any order, each as @--flag VALUE@ or
 -- @--flag=VALUE@; a flag given twice takes the last.
 runtableArguments :: [String] -> Either Unparsed (Files, Options)
-runtableArguments = orHelp $ go (Given Nothing Nothing Nothing (Options defaultMean Nothing Nothing AllRows))
+runtableArguments = withFlags runtableFlags $ go (Given Nothing Nothing Nothing (Options defaultMean Nothing Nothing AllRows))
   where
     go given args = case args of
       [] -> case givenRun given of
         Just run -> Right (Files run (givenWeb given) (givenWrites given), givenOptions given)
         Nothing -> Left Usage
-      ("--last" : rest) -> go given {givenOptions = (givenOptions given) {optionRows = LastRow}} rest
+      (a : rest) | a == lastFlag -> go given {givenOptions = (givenOptions given) {optionRows = LastRow}} rest
       (a : rest)
         | Just (flag, value, rest') <- valued a rest -> flagged given flag value >>= (`go` rest')
         | "-" `isPrefixOf` a, a /= "-" -> Left Usage
@@ -67,6 +69,29 @@ runtableArguments = orHelp $ go (Given Nothing Nothing Nothing (Options defaultM
         Nothing -> Left (Invalid (flagText flag <> " " <> value <> ": not a positive whole number of seconds"))
       From -> (\t -> given {givenOptions = (givenOptions given) {optionFrom = Just t}}) <$> clock flag value
       To -> (\t -> given {givenOptions = (givenOptions given) {optionTo = Just t}}) <$> clock flag value
+
+-- | The flags 'runtableArguments' takes, those 'runtableUsage' names.
+runtableFlags :: [String]
+runtableFlags = lastFlag : map flagText [minBound .. maxBound]
+
+lastFlag :: String
+lastFlag = "--last"
+
+-- | The usage, given the name the program is called by.
+runtableUsage :: String -> [String]
+runtableUsage name =
+  [ "usage: " <> name <> " RUN [--web WEBWATCH] [--writes LOG] [--mean SECONDS]",
+    "         [--from HH:MM:SS] [--to HH:MM:SS] [--last]",
+    "",
+    "  Lines up a run's captures by time, a row per round of RUN, a watch of",
+    "  idm-dump or the drive file of idm-drive: every address it reads, the",
+    "  mean of what 74 held over SECONDS (" <> show (wholeSeconds defaultMean) <> "), and, given a webwatch of",
+    "  idm-web, the compressor's speed and motor power, the PV page's",
+    "  forecast, the heat pump's mode and the bits of its info, and the user",
+    "  level. LOG is the write log of drivepv.py, for a watch. --from and --to",
+    "  keep the rows from and to a time of day, each the first the run",
+    "  reaches; --last prints the newest row only."
+  ]
 
 -- | A flag that takes a value.
 data Flag
