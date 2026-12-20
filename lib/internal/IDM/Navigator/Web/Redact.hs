@@ -29,7 +29,7 @@ import IDM.Navigator.Table (myIdmAddress, redacted)
 -- the myIDM identifier and the MAC address, in keys and values alike, and the
 -- session identifier the controller stamps on every message, at any depth. The
 -- marker stays, so a reader can tell a removal from an absence, and a redacted
--- setting keeps its shape, so 'setting' still reads it.
+-- setting keeps its shape, so 'IDM.Navigator.Web.Setting.setting' still reads it.
 redact :: Value -> Value
 redact v = case v of
   Object o ->

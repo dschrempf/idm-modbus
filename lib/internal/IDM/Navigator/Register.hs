@@ -461,7 +461,7 @@ data Refusal
 -- | A value spelled as the register's datatype reads it: a number for a
 -- @FLOAT@, a whole number for the integral datatypes, a code for an
 -- enumeration, 0 or 1 for a @BOOL@. Whether the register takes it is
--- 'encode''s to say.
+-- for 'encode' to say.
 parseValue :: Register -> Text -> Maybe Value
 parseValue reg t = case registerDatatype reg of
   Float32 -> Real <$> readMaybe s

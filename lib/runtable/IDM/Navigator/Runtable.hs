@@ -36,7 +36,7 @@
 -- them. A read that failed shows its status, @exception@ where the
 -- controller refused the address and @error@ where the read went wrong, rather than the last value read. The mean is of
 -- what 74 held: from each read of 74 that answered, and from each write, of a
--- drive file or of the @drivepv.py@ log of 'WriteLog', at the time it went
+-- drive file or of a @drivepv.py@ log ('LoggedWrite'), at the time it went
 -- out, until the next read; a write that did not stick at the value its
 -- read-back found. Where the run does not read 74, it is the mean of the
 -- writes alone. It is @-@ over a window that holds a write that failed after

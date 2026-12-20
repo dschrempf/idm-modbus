@@ -166,7 +166,7 @@ parseLineSoftware parse o = case KM.lookup "software" o of
   Just A.Null -> pure NoSessionSoftware
   Just v -> SessionSoftware <$> parse v
 
--- | A register and what its read returned. A 'WidthDiffers' is an @error@,
+-- | A register and what its read returned. A 'IDM.Navigator.Client.WidthDiffers' is an @error@,
 -- its bytes not written, as a failed read's.
 readFields :: Register -> Status Raw -> [(Key, Encoding)]
 readFields reg result =

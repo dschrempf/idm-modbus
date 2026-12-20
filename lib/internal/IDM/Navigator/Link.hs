@@ -10,7 +10,8 @@
 -- every part of a program, from any thread, reads and writes through it.
 -- It sends one request at a time, so that two parts never interleave on the
 -- socket, and paces them as one client, which the controller needs
--- (@doc\/modbus.md@): a session's connection waits its 'pollInterval'
+-- (@doc\/modbus.md@): a session's connection waits its
+-- 'IDM.Navigator.Client.pollInterval'
 -- after each request it sent before the request returns, or the exception
 -- that interrupted it goes on, and the link's lock is held through it.
 --

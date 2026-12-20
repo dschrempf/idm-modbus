@@ -198,10 +198,10 @@ nextDue began latest (Holding _ since _ _) = case since of
 data EntryStep
   = -- | the level is Installer: the entry is done
     Arrived
-  | -- | act on 'decide''s decision, an entry or a wait for 'tryGap', at
+  | -- | act on the decision of 'decide', an entry or a wait for 'tryGap', at
     -- customer level, and read the level again
     Going Decision
-  | -- | act on 'decide''s decision, and end: the level was not read, it is
+  | -- | act on the decision of 'decide', and end: the level was not read, it is
     -- neither customer nor installer, where an entry declines and sends
     -- nothing, the session gives no 'IDM.Navigator.Web.Session.Writable', or
     -- the tries are spent

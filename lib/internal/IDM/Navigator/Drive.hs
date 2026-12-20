@@ -201,12 +201,12 @@ drive opening report p needs d = withLink opening (\link -> driveWith (driveRequ
 -- stops its other users of the link before a drive exits, so that the
 -- finals queue behind no one. The session stays with the link.
 --
--- After the finals, the first exception a 'report' threw in them is thrown
+-- After the finals, the first exception a @report@ threw in them is thrown
 -- again; otherwise the first other one turns a 'Finished' into
--- 'Interrupted'. An exception thrown to the drive while a 'report' blocks
+-- 'Interrupted'. An exception thrown to the drive while a @report@ blocks
 -- is the report's failure: it is thrown again rather than returned.
 --
--- The rounds and the finals wait for each 'report', and nothing interrupts
+-- The rounds and the finals wait for each @report@, and nothing interrupts
 -- one in the finals once a program ignores its signals there, so a report
 -- that may block, as a print to a pipe no one reads, holds the finals back
 -- for as long: a program queues such a print and returns.

@@ -40,7 +40,8 @@ data Setting = Setting
     -- | the translation key, e.g. @N2_SENSORS@
     settingName :: Text,
     -- | the parameter list's identifier, where the controller sends one,
-    -- which joins the setting to its register's 'registerParameter'
+    -- which joins the setting to its register's
+    -- 'IDM.Navigator.Register.registerParameter'
     settingParameter :: Maybe ParameterId,
     settingValue :: SettingValue
   }
