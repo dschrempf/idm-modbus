@@ -21,6 +21,7 @@ module IDM.Modbus.TCP
     defaultPatience,
     FunctionCode (..),
     Address (..),
+    addressOf,
     Quantity,
     quantity,
     quantityCount,

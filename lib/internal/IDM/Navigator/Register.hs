@@ -3,6 +3,7 @@
 {-# LANGUAGE DeriveLift #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE KindSignatures #-}
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE StandaloneDeriving #-}
 
 -- |
@@ -28,6 +29,9 @@ module IDM.Navigator.Register
     costOf,
     SCost (..),
     Unit (..),
+    unitSpellings,
+    unitText,
+    unitOfText,
     Scale (..),
     Source (..),
     Range (..),
@@ -52,6 +56,8 @@ where
 import Data.Bits (shiftL, shiftR, toIntegralSized, (.&.), (.|.))
 import qualified Data.ByteString as B
 import Data.Int (Int16)
+import Data.List (find)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Word (Word16, Word32)
@@ -162,6 +168,35 @@ data Unit
   | -- | a unit string the transcription does not know yet
     UnknownUnit Text
   deriving (Show, Eq, Ord, Lift)
+
+-- | Each unit but 'UnknownUnit', as the parameter list prints it.
+unitSpellings :: [(Unit, Text)]
+unitSpellings =
+  [ (DegreeCelsius, "°C"),
+    (Percent, "%"),
+    (RelativeHumidity, "%rF"),
+    (Kilowatt, "kW"),
+    (KilowattHour, "kWh"),
+    (Hour, "h"),
+    (Bar, "bar"),
+    (Liter, "l"),
+    (LiterPerHour, "l/h"),
+    (LiterPerMinute, "l/min"),
+    (Minute, "min"),
+    (EuroPerMegawattHour, "€/MWh")
+  ]
+
+-- | A unit as the parameter list prints it; a unit 'unitSpellings' misses
+-- as Haskell shows it.
+unitText :: Unit -> Text
+unitText u = case u of
+  UnknownUnit t -> t
+  _ -> fromMaybe (T.pack (show u)) (lookup u unitSpellings)
+
+-- | The unit the parameter list prints so, 'UnknownUnit' where
+-- 'unitSpellings' has none.
+unitOfText :: Text -> Unit
+unitOfText t = maybe (UnknownUnit t) fst (find ((== t) . snd) unitSpellings)
 
 -- | What a register's whole number is.
 data Scale

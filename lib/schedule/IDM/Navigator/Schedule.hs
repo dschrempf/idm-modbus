@@ -31,7 +31,7 @@ module IDM.Navigator.Schedule
     LastEnd (..),
 
     -- * What a schedule may write
-    Range (..),
+    -- $ranges
     surplusRange,
     targetRange,
     limitRange,
@@ -42,7 +42,7 @@ where
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import IDM.Navigator.Duration (PositiveSeconds, toDuration)
-import IDM.Navigator.Register (Register)
+import IDM.Navigator.Register (Range (..), Register)
 import IDM.Navigator.Rounds (Period (..))
 
 -- | A schedule is valid as 'IDM.Navigator.Schedule.Parse.parseSchedule' makes
@@ -160,15 +160,11 @@ data LastEnd
     AtStop
   deriving (Show, Eq)
 
--- | The values a schedule may write to a register, in kW, both ends
+-- $ranges
+-- The values a schedule may write to a register, in kW, both ends
 -- included. None of 74, 88 and 4108 has a range in the table, so a write
 -- enforces none; these are a choice, wide enough for any run so far and
 -- narrow enough to refuse a slip such as @100@ for @1.00@.
-data Range = Range
-  { rangeMin :: Double,
-    rangeMax :: Double
-  }
-  deriving (Show, Eq)
 
 -- | 74's: -1 ends a charge as any value below 0 does, and 4 lies above the
 -- highest draw measured, 3.9 kW

@@ -136,7 +136,7 @@ render s =
       printf "%-5s" (accessText (registerAccess reg)),
       printf "%-8s" (persistenceText (registerPersistence reg)),
       printf "%18s" valueText,
-      printf "%-4s" (maybe "" unitText (registerUnit reg)),
+      printf "%-4s" (maybe "" (T.unpack . unitText) (registerUnit reg)),
       T.unpack (registerName reg)
     ]
   where
@@ -217,19 +217,3 @@ persistenceText p = case p of
   Eeprom -> "eeprom"
   Volatile -> ""
   UnknownPersistence -> "?"
-
-unitText :: Unit -> String
-unitText u = case u of
-  DegreeCelsius -> "°C"
-  Percent -> "%"
-  RelativeHumidity -> "%rF"
-  Kilowatt -> "kW"
-  KilowattHour -> "kWh"
-  Hour -> "h"
-  Bar -> "bar"
-  Liter -> "l"
-  LiterPerHour -> "l/h"
-  LiterPerMinute -> "l/min"
-  Minute -> "min"
-  EuroPerMegawattHour -> "€/MWh"
-  UnknownUnit t -> T.unpack t

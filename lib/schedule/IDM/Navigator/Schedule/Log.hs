@@ -82,7 +82,6 @@ import Data.Aeson.Types (Parser)
 import Data.Bool (bool)
 import qualified Data.ByteString as B
 import Data.List (intercalate, isSuffixOf)
-import Data.Maybe (listToMaybe)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
@@ -92,15 +91,15 @@ import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
 import IDM.Navigator.Link (LinkEventOn (..))
-import IDM.Navigator.Register (Cost (..), Register (..), SCost (..), Value)
+import IDM.Navigator.Register (Cost (..), Register (..), Value)
 import IDM.Navigator.Rounds (Outage (..), RoundEventOver (..))
 import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..), boundMax, boundMin, bounds)
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software (ModbusVersion, Writability (..))
-import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister, targets)
-import IDM.Navigator.Write (Confirmation (..), Outcome (..))
+import IDM.Navigator.Target (SomeTarget (..), Target, targetRegister)
+import IDM.Navigator.Write (Confirmation (..), Outcome (..), freeTarget, targetAt)
 import System.Posix.Types (ProcessID)
 
 -- | A line of a drive file: a read, as a watch writes it, or an event.
@@ -306,7 +305,7 @@ parseEntry name o = case name of
     control = maybe ControlUnrecorded (maybe NoControl ControlAt) <$> o .:? "control" <|> pure ControlUnrecorded
     target = do
       n <- o .: "address"
-      maybe (fail (show n <> ": not a target a drive writes")) pure (freeTargetAt (Address n))
+      maybe (fail (show n <> ": not a target a drive writes")) pure (targetAt (Address n) >>= \(SomeTarget t) -> freeTarget t)
     outcome = do
       detail <- o .: "detail"
       o .: "outcome" >>= \oc -> case (oc :: String, detail) of
@@ -324,15 +323,6 @@ parseEntry name o = case name of
       | otherwise = Nothing
     named :: String -> [(String, a)] -> String -> Parser a
     named what known w = maybe (fail (w <> ": not " <> what)) pure (lookup w known)
-
--- | The target a drive may write at an address.
-freeTargetAt :: Address -> Maybe (Target 'Free)
-freeTargetAt a = listToMaybe [t | SomeTarget s <- targets, Just t <- [free s], registerAddress (targetRegister t) == a]
-  where
-    free :: Target c -> Maybe (Target 'Free)
-    free t = case targetCost t of
-      SFree -> Just t
-      SEepromCycle -> Nothing
 
 -- | A mark as an @unstepped@ line spells it.
 outageText :: Outage -> String

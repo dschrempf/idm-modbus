@@ -74,6 +74,7 @@ writeChecks =
         planned "4108" "2" (Address 4108, Real 2)
         refused "75" "3.0" notATarget
         refused "-74" "3.0" notATarget
+        refused "65610" "3.0" notATarget
         refused "74" "three" notAValue
     ),
     ( "idm-write reads a host, an address, a value and --eeprom last, and says why it plans no write",
@@ -191,6 +192,7 @@ readArguments =
         expect (Dump.dumpArguments ["h", "1090", "1650"]) (Left (Invalid "1650: write-only"))
         expect (Dump.dumpArguments ["h", "1090", "1"]) (Left (Invalid "1: not an address in the parameter list"))
         expect (Dump.dumpArguments ["h", "--widths", "65535"]) (Left (Invalid "65535: not an address below 65535"))
+        expect (Dump.dumpArguments ["h", "--widths", "-1"]) (Left (Invalid "-1: not an address below 65535"))
     ),
     ( "idm-dump counts an absent address and a refusal apart from a read that failed",
       let ended = ReadFailed (Ended NoAnswer)

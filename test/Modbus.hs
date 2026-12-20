@@ -42,6 +42,9 @@ frameChecks =
     ( "an exception code round-trips through its number",
       mapM_ (\n -> expect (exceptionByte (exceptionCode n)) n) [minBound .. maxBound]
     ),
+    ( "an address is a number from 0 to 65535",
+      expect (map TCP.addressOf [-1, 0, 65535, 65536]) [Nothing, Just (Address 0), Just (Address 65535), Nothing]
+    ),
     ( "a refusal is the device's, and leaves the connection open",
       expect
         (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2]))

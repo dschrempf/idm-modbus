@@ -12,7 +12,7 @@ import qualified Check
 import qualified Data.ByteString as B
 import Data.List (group, sort)
 import qualified Data.Map.Strict as M
-import Data.Maybe (listToMaybe)
+import Data.Maybe (isJust, listToMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import GHC.Float (double2Float, float2Double)
@@ -20,6 +20,7 @@ import IDM.Modbus.TCP.Internal (Address (..), ReadRequest (..), Registers (..), 
 import IDM.Navigator.Register
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
+import IDM.Navigator.Write (freeTarget, targetAt)
 import Support (decodeRaw, register)
 
 -- | The checks of the table, its registers and its targets.
@@ -105,6 +106,13 @@ tableChecks =
     ),
     ( "every unit the table states is known",
       expect [u | r <- Table.navigator10, Just (UnknownUnit u) <- [registerUnit r]] []
+    ),
+    ( "a unit reads back from its spelling, and one the spellings miss is unknown",
+      do
+        mapM_ (\(u, t) -> inCase (show u) (expect (unitOfText (unitText u)) u >> expect (unitText u) t)) unitSpellings
+        that "a spelling names two units" (all ((== 1) . length) (group (sort (map snd unitSpellings))))
+        expect (unitOfText (T.pack "kV")) (UnknownUnit (T.pack "kV"))
+        expect (unitText (UnknownUnit (T.pack "kV"))) (T.pack "kV")
     ),
     ( "enumerations resolve",
       expect (Table.enumLabel (Address 1005) 4) (Just (T.pack "Nur Warmwasser"))
@@ -283,6 +291,16 @@ tableChecks =
                   that ("its cost is not that of " <> show (registerPersistence r)) (sameCost (targetCost t) (costOf (registerPersistence r)))
         )
         targets
+    ),
+    ( "a target is found at its address, and by its cost",
+      do
+        mapM_
+          ( \(SomeTarget t) -> inCase (show t) $ do
+              expect ((\(SomeTarget s) -> show s) <$> targetAt (registerAddress (targetRegister t))) (Just (show t))
+              expect (isJust (freeTarget t)) (sameCost (targetCost t) Free)
+          )
+          targets
+        expect ((\(SomeTarget s) -> show s) <$> targetAt (Address 1000)) Nothing
     )
   ]
 

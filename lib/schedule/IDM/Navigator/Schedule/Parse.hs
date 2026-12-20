@@ -30,10 +30,12 @@ import qualified Data.List.NonEmpty as NE
 import Data.Maybe (catMaybes, fromMaybe, isJust)
 import Data.Text (Text)
 import qualified Data.Text as T
+import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Duration (PositiveSeconds, positiveSeconds, wholeSeconds)
-import IDM.Navigator.Register (Register)
+import IDM.Navigator.Register (Range (..), Register (..))
 import IDM.Navigator.Schedule
 import qualified IDM.Navigator.Table as Table
+import IDM.Navigator.Target (Target (..), targetRegister)
 import Toml (Position (..), Result (..), Value' (Table'), parse, prettyMatchMessage, valueAnn)
 import Toml.Schema (FromValue (..), Matcher, ParseTable, failAt, listOf, optKeyOf, parseTableFromValue, reqKeyOf, runMatcher)
 
@@ -140,18 +142,19 @@ integer = fromValue
 
 -- | A value of 74, of 88 and of 4108, in the register's range.
 to74, to88, to4108 :: Value' l -> Matcher l Double
-to74 = within 74 surplusRange
-to88 = within 88 targetRange
-to4108 = within 4108 limitRange
+to74 = within PvSurplus surplusRange
+to88 = within PvTarget targetRange
+to4108 = within HeatPumpPowerLimit limitRange
 
--- | A number in the range of the register at this address, both ends
--- included.
-within :: Int -> Range -> Value' l -> Matcher l Double
-within address (Range lo hi) v = do
+-- | A number in the range of the target, both ends included.
+within :: Target c -> Range -> Value' l -> Matcher l Double
+within t (Range lo hi) v = do
   x <- finite v
   if x >= lo && x <= hi
     then pure x
     else failAt (valueAnn v) (show x <> " is outside " <> show lo <> " to " <> show hi <> " kW, what a schedule may write to " <> show address)
+  where
+    Address address = registerAddress (targetRegister t)
 
 -- | A finite number; TOML has @inf@ and @nan@.
 finite :: Value' l -> Matcher l Double

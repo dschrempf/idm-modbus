@@ -58,7 +58,7 @@ import Data.List (intersperse)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import Data.Time (ZonedTime)
-import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..), ReadRequest (..), quantityCount)
+import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..), ReadRequest (..), addressOf, quantityCount)
 import IDM.Navigator.Capture.Fields
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..), Try (..), Unsent (..), causeText, requests, skipped)
 import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView, SessionViewOn (..), Unread (..))
@@ -130,7 +130,7 @@ parseWatchLine o = do
   n <- o .: "address"
   WatchLine t sw <$> case Table.readableAt n of
     Right reg -> Listed reg <$> parseStatus o (const (o .: "raw" >>= rawOf reg))
-    Left Table.Unlisted | n >= 0, n <= 65535 -> Unlisted (Address (fromInteger n)) <$> parseStatus o (const ((,) <$> (o .: "raw" >>= parseHex) <*> o .: "value"))
+    Left Table.Unlisted | Just a <- addressOf n -> Unlisted a <$> parseStatus o (const ((,) <$> (o .: "raw" >>= parseHex) <*> o .: "value"))
     Left why -> fail (show n <> ": " <> show why)
   where
     rawOf reg r

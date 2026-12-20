@@ -1,3 +1,6 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE GADTs #-}
+
 -- |
 -- Module      :  IDM.Navigator.Write
 -- Description :  Writing a register of a Navigator 10, at a cost the type states
@@ -22,17 +25,23 @@
 -- A write goes only to a controller running the software the table
 -- describes, which 'IDM.Navigator.Client.writable' checks: an update may have
 -- moved the register.
+--
+-- 'targetAt' and 'freeTarget' find a target by its address and by its cost;
+-- they are here because "IDM.Navigator.Target" is generated.
 module IDM.Navigator.Write
   ( Outcome (..),
     Confirmation (..),
     write,
+    targetAt,
+    freeTarget,
   )
 where
 
+import Data.Maybe (listToMaybe)
 import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client (Writable, writableSession)
 import IDM.Navigator.Client.Internal (Poll (..), Session (..))
-import IDM.Navigator.Register (Value)
+import IDM.Navigator.Register (Cost (..), SCost (..), Value, registerAddress)
 import IDM.Navigator.Target
 import IDM.Navigator.Write.Core
 
@@ -50,3 +59,13 @@ write w target = writeWith requests (targetCost target) (targetRegister target)
         { requestRead = readRegisters conn (pollFunctionCode poll),
           requestWrite = writeRegisters conn
         }
+
+-- | The target at an address.
+targetAt :: Address -> Maybe SomeTarget
+targetAt a = listToMaybe [s | s@(SomeTarget t) <- targets, registerAddress (targetRegister t) == a]
+
+-- | The target, where a write to it costs nothing.
+freeTarget :: Target c -> Maybe (Target 'Free)
+freeTarget t = case targetCost t of
+  SFree -> Just t
+  SEepromCycle -> Nothing
