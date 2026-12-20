@@ -40,6 +40,8 @@ module IDM.Modbus.TCP.Internal
     exceptionByte,
     Direction (..),
     Failure (..),
+    failureEnding,
+    BadAnswer (..),
     Ending (..),
     TransactionId (..),
     ReadRequest (..),
@@ -158,36 +160,53 @@ data Direction
   deriving (Show, Eq)
 
 -- | Why a read did not produce registers, indexed by 'Reading', or a write
--- was not acknowledged, indexed by 'Writing'. A failure only one of the two
--- can meet is of its type alone, so that a caller of the other cannot match
--- on it. 'DeviceException' is the ordinary case on a Navigator: an address
--- belonging to hardware that is not fitted answers 'IllegalDataAddress'.
-data Failure (d :: Direction) where
+-- was not acknowledged, indexed by 'Writing': the connection ended, before
+-- the request or with it, or the device answered otherwise than the
+-- request asks.
+data Failure (d :: Direction)
+  = -- | sent; this request ended the connection
+    Ended Ending
+  | -- | not sent: the connection had ended
+    Unsent Ending
+  | -- | the device answered, and the connection goes on
+    BadAnswer (BadAnswer d)
+  deriving (Show, Eq)
+
+-- | Why the connection ended, where the failure ended it or found it ended.
+failureEnding :: Failure d -> Maybe Ending
+failureEnding f = case f of
+  Ended e -> Just e
+  Unsent e -> Just e
+  BadAnswer _ -> Nothing
+
+-- | An answer that is not the one a read, indexed by 'Reading', or a write,
+-- indexed by 'Writing', asks for, and leaves the stream in step. One only
+-- a read or only a write can meet is of its type alone, so that a caller
+-- of the other cannot match on it. 'DeviceException' is the ordinary case
+-- on a Navigator: an address belonging to hardware that is not fitted
+-- answers 'IllegalDataAddress'.
+data BadAnswer (d :: Direction) where
   -- | the device refused the request
-  DeviceException :: ExceptionCode -> Failure d
+  DeviceException :: ExceptionCode -> BadAnswer d
   -- | an answer that ends before what its request needs, with the number
   -- of bytes it holds there: 0 for a frame that ends after its function
   -- code, with neither a byte count nor an exception code
-  ShortResponse :: Int -> Failure d
+  ShortResponse :: Int -> BadAnswer d
   -- | the function code answered, where it is not the request's, nor the
   -- request's with bit 7 set, a refusal
-  UnexpectedFunctionCode :: Word8 -> Failure d
+  UnexpectedFunctionCode :: Word8 -> BadAnswer d
   -- | the unit that answered, where it is not the one asked
-  UnexpectedUnit :: UnitId -> Failure d
+  UnexpectedUnit :: UnitId -> BadAnswer d
   -- | a read answered with another number of registers than asked: the
   -- bytes it carries
-  UnexpectedCount :: Int -> Failure 'Reading
+  UnexpectedCount :: Int -> BadAnswer 'Reading
   -- | a write acknowledged with another address, value or quantity than
   -- was sent, as received
-  UnexpectedEcho :: B.ByteString -> Failure 'Writing
-  -- | sent; this request ended the connection
-  Ended :: Ending -> Failure d
-  -- | not sent: the connection had ended
-  Unsent :: Ending -> Failure d
+  UnexpectedEcho :: B.ByteString -> BadAnswer 'Writing
 
-deriving instance Show (Failure d)
+deriving instance Show (BadAnswer d)
 
-deriving instance Eq (Failure d)
+deriving instance Eq (BadAnswer d)
 
 -- | Why a connection ended. Each leaves the stream out of step, or gone: an
 -- answer still on its way would be taken for the answer to the next request.
@@ -353,7 +372,7 @@ writePdu (Write (Address addr) rs) = case rs of
 parseWriteResponse :: TransactionId -> UnitId -> Write -> B.ByteString -> Either (Failure 'Writing) ()
 parseWriteResponse expected unit w frame = do
   body <- frameBody expected unit fc frame
-  if body == echo then Right () else Left (UnexpectedEcho body)
+  if body == echo then Right () else Left (BadAnswer (UnexpectedEcho body))
   where
     Address addr = writeAddress w
     (fc, echo) = case writeValues w of
@@ -422,9 +441,9 @@ parseResponse expected unit fc (Quantity n) frame =
   frameBody expected unit (functionCodeByte fc) frame >>= \body -> case B.uncons body of
     Just (count, payload)
       | fromIntegral count /= B.length payload -> Left (Ended (Malformed frame))
-      | fromIntegral count /= 2 * n -> Left (UnexpectedCount (fromIntegral count))
+      | fromIntegral count /= 2 * n -> Left (BadAnswer (UnexpectedCount (fromIntegral count)))
       | otherwise -> Right payload
-    Nothing -> Left (ShortResponse 0)
+    Nothing -> Left (BadAnswer (ShortResponse 0))
 
 -- | The PDU after the function code of a frame answering the request with
 -- this transaction id, to this unit, and with this function code.
@@ -436,11 +455,11 @@ frameBody expected unit fc frame
       || protocol /= 0 =
       Left (Ended (Malformed frame))
   | answered /= expected = Left (Ended (UnexpectedTransaction answered))
-  | answeredBy /= unit = Left (UnexpectedUnit answeredBy)
+  | answeredBy /= unit = Left (BadAnswer (UnexpectedUnit answeredBy))
   | returned == fc .|. 0x80 = case B.uncons body of
-      Just (c, _) -> Left (DeviceException (exceptionCode c))
-      Nothing -> Left (ShortResponse 0)
-  | returned /= fc = Left (UnexpectedFunctionCode returned)
+      Just (c, _) -> Left (BadAnswer (DeviceException (exceptionCode c)))
+      Nothing -> Left (BadAnswer (ShortResponse 0))
+  | returned /= fc = Left (BadAnswer (UnexpectedFunctionCode returned))
   | otherwise = Right body
   where
     answered = TransactionId (beWord16 (B.take 2 frame))

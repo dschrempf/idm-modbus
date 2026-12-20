@@ -36,6 +36,7 @@ module IDM.Navigator.Capture.Web
 
     -- * Fields
     failureText,
+    openFailureText,
     unreadText,
     nothingSent,
     unreadAfter,
@@ -69,7 +70,7 @@ import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Software (WebVersion (..), webVersion)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
 import IDM.Navigator.Web.Query (Query, SettingId (..), parseQuery, queryJSON)
-import IDM.Navigator.Web.Session (Ending (..), Failure (..), SessionView, SessionViewOn (..), Unread (..))
+import IDM.Navigator.Web.Session (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..), SessionView, SessionViewOn (..), Unread (..))
 import IDM.Navigator.Web.Setting (Setting (..))
 import IDM.Navigator.Web.Status (LoggedNotice (..), OtherLevel, UserLevel (..), noticeTimeText, parseNoticeTime, userLevel, userLevelNumber)
 
@@ -297,21 +298,32 @@ unreadAfter failure = "sent, but the level was not read after it: " <> failureTe
 -- arrived.
 failureText :: Failure -> String
 failureText f = case f of
-  NotAuthorized Nothing -> "the PIN was refused"
-  NotAuthorized (Just greeting) -> "the PIN was refused: " <> json greeting
   Ended e -> endingText e
   Unsent e -> "not sent, the session had ended: " <> endingText e
+  BadAnswer a -> answerText a
+
+-- | What the controller answered, as 'failureText' says it.
+answerText :: BadAnswer -> String
+answerText a = case a of
   Unrecognized v -> "an answer not recognized: " <> json v
   Refused (SettingId i) -> "setting " <> T.unpack i <> " is not accessible at this user level"
-  where
-    json = TL.unpack . encodeToLazyText
+
+-- | Why no session was opened, as a capture or a person reads it.
+openFailureText :: OpenFailure -> String
+openFailureText f = case f of
+  NotAuthorized Nothing -> "the PIN was refused"
+  NotAuthorized (Just greeting) -> "the PIN was refused: " <> json greeting
+  OpeningEnded e -> endingText e
+
+-- | A message as JSON writes it, redacted as it arrived.
+json :: Value -> String
+json = TL.unpack . encodeToLazyText
 
 -- | Why a session's version was not read, as a capture or a person reads it:
 -- the controller's answer as 'failureText' says it, or what the page lacked.
 unreadText :: Unread -> String
 unreadText u = case u of
-  UnreadRefused i -> failureText (Refused i)
-  UnreadUnrecognized v -> failureText (Unrecognized v)
+  UnreadAnswer a -> answerText a
   NoVersionRow st -> "the page " <> T.unpack (settingName st) <> ", setting " <> T.unpack i <> ", has no row Software Version"
     where
       SettingId i = settingId st

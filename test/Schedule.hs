@@ -19,7 +19,7 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import Data.Time (NominalDiffTime)
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..))
+import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..))
 import IDM.Navigator.Drive (Command (..), SkipReason (..), WrittenOn (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule
@@ -105,7 +105,7 @@ stepChecks =
             _ -> Left NoSession
           standing c = case c of
             Command PvTarget _ -> Right (Write.Refused (NotFinite 0))
-            Command PvSurplus _ -> Right (Failed (DeviceException ServerDeviceFailure))
+            Command PvSurplus _ -> Right (Failed (BadAnswer (DeviceException ServerDeviceFailure)))
             _ -> Right (Sent Confirmed)
           sticking c = case c of
             Command PvTarget _ -> Right (Sent (DidNotStick (B.pack [0, 0, 0, 0])))

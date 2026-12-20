@@ -54,7 +54,7 @@ import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal (..), Unleavable (..))
 import IDM.Navigator.Web.Link
 import IDM.Navigator.Web.Lock (SharedExclusive (..))
-import IDM.Navigator.Web.Session (Ending (..), Failure (..))
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), OpenFailure (..))
 import Support (writableWhere)
 import System.Timeout (timeout)
 import Web.Fake
@@ -89,7 +89,7 @@ logged :: Controller -> String -> IO ()
 logged c m = readIORef (ctlClock c) >>= \t -> modifyIORef' (ctlLog c) ((t, m) :)
 
 -- | A reply on session 1, sent at once.
-onSession :: a -> Reply Int Failure Ending a
+onSession :: a -> Reply Int OpenFailure Ending a
 onSession a = Reply [] (Right (Exchange 1 (SentAt stamp (Instant 0)) a Nothing))
 
 controllerRequests :: Controller -> HoldRequests IO Int Ending

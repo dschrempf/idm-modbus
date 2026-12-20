@@ -81,11 +81,11 @@ import qualified Data.Text as T
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture.Fields (stamp)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..), Try (..), Unsent (..), causeText, skipped)
-import IDM.Navigator.Capture.Web (failureText, software, unreadText, webSoftware)
+import IDM.Navigator.Capture.Web (failureText, openFailureText, software, unreadText, webSoftware)
 import IDM.Navigator.Software (webVersionText)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SentAt (..), aroundReply, askTimed)
-import IDM.Navigator.Web.Session (Ending, Failure (..), SessionView, SessionViewOn (..), Timed (..), timedMessages)
+import IDM.Navigator.Web.Session (Ending, Failure (..), OpenFailure (..), SessionView, SessionViewOn (..), Timed (..), timedMessages)
 
 -- | A request of the walk, with what came of it.
 data Entry = Entry
@@ -104,17 +104,17 @@ data EntryReply
     NoResponse Failure
 
 -- | What a walk kept, on sessions viewed as @v@.
-type Walked v = Captured Query v Failure Failure Entry
+type Walked v = Captured Query v OpenFailure Failure Entry
 
 -- | Ask a query once, and say what came of it.
-type Ask v = Query -> IO (Try v Failure Failure Entry)
+type Ask v = Query -> IO (Try v OpenFailure Failure Entry)
 
 -- | Asking through a link: a query that went out is an 'Entry', replied or
 -- not; one the link found no session for is 'NotSent', unless the
 -- controller refused the PIN, which is 'Fatal'. What the link did with its
 -- session is handed to the callback before the call returns, a loss the
 -- query caused included.
-linkAsking :: (LinkEventOn v Failure Ending -> IO ()) -> LinkOn s v -> Ask v
+linkAsking :: (LinkEventOn v OpenFailure Ending -> IO ()) -> LinkOn s v -> Ask v
 linkAsking report link q = do
   r <- askTimed link q
   aroundReply report r . pure $ case replyResult r of
@@ -384,12 +384,12 @@ viewText :: SessionView -> String
 viewText = either unreadText (T.unpack . webVersionText) . viewSoftware
 
 -- | How a walk's views and failures read: a failure, also one that was not
--- sent, as 'failureText' says it.
-webTexts :: Texts SessionView Failure Failure
+-- sent, as 'failureText' says it, and an opening's as 'openFailureText'.
+webTexts :: Texts SessionView OpenFailure Failure
 webTexts =
   Texts
     { textView = viewText,
-      textOpening = failureText,
+      textOpening = openFailureText,
       textEndedBefore = failureText,
       textNoReply = failureText
     }

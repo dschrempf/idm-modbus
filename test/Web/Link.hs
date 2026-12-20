@@ -38,7 +38,7 @@ import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level (Entry (..), HourStep (..), LevelSent (..), Renewal (..))
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
-import IDM.Navigator.Web.Session (Ending (..), Failure (..))
+import IDM.Navigator.Web.Session (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..))
 import Support (fakeWaitClocks, writableWhere)
 import System.Timeout (timeout)
 import Web.Fake
@@ -272,7 +272,7 @@ unexpectedWrites =
   where
     unexpectedHour = WL.HourWrite unexpected unexpected
     unexpected :: IO (Either Failure a)
-    unexpected = pure (Left (Unrecognized A.Null))
+    unexpected = pure (Left (BadAnswer (Unrecognized A.Null)))
 
 -- | A hold through a link of the fake, whose action returns once the entry
 -- took; the events it reported.

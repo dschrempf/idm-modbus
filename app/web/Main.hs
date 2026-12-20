@@ -19,7 +19,7 @@ import Data.Time (NominalDiffTime, getZonedTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture)
 import qualified IDM.Navigator.Capture.Walk as Walk
-import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter)
+import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, openFailureText, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
 import IDM.Navigator.Cli (captureEnding, runMain)
 import qualified IDM.Navigator.Cli as Cli
@@ -156,7 +156,7 @@ showSettings host pin ids = do
   shown <- once host pin stderr $ \link -> do
     let reading i = (,) i <$> askOn setting link (SettingDetail i)
         refused (_, r) = case r of
-          Right (_, _, Left (Refused _)) -> True
+          Right (_, _, Left (BadAnswer (Refused _))) -> True
           _ -> False
     first <- traverse reading ids
     pure $
@@ -175,7 +175,7 @@ showSetting i@(SettingId t) r = case r of
   Right (_, _, Right st) -> True <$ putStr (renderSetting st)
   Right (_, _, Left (Ended NoAnswer)) -> False <$ complain (unansweredText i)
   -- the refusal names the setting
-  Right (_, _, Left failure@(Refused _)) -> False <$ complain (failureText failure)
+  Right (_, _, Left failure@(BadAnswer (Refused _))) -> False <$ complain (failureText failure)
   Right (_, _, Left failure) -> False <$ complain (T.unpack t <> ": " <> failureText failure)
   Left why -> False <$ complain (T.unpack t <> ": " <> why)
 
@@ -304,9 +304,9 @@ firstLink host pin fails = do
   let opening = open defaultPace host webPort pin
   first <- opening
   case (first, fails) of
-    (Left e@(NotAuthorized _), _) -> die (failureText e)
-    (Left e, Complains) -> complain (failureText e)
-    (Left e, Dies) -> die (failureText e)
+    (Left e@(NotAuthorized _), _) -> die (openFailureText e)
+    (Left e, Complains) -> complain (openFailureText e)
+    (Left e, Dies) -> die (openFailureText e)
     (Right _, _) -> pure ()
   pending <- newIORef (either (const Nothing) Just first)
   let handedOver = atomicModifyIORef' pending (\s -> (Nothing, s)) >>= maybe opening (pure . Right)
@@ -357,7 +357,7 @@ roundEvent e = case e of
 linkEvent :: LinkEvent -> IO ()
 linkEvent l = case l of
   SessionOpened v -> Cli.warnWeb v
-  SessionNotOpened why -> complain (failureText why)
+  SessionNotOpened why -> complain (openFailureText why)
   SessionOpeningThrew what -> complain what
   SessionDropped _ -> pure ()
   SessionRetired _ _ -> pure ()

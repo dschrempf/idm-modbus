@@ -21,7 +21,7 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import Data.Word (Word16)
 import FakeController (Controller (..), FakeSession (..), RoundRequest (..), Seen (..), endedWith, endingOf, fakeClocks, fakeLink, requested, requestedBesideAlarms, requestsOf, saw, seenOf, seenRound)
-import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..))
+import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..))
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import IDM.Navigator.Client (OpenFailure)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
@@ -71,7 +71,7 @@ driveChecks = do
   -- the second round's 1952 reads 20101
   (inOutage, c26) <- driveRigged (Rigged (replicate 5 zero <> [zero, lost20101]) (const False) [] [] []) [s1] [] fourWords [register 1100] outageSteps exampleFinals
   -- the first round's 1950 is refused, on a session that stands
-  (refusedAlarm, c27) <- driveRigged (Rigged [Left (DeviceException ServerDeviceFailure)] (const False) [] [] []) [s1] [] fourWords [register 1100] outageSteps exampleFinals
+  (refusedAlarm, c27) <- driveRigged (Rigged [Left (BadAnswer (DeviceException ServerDeviceFailure))] (const False) [] [] []) [s1] [] fourWords [register 1100] outageSteps exampleFinals
   -- the first round's 1950 loses the session
   (_, c28) <- driveRigged (Rigged [Left (Ended NoAnswer)] (const False) [] [] []) [s1, s2] [] fourWords [register 1100] outageSteps exampleFinals
   (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged [] (const False) [] [] []) [] (replicate 5 (Left refusedConnect)) [] [register 1100] [pure (Right [])] exampleFinals
@@ -159,7 +159,7 @@ driveChecks = do
   -- 88's write ends the session, and 74 is skipped
   (_, c23) <- againAfter [Failed (Ended NoAnswer)]
   -- 88 is refused, and 74 fails, with the session standing
-  (_, c24) <- againAfter [Refused (NotFinite 1), Failed (DeviceException ServerDeviceFailure)]
+  (_, c24) <- againAfter [Refused (NotFinite 1), Failed (BadAnswer (DeviceException ServerDeviceFailure))]
   -- every report queued behind a print that never returns, and a signal in
   -- the second round
   signalSteps <- newIORef [pure (Right [surplusOf 1]), throwIO Signalled]

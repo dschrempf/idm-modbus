@@ -61,7 +61,7 @@ import Data.Time (ZonedTime)
 import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..), ReadRequest (..), addressOf, quantityCount)
 import IDM.Navigator.Capture.Fields
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Texts (..), Try (..), Unsent (..), causeText, requests, skipped)
-import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView, SessionViewOn (..), Unread (..))
+import IDM.Navigator.Client (Answer (..), OpenFailure (..), ReadFailure (..), Sample (..), SessionView, SessionViewOn (..), Unread)
 import IDM.Navigator.Link (Exchange (..), Reply (..), SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (AskedOn, AskedOver (..))
@@ -95,7 +95,7 @@ watchRead :: (v -> Either Unread ModbusVersion) -> AskedOn v -> WatchLine
 watchRead softwareOf a =
   WatchLine
     { watchTime = sentLocal (askedTime a),
-      watchSoftware = maybe NoSessionSoftware (SessionSoftware . versionStatus . softwareOf . fst) (askedSent a),
+      watchSoftware = maybe NoSessionSoftware (SessionSoftware . either answerStatus StatusOk . softwareOf . fst) (askedSent a),
       watchReading = Listed (askedKey a) (maybe StatusError (sampleStatus (askedKey a) . sampleResult . snd) (askedSent a))
     }
 
@@ -224,7 +224,7 @@ document :: Captured Encoding SessionView OpenFailure Ending r -> [[(Key, Encodi
 document c entries =
   E.unsafeToEncoding $
     "{\n"
-      <> field ("software", maybe E.null_ (software . versionStatus . viewSoftware) (capturedSession c))
+      <> field ("software", maybe E.null_ (software . either answerStatus StatusOk . viewSoftware) (capturedSession c))
       <> ",\n"
       <> E.fromEncoding (E.text "entries")
       <> ": [\n"

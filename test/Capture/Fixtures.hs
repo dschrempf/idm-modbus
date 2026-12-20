@@ -20,11 +20,11 @@ import Data.Aeson.Types (Parser, parseEither, parseMaybe, (.:))
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text as T
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), ReadRequest (..), registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..), ReadRequest (..), registerPair, singleRegister)
 import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Status (..), WatchLine (..), WidthRead (..), scanCapture, widthsCapture)
 import IDM.Navigator.Capture.Tenacity
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
-import IDM.Navigator.Client (Sample, Unread (..), sampleOf)
+import IDM.Navigator.Client (Sample, sampleOf)
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Software
 import IDM.Navigator.Web
@@ -77,7 +77,7 @@ fixtureChecks = do
         sameJSON (scanCapture (Captured (Just (SessionView (Right fixtureVersion))) scanReads 0 Nothing)) scan
       ),
       ( "the widths fixture is the widths capture of its reads, on a software that was not read",
-        sameJSON (widthsCapture (Captured (Just (SessionView (Left (UnreadRefused IllegalDataAddress)))) widthReads 0 Nothing)) widths
+        sameJSON (widthsCapture (Captured (Just (SessionView (Left (DeviceException IllegalDataAddress)))) widthReads 0 Nothing)) widths
       ),
       ( "the redaction fixture's message redacts to its redacted form",
         do
@@ -152,7 +152,7 @@ scanReads =
   [ at 1000 (Right (B.pack [0x00, 0x00, 0x41, 0x48])),
     at 1005 (Right (B.pack [0xff, 0xff])),
     at 500 (Right (B.pack [0x12, 0x34, 0x56, 0x78])),
-    at 1010 (Left (DeviceException IllegalDataAddress)),
+    at 1010 (Left (BadAnswer (DeviceException IllegalDataAddress))),
     at 1012 (Right (B.pack [0x00, 0x00, 0x7f, 0xc0])),
     at 1014 (Left (Ended NoAnswer))
   ]
@@ -164,12 +164,12 @@ scanReads =
 -- leaves unmeasured.
 widthReads :: [WidthRead]
 widthReads =
-  [ WidthRead (ReadRequest (Address 1000) singleRegister) (Left (DeviceException IllegalDataAddress)),
+  [ WidthRead (ReadRequest (Address 1000) singleRegister) (Left (BadAnswer (DeviceException IllegalDataAddress))),
     WidthRead (ReadRequest (Address 1000) registerPair) (Right (B.pack [0x00, 0x00, 0x41, 0x48])),
-    WidthRead (ReadRequest (Address 1001) singleRegister) (Left (DeviceException IllegalDataAddress)),
+    WidthRead (ReadRequest (Address 1001) singleRegister) (Left (BadAnswer (DeviceException IllegalDataAddress))),
     WidthRead (ReadRequest (Address 1074) singleRegister) (Right (B.pack [0x00, 0x2d])),
-    WidthRead (ReadRequest (Address 1074) registerPair) (Left (DeviceException IllegalDataAddress)),
-    WidthRead (ReadRequest (Address 1075) singleRegister) (Left (DeviceException IllegalDataAddress)),
+    WidthRead (ReadRequest (Address 1074) registerPair) (Left (BadAnswer (DeviceException IllegalDataAddress))),
+    WidthRead (ReadRequest (Address 1075) singleRegister) (Left (BadAnswer (DeviceException IllegalDataAddress))),
     WidthRead (ReadRequest (Address 500) singleRegister) (Right (B.pack [0x12, 0x34])),
     WidthRead (ReadRequest (Address 500) registerPair) (Right (B.pack [0x12, 0x34, 0x56, 0x78])),
     WidthRead (ReadRequest (Address 501) singleRegister) (Left (Ended NoAnswer))

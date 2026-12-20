@@ -10,7 +10,7 @@ module WriteCore (writeCoreChecks) where
 import Check (Check, expect)
 import Control.Monad.Trans.State.Strict (State, modify, runState, state)
 import qualified Data.ByteString as B
-import IDM.Modbus.TCP.Internal (Address (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), ReadRequest (..), Registers (..), Write (..), registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), ReadRequest (..), Registers (..), Write (..), registerPair, singleRegister)
 import IDM.Navigator.Register
 import IDM.Navigator.Write.Core
 import Support (register)
@@ -41,8 +41,8 @@ writeCoreChecks =
     ),
     ( "an EEPROM write whose check fails sends nothing",
       expect
-        (writeAgainst [Left (DeviceException ServerDeviceFailure)] [] SEepromCycle (register 1032) (Count 46))
-        (CheckFailed (DeviceException ServerDeviceFailure), [ReadOf (ReadRequest (Address 1032) singleRegister)])
+        (writeAgainst [Left (BadAnswer (DeviceException ServerDeviceFailure))] [] SEepromCycle (register 1032) (Count 46))
+        (CheckFailed (BadAnswer (DeviceException ServerDeviceFailure)), [ReadOf (ReadRequest (Address 1032) singleRegister)])
     ),
     ( "a volatile write is sent without a check, and read back",
       expect

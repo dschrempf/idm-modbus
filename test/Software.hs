@@ -11,8 +11,8 @@ import Check (Check, expect, that)
 import qualified Data.ByteString as B
 import Data.Maybe (isJust)
 import qualified Data.Text as T
-import IDM.Modbus.TCP.Internal (Direction (..), Ending (..), ExceptionCode (..), Failure (..))
-import IDM.Navigator.Client (Answer (..), ReadFailure (..), Sample (..), Unread (..), sampleOf, viewWritability, viewWritable)
+import IDM.Modbus.TCP.Internal (BadAnswer (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..))
+import IDM.Navigator.Client (Answer (..), ReadFailure (..), Sample (..), sampleOf, viewWritability, viewWritable)
 import IDM.Navigator.Software
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web
@@ -74,9 +74,9 @@ softwareChecks =
             that "the table states no patch" (patch /= UnknownPatch)
             expect (viewWritable (SessionView (Right described))) (Right ())
             expect (viewWritable (SessionView (Right other))) (Left (OtherSoftware other))
-            expect (viewWritable (SessionView (Left (UnreadCount 4)))) (Left (NotRead (UnreadCount 4)))
+            expect (viewWritable (SessionView (Left (UnexpectedCount 4)))) (Left (NotRead (UnexpectedCount 4)))
             expect
-              (map (viewWritability . SessionView) [Right described, Right other, Left (UnreadCount 4)])
+              (map (viewWritability . SessionView) [Right described, Right other, Left (UnexpectedCount 4)])
               [CanWrite, CannotWrite, CannotWrite]
     ),
     ( "a reading says whether the table describes the software it was read on, and is kept where it does not",
@@ -89,7 +89,7 @@ softwareChecks =
        in do
             expect (sampleAgreement (on tableView)) (Just Agrees)
             expect (sampleAgreement (on (SessionView (Right other)))) (Just Disagrees)
-            expect (sampleAgreement (on (SessionView (Left (UnreadRefused IllegalDataAddress))))) Nothing
+            expect (sampleAgreement (on (SessionView (Left (DeviceException IllegalDataAddress))))) Nothing
             expect (readingOn (on (SessionView (Right other)))) (readingOn (on tableView))
             that "the reading on other software is decoded" (isJust (readingOn (on (SessionView (Right other)))))
     ),

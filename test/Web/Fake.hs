@@ -44,7 +44,7 @@ import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Lock (SharedExclusive (..))
-import IDM.Navigator.Web.Session (Ending (..), Failure (..))
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), OpenFailure (..))
 import qualified IDM.Navigator.Web.Session as Session
 import Support (json)
 

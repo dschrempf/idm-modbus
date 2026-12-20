@@ -85,19 +85,19 @@ import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal,
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), aroundReply, dropSession, enterInstaller, leaveInstaller, renewInstaller)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Lock (HoldLock (..), InstallerLock, SharedExclusive (..), fileLock)
-import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritability)
+import IDM.Navigator.Web.Session (Ending, Failure, OpenFailure, SessionView, viewWritability)
 import IDM.Navigator.Web.Status (OtherLevel, Status (..), UserLevel (..))
 
 -- | The requests a hold is made of, on sessions viewed as @v@ that end for
 -- reasons of type @e@.
 data HoldRequests m v e = HoldRequests
-  { holdStatus :: m (Reply v Failure e (Either Failure Status)),
+  { holdStatus :: m (Reply v OpenFailure e (Either Failure Status)),
     -- | 'Link.enterInstaller'
-    holdEnter :: m (Reply v Failure e (Either Failure Entry)),
+    holdEnter :: m (Reply v OpenFailure e (Either Failure Entry)),
     -- | 'Link.renewInstaller'
-    holdRenew :: m (Reply v Failure e (Either Failure Renewal)),
+    holdRenew :: m (Reply v OpenFailure e (Either Failure Renewal)),
     -- | 'Link.leaveInstaller'
-    holdLeave :: m (Reply v Failure e (Either Failure Leave)),
+    holdLeave :: m (Reply v OpenFailure e (Either Failure Leave)),
     -- | whether the level may be changed on a session of the view
     holdWritable :: v -> Writability,
     -- | let go of the session held, so that the next request opens another
@@ -144,7 +144,7 @@ data HoldEventOn v e
     ExitNotLeft (NotLeft v)
   | -- | what the link did with its session for the hold, as
     -- "IDM.Navigator.Web.Link" reports it
-    LinkDid (LinkEventOn v Failure e)
+    LinkDid (LinkEventOn v OpenFailure e)
   deriving (Show, Eq)
 
 type HoldEvent = HoldEventOn SessionView Ending
@@ -205,7 +205,7 @@ data NotLeft v
 -- | Why 'withInstaller' did not run its action. Nothing was sent.
 data NotHeld v
   = -- | no session could be opened, and the link said why
-    UnheldNotOpened Failure
+    UnheldNotOpened OpenFailure
   | -- | no session, and the reply named no failure to open one
     UnheldNoSession
   | -- | the level could not be read
@@ -381,7 +381,7 @@ exitHold rq report code unshare = do
 
 -- | The action given, with what the link did in the call reported around
 -- it as the hold reports it, as 'aroundReply' says.
-linked :: (HoldEventOn v e -> IO ()) -> Reply v Failure e a -> IO b -> IO b
+linked :: (HoldEventOn v e -> IO ()) -> Reply v OpenFailure e a -> IO b -> IO b
 linked report = aroundReply (report . LinkDid)
 
 -- | Read the level before the first round, and whether the hold may begin.
@@ -499,7 +499,7 @@ tried ::
   Change ->
   -- | what a code the link skipped reports
   (SkipReason v -> Maybe (HoldEventOn v e)) ->
-  IO (Reply v Failure e (Either Failure r)) ->
+  IO (Reply v OpenFailure e (Either Failure r)) ->
   -- | what the code's answer came to as a try
   (Either Failure r -> Attempt) ->
   IO (Holding Instant)

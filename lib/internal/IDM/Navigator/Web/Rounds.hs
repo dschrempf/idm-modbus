@@ -77,7 +77,7 @@ import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period, Round
 import qualified IDM.Navigator.Rounds.Core as Core
 import IDM.Navigator.Web.Link (LinkOn, ask)
 import IDM.Navigator.Web.Query (Query)
-import IDM.Navigator.Web.Session (Ending, Failure, SessionView)
+import IDM.Navigator.Web.Session (Ending, Failure, OpenFailure, SessionView)
 
 -- | One query of a round, with every message that arrived until the
 -- answer, as 'IDM.Navigator.Web.Session.ask' returns them.
@@ -95,13 +95,13 @@ restrict :: [Query] -> RoundOn v -> RoundOn v
 restrict = Core.restrict id
 
 -- | What a round reports as it goes.
-type RoundEventOn v = RoundEventOver Query v (Either Failure [Value]) Failure Ending
+type RoundEventOn v = RoundEventOver Query v (Either Failure [Value]) OpenFailure Ending
 
 type RoundEvent = RoundEventOn SessionView
 
 -- | The requests a round is made of: a query through the link, and the
 -- clocks.
-type RoundRequests m v = RoundRequestsOver m Query v (Either Failure [Value]) Failure Ending
+type RoundRequests m v = RoundRequestsOver m Query v (Either Failure [Value]) OpenFailure Ending
 
 -- | The requests of a round through the link given.
 roundRequestsOn :: LinkOn s v -> RoundRequests IO v

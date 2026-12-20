@@ -17,7 +17,7 @@ import qualified Data.ByteString as B
 import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import FakeController (FakeSession (..), RoundRequest (..), Seen (..), besideAlarms, isAlarmCode, requestedBesideAlarms, requestsOf, roundsAgainst, roundsAlarmed, roundsIdle, seenOf)
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..), Port (..), defaultPatience, quantityCount)
+import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..), Host (..), Port (..), defaultPatience, quantityCount)
 import IDM.Navigator.Client (Poll (..), ReadFailure (..), Sample (..), defaultPoll, sampleOf)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Duration (delayFor)
@@ -167,7 +167,7 @@ outageChecks =
     s0 = FakeSession 0
     zero = Right (B.pack [0, 0])
     lost20101 = Right (B.pack [0x4e, 0x85])
-    busy = DeviceException ServerDeviceFailure
+    busy = BadAnswer (DeviceException ServerDeviceFailure)
     answered a bytes = case sampleResult (sampleOf tableView (register a) (Right (B.pack bytes))) of
       Right x -> x
       Left e -> error (show e)

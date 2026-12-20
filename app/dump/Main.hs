@@ -154,7 +154,7 @@ linkEvent l = case l of
 
 readFailureText :: ReadFailure -> String
 readFailureText f = case f of
-  ReadFailed (DeviceException IllegalDataAddress) -> "(absent)"
+  ReadFailed (BadAnswer (DeviceException IllegalDataAddress)) -> "(absent)"
   ReadFailed (Ended e) -> "(" <> endingText e <> ")"
   ReadFailed (Unsent e) -> "(not sent: " <> endingText e <> ")"
   ReadFailed e -> "(" <> failureText e <> ")"

@@ -31,7 +31,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import qualified IDM.Navigator.Capture.Walk as Walk
-import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, unreadAfter, unreadText)
+import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, openFailureText, unreadAfter, unreadText)
 import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web.Clock (Offset (..))
@@ -142,7 +142,7 @@ unwritableText v =
 
 notHeldText :: NotHeld SessionView -> String
 notHeldText n = case n of
-  UnheldNotOpened failure -> "no session: " <> failureText failure
+  UnheldNotOpened failure -> "no session: " <> openFailureText failure
   UnheldNoSession -> "no session"
   UnheldUnread failure -> failureText failure
   UnheldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)

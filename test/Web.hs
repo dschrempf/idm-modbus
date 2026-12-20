@@ -20,7 +20,7 @@ import qualified Data.Text as T
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Rounds as WR
-import IDM.Navigator.Web.Session (Ending (..), Failure (..))
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), OpenFailure (..))
 import System.Timeout (timeout)
 import Web.Backend
 import Web.Fake

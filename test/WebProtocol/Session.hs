@@ -68,11 +68,11 @@ webChecks = do
             expect lost (Just (Web.NotJson (length garbage)))
             expect (either CaptureWeb.failureText (const "answered") r) "a message that is not JSON, 21 bytes"
       refused <- opening "bad" $ \r ->
-        pure (expect (either CaptureWeb.failureText (const "opened") r) "the PIN was refused: {\"authorized\":false,\"mac\":\"<redacted>\"}")
+        pure (expect (either CaptureWeb.openFailureText (const "opened") r) "the PIN was refused: {\"authorized\":false,\"mac\":\"<redacted>\"}")
       unread <- opening "0000" $ \case
         Left e -> unopened e
         Right s -> pure $ do
-          expect (Web.sessionSoftware s) (Left (Web.UnreadRefused (SettingId (T.pack "4754"))))
+          expect (Web.sessionSoftware s) (Left (Web.UnreadAnswer (Web.Refused (SettingId (T.pack "4754")))))
           expect
             (E.encodingToLazyByteString (CaptureWeb.software (CaptureWeb.webSoftware (Web.sessionSoftware s))))
             (BL.pack "{\"error\":\"setting 4754 is not accessible at this user level\"}")
@@ -125,7 +125,7 @@ webChecks = do
       | n > 10000 = pure (n, Nothing)
       | otherwise =
           Web.askSetting s (SettingId (T.pack long)) >>= \case
-            Left (Web.Refused _) -> fill s (n + 1)
+            Left (Web.BadAnswer (Web.Refused _)) -> fill s (n + 1)
             other -> pure (n, Just (show other))
     -- Accept one connection, take the PIN, and read nothing after it, but
     -- refuse the version's setting and the long one every 10 ms, an answer

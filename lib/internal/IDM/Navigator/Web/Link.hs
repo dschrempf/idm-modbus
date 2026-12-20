@@ -88,16 +88,16 @@ import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setCl
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Query (Query (..))
-import IDM.Navigator.Web.Session (Ending (..), Failure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, timedMessages, writable)
+import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, timedMessages, writable)
 import qualified IDM.Navigator.Web.Session as Session
 import IDM.Navigator.Web.Status (Status, status)
 
 -- | What a web link did with its session: an opening fails as the session's
 -- 'open' says, and a session ends as the session says.
-type LinkEvent = LinkEventOn SessionView Failure Ending
+type LinkEvent = LinkEventOn SessionView OpenFailure Ending
 
 -- | What a call through a web link came to, on sessions viewed as @v@.
-type WebReply v a = Reply v Failure Ending a
+type WebReply v a = Reply v OpenFailure Ending a
 
 -- | A write that waits for the hour to turn where it nears, in its two
 -- steps, by what it comes to.
@@ -132,18 +132,18 @@ data WebRequests m s = WebRequests
 
 -- | The requests a web link is made of, on sessions of type @s@, viewed as
 -- @v@.
-type LinkRequests m s v = LinkRequestsOn WebRequests m s v Failure Ending
+type LinkRequests m s v = LinkRequestsOn WebRequests m s v OpenFailure Ending
 
 -- | The requests of a link on the controller's web backend, a session made
 -- by the action given. An opening that fails opens none, and says why; one
 -- that throws an 'IOException' fails as a connection that did not come up,
--- 'Ended' 'Lost'.
-sessionRequests :: IO (Either Failure Session) -> LinkRequests IO Session SessionView
+-- 'OpeningEnded' 'Lost'.
+sessionRequests :: IO (Either OpenFailure Session) -> LinkRequests IO Session SessionView
 sessionRequests opening =
   LinkRequests
     { linkSessions =
         openingCaught
-          (Ended . Lost . show)
+          (OpeningEnded . Lost . show)
           Sessions
             { openSession = opening,
               closeSession = close,
@@ -171,12 +171,12 @@ writesOf w =
 
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
-type LinkOn s v = ChannelLink WebRequests s v Failure Ending
+type LinkOn s v = ChannelLink WebRequests s v OpenFailure Ending
 
 type Link = LinkOn Session SessionView
 
 -- | 'withLinkOn' the controller, a session made by the action given.
-withLink :: IO (Either Failure Session) -> (Link -> IO a) -> IO a
+withLink :: IO (Either OpenFailure Session) -> (Link -> IO a) -> IO a
 withLink = withLinkOn . sessionRequests
 
 -- | Send a query through the link, and return every message that arrived
@@ -189,7 +189,7 @@ askTimed :: LinkOn s v -> Query -> IO (WebReply v (Either Failure (Timed ZonedTi
 askTimed link q = callIO link (\rq s -> Just (askOn rq s q))
 
 -- | Send a query through the link and read its answer; a refusal is a
--- 'Session.Refused'.
+-- 'Session.BadAnswer' 'Session.Refused'.
 askFor :: (Value -> Maybe a) -> LinkOn s v -> Query -> IO (WebReply v (Either Failure a))
 askFor parse link q = within (>>= answerOf parse) <$> askTimed link q
 

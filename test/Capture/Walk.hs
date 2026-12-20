@@ -152,7 +152,7 @@ sigtermWalk = flip finally restore $ do
 
 -- | The answer of the fake backend, on the software the table describes,
 -- at one time, to the millisecond, as the capture prints it.
-fakeStep :: Query -> Try Web.SessionView Web.Failure Web.Failure Walk.Entry
+fakeStep :: Query -> Try Web.SessionView Web.OpenFailure Web.Failure Walk.Entry
 fakeStep q = Replied (Web.SessionView (Right fakeVersion)) (Walk.Entry q t (Walk.Responses (repliedWith q t (fakeAnswer q))))
   where
     t = zoned "2026-12-16T09:30:00.250+01:00"
@@ -161,7 +161,7 @@ fakeStep q = Replied (Web.SessionView (Right fakeVersion)) (Walk.Entry q t (Walk
       Nothing -> error "the version does not read"
 
 -- | The fake backend at installer level, where the log answers.
-fakeInstallerStep :: Query -> Try Web.SessionView Web.Failure Web.Failure Walk.Entry
+fakeInstallerStep :: Query -> Try Web.SessionView Web.OpenFailure Web.Failure Walk.Entry
 fakeInstallerStep q
   | q == SettingDetail n2LogHistory = case fakeStep q of
       Replied v (Walk.Entry _ t (Walk.Responses r)) -> Replied v (Walk.Entry q t (Walk.Responses (repliedWith q (Web.timedAnswered r) (json "{\"settingDetail\":{\"id\":\"4831\",\"name\":\"N2_LOG_HISTORY\",\"type\":\"info\",\"value\":\"<table></table>\"}}"))))
@@ -173,7 +173,7 @@ repliedWith :: Query -> t -> A.Value -> Web.Timed t
 repliedWith q t m = either (\e -> error ("the fake answer is no reply: " <> show e)) id (collectedFor q t [m])
 
 -- | The fake backend, where the log gets no reply.
-fakeUnrepliedLog :: Query -> Try Web.SessionView Web.Failure Web.Failure Walk.Entry
+fakeUnrepliedLog :: Query -> Try Web.SessionView Web.OpenFailure Web.Failure Walk.Entry
 fakeUnrepliedLog q
   | q == SettingDetail n2LogHistory = case fakeStep q of
       Replied v (Walk.Entry _ t _) -> NoReply v (Walk.Entry q t (Walk.NoResponse noAnswer)) noAnswer

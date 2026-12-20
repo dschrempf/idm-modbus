@@ -20,7 +20,7 @@ where
 
 import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
-import IDM.Modbus.TCP (Address (..), ExceptionCode (..), Failure (..), Host (..), addressOf)
+import IDM.Modbus.TCP (Address (..), BadAnswer (..), ExceptionCode (..), Failure (..), Host (..), addressOf)
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags, tenacityUsage, withFlags)
 import IDM.Navigator.Client (ReadFailure (..))
@@ -140,6 +140,6 @@ data Miss
 
 miss :: ReadFailure -> Miss
 miss f = case f of
-  ReadFailed (DeviceException IllegalDataAddress) -> AbsentAddress
-  ReadFailed (DeviceException _) -> Refused
+  ReadFailed (BadAnswer (DeviceException IllegalDataAddress)) -> AbsentAddress
+  ReadFailed (BadAnswer (DeviceException _)) -> Refused
   _ -> Failed

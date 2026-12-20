@@ -27,8 +27,8 @@
 -- 'Session', 'open', 'close', 'ended', 'SessionView',
 -- 'sessionView', 'viewWritable', 'viewWritability', 'Writable', 'writable',
 -- 'sessionSoftware' and 'Unread' share their names with those of the web
--- channel, "IDM.Navigator.Web.Session", and so does 'UnreadRefused': import
--- one of the two qualified where both are in scope. 'SessionViewOn' and
+-- channel, "IDM.Navigator.Web.Session": import one of the two qualified
+-- where both are in scope. 'SessionViewOn' and
 -- 'writableSession' are the same in both, "IDM.Navigator.Software"'s.
 module IDM.Navigator.Client
   ( navigatorPort,
@@ -38,7 +38,7 @@ module IDM.Navigator.Client
     Session,
     sessionPoll,
     sessionSoftware,
-    Unread (..),
+    Unread,
     sessionIdleTime,
     ended,
     OpenFailure (..),
@@ -156,20 +156,12 @@ readSoftware conn fc = do
   where
     part reg = do
       r <- readRegisters conn fc (registerRead reg)
-      -- a read answers as many bytes as it asks for, one register's
-      pure (either (fmap Left . unreadOf) (Right . Right . B.foldl' (\n b -> n * 256 + fromIntegral b) 0) r)
-
--- | Why a read of the version failed: the connection ended, or the
--- controller answered something other than the register.
-unreadOf :: Failure 'Reading -> Either Ending Unread
-unreadOf f = case f of
-  Ended why -> Left why
-  Unsent why -> Left why
-  DeviceException c -> Right (UnreadRefused c)
-  ShortResponse _ -> Right UnreadShort
-  UnexpectedFunctionCode c -> Right (UnreadFunctionCode c)
-  UnexpectedUnit u -> Right (UnreadUnit u)
-  UnexpectedCount n -> Right (UnreadCount n)
+      pure $ case r of
+        -- a read answers as many bytes as it asks for, one register's
+        Right bytes -> Right (Right (B.foldl' (\n b -> n * 256 + fromIntegral b) 0 bytes))
+        Left (BadAnswer a) -> Right (Left a)
+        Left (Ended why) -> Left why
+        Left (Unsent why) -> Left why
 
 -- | A session on the software the table describes; see 'writable'.
 type Writable = Software.Writable Session

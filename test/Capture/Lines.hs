@@ -21,11 +21,11 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text as T
 import FakeController (FakeSession (..))
-import IDM.Modbus.TCP.Internal (Direction (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..))
+import IDM.Modbus.TCP.Internal (BadAnswer (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..))
 import IDM.Navigator.Capture (watchLine, watchRead)
 import IDM.Navigator.Capture.Fields (failureText, parseValueOf, refusalText, value)
 import IDM.Navigator.Capture.Web (LevelChange (..), LevelLine (..), levelLine, parseLevelLine)
-import IDM.Navigator.Client (Unread (..), sampleOf)
+import IDM.Navigator.Client (Unread, sampleOf)
 import IDM.Navigator.Drive (DriveEventOn (RoundEvent))
 import IDM.Navigator.Link (LinkEventOn (..))
 import qualified IDM.Navigator.Link as ML
@@ -39,15 +39,15 @@ import Support (register, rendered, zoned)
 -- | The checks of a watch line, and of a drive log's line of a retirement.
 lineChecks :: [Check]
 lineChecks =
-  [ ( "a write's failure and refusal are spelled as the derived Show spelled them",
+  [ ( "a write's failure and refusal are spelled as the derived Show spelled them, a bad answer as its answer alone",
       do
         expect (failureText (Unsent ConnectionClosed :: Failure 'Writing)) "Unsent ConnectionClosed"
         expect (failureText (Ended (Lost "reset by peer") :: Failure 'Writing)) "Ended (Lost \"reset by peer\")"
         expect (failureText (Ended (UnexpectedTransaction (TransactionId 7)) :: Failure 'Writing)) "Ended (UnexpectedTransaction (TransactionId 7))"
-        expect (failureText (UnexpectedUnit (UnitId 2) :: Failure 'Reading)) "UnexpectedUnit (UnitId 2)"
-        expect (failureText (DeviceException (OtherException 11) :: Failure 'Reading)) "DeviceException (OtherException 11)"
-        expect (failureText (UnexpectedEcho (B.pack [0, 74]))) "UnexpectedEcho \"\\NULJ\""
-        expect (failureText (ShortResponse (-1) :: Failure 'Reading)) "ShortResponse (-1)"
+        expect (failureText (BadAnswer (UnexpectedUnit (UnitId 2)) :: Failure 'Reading)) "UnexpectedUnit (UnitId 2)"
+        expect (failureText (BadAnswer (DeviceException (OtherException 11)) :: Failure 'Reading)) "DeviceException (OtherException 11)"
+        expect (failureText (BadAnswer (UnexpectedEcho (B.pack [0, 74])))) "UnexpectedEcho \"\\NULJ\""
+        expect (failureText (BadAnswer (ShortResponse (-1)) :: Failure 'Reading)) "ShortResponse (-1)"
         expect (refusalText (NotFinite (1 / 0))) "NotFinite Infinity"
         expect (refusalText (Mismatch Boolean (Undocumented 2))) "Mismatch Boolean (Undocumented 2)"
         expect (refusalText (Mismatch Float32 (DriveSignal (Driven (-3))))) "Mismatch Float32 (DriveSignal (Driven (-3)))"
@@ -68,12 +68,12 @@ lineChecks =
     ),
     ( "a drive capture records a retired session with the seconds it had been idle",
       expect
-        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const CannotWrite) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11)))))
+        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left (ShortResponse 0))) (const CannotWrite) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11)))))
         (Right "{\"time\": \"2026-11-10T12:00:41.500+01:00\", \"event\": \"retired\", \"idle\": 11.0}")
     ),
     ( "a drive capture records a session lost to a malformed frame by the frame's length, not its bytes",
       expect
-        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const CannotWrite) (RoundEvent (LinkDid (SessionDropped (Malformed (B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x42, 0x34, 0, 0])))))))
+        (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left (ShortResponse 0))) (const CannotWrite) (RoundEvent (LinkDid (SessionDropped (Malformed (B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x42, 0x34, 0, 0])))))))
         (Right "{\"time\": \"2026-11-10T12:00:41.500+01:00\", \"event\": \"lost\", \"why\": \"a malformed frame of 13 bytes\"}")
     ),
     ( "a watch line is the line of a capture, byte for byte",
@@ -102,10 +102,10 @@ lineChecks =
     ( "a watch line states a refusal's code, a software not read, and hides the myiDM identifier",
       do
         expect
-          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadRefused IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))))
+          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (DeviceException IllegalDataAddress))) 1110 (Just (Left (BadAnswer (DeviceException IllegalDataAddress)))))
           "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"exception\", \"exception\": 2}, \"address\": 1110, \"status\": \"exception\", \"exception\": 2, \"raw\": null, \"value\": null}"
         expect
-          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadUnit (UnitId 2)))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34]))))
+          (watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnexpectedUnit (UnitId 2)))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34]))))
           "{\"time\": \"2026-10-15T14:18:57.571+02:00\", \"software\": {\"status\": \"error\", \"exception\": null}, \"address\": 500, \"status\": \"ok\", \"exception\": null, \"raw\": \"<redacted>\", \"value\": \"<redacted>\"}"
     ),
     ( "every watch line is JSON, and a NaN or an infinity is a null value with its raw bytes",
@@ -117,8 +117,8 @@ lineChecks =
             [ lineOf [0x3d, 0x65, 0x3e, 0x0a],
               watchLineAt "2026-11-07T21:39:39.960+01:00" ok 74 (Just (Left (Ended NoAnswer))),
               watchLineAt "2026-11-07T21:39:41.735+01:00" Nothing 88 Nothing,
-              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadRefused IllegalDataAddress))) 1110 (Just (Left (DeviceException IllegalDataAddress))),
-              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnreadUnit (UnitId 2)))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34])))
+              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (DeviceException IllegalDataAddress))) 1110 (Just (Left (BadAnswer (DeviceException IllegalDataAddress)))),
+              watchLineAt "2026-10-15T14:18:57.571+02:00" (Just (Left (UnexpectedUnit (UnitId 2)))) 500 (Just (Right (B.pack [0, 0, 0x42, 0x34])))
             ]
           fieldOf k l = case A.decode (BL.pack l) of
             Just (A.Object o) -> KM.lookup (K.fromString k) o

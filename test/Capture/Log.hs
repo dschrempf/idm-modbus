@@ -22,7 +22,7 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text as T
 import FakeController (FakeSession (..))
-import IDM.Modbus.TCP.Internal (Ending (..), ExceptionCode (..), Failure (..))
+import IDM.Modbus.TCP.Internal (BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..))
 import IDM.Navigator.Capture (watchLine)
 import IDM.Navigator.Client (sampleOf)
 import IDM.Navigator.Drive (DriveEventOn (RoundEvent, Skipped, Wrote), Finish (Finished), SkipReason (..))
@@ -123,7 +123,7 @@ logChecks = do
           writeOf (surplusOf (-0.03)) (Sent (DidNotStick (B.pack [0, 0, 0xbf, 0]))) >>= asJSON (t' "00:21.600")
           writeOf (surplusOf (-0.1)) (Failed (Ended NoAnswer)) >>= exactly (t' "00:41.950")
           writeOf (limitOf (-1)) (Sent Confirmed) >>= exactly (t' "01:11.700")
-          writeOf (surplusOf (-0.5)) (Sent (ReadBackFailed (DeviceException ServerDeviceFailure))) >>= exactly (t' "01:11.800")
+          writeOf (surplusOf (-0.5)) (Sent (ReadBackFailed (BadAnswer (DeviceException ServerDeviceFailure)))) >>= exactly (t' "01:11.800")
       ),
       ( "idm-drive's write lines of the outcomes the fixture lacks have its fields, and the outcomes idm-runtable reads",
         do

@@ -22,6 +22,9 @@ module IDM.Navigator.Web.Connection
     Pace (..),
     defaultPace,
     Failure (..),
+    failureEnding,
+    BadAnswer (..),
+    OpenFailure (..),
     Ending (..),
     Session,
     webPort,
@@ -83,23 +86,42 @@ defaultPace =
 
 -- | Why a request did not produce its answer, in the shape of the Modbus
 -- channel's 'IDM.Modbus.TCP.Failure': whether the request went out, and,
--- where the session ended, why.
+-- where the session ended, why, or the answer.
 data Failure
-  = -- | the controller refused the PIN; its greeting, if it sent one,
-    -- redacted
-    NotAuthorized (Maybe Value)
-  | -- | the request went out, or may have, and ended the session; every
-    -- later request fails 'Unsent' with the same reason. Also the opening's
-    -- failure where the connection did not come up.
+  = -- | the request went out, or may have, and ended the session; every
+    -- later request fails 'Unsent' with the same reason
     Ended Ending
   | -- | not sent: the session had ended, or ended before the request went
     -- out, on a message that arrived before it
     Unsent Ending
-  | -- | an answer the parsers of "IDM.Navigator.Web" do not read
+  | -- | the controller answered, and the session goes on
+    BadAnswer BadAnswer
+  deriving (Show, Eq)
+
+-- | Why the session ended, where the failure ended it or found it ended.
+failureEnding :: Failure -> Maybe Ending
+failureEnding f = case f of
+  Ended e -> Just e
+  Unsent e -> Just e
+  BadAnswer _ -> Nothing
+
+-- | An answer that is not the one a query asks for.
+data BadAnswer
+  = -- | an answer the parsers of "IDM.Navigator.Web" do not read
     Unrecognized Value
   | -- | the user level does not reach the setting; see
     -- 'IDM.Navigator.Web.Inaccessible'
     Refused SettingId
+  deriving (Show, Eq)
+
+-- | Why no session was opened.
+data OpenFailure
+  = -- | the controller refused the PIN; its greeting, if it sent one,
+    -- redacted
+    NotAuthorized (Maybe Value)
+  | -- | the connection did not come up, or the version read ended it or
+    -- found it ended
+    OpeningEnded Ending
   deriving (Show, Eq)
 
 -- | Why a session ended. Each leaves it out of step, or gone: an answer
@@ -145,15 +167,15 @@ webPort = Port 61220
 
 -- | Connect and wait for the controller to accept the PIN, all within the
 -- patience. A connection that does not come up in time, or fails, is
--- 'Ended', a handshake the controller does not answer with 101 'Ended'
--- 'Lost' too. Each address the host resolves to is tried in turn, by
+-- 'OpeningEnded', a handshake the controller does not answer with 101
+-- 'OpeningEnded' 'Lost' too. Each address the host resolves to is tried in turn, by
 -- 'openFirst'.
 --
 -- The patience does not bound resolving a name: 'N.getAddrInfo' is a safe
 -- foreign call, which 'System.Timeout.timeout' cannot interrupt, so a
 -- resolver that hangs holds 'open' until it returns. A numeric address
 -- needs no resolver.
-open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
+open :: Pace -> Host -> Port -> Pin -> IO (Either OpenFailure Session)
 open pace (Host host) (Port port) (Pin pin) =
   guarded pace $ do
     bracketOnError
@@ -322,34 +344,26 @@ paced s action =
   ended s >>= \case
     Just reason -> pure (Left (Unsent reason))
     Nothing -> do
-      r <- caught action `onException` loseWith (sessionLost s) Abandoned
-      mapM_ (loseWith (sessionLost s)) (either ending (const Nothing) r)
+      r <- caught Ended action `onException` loseWith (sessionLost s) Abandoned
+      mapM_ (loseWith (sessionLost s)) (either failureEnding (const Nothing) r)
       delayFor (paceInterval (sessionPace s))
       pure r
 
--- | Why a failure ends the session, if it does.
-ending :: Failure -> Maybe Ending
-ending e = case e of
-  NotAuthorized _ -> Nothing
-  Ended reason -> Just reason
-  Unsent reason -> Just reason
-  Unrecognized _ -> Nothing
-  Refused _ -> Nothing
-
 -- | A stalled controller does not signal at all.
-guarded :: Pace -> IO (Either Failure a) -> IO (Either Failure a)
-guarded pace action = caught (fromMaybe (Left (Ended NoAnswer)) <$> timeoutAfter (pacePatience pace) action)
+guarded :: Pace -> IO (Either OpenFailure a) -> IO (Either OpenFailure a)
+guarded pace action = caught OpeningEnded (fromMaybe (Left (OpeningEnded NoAnswer)) <$> timeoutAfter (pacePatience pace) action)
 
 -- | The websocket library and the socket signal a lost connection by
--- exception, and so does the library a failed handshake.
-caught :: IO (Either Failure a) -> IO (Either Failure a)
-caught action =
+-- exception, and so does the library a failed handshake: a failure by the
+-- function given, 'Ended' for a request and 'OpeningEnded' for an opening.
+caught :: (Ending -> e) -> IO (Either e a) -> IO (Either e a)
+caught endedAs action =
   try action >>= \case
     Right x -> pure x
     Left e
-      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (Ended (lostFor (show ws))))
-      | Just (io :: IOException) <- fromException e -> pure (Left (Ended (lostFor (show io))))
-      | Just (hs :: WS.HandshakeException) <- fromException e -> pure (Left (Ended (lostFor (handshakeText hs))))
+      | Just (ws :: WS.ConnectionException) <- fromException e -> pure (Left (endedAs (lostFor (show ws))))
+      | Just (io :: IOException) <- fromException e -> pure (Left (endedAs (lostFor (show io))))
+      | Just (hs :: WS.HandshakeException) <- fromException e -> pure (Left (endedAs (lostFor (handshakeText hs))))
       | otherwise -> throwIO e
 
 -- | A failed handshake, without the request, whose path carries the PIN.

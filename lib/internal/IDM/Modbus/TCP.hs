@@ -10,9 +10,10 @@
 -- when it opens, and a write only through a target and the guard of
 -- "IDM.Navigator.Write".
 --
--- 'Failure' and 'Ending' share their names, and those of most of their
--- constructors, with the web channel's, "IDM.Navigator.Web.Session": import
--- one of the two qualified where both are in scope.
+-- 'Failure', 'failureEnding', 'BadAnswer' and 'Ending' share their names,
+-- and those of most of their constructors, with the web channel's,
+-- "IDM.Navigator.Web.Session": import one of the two qualified where both
+-- are in scope.
 module IDM.Modbus.TCP
   ( Host (..),
     Port (..),
@@ -32,6 +33,8 @@ module IDM.Modbus.TCP
     exceptionByte,
     Direction (..),
     Failure (..),
+    failureEnding,
+    BadAnswer (..),
     Ending (..),
     TransactionId (..),
     ReadRequest (..),

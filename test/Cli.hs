@@ -16,7 +16,7 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf, nub, sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Text as T
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
+import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..), Host (..))
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Failed (..), Fatal (..), Incomplete (..), Tenacity (..), Texts (..), Unsent (..), defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, periodArg, tenacityArgs)
 import qualified IDM.Navigator.Cli.Drive as Drive
@@ -266,8 +266,8 @@ readArguments =
     ( "idm-dump counts an absent address and a refusal apart from a read that failed",
       let ended = ReadFailed (Ended NoAnswer)
           unsent = ReadFailed (Unsent NoAnswer)
-          absent = ReadFailed (DeviceException IllegalDataAddress)
-          refused = ReadFailed (DeviceException IllegalDataValue)
+          absent = ReadFailed (BadAnswer (DeviceException IllegalDataAddress))
+          refused = ReadFailed (BadAnswer (DeviceException IllegalDataValue))
        in expect (map Dump.miss [absent, refused, ended, unsent, WidthDiffers (B.pack [0])]) [Dump.AbsentAddress, Dump.Refused, Dump.Failed, Dump.Failed, Dump.Failed]
     ),
     ( "a capture that reads once exits 0 where it got to its end, counting what got no reply, 1 where it stopped, and 128 and the signal on one",

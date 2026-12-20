@@ -27,7 +27,6 @@ module IDM.Navigator.Capture.Fields
     stamp,
     parseStamp,
     software,
-    versionStatus,
     parseSoftware,
     lineSoftwareField,
     parseLineSoftware,
@@ -35,6 +34,7 @@ module IDM.Navigator.Capture.Fields
     statusFields,
     statusOf,
     failureStatus,
+    answerStatus,
     parseStatus,
     namesMachine,
     redactedJSON,
@@ -69,8 +69,8 @@ import Data.Char (digitToInt, isHexDigit)
 import Data.List (find, intersperse)
 import qualified Data.Text as T
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime, parseTimeM)
-import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..), exceptionByte, exceptionCode)
-import IDM.Navigator.Client (OpenFailure (..), Unread (..))
+import IDM.Modbus.TCP (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..), exceptionByte, exceptionCode)
+import IDM.Navigator.Client (OpenFailure (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Software (ModbusVersion (..))
 import qualified IDM.Navigator.Table as Table
@@ -131,13 +131,6 @@ software version = object (statusOf version <> parts)
       StatusOk v -> [("major", E.int (modbusMajor v)), ("minor", E.int (modbusMinor v)), ("patch", E.int (modbusPatch v))]
       _ -> []
 
--- | A session's version as 'software' records it.
-versionStatus :: Either Unread ModbusVersion -> Status ModbusVersion
-versionStatus version = case version of
-  Right v -> StatusOk v
-  Left (UnreadRefused e) -> StatusException e
-  Left _ -> StatusError
-
 -- | Read what 'software' writes.
 parseSoftware :: A.Value -> Parser (Status ModbusVersion)
 parseSoftware = A.withObject "software" $ \o ->
@@ -177,10 +170,18 @@ readFields reg result =
 statusFields :: Either (Failure d) a -> [(Key, Encoding)]
 statusFields = statusOf . either failureStatus StatusOk
 
--- | A failure as a line records it: the machine refused it, the status
--- @exception@, or the read itself went wrong, the status @error@.
+-- | A failure as a line records it, as 'answerStatus' where the machine
+-- answered, else the status @error@.
 failureStatus :: Failure d -> Status a
 failureStatus f = case f of
+  BadAnswer a -> answerStatus a
+  _ -> StatusError
+
+-- | An answer as a line records it, a read's or a session's version's: the
+-- machine refused it, the status @exception@, or the answer went wrong, the
+-- status @error@.
+answerStatus :: BadAnswer d -> Status a
+answerStatus a = case a of
   DeviceException e -> StatusException e
   _ -> StatusError
 
@@ -258,16 +259,22 @@ literal x d = showsPrec d x ""
 parenthesized :: Bool -> String -> String
 parenthesized p s = if p then "(" <> s <> ")" else s
 
+-- | A 'BadAnswer' as its answer alone, as the derived 'Show' spelled it
+-- before the answer had a type of its own.
 failureTerm :: Failure d -> Term
 failureTerm f = case f of
+  Ended e -> applied "Ended" [endingTerm e]
+  Unsent e -> applied "Unsent" [endingTerm e]
+  BadAnswer a -> answerTerm a
+
+answerTerm :: BadAnswer d -> Term
+answerTerm a = case a of
   DeviceException e -> applied "DeviceException" [exceptionTerm e]
   ShortResponse n -> applied "ShortResponse" [literal n]
   UnexpectedFunctionCode c -> applied "UnexpectedFunctionCode" [literal c]
   UnexpectedUnit (UnitId u) -> applied "UnexpectedUnit" [applied "UnitId" [literal u]]
   UnexpectedCount n -> applied "UnexpectedCount" [literal n]
   UnexpectedEcho bytes -> applied "UnexpectedEcho" [literal bytes]
-  Ended e -> applied "Ended" [endingTerm e]
-  Unsent e -> applied "Unsent" [endingTerm e]
 
 exceptionTerm :: ExceptionCode -> Term
 exceptionTerm e = case e of

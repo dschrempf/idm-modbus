@@ -15,11 +15,9 @@ module IDM.Navigator.Web.Session.Internal
   )
 where
 
-import Data.Aeson (Value)
 import Data.Text (Text)
 import IDM.Navigator.Software (WebVersion)
 import qualified IDM.Navigator.Web.Connection as C
-import IDM.Navigator.Web.Query (SettingId)
 import IDM.Navigator.Web.Setting (Setting)
 
 -- | A connection, and the software the controller ran when it was made.
@@ -36,12 +34,9 @@ data Session = Session
 -- having answered: a version read that ended the connection is no session
 -- (see 'IDM.Navigator.Web.Session.open').
 data Unread
-  = -- | the user level does not reach the page:
-    -- 'IDM.Navigator.Web.Session.Refused'
-    UnreadRefused SettingId
-  | -- | an answer the parsers of "IDM.Navigator.Web" do not read:
-    -- 'IDM.Navigator.Web.Session.Unrecognized'
-    UnreadUnrecognized Value
+  = -- | the controller's answer to the version read, which did not end the
+    -- connection
+    UnreadAnswer C.BadAnswer
   | -- | the page, without a row @Software Version@
     NoVersionRow Setting
   | -- | the row, in a spelling 'IDM.Navigator.Software.webVersion' does not

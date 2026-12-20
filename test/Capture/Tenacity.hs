@@ -170,7 +170,7 @@ failureChecks =
             unreplied = Walk.Entry StatusOverview (zoned "2026-12-16T09:30:00.250+01:00") (Walk.NoResponse (Web.Ended Web.NoAnswer))
             walked = Captured Nothing [unreplied] 1 (Just (Incomplete Nothing (Fatally ReadRefused))) :: Walk.Walked Web.SessionView
         expect (says (Fatally (OpeningRefused (Web.NotAuthorized Nothing)))) "the PIN was refused"
-        expect (says (NeverSent (NoSessionHeld (Just (Web.Ended (Web.Lost "refused")))))) "nothing went out: no session: refused"
+        expect (says (NeverSent (NoSessionHeld (Just (Web.OpeningEnded (Web.Lost "refused")))))) "nothing went out: no session: refused"
         expect (says (GaveUp 300 (FailedUnsent (SessionHadEnded (Web.Unsent Web.NoAnswer))))) "nothing replied for 300 s, the last failure: not sent, the session had ended: no answer in time"
         expect (says (GaveUp 300 (FailedUnreplied (Web.Ended Web.NoAnswer)))) "nothing replied for 300 s, the last failure: no answer in time"
         expect

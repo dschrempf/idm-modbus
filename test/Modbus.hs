@@ -10,9 +10,9 @@ import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, 
 import Control.Exception (IOException, SomeException, bracket, fromException, try)
 import Control.Monad (void, when)
 import qualified Data.ByteString as B
-import IDM.Modbus.TCP.Internal (Address (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), ReadRequest (..), Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
+import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), ReadRequest (..), Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
-import IDM.Navigator.Client (Poll (..), Unread (..), defaultPoll)
+import IDM.Navigator.Client (Poll (..), defaultPoll)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Duration (diffInstant, monotonicNow)
 import IDM.Navigator.Link (LinkRequestsOn (..), Sessions (..), sessionRequests)
@@ -48,7 +48,7 @@ frameChecks =
     ( "a refusal is the device's, and leaves the connection open",
       expect
         (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 1, 0x83, 2]))
-        (Left (DeviceException IllegalDataAddress))
+        (Left (BadAnswer (DeviceException IllegalDataAddress)))
     ),
     ( "a frame whose length field disagrees with its length ends the connection",
       mapM_
@@ -63,27 +63,27 @@ frameChecks =
       do
         expect
           (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 1, 0x84, 2]))
-          (Left (UnexpectedFunctionCode 0x84))
+          (Left (BadAnswer (UnexpectedFunctionCode 0x84)))
         expect
           (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 74) (Two 0 0x4040)) (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2]))
-          (Left (UnexpectedFunctionCode 0x86))
+          (Left (BadAnswer (UnexpectedFunctionCode 0x86)))
     ),
     ( "an answer from another unit is refused, and leaves the connection open",
       do
         expect
           (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 5, 2, 3, 2, 0x12, 0x34]))
-          (Left (UnexpectedUnit (UnitId 2)))
+          (Left (BadAnswer (UnexpectedUnit (UnitId 2))))
         expect
           (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister (B.pack [0, 7, 0, 0, 0, 3, 0, 0x83, 2]))
-          (Left (UnexpectedUnit (UnitId 0)))
+          (Left (BadAnswer (UnexpectedUnit (UnitId 0))))
         expect
           (parseWriteResponse (TransactionId 7) (UnitId 1) (Write (Address 1710) (One 1)) (B.pack [0, 7, 0, 0, 0, 6, 2, 6, 0x06, 0xAE, 0, 1]))
-          (Left (UnexpectedUnit (UnitId 2)))
+          (Left (BadAnswer (UnexpectedUnit (UnitId 2))))
     ),
     ( "a read answered with another number of registers than asked is refused, and leaves the connection open",
       let frame = B.pack [0, 7, 0, 0, 0, 7, 1, 3, 4, 0x12, 0x34, 0x56, 0x78]
        in do
-            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (UnexpectedCount 4))
+            expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters singleRegister frame) (Left (BadAnswer (UnexpectedCount 4)))
             expect (parseResponse (TransactionId 7) (UnitId 1) ReadHoldingRegisters registerPair frame) (Right (B.pack [0x12, 0x34, 0x56, 0x78]))
     ),
     ( "a frame of another protocol, or a read whose byte count disagrees with its length, ends the connection",
@@ -105,10 +105,10 @@ frameChecks =
             expect (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 1])) (Right ())
             expect
               (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 6, 0x06, 0xAE, 0, 0]))
-              (Left (UnexpectedEcho (B.pack [0x06, 0xAE, 0, 0])))
+              (Left (BadAnswer (UnexpectedEcho (B.pack [0x06, 0xAE, 0, 0]))))
             expect
               (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 3, 1, 0x86, 2]))
-              (Left (DeviceException IllegalDataAddress))
+              (Left (BadAnswer (DeviceException IllegalDataAddress)))
     ),
     ( "a write of several registers is acknowledged by its address and quantity",
       let w = Write (Address 74) (Two 0 0x4040)
@@ -116,7 +116,7 @@ frameChecks =
             expect (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 2])) (Right ())
             expect
               (parseWriteResponse (TransactionId 7) (UnitId 1) w (B.pack [0, 7, 0, 0, 0, 6, 1, 16, 0, 74, 0, 1]))
-              (Left (UnexpectedEcho (B.pack [0, 74, 0, 1])))
+              (Left (BadAnswer (UnexpectedEcho (B.pack [0, 74, 0, 1]))))
     ),
     ( "a read asks for 1 to 125 registers, as Modbus allows",
       do
@@ -213,8 +213,8 @@ connectionChecks = do
     -- four bytes, where one register is two
     miscounted <- unwritable (\unit -> [0, 7, unit, 3, 4, 0, 0, 0, 0])
     let unread = do
-          refused >>= \m -> expect m (NotRead (UnreadRefused IllegalDataAddress))
-          miscounted >>= \m -> expect m (NotRead (UnreadCount 4))
+          refused >>= \m -> expect m (NotRead (DeviceException IllegalDataAddress))
+          miscounted >>= \m -> expect m (NotRead (UnexpectedCount 4))
     paced <- answeringEvery lsock (\unit -> [0, 5, unit, 3, 2, 0, 0]) $ do
       conn <- openPaced 10 0.1
       (first, firstTook) <- timed (ask conn)

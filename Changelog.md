@@ -27,8 +27,12 @@ Nothing has been released yet; this is the package as it stands.
   `ConnectionClosed`, `Lost`, `Abandoned` where an exception interrupted
   the request, or `Closed` where the connection was closed at this end
   before any request ended it. `readRegisters`
-  returns a socket error as a `Failure` rather than throwing it. `Failure`
-  is indexed by the `Direction` of its request, `Reading` or `Writing`:
+  returns a socket error as a `Failure` rather than throwing it. A
+  `Failure` is `Ended`, `Unsent`, or a `BadAnswer`, an answer that leaves
+  the connection in step: `DeviceException`, `ShortResponse` and the
+  unexpected unit, function code, count and echo; `failureEnding` gives
+  the `Ending` of the first two. Both are indexed by the `Direction` of
+  the request, `Reading` or `Writing`, on the answer:
   `UnexpectedCount` is a read's only and `UnexpectedEcho` a write's only,
   so a caller matching on a read's failure, a `Sample`'s or the check
   before an EEPROM write, has no echo to handle, and on a write's no count.
@@ -149,9 +153,8 @@ Nothing has been released yet; this is the package as it stands.
   connection, which a caller tries again as after a failed connect; a
   version the controller refuses, as 20.24-1574 does, or answers otherwise
   than as a register, leaves a session that reads but cannot write, its
-  `sessionSoftware` saying why, an `Unread`: `UnreadRefused` with the
-  exception, `UnreadShort`, `UnreadFunctionCode`, `UnreadUnit` or
-  `UnreadCount`, what a read answers without ending the connection.
+  `sessionSoftware` saying why, an `Unread`, the `BadAnswer 'Reading` of
+  the version read, so that it keeps a `ShortResponse`'s byte count.
   `pollIdleLimit` is how long it may stay idle and still be
   asked, below the 12.25 s after which the controller closes a connection.
   `writable` gives the `Writable` a write needs only on the software the
@@ -190,8 +193,8 @@ Nothing has been released yet; this is the package as it stands.
   ended, `replyKept` the session it left standing, and `aroundReply`
   reports a reply's events around an action, so that what the action
   reports of the request comes between them. A `SessionNotOpened`
-  carries the channel's failure, the `OpenFailure` of the Modbus session
-  and the `Failure` of the web's, so that a refused PIN, which is
+  carries the channel's failure to open, the `OpenFailure` of the Modbus
+  session and of the web's, so that a refused PIN, which is
   permanent, is told from a connection that did not come up; an opening
   an exception interrupted is a `SessionOpeningThrew`. Each carries the `SessionView` of the
   session, never the session, so that nothing asks it but through the link.
@@ -322,7 +325,8 @@ Nothing has been released yet; this is the package as it stands.
   captured; `IDM.Navigator.Capture.Web` the
   lines of a webwatch,
   and `failureText`, a web failure in words, which a webwatch's `error`
-  records, and `unreadText`, why a version was not read, which its
+  records, `openFailureText`, why a session did not open, and
+  `unreadText`, why a version was not read, which its
   `software` records, where the lines before 2026-12-07 record Haskell's
   `show`.
   Every line is JSON: a NaN or an infinity is `null`, and a string is
@@ -434,23 +438,28 @@ Nothing has been released yet; this is the package as it stands.
   test suite checks on `tools/fixtures/redaction.json`. A session reads the
   software from `N2_SYSTEM_INFO` when it opens, and gives the `Writable`
   the writes of the level and of the clock need. A version read that ends the
-  connection, as one with no answer in time, fails the opening, so a
-  session without a `Writable` is one whose controller answered, its
-  `Unread` saying why the version was not read: `UnreadRefused` with the
-  setting, `UnreadUnrecognized` with the answer, `NoVersionRow` or
-  `Unspelled`. A request
+  connection, or finds it ended, as one with no answer in time, fails the
+  opening, so a session without a `Writable` is one whose controller
+  answered, its `Unread` saying why the version was not read:
+  `UnreadAnswer` with the read's `BadAnswer`, `NoVersionRow` or
+  `Unspelled`. `open` says why no session opened, an `OpenFailure`:
+  `NotAuthorized` for a refused PIN, or `OpeningEnded` where the
+  connection did not come up or the version read ended it; one that found
+  it ended reads as its ending, without the "not sent" a query's failure
+  says. A request
   that fails out of step, or that an exception interrupts, ends the
   session, and every later request fails unsent. `Failure` has the Modbus
   channel's shape: `Ended` where the request went out, or may have, and
-  ended the session, `Unsent` where it did not go out, `NotAuthorized`,
-  `Unrecognized` and `Refused`; `ended`, `Ended` and `Unsent` say why, an
+  ended the session, `Unsent` where it did not go out, or a `BadAnswer`,
+  `Unrecognized` or `Refused`, so that a query's failure holds no refused
+  PIN; `ended`, `Ended` and `Unsent` say why, an
   `Ending`: `NoAnswer`, `NotJson` with the length of the message, which is
   not kept since only JSON is redacted, `SendCut`, `Abandoned`, `Lost`
   with what the websocket or the socket said, a close frame's reason
   among it, redacted as a message is, or `Closed` where the session
   was closed at this end before any request ended it. An opening whose
   handshake the controller answers with other than 101, or not at all, as
-  in a restart, fails `Ended` `Lost` with the status it answered, but not
+  in a restart, fails `OpeningEnded` `Lost` with the status it answered, but not
   the request, whose path holds the PIN, so that a web link opens a
   session again for its next request. A refused PIN's
   greeting is redacted too. `close` waits at most the patience for its
@@ -621,7 +630,10 @@ Nothing has been released yet; this is the package as it stands.
   that ends the connection is recorded, its loss named on stderr as
   `--watch` names it, and the next goes out on a new one, and SIGINT,
   SIGTERM and SIGHUP print what was read. A scan and a widths capture
-  end with `incomplete`, null where they got to their end.
+  end with `incomplete`, null where they got to their end. Where a
+  session reads other software than the first, `incomplete` names a
+  version not read by its answer, as `DeviceException IllegalDataAddress`,
+  where it was `UnreadRefused IllegalDataAddress`; no capture holds one.
 - `idm-write HOST ADDRESS VALUE`, which writes a target through a link, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions. Where it

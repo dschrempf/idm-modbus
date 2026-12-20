@@ -27,7 +27,7 @@ import IDM.Modbus.TCP (Host (..), Port (..))
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
-import IDM.Navigator.Web.Session (Ending (..), Failure (..))
+import IDM.Navigator.Web.Session (Ending (..), Failure (..), OpenFailure (..))
 import qualified IDM.Navigator.Web.Session as Session
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
@@ -110,9 +110,9 @@ backendChecks = do
     myIdm = "m12345@abcdef"
     handshakes replies = case replies of
       [unavailable, silent, opened, _] -> do
-        expect (replyBefore unavailable) [SessionNotOpened (Ended (Lost "the handshake was answered 503 Service Unavailable <redacted>: Wrong response status or message."))]
+        expect (replyBefore unavailable) [SessionNotOpened (OpeningEnded (Lost "the handshake was answered 503 Service Unavailable <redacted>: Wrong response status or message."))]
         expect (either Just (const Nothing) (replyResult unavailable)) (Just NoSession)
-        expect (replyBefore silent) [SessionNotOpened (Ended (Lost "Network.WebSockets.Client.newClientConnection: no handshake response from server"))]
+        expect (replyBefore silent) [SessionNotOpened (OpeningEnded (Lost "Network.WebSockets.Client.newClientConnection: no handshake response from server"))]
         expect (either Just (const Nothing) (replyResult silent)) (Just NoSession)
         that ("the third request opened no session: " <> show (replyBefore opened)) (isOpened (replyBefore opened))
       _ -> Left ("not four replies: " <> show (length replies))
@@ -139,7 +139,7 @@ pushed tag = json ("{\"pushed\":\"" <> tag <> "\"}")
 -- | Run the action given against a fake backend on the loopback interface
 -- that answers each connection as the script says, handing it an opening of
 -- a session; 'Nothing' where it did not finish within 20 s.
-againstBackend :: [Answer] -> (IO (Either Failure Session.Session) -> IO a) -> IO (Maybe a)
+againstBackend :: [Answer] -> (IO (Either OpenFailure Session.Session) -> IO a) -> IO (Maybe a)
 againstBackend answers action = do
   script <- newIORef answers
   timeout 20000000 $ bracket listener N.close $ \lsock -> do

@@ -1,3 +1,5 @@
+{-# LANGUAGE DataKinds #-}
+
 -- |
 -- Module      :  IDM.Navigator.Client.Internal
 -- Description :  A session's connection, which the package does not expose
@@ -10,13 +12,12 @@ module IDM.Navigator.Client.Internal
   ( Poll (..),
     defaultPoll,
     Session (..),
-    Unread (..),
+    Unread,
   )
 where
 
 import Data.Time (NominalDiffTime)
-import Data.Word (Word8)
-import IDM.Modbus.TCP.Internal (Connection, ExceptionCode, FunctionCode (..), UnitId)
+import IDM.Modbus.TCP.Internal (BadAnswer, Connection, Direction (..), FunctionCode (..))
 import IDM.Navigator.Software (ModbusVersion)
 
 -- | How a session reads, and how its connection paces its requests.
@@ -62,24 +63,8 @@ data Session = Session
   }
 
 -- | Why the version could not be read off 522 to 526, the controller having
--- answered: what a read answers without ending the connection, since one that
--- ended it is no session (see 'IDM.Navigator.Client.open'). Each but the
--- first is an answer that does not read as the register; the wire's
--- 'IDM.Modbus.TCP.Failure' names it alike.
-data Unread
-  = -- | the controller refused a register of the version, as 20.24-1574,
-    -- which lists none of them, does with 'IDM.Modbus.TCP.IllegalDataAddress'
-    UnreadRefused ExceptionCode
-  | -- | an answer that ends after its function code, with neither a byte
-    -- count nor an exception code: 'IDM.Modbus.TCP.ShortResponse'
-    UnreadShort
-  | -- | an answer with another function code than the request's, neither its
-    -- own nor its refusal: 'IDM.Modbus.TCP.UnexpectedFunctionCode'
-    UnreadFunctionCode Word8
-  | -- | an answer from another unit than the one asked:
-    -- 'IDM.Modbus.TCP.UnexpectedUnit'
-    UnreadUnit UnitId
-  | -- | an answer with another number of bytes than one register, the
-    -- bytes it carries: 'IDM.Modbus.TCP.UnexpectedCount'
-    UnreadCount Int
-  deriving (Show, Eq)
+-- answered: the 'BadAnswer' of a read that did not end the connection,
+-- since one that ended it is no session (see 'IDM.Navigator.Client.open').
+-- 20.24-1574, which lists none of them, refuses them with
+-- 'IDM.Modbus.TCP.IllegalDataAddress'.
+type Unread = BadAnswer 'Reading

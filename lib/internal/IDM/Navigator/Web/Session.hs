@@ -22,17 +22,21 @@
 --
 -- 'Session', 'open', 'close', 'ended', 'SessionView',
 -- 'sessionView', 'viewWritable', 'viewWritability', 'Writable', 'writable',
--- 'sessionSoftware', 'Unread', 'Failure' and 'Ending' share their names with
--- those of the Modbus channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP",
--- and so do 'UnreadRefused', 'Ended', 'Unsent', 'NoAnswer', 'Lost',
--- 'Abandoned' and 'Closed', which mean there what they mean here: import this module
--- qualified where both channels are in scope. 'SessionViewOn' and
+-- 'sessionSoftware', 'Unread', 'OpenFailure', 'Failure', 'failureEnding',
+-- 'BadAnswer' and 'Ending' share their names with those of the Modbus
+-- channel, "IDM.Navigator.Client" and "IDM.Modbus.TCP", and so do 'Ended',
+-- 'Unsent', 'NoAnswer', 'Lost', 'Abandoned' and 'Closed', which mean there
+-- what they mean here: import this module qualified where both channels
+-- are in scope. 'SessionViewOn' and
 -- 'writableSession' are the same in both, "IDM.Navigator.Software"'s.
 module IDM.Navigator.Web.Session
   ( Pin (..),
     Pace (..),
     defaultPace,
     Failure (..),
+    failureEnding,
+    BadAnswer (..),
+    OpenFailure (..),
     Ending (..),
     Session,
     webPort,
@@ -65,27 +69,29 @@ where
 
 import Control.Exception (onException)
 import Data.Aeson (Value)
+import Data.Functor ((<&>))
 import Data.Time (ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, SessionViewOn (..), WebVersion, Writability, checked, webAgreement, webVersion, writability, writableBy, writableSession)
 import qualified IDM.Navigator.Software as Software
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (Ending (..), Failure (..), Pace (..), Pin (..), Timed (..), andThen, defaultPace, timedMessages, webPort)
+import IDM.Navigator.Web.Connection (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..), Pace (..), Pin (..), Timed (..), andThen, defaultPace, failureEnding, timedMessages, webPort)
 import qualified IDM.Navigator.Web.Connection as C
 import IDM.Navigator.Web.Session.Internal (Session (..), Unread (..))
 
 -- | Connect, wait for the controller to accept the PIN, and read the
 -- version. A version the controller answered for but that cannot be read
 -- leaves the session open for reads, its 'Unread'. A version read that ended
--- the connection, as one that got no answer in time does, fails the opening,
--- so that a caller tells a controller it may ask again from one on other
--- software: the connection is closed, and its failure returned. An
--- exception during the version read closes the connection too.
-open :: Pace -> Host -> Port -> Pin -> IO (Either Failure Session)
+-- the connection, as one that got no answer in time does, or found it
+-- ended, fails the opening, 'OpeningEnded', so that a caller tells a
+-- controller it may ask again from one on other software: the connection
+-- is closed. An exception during the version read closes the connection
+-- too.
+open :: Pace -> Host -> Port -> Pin -> IO (Either OpenFailure Session)
 open pace host port pin = andThen (C.open pace host port pin) $ \l ->
   (readSoftware l `onException` C.close l) >>= \case
-    Left e -> Left e <$ C.close l
+    Left why -> Left (OpeningEnded why) <$ C.close l
     Right v -> pure (Right (Session l v))
 
 close :: Session -> IO ()
@@ -96,17 +102,14 @@ ended :: Session -> IO (Maybe Ending)
 ended = C.ended . sessionLink
 
 -- | The version, or why the controller's answer did not give it; 'Left'
--- where the read ended the connection.
-readSoftware :: C.Session -> IO (Either Failure (Either Unread WebVersion))
-readSoftware l = either unreadOf (Right . softwareOf) <$> askForOn setting l (SettingDetail n2SystemInfo)
-  where
-    unreadOf e = case e of
-      Refused i -> Right (Left (UnreadRefused i))
-      Unrecognized v -> Right (Left (UnreadUnrecognized v))
-      Ended _ -> Left e
-      Unsent _ -> Left e
-      -- only connecting is refused a PIN
-      NotAuthorized _ -> Left e
+-- where the read ended the connection or found it ended.
+readSoftware :: C.Session -> IO (Either Ending (Either Unread WebVersion))
+readSoftware l =
+  askForOn setting l (SettingDetail n2SystemInfo) <&> \case
+    Right st -> Right (softwareOf st)
+    Left (BadAnswer a) -> Right (Left (UnreadAnswer a))
+    Left (Ended why) -> Left why
+    Left (Unsent why) -> Left why
 
 -- | The version @N2_SYSTEM_INFO@ prints.
 softwareOf :: Setting -> Either Unread WebVersion
@@ -162,18 +165,18 @@ askOn l q = fmap timedMessages <$> askTimedOn (pure ()) l q
 askTimedOn :: IO t -> C.Session -> Query -> IO (Either Failure (Timed t))
 askTimedOn = C.askTimed
 
--- | Send a query and read its answer; a refusal is a 'Refused'.
+-- | Send a query and read its answer; a refusal is a 'BadAnswer' 'Refused'.
 askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)
 askFor parse = askForOn parse . sessionLink
 
 askForOn :: (Value -> Maybe a) -> C.Session -> Query -> IO (Either Failure a)
 askForOn parse l q = andThen (askTimedOn (pure ()) l q) (pure . answerOf parse)
 
--- | The answer a query's reply gives; a refusal is a 'Refused'.
+-- | The answer a query's reply gives; a refusal is a 'BadAnswer' 'Refused'.
 answerOf :: (Value -> Maybe a) -> Timed t -> Either Failure a
 answerOf parse t = case timedResponse t of
-  Answered a -> maybe (Left (Unrecognized (timedReply t))) Right (parse a)
-  Inaccessible i -> Left (Refused i)
+  Answered a -> maybe (Left (BadAnswer (Unrecognized (timedReply t)))) Right (parse a)
+  Inaccessible i -> Left (BadAnswer (Refused i))
 
 askStatus :: Session -> IO (Either Failure Status)
 askStatus s = askFor status s StatusOverview

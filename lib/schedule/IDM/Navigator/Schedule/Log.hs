@@ -86,8 +86,8 @@ import Data.List (intercalate, isSuffixOf)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
-import IDM.Navigator.Capture (Status, WatchLine, parseWatchLine, watchLine, watchRead)
-import IDM.Navigator.Capture.Fields (endingText, failureText, hex, number, object, openFailureText, parseHex, parseSoftware, parseSpelled, parseStamp, parseValueOf, refusalText, software, stamp, value, versionStatus)
+import IDM.Navigator.Capture (Status (..), WatchLine, parseWatchLine, watchLine, watchRead)
+import IDM.Navigator.Capture.Fields (answerStatus, endingText, failureText, hex, number, object, openFailureText, parseHex, parseSoftware, parseSpelled, parseStamp, parseValueOf, refusalText, software, stamp, value)
 import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
@@ -434,7 +434,7 @@ driveEntry ::
   Either WatchLine Entry
 driveEntry softwareOf writableOn e = case e of
   RoundEvent (ReadDone a) -> Left (watchRead softwareOf a)
-  RoundEvent (LinkDid (SessionOpened s)) -> Right (SessionLine (versionStatus (softwareOf s)) (writableOn s))
+  RoundEvent (LinkDid (SessionOpened s)) -> Right (SessionLine (either answerStatus StatusOk (softwareOf s)) (writableOn s))
   RoundEvent (LinkDid (SessionNotOpened why)) -> Right (UnopenedLine (openFailureText why))
   RoundEvent (LinkDid (SessionOpeningThrew what)) -> Right (UnopenedLine what)
   RoundEvent (LinkDid (SessionDropped why)) -> Right (LostLine (endingText why))
