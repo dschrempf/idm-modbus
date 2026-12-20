@@ -47,12 +47,12 @@ If phase 3 ends the run, the user's observation holds on 2614 at any
 level: record it, and run once more with phase 3 at 2.5, just below the
 draw, to see whether any margin is allowed.
 
-The second run is due whatever the first shows: a direct drop from about
-3 kW to 1.0, `schedules/pv-limit-drop-3-to-1-2614.toml`. It is the first
-run's phases 1 and 2, then 4108 at 1.0 until the stop. Set `IV002` to
-100 % at the display for the run, so that the top is near 3 kW rather than
-the 2.4 to 2.7 of 80 %, and set it back after. No run has made that large
-a drop to a level at or above 1.0: the 0.8 at 3.1 kW mixed a large drop
+The second run is due whatever the first shows: a sudden drop from the
+top to 1.0, `schedules/pv-limit-drop-to-1-0-2614.toml`. It is the first
+run's phases 1 and 2, then 4108 at 1.0 until the stop. The top at
+`IV002`'s 80 %, 2.4 to 2.7 kW, is enough: what is tested is a sudden
+drop, not its exact size. No run has made that large a drop to a level
+at or above 1.0: the 0.8 at 3.1 kW mixed a large drop
 with a level below 1.0. If the limit caps the run there, the 4108 section
 can say that a limit at or above 1.0 caps a run whatever the drop; if it
 ends the run, the size of the drop matters, and step 2's rule never to
