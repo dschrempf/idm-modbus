@@ -92,7 +92,8 @@ import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Sessio
 import IDM.Navigator.Web.Status (Status, status)
 
 -- | What a web link did with its session: an opening fails as the session's
--- 'open' says, and a session ends as the session says.
+-- 'IDM.Navigator.Web.Session.open' says, and a session ends as the session
+-- says.
 type LinkEvent = LinkEventOn SessionView OpenFailure Ending
 
 -- | What a call through a web link came to, on sessions viewed as @v@.
