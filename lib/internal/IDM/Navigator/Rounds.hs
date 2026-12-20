@@ -68,7 +68,11 @@ module IDM.Navigator.Rounds
     readRound,
 
     -- * Round after round
-    Period (..),
+    Period,
+    period,
+    PositiveSeconds,
+    positiveSeconds,
+    positiveSecondsOf,
     Every,
     every,
     everyRounds,
@@ -88,11 +92,11 @@ where
 import Data.Maybe (isJust)
 import IDM.Modbus.TCP (Address, Ending)
 import IDM.Navigator.Client (Answer (..), OpenFailure, Sample (..), SessionView)
-import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), PositiveSeconds, addInstant, diffInstant, positiveSeconds, positiveSecondsOf, systemClocks)
 import IDM.Navigator.Link (LinkOn, readAt)
 import IDM.Navigator.Named (NoticeCode (..), alarmCodes, centralUnitLost)
 import IDM.Navigator.Register (Register (..), Value (..))
-import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period (..), RoundEventOver (..), RoundOver (..), RoundRequestsOver (..), dueAt, every, everyRounds, need, needEvery)
+import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period, RoundEventOver (..), RoundOver (..), RoundRequestsOver (..), dueAt, every, everyRounds, need, needEvery, period)
 import qualified IDM.Navigator.Rounds.Core as Core
 
 -- | One read of a round. A program sees its session as a 'SessionView'.

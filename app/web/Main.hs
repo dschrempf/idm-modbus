@@ -33,7 +33,7 @@ import IDM.Navigator.Web.Level
 import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), WebReply, aroundReply, closeLink, newLink, sessionRequests)
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
-import IDM.Navigator.Web.Rounds (Period (..))
+import IDM.Navigator.Web.Rounds (Period)
 import qualified IDM.Navigator.Web.Rounds as Rounds
 import IDM.Navigator.Web.Session
 import System.Environment (getArgs, getProgName, lookupEnv)

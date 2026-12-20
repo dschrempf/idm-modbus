@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE TypeApplications #-}
 
 -- |
 -- Module      :  Link
@@ -23,7 +24,7 @@ import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finis
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..), isReadable)
-import IDM.Navigator.Rounds (AskedOver (..), Period (..), RoundOver (..), readRound, restrict, roundRequestsOn)
+import IDM.Navigator.Rounds (AskedOver (..), RoundOver (..), period, positiveSecondsOf, readRound, restrict, roundRequestsOn)
 import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..))
 import IDM.Navigator.Table (navigator10, navigator10Software)
 import IDM.Navigator.Target (Target (..))
@@ -332,7 +333,7 @@ finalsBehindRequest = do
   reader <- concurrently (readAt link register1100)
   let step _ _ = takeMVar entered >> pure (Left "done")
       report e = atomicModifyIORef' events (\es -> (e : es, ()))
-  finish <- driveWith (driveRequestsOn link) report (Period 10) [] (Drive [] step finals defaultReopening)
+  finish <- driveWith (driveRequestsOn link) report (period (positiveSecondsOf @10)) [] (Drive [] step finals defaultReopening)
   read' <- reader
   seen <- reverse <$> readIORef events
   done <- sortOn doneStart <$> readIORef (fakeDone f)

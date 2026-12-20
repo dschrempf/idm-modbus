@@ -31,7 +31,7 @@ import qualified Data.Text as T
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), Texts, causeText, defaultTenacity)
 import qualified IDM.Navigator.Client as Modbus
 import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds, toDuration)
-import IDM.Navigator.Rounds (Period (..))
+import IDM.Navigator.Rounds (Period, period)
 import IDM.Navigator.Signals (interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, mismatchText, modbusVersionText, webVersionText)
 import IDM.Navigator.Table (navigator10Software)
@@ -62,7 +62,7 @@ orHelp parse args
 -- | The time from one round to the next, in whole seconds.
 periodArg :: String -> Either Unparsed Period
 periodArg a = case readMaybe a >>= positiveSeconds of
-  Just n -> Right (Period (toDuration n))
+  Just n -> Right (period n)
   Nothing -> Left (Invalid (a <> ": not a positive whole number of seconds"))
 
 -- | The flags of how a capture that reads once goes on past a failure,

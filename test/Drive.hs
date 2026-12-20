@@ -82,7 +82,7 @@ driveChecks = do
       word = Right (B.pack [0, 1])
   (_, c17) <-
     rig (Rigged [] (const False) [] [] []) [s1] [] [float, word, word, float, word] $ \_ rq report ->
-      driveWith rq report (Period 10) [needEvery (every @2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
+      driveWith rq report (period (positiveSecondsOf @10)) [needEvery (every @2) [register 4108] (const (pure ()))] (Drive [register 1100] threeRounds [] defaultReopening)
   (releasedThrowing, c16) <- rig (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   -- release runs masked, so a timeout bounds only the wait for its thread
   releasedClosed <- do
@@ -167,7 +167,7 @@ driveChecks = do
   queued <-
     timeoutAfter 5 . withOutput 0.1 $ \output ->
       rig (Rigged [] (const False) [] [] []) [s1] [] compressorOnReads $ \_ rq _ ->
-        driveWith rq (const (output (delayFor 10))) (Period 10) [] (Drive [register 1100] signalStep exampleFinals defaultReopening)
+        driveWith rq (const (output (delayFor 10))) (period (positiveSecondsOf @10)) [] (Drive [register 1100] signalStep exampleFinals defaultReopening)
   pure
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
         do
@@ -447,7 +447,7 @@ driveRiggedWith reopening rigged writables openings answers regs steps finals = 
   pending <- newIORef steps
   rig rigged writables openings answers $ \run rq report ->
     let stepNext handed _ = run (saw (SawHanded handed)) >> join (atomicModifyIORef' pending (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
-     in driveWith rq report (Period 10) [] (Drive regs stepNext finals reopening)
+     in driveWith rq report (period (positiveSecondsOf @10)) [] (Drive regs stepNext finals reopening)
 
 -- | An action on the fake controller through a link of drive requests,
 -- with what throws rigged, handed the way into the controller's state and

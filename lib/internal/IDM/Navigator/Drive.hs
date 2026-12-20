@@ -182,7 +182,7 @@ driveRequestsOn link =
 -- | 'driveWith' on the controller, on a link of its own, whose session is
 -- closed at the end.
 drive :: IO (Either OpenFailure Session) -> (DriveEvent -> IO ()) -> Period -> [Need] -> Drive r -> IO (Finish r)
-drive opening report period needs d = withLink opening (\link -> driveWith (driveRequestsOn link) report period needs d)
+drive opening report p needs d = withLink opening (\link -> driveWith (driveRequestsOn link) report p needs d)
 
 -- | Round after round, every period, read the union of what the needs due
 -- in the round and the step name, hand each its reads, and write what the step answers, in
@@ -212,7 +212,7 @@ drive opening report period needs d = withLink opening (\link -> driveWith (driv
 -- that may block, as a print to a pipe no one reads, holds the finals back
 -- for as long: a program queues such a print and returns.
 driveWith :: DriveRequests s v -> (DriveEventOn v -> IO ()) -> Period -> [NeedOn v] -> DriveOn v r -> IO (Finish r)
-driveWith rq report period needs d = do
+driveWith rq report p needs d = do
   let roundReport = report . RoundEvent
       skip why c = Written c (Left why) <$ report (Skipped c why)
       oneRound n previous = do
@@ -237,7 +237,7 @@ driveWith rq report period needs d = do
               Nothing -> mapM (skip NoSession) cs
               Just _ -> sending cs
   mask $ \restore -> do
-    ended <- try (restore (Core.everyPeriod (driveClocks rq) period [] oneRound))
+    ended <- try (restore (Core.everyPeriod (driveClocks rq) p [] oneRound))
     released <- release rq (driveReopening d) report (driveFinal d)
     pure $ case (ended, releasedThrown released) of
       (Left e, _) -> Interrupted e

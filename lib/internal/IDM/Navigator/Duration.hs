@@ -27,6 +27,9 @@
 -- one, it is a whole number of seconds, positive or not negative as the
 -- place requires: a 'PositiveSeconds' or a 'NonNegativeSeconds', built
 -- only checked, and a 'NominalDiffTime' by 'toDuration' where it is used.
+-- A 'PositiveNatural', built checked or from a literal that is not 0, is
+-- what a 'PositiveSeconds' wraps, and what counts the rounds of an
+-- 'IDM.Navigator.Rounds.Core.Every'.
 module IDM.Navigator.Duration
   ( -- * Microseconds
     microseconds,
@@ -44,6 +47,13 @@ module IDM.Navigator.Duration
     systemClocks,
     hoistClocks,
 
+    -- * Positive whole numbers
+    PositiveNatural,
+    positiveNatural,
+    positiveNaturalOf,
+    fromPositiveNatural,
+    Positive,
+
     -- * Whole seconds
     PositiveSeconds,
     positiveSeconds,
@@ -53,7 +63,6 @@ module IDM.Navigator.Duration
     nonNegativeSecondsOf,
     WholeSeconds (..),
     toDuration,
-    Positive,
   )
 where
 
@@ -119,20 +128,37 @@ systemClocks = Clocks monotonicNow delayFor getZonedTime
 hoistClocks :: (forall a. m a -> n a) -> Clocks m -> Clocks n
 hoistClocks f c = Clocks (f (monotonic c)) (f . sleep c) (f (local c))
 
+-- | A whole number, at least 1.
+newtype PositiveNatural = PositiveNatural Natural
+  deriving (Show, Eq, Ord)
+
+-- | The number given, where it is positive.
+positiveNatural :: Integer -> Maybe PositiveNatural
+positiveNatural n
+  | n > 0 = Just (PositiveNatural (fromInteger n))
+  | otherwise = Nothing
+
+-- | The literal given, @positiveNaturalOf \@6@, which does not compile for
+-- 0.
+positiveNaturalOf :: forall n. (KnownNat (Positive n)) => PositiveNatural
+positiveNaturalOf = PositiveNatural (natVal (Proxy :: Proxy (Positive n)))
+
+-- | The number, as a natural.
+fromPositiveNatural :: PositiveNatural -> Natural
+fromPositiveNatural (PositiveNatural n) = n
+
 -- | A whole number of seconds, at least 1.
-newtype PositiveSeconds = PositiveSeconds Natural
+newtype PositiveSeconds = PositiveSeconds PositiveNatural
   deriving (Show, Eq, Ord)
 
 -- | The seconds given, where they are positive.
 positiveSeconds :: Integer -> Maybe PositiveSeconds
-positiveSeconds n
-  | n > 0 = Just (PositiveSeconds (fromInteger n))
-  | otherwise = Nothing
+positiveSeconds = fmap PositiveSeconds . positiveNatural
 
 -- | The seconds of the literal given, @positiveSecondsOf \@120@, which
 -- does not compile for 0.
 positiveSecondsOf :: forall n. (KnownNat (Positive n)) => PositiveSeconds
-positiveSecondsOf = PositiveSeconds (natVal (Proxy :: Proxy (Positive n)))
+positiveSecondsOf = PositiveSeconds (positiveNaturalOf @n)
 
 -- | A whole number of seconds, 0 or more.
 newtype NonNegativeSeconds = NonNegativeSeconds Natural
@@ -153,7 +179,7 @@ class WholeSeconds a where
   wholeSeconds :: a -> Natural
 
 instance WholeSeconds PositiveSeconds where
-  wholeSeconds (PositiveSeconds n) = n
+  wholeSeconds (PositiveSeconds n) = fromPositiveNatural n
 
 instance WholeSeconds NonNegativeSeconds where
   wholeSeconds (NonNegativeSeconds n) = n
