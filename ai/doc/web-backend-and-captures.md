@@ -85,7 +85,8 @@ unasked until someone has seen what its `detail` does. A walk of a part, `idm-we
 opens a menu given only where its search, breadth-first from the root by the
 same `itemStep`, finds it listed as a menu the whole walk opens
 (`settingsBelow`), so a typo cannot open the relay test. `idm-web --show`
-asks whatever id it is given.
+asks whatever id it is given; a `detail` of a menu gets no answer
+(`doc/web-backend.md`, "The protocol").
 
 ## The user level
 

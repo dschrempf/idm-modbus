@@ -32,3 +32,24 @@ reach one"; for 7638 it said neither that nor what 7638 is.
 
 Record what is measured in `doc/verification/`, and the outcome in
 `doc/web-backend.md`.
+
+## Outcome
+
+Done on 2026-12-20. Measured on 20.24-2614
+(`doc/verification/2026-12-20-a-detail-of-a-menu-or-of-an-id-the-tree-lacks-gets-no-answer-at-either-level.md`):
+a `detail` of each of four menus, 7638, 6735, 4761 and 10256, stalls at
+customer and at installer level alike, and so does one of 99999, an id
+the tree lacks; 5888, a page shown at installer level only, is refused at
+once at customer level, as since 20.24-2608, so the stall of installer-only
+pages was 20.24-1574's. A stall already failed only its id: the next id
+went out on a new session, and the exit status was 1. What was wrong was
+the line, which named no id.
+
+Decided: `--show` reads no settings tree. Its line for a
+stall names the id, says that a menu and an id the tree lacks get no
+answer, and names `--walk ID` for a menu (`unansweredText` in `idm-web`'s
+`Texts`); every other failure's line names its id too. Searching the tree
+on a stall, `settingsBelow`'s search, to tell a menu from an unknown id,
+was set aside: up to about 40 overviews, and it could not see a menu shown
+at installer level only from customer level. Printing a menu's items
+would repeat `--walk ID`.
