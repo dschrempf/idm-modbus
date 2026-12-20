@@ -12,10 +12,10 @@
 --
 -- A request names a controller and a command. The commands that read are
 -- @overview@, @detail@ and @traverse@, and 'Query' can express nothing else
--- ("IDM.Navigator.Web.Query" says why). The writes,
--- which "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" send, are
--- each a change of the hidden "IDM.Navigator.Web.Change", rendered there
--- from a command of its own, @save@, and only the hidden
+-- ("IDM.Navigator.Web.Query" says why). The writes, which the hidden
+-- "IDM.Navigator.Web.Level.Internal" and "IDM.Navigator.Web.Clock.Internal"
+-- send, are each a change of the hidden "IDM.Navigator.Web.Change",
+-- rendered there from a command of its own, @save@, and only the hidden
 -- "IDM.Navigator.Web.Connection" sends a query or a change.
 -- A response is an object with a single key, the controller's last dotted
 -- segment followed by the command, capitalized, unless the command is

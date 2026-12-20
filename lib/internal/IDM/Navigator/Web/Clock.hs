@@ -1,15 +1,12 @@
-{-# LANGUAGE LambdaCase #-}
-{-# LANGUAGE OverloadedStrings #-}
-
 -- |
 -- Module      :  IDM.Navigator.Web.Clock
--- Description :  Setting the controller's clock to the host's
+-- Description :  Setting the controller's clock to the host's: what decides it and what it came to
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
 -- The controller's clock runs its own course and gains about half a second
--- a day; nothing on the controller sets it (@doc/web-backend.md@). This
--- module sets it to the host's local time, with the @setting@\/@save@ of
+-- a day; nothing on the controller sets it (@doc/web-backend.md@). A write
+-- sets it to the host's local time, with the @setting@\/@save@ of
 -- @N2_SETDATETIME@ the web interface sends: the local time with a literal
 -- @Z@, which the controller takes as local time. Such a write takes at
 -- customer level, lands about a quarter of a second behind, and leaves no
@@ -29,14 +26,14 @@
 -- another program just spelled the previous hour's: the write waits where
 -- the hour turns too soon on either clock, as an entry or a renewal does
 -- ('hourWait'), by a margin that adds the write's own time to theirs
--- ('clockMargin'). So it comes in two steps, 'setClockOnce' and
--- 'setClockAfterTheHour', as an entry does; a program sends them through
--- its link, whose 'IDM.Navigator.Web.Link.setClock' waits between the two
--- with the session released.
+-- ('clockMargin'). So it comes in two steps, as an entry does.
 --
--- The host's local time a read is stamped with and a write names, and the
--- wait for its whole second, are those of the 'Clocks' given: a link gives
--- its own.
+-- What a write of the clock came to, and its decisions and its request,
+-- but no way to send it: a program sets the clock through its link, whose
+-- 'IDM.Navigator.Web.Link.setClock' waits between the two steps with the
+-- session released, and stamps a read and names a write by the host's local
+-- time of its 'IDM.Navigator.Web.Link.Clocks'. The write on a session is in
+-- the private "IDM.Navigator.Web.Clock.Internal".
 --
 -- A 'Left' says that nothing was sent. Once the write is tried, the result
 -- is a 'ClockSent', which says what came of it, a failure included.
@@ -45,7 +42,6 @@ module IDM.Navigator.Web.Clock
     Offset (..),
     ClockRead (..),
     offsetOf,
-    readOffset,
 
     -- * Setting the clock
     clockThreshold,
@@ -54,8 +50,6 @@ module IDM.Navigator.Web.Clock
     ClockSetting (..),
     ClockSent (..),
     HourStep (..),
-    setClockOnce,
-    setClockAfterTheHour,
 
     -- * Its decisions and its request
     judged,
@@ -67,14 +61,11 @@ module IDM.Navigator.Web.Clock
 where
 
 import Data.Aeson (Value)
-import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), addLocalTime, diffLocalTime, zonedTimeToLocalTime)
-import IDM.Navigator.Duration (Clocks (..))
+import Data.Time (LocalTime (..), NominalDiffTime, TimeOfDay (..), diffLocalTime)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), changeJSON, clockText)
-import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Timed (..), andThen, exchange, paceOf)
+import IDM.Navigator.Web.Connection (Failure (..), Pace (..))
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour)
-import IDM.Navigator.Web.Session (Writable, answerOf, writableSession)
-import IDM.Navigator.Web.Session.Internal (Session (..), askTimedWith)
 
 -- | The controller's clock less the host's local time, as a status read
 -- bounds it.
@@ -101,15 +92,6 @@ offsetOf :: ClockRead -> Offset
 offsetOf r = Offset (diffLocalTime c (readAnswered r)) (diffLocalTime c (readSent r) + 1)
   where
     c = statusClock (readStatus r)
-
--- | Read the status, stamped by the clocks given. Needs no 'Writable'.
-readOffset :: Clocks IO -> Session -> IO (Either Failure ClockRead)
-readOffset clocks s =
-  andThen (askTimedWith (localNow clocks) s StatusOverview) $ \t ->
-    pure ((\st -> ClockRead st (timedSent t) (timedAnswered t)) <$> answerOf status t)
-
-localNow :: Clocks IO -> IO LocalTime
-localNow clocks = zonedTimeToLocalTime <$> local clocks
 
 -- | An offset the clock is left at: a read bounds it to about a second,
 -- the write sets it to about a quarter of a second, and the clock gains
@@ -159,33 +141,6 @@ data ClockSent = ClockSent
   }
   deriving (Show, Eq)
 
--- | Set the controller's clock to the host's local time, as 'Force' says;
--- where the hour turns too soon, 'hourWait', send nothing and say when it
--- turns.
-setClockOnce :: Clocks IO -> Force -> Writable -> IO (Either Failure (HourStep ClockSetting))
-setClockOnce clocks force w = andThen (readOffset clocks s) $ \r -> case decided force r of
-  Just c -> pure (Right (StepDone c))
-  Nothing -> case hourWait (clockMargin (paceOf (sessionLink s))) r of
-    Just t -> pure (Right (HourTurnsIn t))
-    Nothing -> fmap (StepDone . ClockWritten) <$> writeClock clocks s (offsetOf r)
-  where
-    s = writableSession w
-
--- | 'setClockOnce' once the hour has turned after 'HourTurnsIn': on the offset
--- it reads, however close the hour.
-setClockAfterTheHour :: Clocks IO -> Force -> Writable -> IO (Either Failure ClockSetting)
-setClockAfterTheHour clocks force w = andThen (readOffset clocks s) $ \r -> case decided force r of
-  Just c -> pure (Right c)
-  Nothing -> fmap ClockWritten <$> writeClock clocks s (offsetOf r)
-  where
-    s = writableSession w
-
--- | What comes of a read without a write, if that is what comes of it.
-decided :: Force -> ClockRead -> Maybe ClockSetting
-decided force r = case statusUserLevel (readStatus r) of
-  OtherLevel o -> Just (ClockDeclined o)
-  _ -> judged force (offsetOf r)
-
 -- | What comes of an offset without a write, if that is what comes of it.
 judged :: Force -> Offset -> Maybe ClockSetting
 judged Forced _ = Nothing
@@ -221,27 +176,6 @@ hourWait margin r
     behind = min ctrl host
     ahead = max ctrl host
     hourOf t = (localDay t, todHour (localTimeOfDay t))
-
--- | Wait for the host's next whole second, send it, and read the offset
--- after. The write lands about a quarter of a second behind whatever it is
--- sent ahead of the second it names, so it is sent at that second.
-writeClock :: Clocks IO -> Session -> Offset -> IO (Either Failure ClockSent)
-writeClock clocks s before = do
-  now <- localNow clocks
-  let target = nextSecond now
-  sleep clocks (diffLocalTime target now)
-  exchange (sessionLink s) (SaveDateTime target) >>= \case
-    Left f@(Unsent _) -> pure (Left f)
-    responses -> do
-      -- after a request that ended the session, this fails unsent at once
-      after <- fmap offsetOf <$> readOffset clocks s
-      pure (Right (ClockSent before target responses after))
-
--- | The first whole second at or after the time given.
-nextSecond :: LocalTime -> LocalTime
-nextSecond t = addLocalTime (realToFrac (fromInteger (ceiling secs) - secs)) t
-  where
-    secs = todSec (localTimeOfDay t)
 
 -- | The request that sets the clock to the local time given, answered
 -- under @settingSave@.

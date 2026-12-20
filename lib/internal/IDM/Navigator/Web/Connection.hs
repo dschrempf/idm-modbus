@@ -15,9 +15,9 @@
 -- for it again. The package does not expose it, since a change
 -- writes: "IDM.Navigator.Web.Session" and
 -- "IDM.Navigator.Web.Session.Internal" send only a query, and
--- "IDM.Navigator.Web.Level" the changes that open, renew and close a code
--- level, and "IDM.Navigator.Web.Clock" the one that sets the controller's
--- clock.
+-- "IDM.Navigator.Web.Level.Internal" the changes that open, renew and close
+-- a code level, and "IDM.Navigator.Web.Clock.Internal" the one that sets the
+-- controller's clock.
 module IDM.Navigator.Web.Connection
   ( Pin (..),
     Pace (..),

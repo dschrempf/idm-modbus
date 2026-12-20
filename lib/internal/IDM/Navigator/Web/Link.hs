@@ -84,9 +84,11 @@ import Data.Aeson (Value)
 import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core
-import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setClockOnce)
-import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
-import qualified IDM.Navigator.Web.Level as Level
+import IDM.Navigator.Web.Clock (ClockSetting, Force)
+import IDM.Navigator.Web.Clock.Internal (setClockAfterTheHour, setClockOnce)
+import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal)
+import IDM.Navigator.Web.Level.Internal (enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
+import qualified IDM.Navigator.Web.Level.Internal as Level.Internal
 import IDM.Navigator.Web.Query (Query (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, timedMessages, writable)
 import qualified IDM.Navigator.Web.Session as Session
@@ -103,9 +105,11 @@ type WebReply v a = Reply v OpenFailure Ending a
 -- | A write that waits for the hour to turn where it nears, in its two
 -- steps, by what it comes to.
 data HourWrite m a = HourWrite
-  { -- | the write without its wait for the hour, as 'Level.enterOnce'
+  { -- | the write without its wait for the hour, as
+    -- 'Level.Internal.enterOnce'
     writeOnce :: m (Either Failure (HourStep a)),
-    -- | the write once the hour has turned, as 'Level.enterAfterTheHour'
+    -- | the write once the hour has turned, as
+    -- 'Level.Internal.enterAfterTheHour'
     writeAfterTheHour :: m (Either Failure a)
   }
 
@@ -170,7 +174,7 @@ writesOf clocks w =
     { enterWrite = HourWrite (enterOnce w) (enterAfterTheHour w),
       renewWrite = HourWrite (renewOnce w) (renewAfterTheHour w),
       clockWrite = \force -> HourWrite (setClockOnce clocks force w) (setClockAfterTheHour clocks force w),
-      leaveWrite = Level.leaveInstaller w
+      leaveWrite = Level.Internal.leaveInstaller w
     }
 
 -- | A web session, shared by whatever asks through it, on sessions of type
@@ -210,8 +214,8 @@ askStatus link = askFor status link StatusOverview
 -- software the table describes. Near the hour, within
 -- 'IDM.Navigator.Web.Hour.hourMargin' of it, it hands the time left to the
 -- callback, waits for the hour to turn with the lock released, and enters
--- in a second call, 'Level.enterAfterTheHour'; what the link did with its
--- session in either comes back, in order.
+-- in a second call, 'Level.Internal.enterAfterTheHour'; what the link did
+-- with its session in either comes back, in order.
 enterInstaller :: (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure Entry))
 enterInstaller waits link = hourCall waits link enterWrite
 
@@ -248,8 +252,9 @@ hourCall waits link h = do
         -- carries
         pure second {replyBefore = replyBefore first <> replyAfter first <> replyBefore second}
 
--- | Leave the installer level through the link, as 'Level.leaveInstaller'
--- does, where the session runs the software the table describes.
+-- | Leave the installer level through the link, from installer level only,
+-- where the session runs the software the table describes, as
+-- 'Level.Internal.leaveInstaller' does.
 leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Leave))
 leaveInstaller link = writeCall link leaveWrite
 

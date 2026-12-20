@@ -9,13 +9,15 @@
 --
 -- The websocket of a session sends the writes of the hidden
 -- "IDM.Navigator.Web.Change" too: "IDM.Navigator.Web.Session" keeps
--- 'Session' abstract, and "IDM.Navigator.Web.Level" and
--- "IDM.Navigator.Web.Clock" reach the websocket here for their writes.
+-- 'Session' abstract, and "IDM.Navigator.Web.Level.Internal" and
+-- "IDM.Navigator.Web.Clock.Internal" reach the websocket here for their
+-- writes.
 --
 -- The reads on a session are here too, so that a consumer reads only
 -- through its link, "IDM.Navigator.Web.Link", which sends one request at a
--- time: the link sends 'askTimed', and "IDM.Navigator.Web.Level" and
--- "IDM.Navigator.Web.Clock" read on the session they write on.
+-- time: the link sends 'askTimed', and "IDM.Navigator.Web.Level.Internal"
+-- and "IDM.Navigator.Web.Clock.Internal" read on the session they write
+-- on.
 module IDM.Navigator.Web.Session.Internal
   ( Session (..),
     Unread (..),

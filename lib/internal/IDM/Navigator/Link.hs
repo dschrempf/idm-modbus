@@ -84,7 +84,7 @@ import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstan
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Register (Register, Value, registerRead)
 import IDM.Navigator.Target (Target)
-import IDM.Navigator.Write (Outcome, write)
+import IDM.Navigator.Write.Core (Outcome, write)
 
 type LinkEvent = LinkEventOn SessionView OpenFailure Ending
 
@@ -152,8 +152,8 @@ readAt link reg = callIO link (\rq s -> Just (readSample rq s reg))
 readRawAt :: LinkOn s v -> ReadRequest -> IO (LinkReply v (Either (Failure 'Reading) B.ByteString))
 readRawAt link r = callIO link (\rq s -> Just (readRaw rq s r))
 
--- | Write a value to a target through the link, as 'write' does, where the
--- session runs the software the table describes.
+-- | Write a value to a target through the link, where the session runs the
+-- software the table describes, as 'IDM.Navigator.Write.Core.write' does.
 writeTo :: LinkOn s v -> Target c -> Value -> IO (LinkReply v (Outcome c))
 writeTo link t v =
   callIO link (\rq -> fmap (\(Writer w) -> w t v) . writerOn rq)

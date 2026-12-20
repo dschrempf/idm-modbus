@@ -13,8 +13,9 @@
 -- sessions with 'open', or 'openAt' with the defaults, and reads a register
 -- as a 'Sample'. The read on a session is in the private
 -- "IDM.Navigator.Client.Internal". Writing some registers wears out an
--- EEPROM ('registerPersistence'), and has its interface in
--- "IDM.Navigator.Write".
+-- EEPROM ('registerPersistence'): what a write goes to and what it costs is
+-- in "IDM.Navigator.Write", and the write on a session in the private
+-- "IDM.Navigator.Write.Core".
 --
 -- A session reads the controller's software when it opens, so that what
 -- was read on it can be said to have been read on that software. A write
