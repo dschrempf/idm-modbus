@@ -206,7 +206,7 @@ Nothing has been released yet; this is the package as it stands.
   and close it.
 - Every duration the package takes or gives is a `NominalDiffTime`, from
   `time`, so that a pause of 150 ms is `0.15` and a period of 10 s `10`
-  wherever they go: `Patience`, `Poll`, the web's `Pace`, `Period`,
+  wherever they go: `Patience`, `Poll`, the web's `Pace`,
   `Reopening`, a link's `Sessions`, the idle time of a `SessionRetired`,
   `HourTurnsIn`, `settleTime` and the hold's timings. An instant on the
   monotonic clock, a `SentAt`'s and those of the clocks a test injects, is
@@ -240,9 +240,12 @@ Nothing has been released yet; this is the package as it stands.
   `heatPumpElectricPower`, 4122. A notice an alarm code holds is a
   `NoticeCode`; `centralUnitLost` is 20101.
 - `IDM.Navigator.Rounds`: a part of a program names its `Need`, and
-  `rounds` reads the union of the needs due once per `Period`, the time from
-  the start of one round to the next, through the link given, each
-  register once, and hands each need a `Round` of the reads it named. A
+  `rounds` reads the union of the needs due once per `Period` through the
+  link given, each register once, and hands each need a `Round` of the
+  reads it named. A `Period`, the time from the start of one round to the
+  next, is a whole number of seconds, made by `period` from a
+  `PositiveSeconds`, which the module re-exports with `positiveSeconds`
+  and `positiveSecondsOf`, so that none of 0 or less is built. A
   need of `need` is due in every round, one of `needEvery e` in every
   n-th, the first included, `e` an `Every`, `every @n` for a literal,
   which does not compile for 0, and `everyRounds n` otherwise, which
@@ -463,10 +466,10 @@ Nothing has been released yet; this is the package as it stands.
   `enterInstaller`, `renewInstaller` and `leaveInstaller` change the level,
   and `setClock` sets the controller's clock, where the session runs the
   table's software, and skip with `NotWritableOn` otherwise; a
-  `LinkRequests`'s `WebRequests` gives them as `Writes`, which runs a `WebWrite`: an
-  `HourWrite`, `EnterLevel`, `RenewLevel` or `SetClock`, in either of its
-  steps, `Once` and `AfterTheHour`, or `LeaveLevel`, so that a fake logs
-  what it was asked as data. A write holds the lock for all
+  `LinkRequests`'s `WebRequests` gives them as `Writes`, a record of
+  `enterWrite`, `renewWrite` and `clockWrite`, each an `HourWrite` of its
+  two steps, `writeOnce` and `writeAfterTheHour`, and `leaveWrite`, which a
+  fake gives as functions of its own. A write holds the lock for all
   its requests, but an entry, a renewal or a write of the clock near the
   hour hands the time left to the callback it takes and waits for the
   hour to turn with the lock released. `withLink` makes one of

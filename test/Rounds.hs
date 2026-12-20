@@ -214,7 +214,7 @@ cadenceChecks = do
       counted _ = do
         n <- atomicModifyIORef' started (\k -> (k + 1, k + 1))
         when (n >= 4) (throwIO Signalled)
-  ended <- try (roundsWith requests (const (pure ())) (Period 10) [need [register 74] counted, needEvery (every @2) [register 88] (const (pure ()))])
+  ended <- try (roundsWith requests (const (pure ())) (period (positiveSecondsOf @10)) [need [register 74] counted, needEvery (every @2) [register 88] (const (pure ()))])
   events <- reverse <$> readIORef seen
   pure
     [ ( "rounds start every period, the first at once, and one that overran its period starts the next at once, without catching up",

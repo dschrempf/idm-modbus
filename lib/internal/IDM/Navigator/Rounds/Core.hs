@@ -40,7 +40,8 @@ module IDM.Navigator.Rounds.Core
     readRound,
 
     -- * Needs
-    Period (..),
+    Period,
+    period,
     Every,
     every,
     everyRounds,
@@ -61,12 +62,9 @@ where
 import Data.Function (on)
 import Data.List (find, nubBy)
 import Data.Maybe (isJust)
-import Data.Proxy (Proxy (..))
-import Data.Time (NominalDiffTime)
-import GHC.TypeNats (KnownNat, natVal)
-import IDM.Navigator.Duration (Clocks (..), Positive, addInstant, diffInstant)
+import GHC.TypeNats (KnownNat)
+import IDM.Navigator.Duration (Clocks (..), Positive, PositiveNatural, PositiveSeconds, addInstant, diffInstant, fromPositiveNatural, positiveNatural, positiveNaturalOf, toDuration)
 import IDM.Navigator.Link.Core (Exchange (..), LinkEventOn, Reply (..), SentAt, aroundReply, replyKept, sentNow)
-import Numeric.Natural (Natural)
 
 -- | One request of a round: what was asked, when, on which session, and
 -- what came back. A session is seen as its view, a parameter so that the
@@ -162,27 +160,29 @@ readRound key markOf requests report = go True Nothing [] . nubBy ((==) `on` key
     now = sentNow (roundClocks requests)
     reported a = a <$ report (ReadDone a)
 
--- | The time from the start of one round to the start of the next.
-newtype Period = Period NominalDiffTime
+-- | The time from the start of one round to the start of the next, a
+-- whole number of seconds, at least 1.
+newtype Period = Period PositiveSeconds
   deriving (Show, Eq, Ord)
+
+-- | A period of the seconds given.
+period :: PositiveSeconds -> Period
+period = Period
 
 -- | How often a need is due: in every so many rounds, the first round
 -- included, so every so many periods. A round that overran its period
--- delays the next, which counts as one all the same. The number is at
--- least 1.
-newtype Every = Every Natural
+-- delays the next, which counts as one all the same.
+newtype Every = Every PositiveNatural
   deriving (Show, Eq, Ord)
 
 -- | In every so many rounds as the literal given, @every \@6@, which does
 -- not compile for 0.
 every :: forall n. (KnownNat (Positive n)) => Every
-every = Every (natVal (Proxy :: Proxy (Positive n)))
+every = Every (positiveNaturalOf @n)
 
 -- | In every so many rounds as given, where that is at least 1.
 everyRounds :: Integer -> Maybe Every
-everyRounds n
-  | n > 0 = Just (Every (fromInteger n))
-  | otherwise = Nothing
+everyRounds = fmap Every . positiveNatural
 
 -- | A part of a program: the requests it asks, by their keys of type @k@,
 -- how often, and what it does with a round of type @r@.
@@ -200,7 +200,7 @@ needEvery = Need
 -- | The needs due in the round of the number given, the first round being
 -- 0.
 dueAt :: Int -> [NeedOver k r] -> [NeedOver k r]
-dueAt n = filter (\(Need (Every k) _ _) -> toInteger n `mod` toInteger k == 0)
+dueAt n = filter (\(Need (Every k) _ _) -> toInteger n `mod` toInteger (fromPositiveNatural k) == 0)
 
 -- | The keys a round of the needs asks: every one some need names, each
 -- once by the projection given, in the order of first mention.
@@ -238,8 +238,8 @@ roundsOver ::
   Period ->
   [NeedOver k (RoundOver k v a mark)] ->
   IO b
-roundsOver key c ask period needs =
-  everyPeriod c period () $ \n () -> Right () <$ neededRound key ask needs [] n
+roundsOver key c ask p needs =
+  everyPeriod c p () $ \n () -> Right () <$ neededRound key ask needs [] n
 
 -- | Round after round, every period, from the state given, until a round
 -- answers 'Left'. A round is handed its number, the first being 0, and the
@@ -255,11 +255,12 @@ everyPeriod ::
   s ->
   (Int -> s -> m (Either a s)) ->
   m a
-everyPeriod c (Period period) s0 oneRound = monotonic c >>= go 0 s0
+everyPeriod c (Period p) s0 oneRound = monotonic c >>= go 0 s0
   where
+    duration = toDuration p
     go n s due = do
       now <- monotonic c
       sleep c (max 0 (diffInstant due now))
       oneRound n s >>= \case
         Left a -> pure a
-        Right s' -> monotonic c >>= go (n + 1) s' . max (addInstant period due)
+        Right s' -> monotonic c >>= go (n + 1) s' . max (addInstant duration due)

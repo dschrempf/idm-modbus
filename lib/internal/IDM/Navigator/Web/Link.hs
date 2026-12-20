@@ -1,8 +1,3 @@
-{-# LANGUAGE GADTs #-}
-{-# LANGUAGE LambdaCase #-}
-{-# LANGUAGE RankNTypes #-}
-{-# LANGUAGE StandaloneDeriving #-}
-
 -- |
 -- Module      :  IDM.Navigator.Web.Link
 -- Description :  One web session shared by every part of a program, one request at a time
@@ -55,7 +50,6 @@ module IDM.Navigator.Web.Link
     LinkRequests,
     WebRequests (..),
     HourWrite (..),
-    WebWrite (..),
     Writes (..),
     sessionRequests,
 
@@ -105,37 +99,27 @@ type LinkEvent = LinkEventOn SessionView Failure Ending
 -- | What a call through a web link came to, on sessions viewed as @v@.
 type WebReply v a = Reply v Failure Ending a
 
--- | A write that waits for the hour to turn where it nears, by what it
--- comes to.
-data HourWrite a where
-  -- | 'enterInstaller'
-  EnterLevel :: HourWrite Entry
-  -- | 'renewInstaller'
-  RenewLevel :: HourWrite Renewal
-  -- | 'setClock'
-  SetClock :: Force -> HourWrite ClockSetting
-
-deriving instance Show (HourWrite a)
-
-deriving instance Eq (HourWrite a)
-
--- | A write on a session, by what it comes to: a write that waits for the
--- hour in either of its steps, and the leave.
-data WebWrite a where
-  -- | the write without its wait for the hour, as 'Level.enterOnce'
-  Once :: HourWrite a -> WebWrite (HourStep a)
-  -- | the write once the hour has turned, as 'Level.enterAfterTheHour'
-  AfterTheHour :: HourWrite a -> WebWrite a
-  -- | 'Level.leaveInstaller'
-  LeaveLevel :: WebWrite Leave
-
-deriving instance Show (WebWrite a)
-
-deriving instance Eq (WebWrite a)
+-- | A write that waits for the hour to turn where it nears, in its two
+-- steps, by what it comes to.
+data HourWrite m a = HourWrite
+  { -- | the write without its wait for the hour, as 'Level.enterOnce'
+    writeOnce :: m (Either Failure (HourStep a)),
+    -- | the write once the hour has turned, as 'Level.enterAfterTheHour'
+    writeAfterTheHour :: m (Either Failure a)
+  }
 
 -- | The writes on one session, which runs the software the table
 -- describes: the level's and the clock's.
-newtype Writes m = Writes {runWrite :: forall a. WebWrite a -> m (Either Failure a)}
+data Writes m = Writes
+  { -- | 'enterInstaller'
+    enterWrite :: HourWrite m Entry,
+    -- | 'renewInstaller'
+    renewWrite :: HourWrite m Renewal,
+    -- | 'setClock'
+    clockWrite :: Force -> HourWrite m ClockSetting,
+    -- | 'leaveInstaller'
+    leaveWrite :: m (Either Failure Leave)
+  }
 
 -- | A web link's requests on one session, of type @s@.
 data WebRequests m s = WebRequests
@@ -177,14 +161,13 @@ sessionRequests opening =
 
 -- | The writes on a session that runs the software the table describes.
 writesOf :: Session.Writable -> Writes IO
-writesOf w = Writes $ \case
-  Once EnterLevel -> enterOnce w
-  Once RenewLevel -> renewOnce w
-  Once (SetClock force) -> setClockOnce force w
-  AfterTheHour EnterLevel -> enterAfterTheHour w
-  AfterTheHour RenewLevel -> renewAfterTheHour w
-  AfterTheHour (SetClock force) -> setClockAfterTheHour force w
-  LeaveLevel -> Level.leaveInstaller w
+writesOf w =
+  Writes
+    { enterWrite = HourWrite (enterOnce w) (enterAfterTheHour w),
+      renewWrite = HourWrite (renewOnce w) (renewAfterTheHour w),
+      clockWrite = \force -> HourWrite (setClockOnce force w) (setClockAfterTheHour force w),
+      leaveWrite = Level.leaveInstaller w
+    }
 
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
@@ -226,28 +209,28 @@ askStatus link = askFor status link StatusOverview
 -- in a second call, 'Level.enterAfterTheHour'; what the link did with its
 -- session in either comes back, in order.
 enterInstaller :: (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure Entry))
-enterInstaller waits link = hourCall waits link EnterLevel
+enterInstaller waits link = hourCall waits link enterWrite
 
 -- | Renew the installer level through the link: send the code of the
 -- controller's clock again, from installer level only. The level is never
 -- left, and the sixty minutes restart as after an entry. Near the hour it
 -- waits as 'enterInstaller' does.
 renewInstaller :: (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure Renewal))
-renewInstaller waits link = hourCall waits link RenewLevel
+renewInstaller waits link = hourCall waits link renewWrite
 
 -- | Set the controller's clock to the host's local time through the link,
 -- as 'Force' says, where the session runs the software the table
 -- describes. Where the hour turns too soon, 'IDM.Navigator.Web.Clock.hourWait',
 -- it waits as 'enterInstaller' does.
 setClock :: Force -> (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure ClockSetting))
-setClock force waits link = hourCall waits link (SetClock force)
+setClock force waits link = hourCall waits link (`clockWrite` force)
 
 -- | The write's first step, and where the hour turns too soon, the time
 -- left handed to the callback, a wait with the lock released, and its
 -- second step.
-hourCall :: (NominalDiffTime -> IO ()) -> LinkOn s v -> HourWrite a -> IO (WebReply v (Either Failure a))
+hourCall :: (NominalDiffTime -> IO ()) -> LinkOn s v -> (Writes IO -> HourWrite IO a) -> IO (WebReply v (Either Failure a))
 hourCall waits link h = do
-  first <- writeCall link (Once h)
+  first <- writeCall link (writeOnce . h)
   case replyResult first of
     Left why -> pure first {replyResult = Left why}
     Right x -> case exchangeResult x of
@@ -256,7 +239,7 @@ hourCall waits link h = do
       Right (HourTurnsIn t) -> do
         waits t
         delayFor t
-        second <- writeCall link (AfterTheHour h)
+        second <- writeCall link (writeAfterTheHour . h)
         -- the first call's loss of its session, which its result no longer
         -- carries
         pure second {replyBefore = replyBefore first <> replyAfter first <> replyBefore second}
@@ -264,7 +247,7 @@ hourCall waits link h = do
 -- | Leave the installer level through the link, as 'Level.leaveInstaller'
 -- does, where the session runs the software the table describes.
 leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Leave))
-leaveInstaller link = writeCall link LeaveLevel
+leaveInstaller link = writeCall link leaveWrite
 
-writeCall :: LinkOn s v -> WebWrite a -> IO (WebReply v (Either Failure a))
-writeCall link w = callIO link (\rq -> fmap (`runWrite` w) . writesOn rq)
+writeCall :: LinkOn s v -> (Writes IO -> IO (Either Failure a)) -> IO (WebReply v (Either Failure a))
+writeCall link w = callIO link (\rq -> fmap w . writesOn rq)

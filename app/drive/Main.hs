@@ -29,7 +29,7 @@ import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)
 import IDM.Navigator.Client (SessionViewOn (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
-import IDM.Navigator.Duration (PositiveSeconds, monotonicNow, wholeSeconds)
+import IDM.Navigator.Duration (monotonicNow, wholeSeconds)
 import IDM.Navigator.Link (LinkEventOn (..), SentAt (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds

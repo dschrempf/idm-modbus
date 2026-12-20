@@ -41,9 +41,9 @@ where
 
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
-import IDM.Navigator.Duration (PositiveSeconds, toDuration)
+import IDM.Navigator.Duration (PositiveSeconds)
 import IDM.Navigator.Register (Register)
-import IDM.Navigator.Rounds (Period (..))
+import IDM.Navigator.Rounds (Period, period)
 
 -- | A schedule is valid as 'IDM.Navigator.Schedule.Parse.parseSchedule' makes
 -- it, the only thing that builds one. It holds a rule the types allow a
@@ -79,7 +79,7 @@ phaseList (Phases before final) = NE.prependList (map (fmap Ends) before) (final
 
 -- | The period of the rounds.
 roundPeriod :: Schedule -> Period
-roundPeriod = Period . toDuration . scheduleRound
+roundPeriod = period . scheduleRound
 
 -- | The values written on every exit, in the order of
 -- @IDM.Navigator.Schedule.Step.finalCommands@.

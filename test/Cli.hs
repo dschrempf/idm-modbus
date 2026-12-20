@@ -92,7 +92,7 @@ writeChecks =
         expect (parseValue (register 1032) (T.pack "18446744073709551662")) Nothing
         expect (WebCli.webArguments ["h", "--graphs", "18446744073709551718", "--span", "7200"]) (Left (Invalid "18446744073709551718: not a graph id"))
         expect (WebCli.webArguments ["h", "--graphs", "--span", "18446744073709551626"]) (Left (Invalid "18446744073709551626: not FROM[:STEP[:TO]] in seconds"))
-        expect (periodArg "18446744073709551626") (Right (Period 18446744073709551626))
+        expect (periodArg "18446744073709551626") (Right (period (positiveSecondsOf @18446744073709551626)))
         expect (microseconds 1e14) maxBound
         expect (microseconds (-1e14)) minBound
     ),
@@ -177,7 +177,7 @@ readArguments =
         expect (Dump.dumpArguments ["h", "--all"]) (Right (Host "h", Dump.Report Dump.Documented defaultTenacity))
         expect (Dump.dumpArguments ["h", "1090", "1012"]) (Right (Host "h", Dump.Report (Dump.Named [register 1090, register 1012]) defaultTenacity))
         expect (Dump.dumpArguments ["h", "--json"]) (Right (Host "h", Dump.Capture defaultTenacity))
-        expect (Dump.dumpArguments ["h", "--watch", "10", "1066", "1012"]) (Right (Host "h", Dump.Watch (Period 10) [register 1066, register 1012]))
+        expect (Dump.dumpArguments ["h", "--watch", "10", "1066", "1012"]) (Right (Host "h", Dump.Watch (period (positiveSecondsOf @10)) [register 1066, register 1012]))
         expect (Dump.dumpArguments ["h", "--widths", "1534", "65534"]) (Right (Host "h", Dump.Widths [Address 1534, Address 65534] defaultTenacity))
     ),
     ( "idm-dump refuses what fits no form, a period that is not positive, an address it cannot read",
@@ -260,7 +260,7 @@ readArguments =
       do
         expect (WebCli.webArguments ["h", "--status"]) (Right (Host "h", WebCli.Report))
         expect (WebCli.webArguments ["h", "--show", "4768", "5888"]) (Right (Host "h", WebCli.Show [idOf "4768", idOf "5888"]))
-        expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.AsItIs))
+        expect (WebCli.webArguments ["h", "--watch", "10", "4768"]) (Right (Host "h", WebCli.Watch (period (positiveSecondsOf @10)) [SettingDetail (idOf "4768")] WebCli.AsItIs))
         expect (WebCli.webArguments ["h", "--notices"]) (Right (Host "h", WebCli.Notices))
         expect (WebCli.webArguments ["h", "--enter-installer"]) (Right (Host "h", WebCli.Enter))
         expect (WebCli.webArguments ["h", "--leave-installer"]) (Right (Host "h", WebCli.Leave WebCli.Heeded))
@@ -271,11 +271,11 @@ readArguments =
     ( "idm-web --watch takes --reason and --installer in either order, each once, before the settings, which --reason makes optional",
       do
         let watching args = WebCli.webArguments (["h", "--watch", "10"] <> args)
-            both = Right (Host "h", WebCli.Watch (Period 10) [SystemOverview, SettingDetail (idOf "4768")] WebCli.HoldInstaller)
+            both = Right (Host "h", WebCli.Watch (period (positiveSecondsOf @10)) [SystemOverview, SettingDetail (idOf "4768")] WebCli.HoldInstaller)
         expect (watching ["--reason", "--installer", "4768"]) both
         expect (watching ["--installer", "--reason", "4768"]) both
-        expect (watching ["--reason"]) (Right (Host "h", WebCli.Watch (Period 10) [SystemOverview] WebCli.AsItIs))
-        expect (watching ["--installer", "4768"]) (Right (Host "h", WebCli.Watch (Period 10) [SettingDetail (idOf "4768")] WebCli.HoldInstaller))
+        expect (watching ["--reason"]) (Right (Host "h", WebCli.Watch (period (positiveSecondsOf @10)) [SystemOverview] WebCli.AsItIs))
+        expect (watching ["--installer", "4768"]) (Right (Host "h", WebCli.Watch (period (positiveSecondsOf @10)) [SettingDetail (idOf "4768")] WebCli.HoldInstaller))
         expect (watching []) (Left Usage)
         expect (watching ["--installer"]) (Left Usage)
         expect (watching ["--reason", "--reason", "4768"]) (Left (Invalid "--reason: given twice"))

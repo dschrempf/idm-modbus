@@ -10,11 +10,9 @@
 -- installer level, which "IDM.Navigator.Web.Level" saves to enter or renew
 -- the level, the acknowledgement of a notice, by which it leaves it, and the
 -- controller's clock, which "IDM.Navigator.Web.Clock" saves. 'changeJSON'
--- spells a command only from a type private to this module, whose one
--- constructor is @save@, as "IDM.Navigator.Web" spells a 'Query''s from the
--- three reads. The package does not expose it: a write goes out only through
--- those two modules, which check the level, the clock and the software
--- first.
+-- spells every one with the command @save@, and no other. The package does
+-- not expose it: a write goes out only through those two modules, which
+-- check the level, the clock and the software first.
 module IDM.Navigator.Web.Change
   ( InstallerCode (..),
     Change (..),
@@ -51,11 +49,9 @@ data Change
     SaveDateTime LocalTime
   deriving (Show, Eq)
 
--- | The one command a 'Change' may name.
-data Save = Save
-
-saveText :: Save -> Text
-saveText Save = "save"
+-- | The one command a 'Change' names.
+save :: Text
+save = "save"
 
 -- | A change as its request spells it: the controller and the data.
 data Saved = Saved
@@ -75,7 +71,7 @@ saved c = case c of
 
 -- | The request of a change, the only way this module builds one.
 changeJSON :: Change -> Value
-changeJSON c = request (savedController (saved c)) (saveText Save) (savedData (saved c))
+changeJSON c = request (savedController (saved c)) save (savedData (saved c))
 
 -- | How the reply to a change is told: a save of the clock is answered
 -- under its key, @settingSave@; what a code or an acknowledgement is
@@ -87,7 +83,7 @@ changeAwaited c = case c of
   SaveDateTime _ -> Until answered
   where
     answered v = case v of
-      Object o -> KM.member (answerKeyOf (savedController (saved c)) (saveText Save)) o
+      Object o -> KM.member (answerKeyOf (savedController (saved c)) save) o
       _ -> False
 
 -- | How long to listen after a change of the level before asking for the

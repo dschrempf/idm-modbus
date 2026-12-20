@@ -51,7 +51,11 @@ module IDM.Navigator.Web.Rounds
     readRound,
 
     -- * Round after round
-    Period (..),
+    Period,
+    period,
+    PositiveSeconds,
+    positiveSeconds,
+    positiveSecondsOf,
     Every,
     every,
     everyRounds,
@@ -68,8 +72,8 @@ module IDM.Navigator.Web.Rounds
 where
 
 import Data.Aeson (Value)
-import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
-import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period (..), RoundEventOver (..), RoundOver (..), RoundRequestsOver (..), dueAt, every, everyRounds, need, needEvery)
+import IDM.Navigator.Duration (Clocks (..), Instant (..), PositiveSeconds, addInstant, diffInstant, positiveSeconds, positiveSecondsOf, systemClocks)
+import IDM.Navigator.Rounds.Core (AskedOver (..), Every, NeedOver, Period, RoundEventOver (..), RoundOver (..), RoundRequestsOver (..), dueAt, every, everyRounds, need, needEvery, period)
 import qualified IDM.Navigator.Rounds.Core as Core
 import IDM.Navigator.Web.Link (LinkOn, ask)
 import IDM.Navigator.Web.Query (Query)

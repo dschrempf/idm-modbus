@@ -1,5 +1,4 @@
 {-# LANGUAGE DataKinds #-}
-{-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
@@ -166,11 +165,13 @@ levelOnTableSoftware = do
 entryWaitsUnlocked :: IO Check
 entryWaitsUnlocked = do
   f <- newFake 1
-  let writes = WL.Writes $ \w ->
-        said f (show w) >> case w of
-          WL.Once WL.EnterLevel -> pure (Right (HourTurnsIn 0.3))
-          WL.AfterTheHour WL.EnterLevel -> pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right []))))
-          _ -> unexpected
+  let writes =
+        unexpectedWrites
+          { WL.enterWrite =
+              WL.HourWrite
+                (said f "enter once" >> pure (Right (HourTurnsIn 0.3)))
+                (said f "enter after the hour" >> pure (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
+          }
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
@@ -183,7 +184,7 @@ entryWaitsUnlocked = do
     ( "an entry near the hour says how long it waits for the hour to turn, and waits with the web link's lock released",
       do
         that "a request waited for the entry's wait" (maybe False (const True) asked)
-        expect order ["Once EnterLevel", "wait 0.3s", "status", "AfterTheHour EnterLevel"]
+        expect order ["enter once", "wait 0.3s", "status", "enter after the hour"]
         expect (replyBefore entry) [SessionOpened 10]
         expect (fmap exchangeResult (replyResult entry)) (Right (Right (EntrySent (LevelSent Customer (Right Installer) (Right [])))))
     )
@@ -194,10 +195,7 @@ entryLossReported :: IO Check
 entryLossReported = do
   f <- newFake 2
   let entered = EntrySent (LevelSent Customer (Right Installer) (Right []))
-      writes s = Just $ WL.Writes $ \case
-        WL.Once WL.EnterLevel -> endSession f s NoAnswer >> pure (Right (HourTurnsIn 0.05))
-        WL.AfterTheHour WL.EnterLevel -> pure (Right entered)
-        _ -> unexpected
+      writes s = Just unexpectedWrites {WL.enterWrite = WL.HourWrite (endSession f s NoAnswer >> pure (Right (HourTurnsIn 0.05))) (pure (Right entered))}
   link <- WL.newLink (fakeRequests f (answeringAfter 0) writes)
   entry <- WL.enterInstaller unwaited link
   pure
@@ -213,11 +211,13 @@ clockWaitsUnlocked :: IO Check
 clockWaitsUnlocked = do
   f <- newFake 1
   let written = ClockWithin (Offset 0 1)
-      writes = WL.Writes $ \w ->
-        said f (show w) >> case w of
-          WL.Once (WL.SetClock _) -> pure (Right (HourTurnsIn 0.3))
-          WL.AfterTheHour (WL.SetClock _) -> pure (Right written)
-          _ -> unexpected
+      writes =
+        unexpectedWrites
+          { WL.clockWrite = \force ->
+              WL.HourWrite
+                (said f ("clock once " <> show force) >> pure (Right (HourTurnsIn 0.3)))
+                (said f ("clock after the hour " <> show force) >> pure (Right written))
+          }
       answer s q = said f "status" >> answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const (Just writes)))
   done <- newEmptyMVar
@@ -230,7 +230,7 @@ clockWaitsUnlocked = do
     ( "a write of the clock near the hour says how long it waits for the hour to turn, and waits with the web link's lock released",
       do
         that "a request waited for the clock's wait" (maybe False (const True) asked)
-        expect order ["Once (SetClock Forced)", "wait 0.3s", "status", "AfterTheHour (SetClock Forced)"]
+        expect order ["clock once Forced", "wait 0.3s", "status", "clock after the hour Forced"]
         expect (replyBefore clock) [SessionOpened 10]
         expect (fmap exchangeResult (replyResult clock)) (Right (Right written))
     )
@@ -240,16 +240,15 @@ clockWaitsUnlocked = do
 failingLeave :: Fake -> Int -> Maybe (WL.Writes IO)
 failingLeave f s
   | s == 1 =
-      Just $ WL.Writes $ \case
-        WL.Once WL.EnterLevel -> pure (Right (StepDone entered))
-        WL.AfterTheHour WL.EnterLevel -> pure (Right entered)
-        WL.Once WL.RenewLevel -> pure (Right (StepDone renewed))
-        WL.AfterTheHour WL.RenewLevel -> pure (Right renewed)
-        WL.LeaveLevel -> do
-          said f "leave"
-          endSession f s NoAnswer
-          pure (Left (Ended NoAnswer))
-        _ -> unexpected
+      Just
+        unexpectedWrites
+          { WL.enterWrite = WL.HourWrite (pure (Right (StepDone entered))) (pure (Right entered)),
+            WL.renewWrite = WL.HourWrite (pure (Right (StepDone renewed))) (pure (Right renewed)),
+            WL.leaveWrite = do
+              said f "leave"
+              endSession f s NoAnswer
+              pure (Left (Ended NoAnswer))
+          }
   -- the sessions after the first could not read the software
   | otherwise = Nothing
   where
@@ -260,10 +259,20 @@ failingLeave f s
 unwaited :: NominalDiffTime -> IO ()
 unwaited = const (pure ())
 
--- | What a fake's writes answer to a write the check does not expect: a
--- failure, so that the check sees it.
-unexpected :: IO (Either Failure a)
-unexpected = pure (Left (Unrecognized A.Null))
+-- | Writes that answer each a failure, so that a check sees a write it
+-- does not expect; a check replaces those it expects.
+unexpectedWrites :: WL.Writes IO
+unexpectedWrites =
+  WL.Writes
+    { WL.enterWrite = unexpectedHour,
+      WL.renewWrite = unexpectedHour,
+      WL.clockWrite = const unexpectedHour,
+      WL.leaveWrite = unexpected
+    }
+  where
+    unexpectedHour = WL.HourWrite unexpected unexpected
+    unexpected :: IO (Either Failure a)
+    unexpected = pure (Left (Unrecognized A.Null))
 
 -- | A hold through a link of the fake, whose action returns once the entry
 -- took; the events it reported.
