@@ -840,6 +840,12 @@ Nothing has been released yet; this is the package as it stands.
   the installer level. Where no web part
   printed the software, the capture is named for software `unknown`, and
   the script exits 1 as well.
+- `tools/cop.py`, which reads any mix of captures and prints the
+  coefficient of performance, the heat over the compressor's draw, of
+  every steady 10-minute window: the draw, the heat, the air entering the
+  evaporator, the heat sink's flow, the share of the Carnot coefficient,
+  and whether the draw came there from below or above. `--settling`
+  prints the 2-minute bins after each start and each defrost's end.
 - `doc/`, the topic documents listed in `doc/README.md`, and
   `doc/verification/`, the measurements, one per file, that every claim
   about the machine cites.

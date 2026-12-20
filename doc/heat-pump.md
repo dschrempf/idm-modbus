@@ -1,7 +1,8 @@
 # The heat pump
 
 How the machine behaves, as far as a consumer of the registers needs to
-know: the compressor's speeds and draws, a start, a hot water charge,
+know: the compressor's speeds and draws, its coefficient of performance,
+a start, a hot water charge,
 frost protection, a circuit's Eco, pump and mixer. What the PV control adds is
 in [pv-control.md](pv-control.md). The measurements were made on the
 machine of [sources.md](sources.md#the-machine), configured with the
@@ -31,13 +32,39 @@ the inverter's figure ([registers.md](registers.md#4122)).
 | Top, in a PV run                                   | 120        | about 4   | [2026-11-06-pv-surplus-own-draw](verification/2026-11-06-pv-surplus-own-draw.md)                                                                                                                                                                                                                                                                                                       |
 | Top, in a PV run, `IV002` at 80 %                  | 96.0       | 2.1–2.7   | [2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)                                                                                                                                                                                                                         |
 
-At the heating floor the compressor gave 2.8 kW of heat, a coefficient of
-performance of about 4.1. Colder air or a warmer flow draws more at the same
-speed; the floor was measured at one point. The heating cap, `IV002`, set
+Colder air or a warmer flow draws more at the same speed; the floor was
+measured at one point. The heating cap, `IV002`, set
 to 50 %, 60 rps, did not bind in the one run that lowered it, which never
 asked for more than the start program's speed. At 80 % it capped a PV run:
 a constant surplus held the speed at 96.0 rps exactly, to the store's
 maximum ([2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)).
+
+## The coefficient of performance
+
+The coefficient is the heat over the draw, 4126 over 4122, so the
+compressor's alone: the fan, the pumps and the controller are not in it.
+The web overview's `performance` `number` is the same ratio
+([web-backend.md](web-backend.md#the-heat-and-the-coefficient)). In heating,
+with the air entering the evaporator at 1.9 to 5.4 °C and the heat sink's
+flow at 31 to 40 °C, it was highest at a draw of 0.83 to 1.38 kW, 3.95 to
+4.33, and lower on either side: 3.6 at the floor's 0.67 kW, 3.8 at 1.5 to
+1.75 kW, 3.3 at 2.6 kW and 2.9 at 3.5 kW. As a share of the Carnot
+coefficient between the air and the flow it was 0.38 to 0.40 from 0.85 to
+1.4 kW, 0.34 at the floor, 0.32 at 2.6 kW and 0.29 at 3.5 kW. The
+controller chose every one of these draws, so a cause that moved with
+the draw is not ruled out, and the peak's place is provisional
+([2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw](verification/2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw.md)).
+At the floor on 2026-11-05, at 8.3 °C outdoors, it was 4.1, against the
+circuit's flow rather than the heat sink's
+([2026-11-05-floor](verification/2026-11-05-floor.md)).
+
+The heat is read at the heat sink, behind the intermediate circuit and
+the separation heat exchanger, and lags the draw. For 12 to 16 minutes
+after a start, or a restart after a defrost, the coefficient reads 7 to
+17 % low with the draw already steady; for 5 to 10 minutes after a change
+of the draw it reads low after a rise and high after a fall. A slow
+change, 0.006 kW a minute, left none
+([2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw](verification/2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw.md#after-a-start-a-defrost-a-change)).
 
 ## A start and a stop
 
@@ -210,6 +237,11 @@ after it began to fall and nine after the first read
 - **The heating cap**, `IV002`: how it acts once it binds in a heating
   run.
 - **The floor elsewhere**: what it draws in colder air or at a warmer flow.
+- **Whether the draw sets the coefficient**: at which draw it peaks when
+  the draw is set rather than chosen by the controller, at other
+  temperatures, and with the fan and the pumps counted; whether the
+  direction of a change matters once the heat has caught up; and what
+  offset B124 and B125 have, which weighs most at the floor.
 - **Why the end of a hot water charge stops the compressor** where heating
   follows, and a change from heating into a charge does not.
 - **What starts and what ends a defrost.**

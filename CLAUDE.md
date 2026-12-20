@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
     python3 tools/test_transcribe.py   # transcribe.py's readers of a scan, a widths and a webapi capture, on tools/fixtures/, and what it carries over without the manual
     python3 tools/test_check_leaks.py  # the leak check's rules, run through gitleaks
     tools/check-leaks.py history       # the leak check over every commit and message, the suite `leaks`
+    tools/cop.py CAPTURE...            # the coefficient of performance of every steady window; --settling, the minutes after a start or a defrost
     tools/transcribe.py manual/812663-rev0.pdf --scan SCAN [--webapi WEBAPI --widths WIDTHS]
     tools/transcribe.py                # without the manual: its rows carried over from the TSVs, as it prints them
     ormolu -i $(git ls-files '*.hs' ':!lib/internal/IDM/Navigator/Target.hs')   # formatting; transcribe.py writes Target.hs

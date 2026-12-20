@@ -205,6 +205,16 @@ circuit's request; it is most likely the setting `HSx06` `N2_HC_REQUEST`,
 the circuit's set flow at 0.0 °C and its pump off, in its Eco hours
 ([2026-11-27-a-circuits-demand-is-no-request](verification/2026-11-27-a-circuits-demand-is-no-request.md)).
 
+## The heat and the coefficient
+
+The `system` overview's `heatpump` carries, while the compressor runs,
+`performance`: its `production` `power` is the heat, 4126 to 0.07 kW in
+the median, and its `number` the coefficient, that heat over 4122 to 0.05
+in the median. Its `temperatures` `flow` and `return` are the heat
+sink's, B125 and B124, and `source` `temperatures` `in` is B37
+`Ansauglufttemperatur`, the air entering the evaporator
+([2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw](verification/2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw.md#what-was-read)).
+
 ## Graphs
 
 `graph`/`overview` lists the graphs, `traverse` every channel the
