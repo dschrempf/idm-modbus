@@ -1,1 +1,6 @@
 packages: .
+
+-- Warnings fail the build here, but not in the released package, which a
+-- newer GHC with new warnings must still build.
+package idm-modbus
+  ghc-options: -Werror
