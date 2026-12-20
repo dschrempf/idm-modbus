@@ -8,9 +8,9 @@
 --
 -- What the package's own modules need of a session and a consumer must not
 -- reach: its connection, which the write of "IDM.Navigator.Write.Core"
--- goes out on, and its read, 'readRaw', which "IDM.Navigator.Link" sends
--- and that write reads with, so that a consumer reads only through its
--- link.
+-- goes out on, and its read, 'readRaw', which a link sends, as its
+-- requests on the controller in "IDM.Navigator.Link.Internal" say, and
+-- that write reads with, so that a consumer reads only through its link.
 module IDM.Navigator.Client.Internal
   ( Poll (..),
     defaultPoll,

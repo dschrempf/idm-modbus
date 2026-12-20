@@ -29,8 +29,9 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock
 import IDM.Navigator.Web.Installer
 import IDM.Navigator.Web.Level
-import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), WebReply, aroundReply, closeLink, newLink, sessionRequests)
+import IDM.Navigator.Web.Link (Exchange (..), Link, LinkEvent, LinkEventOn (..), Reply (..), SentAt (..), SkipReason (..), WebReply, aroundReply, closeLink, newLink)
 import qualified IDM.Navigator.Web.Link as WL
+import IDM.Navigator.Web.Link.Internal (sessionRequests)
 import IDM.Navigator.Web.Lock (InstallerLock, asLastHolder, installerLock)
 import IDM.Navigator.Web.Rounds (Period)
 import qualified IDM.Navigator.Web.Rounds as Rounds

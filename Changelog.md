@@ -210,7 +210,9 @@ Nothing has been released yet; this is the package as it stands.
   the monotonic clock, after the wait for the lock and for an opening. `withLink` makes one of the controller,
   `newLink` and `withLinkOn` one of any session, with a `LinkRequests`: the `Sessions` of its
   channel, how they open, close, end and idle, and its reads and
-  writes, a `ModbusRequests`. A link opens its session when first asked, and takes none from
+  writes, a `ModbusRequests`, which a fake gives as functions of its own.
+  The requests on the controller, which would read and write on a session
+  without a link, are private to the package. A link opens its session when first asked, and takes none from
   its caller, which would ask on it beside the lock. `closeLink` closes
   its session and the link, which opens none after: a call answers
   `NoSession`, so that a thread that outlives `withLinkOn` leaves no
@@ -509,7 +511,8 @@ Nothing has been released yet; this is the package as it stands.
   hour to turn with the lock released, by the sleep of the link's
   `Clocks`. `withLink` makes one of
   the controller, `newLink` and `withLinkOn` one of any session, with a
-  `LinkRequests`; as on Modbus, a link opens its session itself,
+  `LinkRequests`, and as on Modbus the requests on the controller are
+  private to the package; a link opens its session itself,
   `closeLink` closes it for good, and `dropSession` closes the session it
   holds and leaves the link open, as the hold does for a second try of its
   leave.

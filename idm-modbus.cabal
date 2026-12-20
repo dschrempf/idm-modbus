@@ -67,8 +67,9 @@ common exec
 -- any register, not only a target; the socket connects and writes without a
 -- session; the core of a link runs any action on its session; the hold of
 -- the installer level decides without IO; a session of either channel
--- reads and writes without a link; and a web session's connection sends
--- the writes.
+-- reads and writes without a link, as do a link's requests on the
+-- controller, which open one; and a web session's connection sends the
+-- writes.
 -- The library below re-exports what a consumer may reach.
 library internal
   import:          lib
@@ -81,6 +82,7 @@ library internal
     IDM.Navigator.Duration
     IDM.Navigator.Link
     IDM.Navigator.Link.Core
+    IDM.Navigator.Link.Internal
     IDM.Navigator.Named
     IDM.Navigator.Register
     IDM.Navigator.Rounds
@@ -103,6 +105,7 @@ library internal
     IDM.Navigator.Web.Level
     IDM.Navigator.Web.Level.Internal
     IDM.Navigator.Web.Link
+    IDM.Navigator.Web.Link.Internal
     IDM.Navigator.Web.Lock
     IDM.Navigator.Web.Operation
     IDM.Navigator.Web.Query

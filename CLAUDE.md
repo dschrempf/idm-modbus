@@ -92,12 +92,12 @@ parentheses:
   `IDM.Navigator.Rounds.Core`).
 - Modbus, all under `IDM.Navigator`: `Table` (`Table.Parse`), `Named`,
   `Client` (`Client.Internal`), `Target` (generated; `Target.Splice`),
-  `Write`, `Link`, `Rounds`, `Drive`, `Signals`.
+  `Write`, `Link` (`Link.Internal`), `Rounds`, `Drive`, `Signals`.
 - Web, all under `IDM.Navigator.Web`: `Web`, which re-exports `Query`,
   `Status`, `Operation`, `Setting` and `Redact` (`Envelope`), (`Change`),
   (`Connection`), `Session` (`Session.Internal`), `Level`
-  (`Level.Internal`), `Clock` (`Clock.Internal`, `Hour`), `Link`,
-  `Rounds`, (`Installer.Core`), `Installer`, `Lock`.
+  (`Level.Internal`), `Clock` (`Clock.Internal`, `Hour`), `Link`
+  (`Link.Internal`), `Rounds`, (`Installer.Core`), `Installer`, `Lock`.
 - Private, evidence and tools rather than interface: `capture`
   (`IDM.Navigator.Capture`, `.Fields`, `.Tenacity`, `.Walk`, `.Web`), `schedule`
   (`IDM.Navigator.Schedule`, `.Parse`, `.Step`, `.Drive`, `.Control`,

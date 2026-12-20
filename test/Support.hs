@@ -106,7 +106,7 @@ targetOf = Command PvTarget . Real
 limitOf = Command HeatPumpPowerLimit . Real
 
 -- | What an opening whose version read got no answer comes to through
--- 'IDM.Navigator.Link.sessionRequests', as the loopback checks find.
+-- 'IDM.Navigator.Link.Internal.sessionRequests', as the loopback checks find.
 versionEnded :: OpenFailure
 versionEnded = VersionReadEnded NoAnswer
 

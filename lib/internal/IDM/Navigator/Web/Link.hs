@@ -21,11 +21,16 @@
 -- turn is outside it ('enterInstaller'), is handed to a callback before
 -- it begins, and sleeps by the link's 'Clocks'.
 --
--- 'LinkEvent', 'LinkRequests', 'LinkOn', 'Link', 'withLink' and
--- 'sessionRequests' share their names with those of "IDM.Navigator.Link":
--- import one of the two qualified where both are in scope. The types of a
--- reply are the same, and so are 'newLink', 'closeLink', 'dropSession',
--- 'withLinkOn' and 'linkOpenings'.
+-- As on Modbus, 'withLink' makes a link on the controller, and 'newLink'
+-- and 'withLinkOn' one of any 'LinkRequests', such as a fake's; the
+-- requests on the controller are in the private
+-- "IDM.Navigator.Web.Link.Internal".
+--
+-- 'LinkEvent', 'LinkRequests', 'LinkOn', 'Link' and 'withLink' share their
+-- names with those of "IDM.Navigator.Link": import one of the two
+-- qualified where both are in scope. The types of a reply are the same,
+-- and so are 'newLink', 'closeLink', 'dropSession', 'withLinkOn' and
+-- 'linkOpenings'.
 module IDM.Navigator.Web.Link
   ( -- * What a call came to
     LinkEventOn (..),
@@ -51,7 +56,6 @@ module IDM.Navigator.Web.Link
     WebRequests (..),
     HourWrite (..),
     Writes (..),
-    sessionRequests,
 
     -- * The link
     ChannelLink,
@@ -84,14 +88,10 @@ import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core
 import IDM.Navigator.Web.Clock (ClockSetting, Force)
-import IDM.Navigator.Web.Clock.Internal (setClockAfterTheHour, setClockOnce)
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal)
-import IDM.Navigator.Web.Level.Internal (enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
-import qualified IDM.Navigator.Web.Level.Internal as Level.Internal
+import IDM.Navigator.Web.Link.Internal (HourWrite (..), LinkRequests, WebRequests (..), Writes (..), sessionRequests)
 import IDM.Navigator.Web.Query (Query (..))
-import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, writable)
-import qualified IDM.Navigator.Web.Session as Session
-import qualified IDM.Navigator.Web.Session.Internal as Session.Internal
+import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Session, SessionView, Timed (..), answerOf)
 import IDM.Navigator.Web.Status (Status, status)
 
 -- | What a web link did with its session: an opening fails as the session's
@@ -100,81 +100,6 @@ type LinkEvent = LinkEventOn SessionView OpenFailure Ending
 
 -- | What a call through a web link came to, on sessions viewed as @v@.
 type WebReply v a = Reply v OpenFailure Ending a
-
--- | A write that waits for the hour to turn where it nears, in its two
--- steps, by what it comes to.
-data HourWrite m a = HourWrite
-  { -- | the write without its wait for the hour, as
-    -- 'Level.Internal.enterOnce'
-    writeOnce :: m (Either Failure (HourStep a)),
-    -- | the write once the hour has turned, as
-    -- 'Level.Internal.enterAfterTheHour'
-    writeAfterTheHour :: m (Either Failure a)
-  }
-
--- | The writes on one session, which runs the software the table
--- describes: the level's and the clock's.
-data Writes m = Writes
-  { -- | 'enterInstaller'
-    enterWrite :: HourWrite m Entry,
-    -- | 'renewInstaller'
-    renewWrite :: HourWrite m Renewal,
-    -- | 'setClock'
-    clockWrite :: Force -> HourWrite m ClockSetting,
-    -- | 'leaveInstaller'
-    leaveWrite :: m (Either Failure Leave)
-  }
-
--- | A web link's requests on one session, of type @s@.
-data WebRequests m s = WebRequests
-  { -- | 'Session.Internal.askTimed'
-    askOn :: s -> Query -> m (Either Failure (Timed ZonedTime)),
-    -- | 'Nothing' on a session that runs other software than the table
-    -- describes
-    writesOn :: s -> Maybe (Writes m)
-  }
-
--- | The requests a web link is made of, on sessions of type @s@, viewed as
--- @v@.
-type LinkRequests m s v = LinkRequestsOn WebRequests m s v OpenFailure Ending
-
--- | The requests of a link on the controller's web backend, a session made
--- by the action given, on the host's clocks. An opening that fails opens
--- none, and says why; one that throws an 'IOException' fails as a
--- connection that did not come up, 'OpeningEnded' 'Lost'.
-sessionRequests :: IO (Either OpenFailure Session) -> LinkRequests IO Session SessionView
-sessionRequests opening =
-  LinkRequests
-    { linkSessions =
-        openingCaught
-          (OpeningEnded . Lost . show)
-          Sessions
-            { openSession = opening,
-              closeSession = close,
-              viewOf = sessionView,
-              endedOf = ended,
-              idlePast = const (pure Nothing),
-              sessionClocks = clocks
-            },
-      linkRequests =
-        WebRequests
-          { askOn = Session.Internal.askTimed,
-            writesOn = either (const Nothing) (Just . writesOf clocks) . writable
-          }
-    }
-  where
-    clocks = systemClocks
-
--- | The writes on a session that runs the software the table describes,
--- the clock's on the clocks given.
-writesOf :: Clocks IO -> Session.Writable -> Writes IO
-writesOf clocks w =
-  Writes
-    { enterWrite = HourWrite (enterOnce w) (enterAfterTheHour w),
-      renewWrite = HourWrite (renewOnce w) (renewAfterTheHour w),
-      clockWrite = \force -> HourWrite (setClockOnce clocks force w) (setClockAfterTheHour clocks force w),
-      leaveWrite = Level.Internal.leaveInstaller w
-    }
 
 -- | A web session, shared by whatever asks through it, on sessions of type
 -- @s@, viewed as @v@.
@@ -187,12 +112,14 @@ withLink :: IO (Either OpenFailure Session) -> (Link -> IO a) -> IO a
 withLink = withLinkOn . sessionRequests
 
 -- | Send a query through the link, and return its reply and what arrived
--- before it, stamped as 'Session.Internal.askTimed' stamps it.
+-- before it, stamped as 'IDM.Navigator.Web.Session.Internal.askTimed'
+-- stamps it.
 askTimed :: LinkOn s v -> Query -> IO (WebReply v (Either Failure (Timed ZonedTime)))
 askTimed link q = callIO link (\rq s -> Just (askOn rq s q))
 
 -- | Send a query through the link and read its answer; a refusal is a
--- 'Session.BadAnswer' 'Session.Refused'.
+-- 'IDM.Navigator.Web.Session.BadAnswer'
+-- 'IDM.Navigator.Web.Session.Refused'.
 askFor :: (Value -> Maybe a) -> LinkOn s v -> Query -> IO (WebReply v (Either Failure a))
 askFor parse link q = within (>>= answerOf parse) <$> askTimed link q
 
@@ -208,8 +135,8 @@ askStatus link = askFor status link StatusOverview
 -- software the table describes. Near the hour, within
 -- 'IDM.Navigator.Web.Hour.hourMargin' of it, it hands the time left to the
 -- callback, waits for the hour to turn with the lock released, and enters
--- in a second call, 'Level.Internal.enterAfterTheHour'; what the link did
--- with its session in either comes back, in order.
+-- in a second call, 'IDM.Navigator.Web.Level.Internal.enterAfterTheHour';
+-- what the link did with its session in either comes back, in order.
 enterInstaller :: (NominalDiffTime -> IO ()) -> LinkOn s v -> IO (WebReply v (Either Failure Entry))
 enterInstaller waits link = hourCall waits link enterWrite
 
@@ -248,7 +175,7 @@ hourCall waits link h = do
 
 -- | Leave the installer level through the link, from installer level only,
 -- where the session runs the software the table describes, as
--- 'Level.Internal.leaveInstaller' does.
+-- 'IDM.Navigator.Web.Level.Internal.leaveInstaller' does.
 leaveInstaller :: LinkOn s v -> IO (WebReply v (Either Failure Leave))
 leaveInstaller link = writeCall link leaveWrite
 

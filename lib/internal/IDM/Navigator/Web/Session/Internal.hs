@@ -15,9 +15,10 @@
 --
 -- The reads on a session are here too, so that a consumer reads only
 -- through its link, "IDM.Navigator.Web.Link", which sends one request at a
--- time: the link sends 'askTimed', and "IDM.Navigator.Web.Level.Internal"
--- and "IDM.Navigator.Web.Clock.Internal" read on the session they write
--- on.
+-- time: the link sends 'askTimed', as its requests on the controller in
+-- "IDM.Navigator.Web.Link.Internal" say, and
+-- "IDM.Navigator.Web.Level.Internal" and "IDM.Navigator.Web.Clock.Internal"
+-- read on the session they write on.
 module IDM.Navigator.Web.Session.Internal
   ( Session (..),
     Unread (..),

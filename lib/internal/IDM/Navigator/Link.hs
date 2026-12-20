@@ -1,5 +1,4 @@
 {-# LANGUAGE DataKinds #-}
-{-# LANGUAGE RankNTypes #-}
 
 -- |
 -- Module      :  IDM.Navigator.Link
@@ -32,6 +31,11 @@
 -- off the view. What does not depend on the channel is shared with the web
 -- backend's link: the types of a reply, and a link's making and closing,
 -- 'newLink', 'closeLink', 'dropSession', 'withLinkOn' and 'linkOpenings'.
+--
+-- 'withLink' makes a link on the controller, and 'newLink' and
+-- 'withLinkOn' one of any 'LinkRequests', such as a fake's. The requests on
+-- the controller, which would read and write on a session without a link,
+-- are in the private "IDM.Navigator.Link.Internal".
 module IDM.Navigator.Link
   ( -- * What a call came to
     LinkEventOn (..),
@@ -57,7 +61,6 @@ module IDM.Navigator.Link
     LinkRequests,
     ModbusRequests (..),
     Writer (..),
-    sessionRequests,
 
     -- * The link
     ChannelLink,
@@ -75,63 +78,20 @@ module IDM.Navigator.Link
   )
 where
 
-import Control.Monad (guard)
 import qualified Data.ByteString as B
 import IDM.Modbus.TCP (Direction (..), Ending, Failure, ReadRequest)
-import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, sampleOf, sessionIdleTime, sessionPoll, sessionView, writable)
-import qualified IDM.Navigator.Client.Internal as Client.Internal
+import IDM.Navigator.Client (OpenFailure (..), Sample, Session, SessionView)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core
-import IDM.Navigator.Register (Register, Value, registerRead)
+import IDM.Navigator.Link.Internal (LinkRequests, ModbusRequests (..), Writer (..), sessionRequests)
+import IDM.Navigator.Register (Register, Value)
 import IDM.Navigator.Target (Target)
-import IDM.Navigator.Write.Core (Outcome, write)
+import IDM.Navigator.Write.Core (Outcome)
 
 type LinkEvent = LinkEventOn SessionView OpenFailure Ending
 
 -- | What a call through a link came to, on sessions viewed as @v@.
 type LinkReply v a = Reply v OpenFailure Ending a
-
--- | A write of any target on one session.
-newtype Writer m = Writer (forall c. Target c -> Value -> m (Outcome c))
-
--- | A Modbus link's requests on one session, of type @s@.
-data ModbusRequests m s = ModbusRequests
-  { readSample :: s -> Register -> m Sample,
-    -- | as 'IDM.Navigator.Client.Internal.readRaw'
-    readRaw :: s -> ReadRequest -> m (Either (Failure 'Reading) B.ByteString),
-    -- | 'Nothing' on a session that runs other software than the table
-    -- describes
-    writerOn :: s -> Maybe (Writer m)
-  }
-
--- | The requests a Modbus link is made of, on sessions of type @s@, viewed
--- as @v@.
-type LinkRequests m s v = LinkRequestsOn ModbusRequests m s v OpenFailure Ending
-
--- | The requests of a link on the controller, a session made by the action
--- given, as 'IDM.Navigator.Client.open' makes one. An opening that throws an
--- 'IOException' opens none, as one that could not connect.
-sessionRequests :: IO (Either OpenFailure Session) -> LinkRequests IO Session SessionView
-sessionRequests opening =
-  LinkRequests
-    { linkSessions =
-        openingCaught
-          CouldNotConnect
-          Sessions
-            { openSession = opening,
-              closeSession = close,
-              viewOf = sessionView,
-              endedOf = ended,
-              idlePast = \s -> (\idle -> idle <$ guard (idle > pollIdleLimit (sessionPoll s))) <$> sessionIdleTime s,
-              sessionClocks = systemClocks
-            },
-      linkRequests =
-        ModbusRequests
-          { readSample = \s reg -> sampleOf (sessionView s) reg <$> Client.Internal.readRaw s (registerRead reg),
-            readRaw = Client.Internal.readRaw,
-            writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable
-          }
-    }
 
 -- | A Modbus session, shared by whatever asks through it, on sessions of
 -- type @s@, viewed as @v@.

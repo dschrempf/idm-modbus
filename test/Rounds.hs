@@ -21,8 +21,9 @@ import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Ending (..), Excep
 import IDM.Navigator.Client (Poll (..), ReadFailure (..), Sample (..), defaultPoll, sampleOf)
 import qualified IDM.Navigator.Client as Client
 import IDM.Navigator.Duration (delayFor)
-import IDM.Navigator.Link (LinkEventOn (..), closeLink, newLink, sessionRequests)
+import IDM.Navigator.Link (LinkEventOn (..), closeLink, newLink)
 import qualified IDM.Navigator.Link as ML
+import IDM.Navigator.Link.Internal (sessionRequests)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import qualified Network.Socket as N
