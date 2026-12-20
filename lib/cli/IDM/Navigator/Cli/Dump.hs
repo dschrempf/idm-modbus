@@ -18,7 +18,7 @@ where
 
 import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
-import IDM.Modbus.TCP (Address (..), ExceptionCode (..), Failure (..), Host (..))
+import IDM.Modbus.TCP (Address (..), ExceptionCode (..), Failure (..), Host (..), addressOf)
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), orHelp, periodArg, tenacityArgs, tenacityFlags)
 import IDM.Navigator.Client (ReadFailure (..))
@@ -82,8 +82,8 @@ registerArg a = case Table.readableAt <$> (readMaybe a :: Maybe Integer) of
 
 -- | Any address; the one after it is read too, so the last cannot be 65535.
 addressArg :: String -> Either Unparsed Address
-addressArg a = case readMaybe a :: Maybe Integer of
-  Just n | n >= 0, n < 65535 -> Right (Address (fromInteger n))
+addressArg a = case readMaybe a of
+  Just n | Just addr <- addressOf n, Just _ <- addressOf (n + 1) -> Right addr
   _ -> Left (Invalid (a <> ": not an address below 65535"))
 
 -- | Why a read got no answer, as the summary of the table counts it.

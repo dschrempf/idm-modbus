@@ -29,6 +29,7 @@ module IDM.Modbus.TCP.Internal
     endedWith,
     FunctionCode (..),
     Address (..),
+    addressOf,
     Quantity,
     quantity,
     quantityCount,
@@ -53,7 +54,7 @@ where
 
 import Control.Applicative ((<|>))
 import Control.Exception (IOException, bracket, bracketOnError, onException, try)
-import Data.Bits ((.&.), (.|.))
+import Data.Bits (toIntegralSized, (.&.), (.|.))
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
@@ -89,6 +90,10 @@ defaultPatience = Patience 5
 -- request carries as it is, with no offset: 74 is sent as 74.
 newtype Address = Address Word16
   deriving (Show, Eq, Ord, Lift)
+
+-- | The address a number is, 0 to 65535.
+addressOf :: Integer -> Maybe Address
+addressOf n = Address <$> toIntegralSized n
 
 -- | Number of 16-bit registers to read.
 newtype Quantity = Quantity {quantityCount :: Word16}

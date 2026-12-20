@@ -34,6 +34,7 @@ Nothing has been released yet; this is the package as it stands.
   before an EEPROM write, has no echo to handle, and on a write's no count.
   `exceptionCode` and `exceptionByte` turn an `ExceptionCode` into its
   number and back, so a record of a refusal round-trips.
+  `addressOf` is the `Address` a number is, 0 to 65535.
   Connecting, the framing and the requests are in
   `IDM.Modbus.TCP.Internal`, private to the package; `IDM.Modbus.TCP`
   exports the vocabulary of a request and its failure and no
@@ -97,6 +98,8 @@ Nothing has been released yet; this is the package as it stands.
   `registerSource` and `registerScale`, `Magnitude` or `Enumeration`;
   `registerRead` is the `ReadRequest` of every register its datatype
   occupies.
+  `unitSpellings` spells each `Unit` as the parameter list prints it, and
+  `unitText` and `unitOfText` turn a unit into its spelling and back.
   `decode` returns a `Reading`: `NoValue` for the sentinel of an unfitted
   sensor, `NoValueOr` where the value the sentinel spells is one the
   register may hold, as -1.0 for a `FLOAT` no documented or measured
@@ -233,6 +236,8 @@ Nothing has been released yet; this is the package as it stands.
   monad, which the test suite runs against a fake controller. What each
   target did on the machine is in `Readme.md` and in its constructor's
   Haddock.
+  `targetAt` in `IDM.Navigator.Write` is the target at an address, and
+  `freeTarget` a target where a write to it costs nothing.
 - `IDM.Navigator.Named`, the registers the package reads by name, each
   taken from the table when the library is compiled, so that a table
   without one, or where a read may not ask it, fails the build:

@@ -30,7 +30,7 @@ where
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as M
 import Data.Text (Text)
-import IDM.Modbus.TCP (Address (..), Quantity, quantityCount)
+import IDM.Modbus.TCP (Address (..), Quantity, addressOf, quantityCount)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Software)
 import IDM.Navigator.Table.Parse (parseEnums, parseRegisters, parseSoftware, parsedFile)
@@ -70,13 +70,11 @@ data Unreadable
 
 -- | The register at an address, where a read may ask it.
 readableAt :: Integer -> Either Unreadable Register
-readableAt n
-  | n < 0 || n > 65535 = Left Unlisted
-  | otherwise = case M.lookup (Address (fromInteger n)) byAddress of
-      Nothing -> Left Unlisted
-      Just r
-        | isReadable (registerAccess r) -> Right r
-        | otherwise -> Left WriteOnlyRegister
+readableAt n = case addressOf n >>= (`M.lookup` byAddress) of
+  Nothing -> Left Unlisted
+  Just r
+    | isReadable (registerAccess r) -> Right r
+    | otherwise -> Left WriteOnlyRegister
 
 -- | Registers that can be read at all.
 readable :: [Register]

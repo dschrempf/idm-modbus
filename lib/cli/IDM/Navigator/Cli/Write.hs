@@ -23,10 +23,11 @@ module IDM.Navigator.Cli.Write
 where
 
 import qualified Data.Text as T
-import IDM.Modbus.TCP (Address (..), Host (..))
+import IDM.Modbus.TCP (Address (..), Host (..), addressOf)
 import IDM.Navigator.Cli (Unparsed (..), orHelp)
 import IDM.Navigator.Register (Register (..), SCost (..), Value, parseValue)
-import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister, targets)
+import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister)
+import IDM.Navigator.Write (targetAt)
 import Text.Read (readMaybe)
 
 -- | The host and the write the arguments ask for, @HOST ADDRESS VALUE
@@ -94,10 +95,4 @@ plan addrArg valueArg consent = do
   either (const (Left (NeedsConsent reg))) Right (consentFor consent (targetCost t))
   pure (Plan t v)
   where
-    find a = case readMaybe a :: Maybe Integer of
-      Just n
-        | n >= 0 && n <= 65535 ->
-            case [s | s@(SomeTarget t) <- targets, registerAddress (targetRegister t) == Address (fromInteger n)] of
-              s : _ -> Just s
-              [] -> Nothing
-      _ -> Nothing
+    find a = readMaybe a >>= addressOf >>= targetAt

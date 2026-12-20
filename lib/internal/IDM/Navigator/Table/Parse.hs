@@ -22,7 +22,7 @@ import qualified Data.ByteString as B
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import IDM.Modbus.TCP (Address (..))
+import IDM.Modbus.TCP (Address (..), addressOf)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Patch (..), Software (..))
 import Language.Haskell.TH.Syntax (Code, Lift, Q, addDependentFile, joinCode, liftTyped, runIO)
@@ -121,7 +121,7 @@ parseRegister [addr, dtype, access, persistence, name, param, lo, hi, plo, phi, 
         registerParameter = ParameterId <$> nonEmpty param,
         registerRange = r,
         registerDefault = df,
-        registerUnit = parseUnit <$> nonEmpty unit,
+        registerUnit = unitOfText <$> nonEmpty unit,
         registerScale = sc,
         registerSource = s,
         registerPresence = pr
@@ -143,9 +143,7 @@ cell :: String -> (Text -> Maybe a) -> Text -> Either String a
 cell column parse t = maybe (Left ("cannot read " <> column <> " " <> show t)) Right (parse t)
 
 parseAddress :: Text -> Either String Address
-parseAddress = cell "address" $ \t -> do
-  n <- readMaybeT t :: Maybe Integer
-  if 0 <= n && n <= 65535 then Just (Address (fromInteger n)) else Nothing
+parseAddress = cell "address" (\t -> readMaybeT t >>= addressOf)
 
 -- | A range is stated with both bounds or not at all.
 parseRange :: Text -> Text -> Either String (Maybe Range)
@@ -197,22 +195,6 @@ parsePresence t = case t of
   "absent" -> Just Absent
   "untested" -> Just Untested
   _ -> Nothing
-
-parseUnit :: Text -> Unit
-parseUnit t = case t of
-  "°C" -> DegreeCelsius
-  "%" -> Percent
-  "%rF" -> RelativeHumidity
-  "kW" -> Kilowatt
-  "kWh" -> KilowattHour
-  "h" -> Hour
-  "bar" -> Bar
-  "l" -> Liter
-  "l/h" -> LiterPerHour
-  "l/min" -> LiterPerMinute
-  "min" -> Minute
-  "€/MWh" -> EuroPerMegawattHour
-  other -> UnknownUnit other
 
 nonEmpty :: Text -> Maybe Text
 nonEmpty t = if T.null (T.strip t) then Nothing else Just (T.strip t)
