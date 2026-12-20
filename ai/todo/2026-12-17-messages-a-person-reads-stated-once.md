@@ -25,3 +25,16 @@ A todo since 2026-12-17, from the design review of that day. After
 
 A changed capture text is a changed format: keep capture strings, or say
 in `Changelog.md` what changed.
+
+## Since 2026-12-20
+
+`capture-names-stated-once-and-no-derived-show-in-a-capture` added the
+Modbus `failureText` and `refusalText` to `Capture.Fields`, spelled as the
+derived `Show` did; the Modbus `unreadText` is still missing.
+`modbus-unread-as-the-bad-answer-of-a-read-s-failure` made a Modbus
+`Unread` a `BadAnswer 'Reading`, so `Capture.modbusViewText` now shows it
+as `DeviceException …` and idm-web's mismatch warning the web one as
+`UnreadAnswer (Refused …)`, both by `show`: the `mismatchLine` above
+replaces them. The first also left two names a capture states twice: the
+`ok`/`exception`/`error` status (`statusOf`, `parseStatus`) and a phase's
+`until` (`phaseKeys`, `parsePhase`).

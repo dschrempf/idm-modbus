@@ -47,19 +47,21 @@ both channels one `ChannelLink` in `Link.Core`, and the seventh,
 `link-core-reports-a-reply-s-events-so-callers-stop-deriving-sessiondropped`,
 on 2026-12-19, giving every caller `aroundReply`, and the eighth,
 `one-round-for-both-channels-in-rounds-core`, the same day, giving both
-channels one `RoundOver`; the numbers stay, since the entries cite each
-other by them.
+channels one `RoundOver`. On 2026-12-20, worked in parallel, closed the
+ninth, `the-hold-s-entry-and-renewal-share-one-try`, giving the hold one
+`tried`, the tenth,
+`period-and-every-by-smart-constructor-save-a-constant-web-writes-a-record`,
+making `Period` abstract over one `PositiveNatural`, the eleventh,
+`modbus-unread-as-the-bad-answer-of-a-read-s-failure`, splitting each
+channel's `Failure` into `Ended`, `Unsent` and `BadAnswer`, the
+thirteenth,
+`executables-share-their-main-usage-beside-the-parser-opening-and-signals`,
+giving every executable `Cli.runMain` and exit status 2 on a usage error,
+the fourteenth, `addresses-ranges-and-unit-spellings-stated-once`, and the
+fifteenth, `capture-names-stated-once-and-no-derived-show-in-a-capture`;
+the numbers stay, since the entries cite each other by them.
 
-9. `the-hold-s-entry-and-renewal-share-one-try`: on 2 and 7.
-10. `period-and-every-by-smart-constructor-save-a-constant-web-writes-a-record`:
-    `Period` and `Every` where 8 put them, the web's writes as 2 left them.
-11. `modbus-unread-as-the-bad-answer-of-a-read-s-failure`: adds
-    `failureEnding`.
-12. `one-fake-modbus-link-for-the-tests`: after 3, 4 and 6 change what it
-    fakes, with 11's `failureEnding`.
-13. `executables-share-their-main-usage-beside-the-parser-opening-and-signals`:
-    after 2 changed idm-web's and idm-write's mains.
-14. `addresses-ranges-and-unit-spellings-stated-once`.
-15. `capture-names-stated-once-and-no-derived-show-in-a-capture`.
+12. `one-fake-modbus-link-for-the-tests`: with 11's `failureEnding`, in
+    `IDM.Modbus.TCP`.
 16. `messages-a-person-reads-stated-once`: builds on 15's name functions
-    and 11's texts.
+    and `failureText`, and 11's `BadAnswer`.
