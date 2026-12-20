@@ -78,9 +78,10 @@ refuses to know; read it before changing the module.
 `idm-modbus.cabal` say what each sublibrary is for and why it is private.
 Every module of the package is in `internal`, private, in `lib/internal`,
 which the test suite, the private sublibraries and the executables but
-`idm-write` and `idm-runtable` depend on; the library holds no module and only re-exports
-those a consumer may reach. The modules stack, each refusing to know the
-next one's business; those the library leaves out in parentheses:
+`idm-write` and `idm-runtable` depend on; the library holds no module and
+only re-exports those a consumer may reach. The modules stack, each
+refusing to know the next one's business; those the library leaves out in
+parentheses:
 
 - Modbus and what both channels share: `IDM.Modbus.TCP`
   (`IDM.Modbus.TCP.Internal`), `IDM.Navigator.Register`
