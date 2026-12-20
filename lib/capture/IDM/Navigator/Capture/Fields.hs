@@ -38,6 +38,7 @@ module IDM.Navigator.Capture.Fields
     readFields,
     statusFields,
     statusOf,
+    statusName,
     failureStatus,
     answerStatus,
     parseStatus,

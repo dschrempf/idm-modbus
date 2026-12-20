@@ -20,6 +20,7 @@ where
 
 import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
+import qualified Data.Text as T
 import IDM.Modbus.TCP (Address (..), BadAnswer (..), ExceptionCode (..), Failure (..), Host (..), addressOf)
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
 import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags, tenacityUsage, withFlags)
@@ -94,7 +95,7 @@ dumpUsage name =
     "  the address after it as one, whether or not the parameter",
     "  list names it, and prints what the machine answered.",
     "  The myiDM identifier names the machine, and no output shows it:",
-    "  a read that takes in one of its registers prints <redacted>.",
+    "  a read that takes in one of its registers prints " <> T.unpack Table.redacted <> ".",
     "  Each connection first reads the controller's software, which",
     "  every capture records. Where it is not the software the table",
     "  describes, a warning on stderr names both.",

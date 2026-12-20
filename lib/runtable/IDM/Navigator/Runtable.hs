@@ -78,6 +78,7 @@ import qualified Data.Text as T
 import Data.Time
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Capture (LineRead (..), Raw (..), Status (..), WatchLine (..))
+import IDM.Navigator.Capture.Fields (statusName)
 import IDM.Navigator.Capture.Web (LevelLine (..), RequestLine (..), WebLine (..), levelText)
 import IDM.Navigator.Duration (PositiveSeconds, positiveSecondsOf, toDuration)
 import IDM.Navigator.Named (NoticeCode (..))
@@ -85,6 +86,7 @@ import IDM.Navigator.Register (Register (..), Value (..), asWritten)
 import IDM.Navigator.Rounds (alarmCodes, outageFrom)
 import IDM.Navigator.Schedule.Log (Delivery (..), DriveLine (..), Entry (..), WriteOutcome (..), outageText)
 import IDM.Navigator.Schedule.Step (Computation (..))
+import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target (Target (..), targetRegister)
 import IDM.Navigator.Web.Operation (Operation (..), operation, operationModeNumber, reasonBit)
 import IDM.Navigator.Web.Query (Query (..), Response (..), SettingId (..), replyTo)
@@ -328,7 +330,7 @@ readOf w = case watchReading w of
             | otherwise -> Number x
           Just v -> Text (whole v)
           Nothing -> Unknown
-        StatusOk RawRedacted -> Text "<redacted>"
+        StatusOk RawRedacted -> Text (T.unpack Table.redacted)
         _ -> failed r
       heldOf r = case r of
         StatusOk (Raw bytes)
@@ -342,7 +344,7 @@ readOf w = case watchReading w of
     okOf r = case r of
       StatusOk x -> Right x
       _ -> Left r
-    failed r = Text (case r of StatusException _ -> "exception"; _ -> "error")
+    failed = Text . statusName
     real v = case v of
       Real x | not (isNaN x || isInfinite x) -> Just x
       _ -> Nothing
