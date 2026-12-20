@@ -26,8 +26,9 @@ where
 
 import Control.Monad (when)
 import Data.Foldable (for_)
+import Data.List (intercalate)
 import qualified Data.List.NonEmpty as NE
-import Data.Maybe (catMaybes, fromMaybe, isJust)
+import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Address (..))
@@ -92,7 +93,7 @@ phases r v = do
   where
     earlier (i, p) = flip traverse p $ \e -> case e of
       Ends end -> pure end
-      AtStop -> failAt (valueAnn v) ("phase " <> show i <> ": until = \"stop\" ends the run, so no phase may follow it")
+      AtStop -> failAt (valueAnn v) ("phase " <> show i <> ": until = " <> foldMap show (untilText AtStop) <> " ends the run, so no phase may follow it")
 
 phase :: PositiveSeconds -> ParseTable l (Phase LastEnd)
 phase r = do
@@ -125,11 +126,8 @@ phase r = do
 
 startOrStop :: Value' l -> Matcher l LastEnd
 startOrStop v = do
-  t <- fromValue v
-  case T.unpack t of
-    "start" -> pure (Ends AtStart)
-    "stop" -> pure AtStop
-    s -> failAt (valueAnn v) ("until is \"start\" or \"stop\", not " <> show s)
+  s <- T.unpack <$> fromValue v
+  maybe (failAt (valueAnn v) ("until is " <> intercalate " or " (map show (mapMaybe untilText untilEnds)) <> ", not " <> show s)) pure (untilOf s)
 
 -- | A positive whole number.
 seconds :: Value' l -> Matcher l PositiveSeconds

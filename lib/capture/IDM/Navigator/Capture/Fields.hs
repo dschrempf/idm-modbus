@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DeriveTraversable #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -99,7 +100,7 @@ data Status a
   | -- | @error@: the request itself went wrong, which says nothing about the
     -- address
     StatusError
-  deriving (Show, Eq)
+  deriving (Show, Eq, Functor, Foldable, Traversable)
 
 -- | The bytes a read returned, as a line holds them.
 data Raw
@@ -198,14 +199,20 @@ answerStatus a = case a of
 -- | The fields @status@ and @exception@.
 statusOf :: Status a -> [(Key, Encoding)]
 statusOf result =
-  [ ("status", E.text name),
+  [ ("status", E.string (statusName result)),
     ("exception", maybe E.null_ (E.word8 . exceptionByte) refusal)
   ]
   where
-    (name, refusal) = case result of
-      StatusOk _ -> ("ok", Nothing)
-      StatusException e -> ("exception", Just e)
-      StatusError -> ("error", Nothing)
+    refusal = case result of
+      StatusException e -> Just e
+      _ -> Nothing
+
+-- | The field @status@.
+statusName :: Status a -> String
+statusName result = case result of
+  StatusOk _ -> "ok"
+  StatusException _ -> "exception"
+  StatusError -> "error"
 
 -- | Read what 'statusOf' writes, and what was answered by the parser given,
 -- where the status is @ok@.
@@ -213,11 +220,11 @@ parseStatus :: Object -> (Object -> Parser a) -> Parser (Status a)
 parseStatus o answered = do
   name <- o .: "status"
   code <- o .:? "exception"
-  case (name :: String, code) of
-    ("ok", Nothing) -> StatusOk <$> answered o
-    ("exception", Just n) -> pure (StatusException (exceptionCode n))
-    ("error", Nothing) -> pure StatusError
-    _ -> fail ("a status " <> name <> " and an exception " <> show code <> " that do not go together")
+  status <- parseSpelled ("a status with the exception " <> show code) statusName (statusesWith code) name
+  traverse (const (answered o)) status
+  where
+    -- the statuses a line with the exception given may hold
+    statusesWith code = maybe [StatusOk (), StatusError] (pure . StatusException . exceptionCode) code
 
 -- | Whether a read of the register takes in the myiDM identifier.
 namesMachine :: Register -> Bool

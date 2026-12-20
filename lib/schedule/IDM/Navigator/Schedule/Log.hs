@@ -94,7 +94,7 @@ import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
 import IDM.Navigator.Link (LinkEventOn (..))
 import IDM.Navigator.Register (Cost (..), Register (..), Value)
 import IDM.Navigator.Rounds (Outage (..), RoundEventOver (..))
-import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..), boundMax, boundMin, bounds)
+import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..), boundMax, boundMin, bounds, untilOf, untilText)
 import IDM.Navigator.Schedule.Drive (Steered (..))
 import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
 import IDM.Navigator.Signals (Interruption (..))
@@ -510,10 +510,9 @@ phaseKeys p =
       Export pv b ->
         ("pv", number pv) : [("min", number x) | Just x <- [boundMin b]] <> [("max", number x) | Just x <- [boundMax b]]
     end = case phaseEnd p of
-      Ends AtStart -> ("until", E.text "start")
       Ends (AfterStart n) -> ("after-start", seconds n)
       Ends (For n) -> ("for", seconds n)
-      AtStop -> ("until", E.text "stop")
+      e -> ("until", maybe E.null_ E.string (untilText e))
     seconds = E.integer . toInteger . wholeSeconds
 
 -- | Read what 'phaseKeys' writes.
@@ -524,11 +523,7 @@ parsePhase = A.withObject "phase" $ \o -> do
   target <- o .:? "target"
   limit <- o .:? "limit"
   end <-
-    ( o .: "until" >>= \u -> case (u :: String) of
-        "start" -> pure (Ends AtStart)
-        "stop" -> pure AtStop
-        _ -> fail (u <> ": not an end")
-    )
+    (o .: "until" >>= \u -> maybe (fail (u <> ": not an end")) pure (untilOf u))
       <|> (Ends . AfterStart <$> (o .: "after-start" >>= positive))
       <|> (Ends . For <$> (o .: "for" >>= positive))
   pure (Phase surplus every target limit end)

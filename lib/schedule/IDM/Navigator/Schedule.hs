@@ -29,6 +29,9 @@ module IDM.Navigator.Schedule
     boundMax,
     End (..),
     LastEnd (..),
+    untilEnds,
+    untilText,
+    untilOf,
 
     -- * What a schedule may write
     -- $ranges
@@ -39,6 +42,7 @@ module IDM.Navigator.Schedule
   )
 where
 
+import Data.List (find)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import IDM.Navigator.Duration (PositiveSeconds)
@@ -159,6 +163,23 @@ data LastEnd
   | -- | with the run, when the compressor stops
     AtStop
   deriving (Show, Eq)
+
+-- | The ends a phase states by its @until@.
+untilEnds :: [LastEnd]
+untilEnds = [Ends AtStart, AtStop]
+
+-- | An end as a phase's @until@ spells it, in a schedule and a drive file,
+-- where the phase states it so.
+untilText :: LastEnd -> Maybe String
+untilText e = case e of
+  Ends AtStart -> Just "start"
+  AtStop -> Just "stop"
+  Ends (AfterStart _) -> Nothing
+  Ends (For _) -> Nothing
+
+-- | The end a phase's @until@ states, as 'untilText' spells it.
+untilOf :: String -> Maybe LastEnd
+untilOf s = find ((== Just s) . untilText) untilEnds
 
 -- $ranges
 -- The values a schedule may write to a register, in kW, both ends

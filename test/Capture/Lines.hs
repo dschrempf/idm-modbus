@@ -23,7 +23,7 @@ import qualified Data.Text as T
 import FakeController (FakeSession (..))
 import IDM.Modbus.TCP.Internal (BadAnswer (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..))
 import IDM.Navigator.Capture (watchLine, watchRead)
-import IDM.Navigator.Capture.Fields (failureText, mismatchLine, parseValueOf, refusalText, value)
+import IDM.Navigator.Capture.Fields (Status (..), failureText, mismatchLine, object, parseStatus, parseValueOf, refusalText, statusOf, value)
 import IDM.Navigator.Capture.Web (LevelChange (..), LevelLine (..), levelLine, parseLevelLine)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Client (Unread, sampleOf)
@@ -65,6 +65,15 @@ lineChecks =
         expect
           (CaptureWeb.mismatchLine (NotRead (Web.UnreadAnswer (Web.Refused (SettingId (T.pack "N2_SYSTEM_INFO"))))))
           ("the controller's software could not be read (setting N2_SYSTEM_INFO is not accessible at this user level)" <> described)
+    ),
+    ( "every status reads back as its fields spell it, and a status with an exception it does not take is refused",
+      do
+        let back fields = A.decode (E.encodingToLazyByteString (object fields)) >>= parseMaybe (A.withObject "status" (`parseStatus` const (pure ())))
+        mapM_
+          (\s -> inCase (show s) (expect (back (statusOf s)) (Just s)))
+          [StatusOk (), StatusException IllegalDataAddress, StatusException (OtherException 11), StatusError]
+        expect (back [(K.fromString "status", E.string "ok"), (K.fromString "exception", E.int 2)]) Nothing
+        expect (back [(K.fromString "status", E.string "exception"), (K.fromString "exception", E.null_)]) Nothing
     ),
     ( "every change of level reads back as its line spells it",
       mapM_
