@@ -226,8 +226,9 @@ library runtable
     , time                 <1.15
 
 -- What the executables decide before they connect, where the test suite
--- reaches it: their arguments, and idm-write's EEPROM consent above all;
--- and how a writer prints without waiting for stdout.
+-- reaches it: their arguments and usage, and idm-write's EEPROM consent
+-- above all; the main they share; and how a writer prints without waiting
+-- for stdout.
 library cli
   import:          lib
   exposed-modules:

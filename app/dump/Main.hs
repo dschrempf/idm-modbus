@@ -5,8 +5,6 @@
 -- License     :  BSD-3-Clause
 module Main (main) where
 
-import Control.Concurrent (myThreadId)
-import Control.Exception (handle)
 import Data.Aeson.Encoding (Encoding, encodingToLazyByteString)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
@@ -16,65 +14,23 @@ import IDM.Modbus.TCP
 import IDM.Navigator.Capture (modbusTexts, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
 import IDM.Navigator.Capture.Fields (endingText, failureText, namesMachine, openFailureText)
 import IDM.Navigator.Capture.Tenacity (Captured (..), capture)
-import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
-import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
+import IDM.Navigator.Cli (captureEnding, runMain, warn)
+import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, dumpUsage, miss)
 import IDM.Navigator.Client
 import IDM.Navigator.Link (LinkEvent, LinkEventOn (..), LinkReply, aroundReply, readAt, readRawAt, systemClocks, withLink)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period, RoundEventOver (..), need, rounds)
-import IDM.Navigator.Signals (ignoreSignals, interruptOnSignals, interruptionExitCode)
+import IDM.Navigator.Signals (ignoreSignals, interruptible)
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web.Redact (redacted)
-import System.Environment (getArgs, getProgName)
-import System.Exit (ExitCode (..), exitFailure, exitWith)
-import System.IO (BufferMode (..), Handle, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
+import System.Exit (ExitCode (..), exitWith)
+import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import Text.Printf (printf)
 
 main :: IO ()
-main = do
-  -- names and units are German, which a locale such as C cannot encode
-  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
-  args <- getArgs
-  case dumpArguments args of
-    Right (Host host, mode) -> handle (exitWith . interruptionExitCode) (run host mode)
-    Left Help -> usage stdout
-    Left Usage -> usage stderr >> exitFailure
-    Left (Invalid e) -> hPutStrLn stderr e >> exitFailure
+main = runMain dumpArguments dumpUsage (uncurry run)
 
-usage :: Handle -> IO ()
-usage h = do
-  name <- getProgName
-  hPutStrLn h $ "usage: " <> name <> " HOST [TENACITY] [--all | --json | ADDRESS...]"
-  hPutStrLn h $ "       " <> name <> " HOST --watch SECONDS ADDRESS..."
-  hPutStrLn h $ "       " <> name <> " HOST [TENACITY] --widths ADDRESS..."
-  hPutStrLn h ""
-  hPutStrLn h "  Reads every register the reference machine answered for."
-  hPutStrLn h "  --all sweeps the whole parameter list instead, including"
-  hPutStrLn h "  addresses for hardware that is probably not fitted."
-  hPutStrLn h "  ADDRESS... reads the given addresses once, in the same format."
-  hPutStrLn h "  --json sweeps every address, write-only ones included, and"
-  hPutStrLn h "  prints what the machine answered as a capture: address,"
-  hPutStrLn h "  status, the exception code behind a refusal, the bytes, and"
-  hPutStrLn h "  the number they spell. Nothing the parameter list already"
-  hPutStrLn h "  says is repeated there."
-  hPutStrLn h "  --watch reads the given addresses every SECONDS until"
-  hPutStrLn h "  interrupted, after the alarm codes 1950 to 1958, which say"
-  hPutStrLn h "  whether the display has lost the central unit, and prints a"
-  hPutStrLn h "  line per read in the same format, stamped with the local time"
-  hPutStrLn h "  the read was sent."
-  hPutStrLn h "  --widths reads each address as one register and as two, and"
-  hPutStrLn h "  the address after it as one, whether or not the parameter"
-  hPutStrLn h "  list names it, and prints what the machine answered."
-  hPutStrLn h "  The myiDM identifier names the machine, and no output shows it:"
-  hPutStrLn h "  a read that takes in one of its registers prints <redacted>."
-  hPutStrLn h "  Each connection first reads the controller's software, which"
-  hPutStrLn h "  every capture records. Where it is not the software the table"
-  hPutStrLn h "  describes, a warning on stderr names both."
-  hPutStrLn h "  Every mode but --watch is a capture that reads once. An exception"
-  hPutStrLn h "  the controller answers with is a reply, not a failure."
-  mapM_ (hPutStrLn h) tenacityUsage
-
-run :: String -> Mode -> IO ()
+run :: Host -> Mode -> IO ()
 run host mode = case mode of
   Report scope tenacity -> do
     c <- sweep tenacity (\link r -> readAt link r >>= reported sampleTry) (filter (isReadable . registerAccess) (registers scope))
@@ -102,7 +58,7 @@ run host mode = case mode of
     putCapture (widthsCapture c)
     finish (\(ReadRequest a q) -> show (addressNumber a) <> " for " <> show (quantityCount q)) c
   where
-    opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
+    opening = openAt host
     registers Fitted = Table.presentOnReference
     registers Documented = Table.readable
     registers (Named regs) = regs
@@ -110,8 +66,7 @@ run host mode = case mode of
     -- every request in turn through a link, until SIGINT, SIGTERM or
     -- SIGHUP, which stop the capture; from then on they are ignored, so
     -- that nothing cuts the output short
-    sweep tenacity trying qs = withLink opening $ \link -> do
-      myThreadId >>= interruptOnSignals (const (pure ()))
+    sweep tenacity trying qs = withLink opening $ \link -> interruptible $ do
       c <- capture tenacity systemClocks (trying link) (\ask -> mapM_ ask qs)
       ignoreSignals
       pure c

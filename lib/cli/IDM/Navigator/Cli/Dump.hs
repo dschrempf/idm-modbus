@@ -5,12 +5,14 @@
 -- License     :  BSD-3-Clause
 --
 -- The arguments of @idm-dump@ as the run they ask for, or why they ask for
--- none, and how the table counts a read that got no value, without IO, so
+-- none, its usage, and how the table counts a read that got no value, without IO, so
 -- that the test suite reaches them.
 module IDM.Navigator.Cli.Dump
   ( Mode (..),
     Scope (..),
     dumpArguments,
+    dumpFlags,
+    dumpUsage,
     Miss (..),
     miss,
   )
@@ -20,7 +22,7 @@ import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
 import IDM.Modbus.TCP (Address (..), ExceptionCode (..), Failure (..), Host (..), addressOf)
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
-import IDM.Navigator.Cli (Unparsed (..), orHelp, periodArg, tenacityArgs, tenacityFlags)
+import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags, tenacityUsage, withFlags)
 import IDM.Navigator.Client (ReadFailure (..))
 import IDM.Navigator.Register (Register)
 import IDM.Navigator.Rounds (Period)
@@ -54,7 +56,7 @@ data Scope
 -- | The host and the run the arguments ask for. The flags of
 -- 'tenacityArgs' come right after the host, for every run but a watch.
 dumpArguments :: [String] -> Either Unparsed (Host, Mode)
-dumpArguments = orHelp $ \args -> case args of
+dumpArguments = withFlags dumpFlags $ \args -> case args of
   (host : rest) -> do
     (tenacity, rest') <- tenacityArgs rest
     mode <- modeArg (fromMaybe defaultTenacity tenacity) rest'
@@ -62,6 +64,44 @@ dumpArguments = orHelp $ \args -> case args of
       (Just _, Watch {}) -> Left (Invalid (intercalate " and " tenacityFlags <> ": not for --watch"))
       _ -> pure (Host host, mode)
   [] -> Left Usage
+
+-- | The flags 'dumpArguments' takes, those 'dumpUsage' names.
+dumpFlags :: [String]
+dumpFlags = ["--all", "--json", "--watch", "--widths"] <> tenacityFlags
+
+-- | The usage, given the name the program is called by.
+dumpUsage :: String -> [String]
+dumpUsage name =
+  [ "usage: " <> name <> " HOST [TENACITY] [--all | --json | ADDRESS...]",
+    "       " <> name <> " HOST --watch SECONDS ADDRESS...",
+    "       " <> name <> " HOST [TENACITY] --widths ADDRESS...",
+    "",
+    "  Reads every register the reference machine answered for.",
+    "  --all sweeps the whole parameter list instead, including",
+    "  addresses for hardware that is probably not fitted.",
+    "  ADDRESS... reads the given addresses once, in the same format.",
+    "  --json sweeps every address, write-only ones included, and",
+    "  prints what the machine answered as a capture: address,",
+    "  status, the exception code behind a refusal, the bytes, and",
+    "  the number they spell. Nothing the parameter list already",
+    "  says is repeated there.",
+    "  --watch reads the given addresses every SECONDS until",
+    "  interrupted, after the alarm codes 1950 to 1958, which say",
+    "  whether the display has lost the central unit, and prints a",
+    "  line per read in the same format, stamped with the local time",
+    "  the read was sent.",
+    "  --widths reads each address as one register and as two, and",
+    "  the address after it as one, whether or not the parameter",
+    "  list names it, and prints what the machine answered.",
+    "  The myiDM identifier names the machine, and no output shows it:",
+    "  a read that takes in one of its registers prints <redacted>.",
+    "  Each connection first reads the controller's software, which",
+    "  every capture records. Where it is not the software the table",
+    "  describes, a warning on stderr names both.",
+    "  Every mode but --watch is a capture that reads once. An exception",
+    "  the controller answers with is a reply, not a failure."
+  ]
+    <> tenacityUsage
 
 modeArg :: Tenacity -> [String] -> Either Unparsed Mode
 modeArg tenacity args = case args of

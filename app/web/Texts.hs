@@ -12,8 +12,6 @@ module Texts
     mismatch,
     unleavableText,
     offsetText,
-    seconds,
-    minutes,
     renderSetting,
     unansweredText,
     modeText,
@@ -68,12 +66,6 @@ offsetText :: Offset -> String
 offsetText o = printf "%+.2f to %+.2f s" (double (offsetLow o)) (double (offsetHigh o))
   where
     double = realToFrac :: NominalDiffTime -> Double
-
-seconds :: NominalDiffTime -> String
-seconds t = show (round t :: Int) <> " s"
-
-minutes :: NominalDiffTime -> String
-minutes t = show (round (t / 60) :: Int) <> " min"
 
 renderSetting :: Setting -> String
 renderSetting st = header <> body (settingValue st)

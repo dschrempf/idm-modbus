@@ -15,7 +15,7 @@
 -- when it opens, so that what was read can be said to have been read on it.
 -- A write needs a 'Writable', which only a session on the software the table
 -- describes gives. A program asks through its link, "IDM.Navigator.Link",
--- which opens its sessions with 'open'.
+-- which opens its sessions with 'open', or 'openAt' with the defaults.
 --
 -- A session judges against the one table, "IDM.Navigator.Table", whatever
 -- controller it reaches: 'writable' and 'viewWritable' compare the software
@@ -43,6 +43,7 @@ module IDM.Navigator.Client
     ended,
     OpenFailure (..),
     open,
+    openAt,
     close,
     SessionViewOn (..),
     SessionView,
@@ -125,6 +126,11 @@ open patience poll host port unit =
       case software of
         Left why -> Left (VersionReadEnded why) <$ disconnect conn
         Right v -> pure (Right (Session conn poll v))
+
+-- | 'open' a session on the Navigator at the host, with the defaults:
+-- 'defaultPatience', 'defaultPoll', 'navigatorPort' and 'navigatorUnit'.
+openAt :: Host -> IO (Either OpenFailure Session)
+openAt host = open defaultPatience defaultPoll host navigatorPort navigatorUnit
 
 close :: Session -> IO ()
 close = disconnect . sessionConnection

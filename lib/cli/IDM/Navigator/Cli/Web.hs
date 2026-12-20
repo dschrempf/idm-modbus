@@ -5,13 +5,18 @@
 -- License     :  BSD-3-Clause
 --
 -- The arguments of @idm-web@ as the run they ask for, or why they ask for
--- none, without IO, so that the test suite reaches them. The PIN is no
--- argument: it comes from the environment.
+-- none, and its usage, without IO, so that the test suite reaches them. The
+-- PIN is no argument: it comes from the environment, 'pinVariable'.
 module IDM.Navigator.Cli.Web
   ( Mode (..),
     Hold (..),
     LeaveLock (..),
     webArguments,
+    webFlags,
+    webUsage,
+    pinVariable,
+    seconds,
+    minutes,
   )
 where
 
@@ -19,12 +24,14 @@ import Data.Bits (toIntegralSized)
 import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
+import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
-import IDM.Navigator.Cli (Unparsed (..), orHelp, periodArg, tenacityArgs, tenacityFlags)
+import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags, tenacityUsage, withFlags)
 import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Rounds (Period)
-import IDM.Navigator.Web.Clock (Force (..))
+import IDM.Navigator.Web.Clock (Force (..), clockBound, clockThreshold)
+import IDM.Navigator.Web.Installer (Tries (..), holdPeriod, maxTries, renewAfter)
 import IDM.Navigator.Web.Query (GraphId (..), Query (..), SettingId (..), Span (..))
 import Text.Read (readMaybe)
 
@@ -77,7 +84,7 @@ data Hold
 -- 'tenacityArgs' come right after the host, for a walk and a read of the
 -- graphs only.
 webArguments :: [String] -> Either Unparsed (Host, Mode)
-webArguments = orHelp $ \args -> case args of
+webArguments = withFlags webFlags $ \args -> case args of
   (h : rest) -> do
     (tenacity, rest') <- tenacityArgs rest
     mode <- modeArg (fromMaybe defaultTenacity tenacity) rest'
@@ -88,6 +95,122 @@ webArguments = orHelp $ \args -> case args of
       (Nothing, _) -> pure ()
     pure (Host h, mode)
   [] -> Left Usage
+
+-- | The flags 'webArguments' takes, those 'webUsage' names.
+webFlags :: [String]
+webFlags =
+  [ "--status",
+    "--show",
+    "--notices",
+    "--watch",
+    "--reason",
+    "--installer",
+    "--walk",
+    "--graphs",
+    "--span",
+    "--enter-installer",
+    "--leave-installer",
+    "--force",
+    "--set-clock"
+  ]
+    <> tenacityFlags
+
+-- | Where the PIN comes from, so that it stays out of the shell history and
+-- the process list.
+pinVariable :: String
+pinVariable = "IDM_PIN"
+
+-- | The usage, given the name the program is called by.
+webUsage :: String -> [String]
+webUsage name =
+  [ "usage: " <> name <> " HOST --status",
+    "       " <> name <> " HOST --show SETTING...",
+    "       " <> name <> " HOST --notices",
+    "       " <> name <> " HOST --watch SECONDS [--reason] [--installer] SETTING...",
+    "       " <> name <> " HOST [TENACITY] --walk [--installer] [SETTING...]",
+    "       " <> name <> " HOST [TENACITY] --graphs [--installer] [GRAPH...] --span FROM[:STEP[:TO]]...",
+    "       " <> name <> " HOST --enter-installer | --leave-installer [--force]",
+    "       " <> name <> " HOST --set-clock [--force]",
+    "",
+    "  " <> pinVariable <> " holds the PIN of the web interface.",
+    "  --status prints the user level, the controller's clock, the",
+    "  notices standing, and what the heat pump does and at whose",
+    "  request, by the keys the web interface translates. --show reads",
+    "  settings by the id the settings tree gives them, e.g. 4768 for the",
+    "  sensor values, and says where the user level does not reach one. A",
+    "  menu, or an id the settings tree lacks, gets no answer in time, which",
+    "  it says; --walk reads a menu.",
+    "  --notices prints the display's log of notices, its last 100, a line",
+    "  per notice, newest first, each with the software and the time it was",
+    "  asked; the controller shows it at installer level only.",
+    "  --show and --notices read at whatever level the controller is at, and",
+    "  what it refused once more at installer level: they enter it, trying",
+    "  as --installer does, and leave it on exit where they entered it and no",
+    "  other holder on this host holds it; an installer level standing they",
+    "  read at, and neither renew nor leave. A change of level is a line, on",
+    "  stderr for --show, among the notices for --notices.",
+    "  --watch asks the given settings every SECONDS until interrupted,",
+    "  and prints a line per request: the request, the local time it was",
+    "  asked, and the responses, verbatim but for what names the machine.",
+    "  --reason asks the system overview as well, first in every round;",
+    "  its heatpump holds the mode and the request's reason.",
+    "  --installer holds the installer level beside the rounds: it reads",
+    "  the user level every " <> show (round holdPeriod :: Int) <> " s, whatever SECONDS, enters the level, renews",
+    "  it " <> show (round (renewAfter / 60) :: Int) <> " minutes from each entry or renewal, and leaves it on every",
+    "  exit where no other holder on this host holds it still; a line",
+    "  records each change of level. A renewal sends the code again at",
+    "  installer level, which never leaves the level. A level it finds open",
+    "  it renews at once. It gives up after " <> show tries <> " tries in a row that did not take,",
+    "  and reads on.",
+    "  The holders on this host share a lock in $XDG_RUNTIME_DIR, which must",
+    "  be set.",
+    "  --walk asks every page of the web interface, every graph over the last",
+    "  30 hours and the last eight days, and the settings tree, of which it",
+    "  reads only the items that hold a value and opens no menu that acts on",
+    "  the machine, and prints a JSON object: the software, an entry per",
+    "  request with the responses, verbatim but for what names the machine,",
+    "  and where the walk stopped, if it did. Given settings, it walks only",
+    "  the settings tree below each, after the status, which names the user",
+    "  level: each must be a menu the whole walk opens, which it finds as the",
+    "  whole walk does, asking the menus above it; the capture names them.",
+    "  --graphs asks the graphs given, or every graph the controller lists,",
+    "  over each span, its seconds back from now as the controller takes them:",
+    "  FROM, STEP 0 where not given, which lets the controller choose, and TO,",
+    "  where given, where the span ends; it prints as --walk does. A graph",
+    "  answers only its channels of the current level. --installer holds the",
+    "  level as for --watch, its changes printed on stderr.",
+    "  After the graphs, --walk and --graphs ask the log N2_LOG_HISTORY,",
+    "  which dates the controller's last restart and answers at installer",
+    "  level only, and warn where it did not answer.",
+    "  --walk and --graphs are captures that read once."
+  ]
+    <> tenacityUsage
+    <> [ "  --enter-installer sends the code of the controller's clock, from",
+         "  customer level only; --leave-installer acknowledges the notice that",
+         "  level raises, from installer level only, and refuses where a holder",
+         "  on this host holds the lock, unless --force. The level holds, for",
+         "  the display as well, until it is left or the controller ends it,",
+         "  sixty minutes from the last entry or renewal.",
+         "  --set-clock sets the controller's clock to the host's local time, at",
+         "  customer or installer level, where it is surely more than " <> seconds clockThreshold <> " off and less",
+         "  than " <> minutes clockBound <> "; --force writes it whatever the offset. Where the hour",
+         "  turns too soon on either clock, it waits for the hour first, since",
+         "  the code of the installer level is spelled from the controller's",
+         "  clock. It prints the offset, the controller's clock less the host's,",
+         "  before and after, and fails where the clock is still off after it.",
+         "  Each session first reads the controller's software, which every",
+         "  mode prints and every line of a watch records. Where it is not the",
+         "  software the table describes, a read warns on stderr and the level",
+         "  is left as it is."
+       ]
+  where
+    Tries tries = maxTries
+
+seconds :: NominalDiffTime -> String
+seconds t = show (round t :: Int) <> " s"
+
+minutes :: NominalDiffTime -> String
+minutes t = show (round (t / 60) :: Int) <> " min"
 
 modeArg :: Tenacity -> [String] -> Either Unparsed Mode
 modeArg tenacity args = case args of

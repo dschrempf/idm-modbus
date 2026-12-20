@@ -107,16 +107,15 @@ controller and sends one request at a time, from any thread. Like so, you
 can read the outdoor temperature:
 
 ```haskell
-import IDM.Modbus.TCP (Host (..), defaultPatience)
-import IDM.Navigator.Client (Answer (..), Sample (..), defaultPoll, navigatorPort, navigatorUnit, open)
+import IDM.Modbus.TCP (Host (..))
+import IDM.Navigator.Client (Answer (..), Sample (..), openAt)
 import IDM.Navigator.Link (Exchange (..), Reply (..), readAt, withLink)
 import IDM.Navigator.Table (readableAt)
 
 printOutdoorTemperature :: String -> IO ()
 printOutdoorTemperature host = do
   outdoor <- either (fail . show) pure (readableAt 1000)
-  let opening = open defaultPatience defaultPoll (Host host) navigatorPort navigatorUnit
-  withLink opening $ \link -> do
+  withLink (openAt (Host host)) $ \link -> do
     reply <- readAt link outdoor
     case replyResult reply of
       Left skipped -> putStrLn ("not sent: " <> show skipped)

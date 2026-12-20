@@ -1,20 +1,26 @@
 -- |
 -- Module      :  IDM.Navigator.Cli
--- Description :  What the executables share in reading their arguments and warning
+-- Description :  What the executables share: their main, reading their arguments, and warning
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- Why arguments ask for no run, the period of a watch, how a capture that
--- reads once goes on past a failure, and the warning a session on other
--- software than the table describes prints.
+-- The main every executable runs, why arguments ask for no run, the period
+-- of a watch, how a capture that reads once goes on past a failure, and the
+-- warning a session on other software than the table describes prints.
+--
+-- An executable exits with 2 where its arguments ask for no run, as
+-- 'usageError' does, and with 1 where the run fails, as
+-- 'System.Exit.die' does.
 --
 -- The sublibrary @cli@ reads the arguments of every executable, which
--- services and scripts call, so that a change to them fails a check, and
--- decides that @idm-write@ refuses an EEPROM target without @--eeprom@,
--- where the test suite reaches it.
+-- services and scripts call, and holds its usage beside, so that a change
+-- to them fails a check, and decides that @idm-write@ refuses an EEPROM
+-- target without @--eeprom@, where the test suite reaches it.
 module IDM.Navigator.Cli
-  ( Unparsed (..),
-    orHelp,
+  ( runMain,
+    usageError,
+    Unparsed (..),
+    withFlags,
     periodArg,
     tenacityArgs,
     tenacityFlags,
@@ -25,6 +31,7 @@ module IDM.Navigator.Cli
   )
 where
 
+import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -36,8 +43,9 @@ import IDM.Navigator.Signals (interruptionExitCode)
 import IDM.Navigator.Software (Mismatch, mismatchText, modbusVersionText, webVersionText)
 import IDM.Navigator.Table (navigator10Software)
 import qualified IDM.Navigator.Web.Session as Web
-import System.Exit (ExitCode (..))
-import System.IO (hPutStrLn, stderr)
+import System.Environment (getArgs, getProgName)
+import System.Exit (ExitCode (..), exitWith)
+import System.IO (Handle, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
 import Text.Read (readMaybe)
 
 -- | Why the arguments ask for no run.
@@ -46,18 +54,56 @@ data Unparsed
     -- prints on stdout then, and exits with success
     Help
   | -- | they fit no form the usage names, which the executable prints on
-    -- stderr then, and fails
+    -- stderr then, and exits with 2
     Usage
-  | -- | an argument in its place that does not read, and why
+  | -- | an argument in its place that does not read, and why, which the
+    -- executable says on stderr, and exits with 2
     Invalid String
   deriving (Show, Eq)
 
--- | 'Help' where an argument is @--help@ or @-h@, wherever it stands, and
--- otherwise what the parser given reads of the arguments.
-orHelp :: ([String] -> Either Unparsed a) -> [String] -> Either Unparsed a
-orHelp parse args
+-- | The main of an executable: stdout and stderr in UTF-8, and the run its
+-- arguments ask for; or its usage on stdout for 'Help', and on stderr and
+-- 'usageError' for 'Usage' and 'Invalid'.
+runMain ::
+  -- | the executable's arguments, as the run they ask for
+  ([String] -> Either Unparsed a) ->
+  -- | the lines of its usage, given the name it is called by
+  (String -> [String]) ->
+  (a -> IO ()) ->
+  IO ()
+runMain parse usage run = do
+  -- names and units are German, which a locale such as C cannot encode
+  mapM_ (`hSetEncoding` utf8) [stdout, stderr]
+  args <- getArgs
+  case parse args of
+    Right a -> run a
+    Left Help -> printUsage stdout
+    Left Usage -> printUsage stderr >> exitWith usageStatus
+    Left (Invalid e) -> usageError e
+  where
+    printUsage :: Handle -> IO ()
+    printUsage h = getProgName >>= mapM_ (hPutStrLn h) . usage
+
+-- | Say on stderr why the arguments ask for no run, and exit with 2, the
+-- status of a usage error.
+usageError :: String -> IO a
+usageError e = hPutStrLn stderr e >> exitWith usageStatus
+
+usageStatus :: ExitCode
+usageStatus = ExitFailure 2
+
+-- | 'Help' where an argument is @--help@ or @-h@, wherever it stands;
+-- 'Usage' where one spells a flag, @--NAME@ or @--NAME=VALUE@, whose
+-- @--NAME@ is not among those given, wherever it stands; and otherwise what
+-- the parser given reads of the arguments. The flags given are those the
+-- executable's usage names, which the test suite checks.
+withFlags :: [String] -> ([String] -> Either Unparsed a) -> [String] -> Either Unparsed a
+withFlags flags parse args
   | any (`elem` ["--help", "-h"]) args = Left Help
+  | any unknown args = Left Usage
   | otherwise = parse args
+  where
+    unknown a = "--" `isPrefixOf` a && takeWhile (/= '=') a `notElem` flags
 
 -- | The time from one round to the next, in whole seconds.
 periodArg :: String -> Either Unparsed Period
