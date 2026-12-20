@@ -42,10 +42,12 @@ skips the minutes after a step before the step runs are read.
 ## 4. 4108 on 2614, set once, and the clamp
 
 `test-4108-on-2614-set-it-once-per-schedule-and-clamp-74-at-0-1-to-0-4`:
-two pre-runs of 4108 on 20.24-2614, then the schedule format with 4108
-set once and checked against the phases, and the clamp at +0.1 to +0.4
-with `IV017` at 1.0. It interleaves with section 3. Its pre-runs want the
-same evenings and go first, since they write 4108 per phase, which the
-format change removes. The format change lands between the cop runs,
+a pre-run of 4108 on 20.24-2614, whether it can set the draw, and a
+second only if the first one's sudden drop ends it; then the schedule
+format with 4108 set once and checked against the phases, unless the
+pre-run shows that 4108 sets the draw; and the clamp at +0.1 to +0.4
+with `IV017` at 1.0. It interleaves with section 3. Its pre-run wants
+the same evenings and goes first, since it writes 4108 per phase, which
+the format change removes, and its outcome decides that change. The format change lands between the cop runs,
 after run 1, together with the new schedules of the cop todo. Its runs 2
 and 3 then use the new clamp, with `IV017` at 1.0 from after run 1 on.

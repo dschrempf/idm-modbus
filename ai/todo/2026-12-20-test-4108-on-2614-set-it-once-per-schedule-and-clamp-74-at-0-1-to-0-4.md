@@ -2,7 +2,7 @@
 
 ## Why
 
-4108 works, but it is a cap and not a way to set a level. The user saw
+4108 works as a cap; whether it sets a level is open. The user saw
 a limit lowered on the fly below what the compressor drew end the run
 outright, with no step down. The rows of `doc/pv-control.md`, "The power
 limit at 4108", partly agree: 0.8 written at 3.1 kW ended the run within
@@ -31,39 +31,49 @@ per phase, and the format changes after it.
 
 ## Step 1: a pre-run of 4108 on 20.24-2614
 
-The questions are whether a limit at or above 1.0 that is lowered below
-the draw caps the run or ends it, and whether the line still lies
-between 0.9 and 1.0. One schedule, `schedules/pv-limit-steps-2614.toml`:
+The question is whether 4108 can set the draw, not only cap it: if it
+can, it is simpler than a clamped 74, which has to be fed 4122 every
+round. For that a limit has to cap the draw when lowered, without ending
+the run; let the draw follow when raised under a running compressor,
+which no run has done (`doc/pv-control.md`, "The power limit at 4108");
+and hold a level. Besides, whether a sudden drop from the top ends the
+run, and whether the line still lies between 0.9 and 1.0.
 
-| Phase | 74  | 4108 | Until                                         |
-| ----- | --- | ---- | --------------------------------------------- |
-| 1     | 3.0 | -1.0 | the start                                     |
-| 2     | 3.0 | -1.0 | 10 min past the start, past the start program |
-| 3     | 3.0 | 2.0  | 5 min: below the top's 2.4 to 2.7 kW          |
-| 4     | 3.0 | 1.5  | 5 min                                         |
-| 5     | 3.0 | 1.0  | 5 min                                         |
-| 6     | 3.0 | 0.9  | the stop, expected within seconds             |
+The pre-runs are kept as few as possible, so one run asks all of it,
+`schedules/pv-limit-steps-2614.toml`, decided on 2026-12-20:
+
+| Phase | 74  | 4108 | Until                                         | Asks                                  |
+| ----- | --- | ---- | --------------------------------------------- | ------------------------------------- |
+| 1     | 3.0 | -1.0 | the start                                     |                                       |
+| 2     | 3.0 | -1.0 | 10 min past the start, past the start program | the top, `IV002`'s 80 %, 2.4 to 2.7 kW |
+| 3     | 3.0 | 1.0  | 5 min                                         | a sudden drop from the top            |
+| 4     | 3.0 | 2.0  | 5 min                                         | a raise under a running compressor    |
+| 5     | 3.0 | 1.5  | 5 min                                         | a lowered limit above 1.0             |
+| 6     | 3.0 | 1.0  | 5 min                                         | lowered to the line                   |
+| 7     | 3.0 | 0.9  | the stop, expected within seconds             | the line between 0.9 and 1.0          |
 
 The finals are as usual: 4108 at -1.0, 74 at -0.5, 88 at 0.0. 74 at a
-constant 3.0 keeps the controller pushing against the cap throughout, so
-a stop is the cap's doing and not the PV control's. Phase 6 ends the run
-on 2608. It repeats 0.9 rather than 0.8 so that it tests the line where
-the old measurement put it.
+constant 3.0 keeps the controller pushing against the limit throughout,
+so a stop is the limit's doing and not the PV control's. Phase 7 ends
+the run on 2608; it repeats 0.9 rather than 0.8 so that it tests the
+line where the old measurement put it. The top at 80 % is enough for
+phase 3: what is tested is a sudden drop, not its exact size. No run has
+made that large a drop to a level at or above 1.0: the 0.8 at 3.1 kW
+mixed a large drop with a level below 1.0.
 
-If phase 3 ends the run, the user's observation holds on 2614 at any
-level: record it, and run once more with phase 3 at 2.5, just below the
-draw, to see whether any margin is allowed.
+**If phase 3 ends the run**, the size of the drop matters, and the rest
+needs a run of its own: the steps lowered gradually from the top, with
+the raise, 4108 at 2.0, 1.5, 1.0, 2.0, 1.0 and 0.9, 5 min each after
+phase 2, in `schedules/pv-limit-gradual-2614.toml`. If its 2.0 ends that
+run too, a limit lowered below the draw ends a run at any level on
+2614, as the user saw: record it, and run once more with 2.5, just
+below the draw, to see whether any margin is allowed.
 
-The second run is due whatever the first shows: a sudden drop from the
-top to 1.0, `schedules/pv-limit-drop-to-1-0-2614.toml`. It is the first
-run's phases 1 and 2, then 4108 at 1.0 until the stop. The top at
-`IV002`'s 80 %, 2.4 to 2.7 kW, is enough: what is tested is a sudden
-drop, not its exact size. No run has made that large a drop to a level
-at or above 1.0: the 0.8 at 3.1 kW mixed a large drop
-with a level below 1.0. If the limit caps the run there, the 4108 section
-can say that a limit at or above 1.0 caps a run whatever the drop; if it
-ends the run, the size of the drop matters, and step 2's rule never to
-change the limit during a run rests on a measurement.
+What the run decides for step 2: if 4108 caps when lowered and follows
+when raised, it can set the draw, and step 2 is redesigned around it,
+with `CLAUDE.md`'s rule that a run sets the draw "never through 4108".
+If not, step 2 stands as written, and its rule that the limit is never
+changed during a run rests on a measurement.
 
 Needs: heating, `PV002` at No, `PV001` at Yes, and the store well below
 `PV006`, as in the cop todo. The same watch as
