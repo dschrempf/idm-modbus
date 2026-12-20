@@ -25,8 +25,9 @@ nor the user level
 ([2026-12-20-a-detail-of-a-menu-or-of-an-id-the-tree-lacks-gets-no-answer-at-either-level](verification/2026-12-20-a-detail-of-a-menu-or-of-an-id-the-tree-lacks-gets-no-answer-at-either-level.md)).
 `idm-web --show` says so for an id whose `detail` stalls, and `--walk` with
 the id reads a menu. `IDM.Navigator.Web` has a constructor for each read the library
-needs and none for a write; the writes of `IDM.Navigator.Web.Level` and
-`IDM.Navigator.Web.Clock` are the exception. Nor does it send two reads:
+needs and none for a write; the writes of the private
+`IDM.Navigator.Web.Level.Internal` and `IDM.Navigator.Web.Clock.Internal`,
+which a program sends through `IDM.Navigator.Web.Link`, are the exception. Nor does it send two reads:
 `relaytest`/`overview`, which opens the relay test, and
 `authentication`/`overview`, which asks with `userlevel` 4.
 
@@ -54,7 +55,7 @@ of 4537 `N2_SETDATETIME` sets it, at customer level, from the local time with a
 literal `Z`, as the web interface sends it, to within half a second. It
 leaves no notice, no line in the log and no mark in a graph
 ([2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone](verification/2026-12-10-a-web-write-of-the-clock-takes-at-kunde-and-leaves-the-fachmann-level-alone.md)).
-`IDM.Navigator.Web.Clock` sends that `save`, at the whole second it
+`IDM.Navigator.Web.Clock.Internal` sends that `save`, at the whole second it
 names, at customer or installer level, where a status read bounds the offset
 past `clockThreshold` and within `clockBound`, unless forced. Since the code
 of the installer level is spelled from the controller's clock, it does not
@@ -104,7 +105,7 @@ on 20.24-1574 one of 5888 stalled instead
 ([2026-10-01-charge](verification/2026-10-01-charge.md)). 10256 is a menu,
 whose `detail` stalls at either level.
 
-`IDM.Navigator.Web.Level` enters installer level with a `setting`/`save` of item
+`IDM.Navigator.Web.Level.Internal` enters installer level with a `setting`/`save` of item
 12503, a code spelled from the controller's clock, from customer level only, and
 leaves it by acknowledging the notice `N2_USERLEVELACTIVE`, from installer level
 only. The display
