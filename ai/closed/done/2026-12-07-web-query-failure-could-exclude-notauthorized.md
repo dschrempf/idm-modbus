@@ -20,3 +20,12 @@ found the same kind of case in the link's core: `Link.Core.SkipReason` has
 `Nothing` on the session (`s -> Maybe (m a)`). `SkipReason` indexed by the
 request's kind, a read's holding `NoSession` only, and a request that
 names its gate rather than a `Maybe`, would rule it out.
+
+## Done on 2026-12-20
+
+The first part, by `modbus-unread-as-the-bad-answer-of-a-read-s-failure`:
+the web `Failure` is `Ended`, `Unsent` or a `BadAnswer`, and
+`NotAuthorized` is an `OpenFailure`'s, beside `OpeningEnded`, so a
+query's failure has none and `Web.Session.readSoftware` matches no
+impossible case. The second, `SkipReason`, still holds and went to the
+idea `skipreason-of-a-read-could-exclude-notwritableon`.
