@@ -486,15 +486,15 @@ Nothing has been released yet; this is the package as it stands.
   it reads, and what arrived before it, stamped with the local time the
   query was sent and its reply came; a message that arrives after the
   reply is the next query's. `answerOf` reads the answer off a `Timed`,
-  and `timedMessages` gives its every message, the reply last, as the
-  link's `ask` and a webapi capture keep them.
+  and `timedMessages` gives its every message, the reply last, as a
+  webapi capture keeps them.
 - `IDM.Navigator.Web.Link`, one web session shared by every part of a
   program, from any thread, on the core of `IDM.Navigator.Link` and with
   the same `Reply`, `Exchange` and `LinkEventOn`, and the same `newLink`,
   `closeLink`, `dropSession`, `withLinkOn` and `linkOpenings`: a web request takes what
   arrived before it off the session's one inbox, so two at once would take
-  each other's answers. `ask`, `askFor` and `askStatus` send a `Query`,
-  and `askTimed` returns its reply as a `Timed`;
+  each other's answers. `askFor` and `askStatus` send a `Query` and read
+  its answer, and `askTimed` returns its reply as a `Timed`;
   `enterInstaller`, `renewInstaller` and `leaveInstaller` change the level,
   and `setClock` sets the controller's clock, where the session runs the
   table's software, and skip with `NotWritableOn` otherwise; a

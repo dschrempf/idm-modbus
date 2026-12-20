@@ -72,8 +72,8 @@ reopened = do
         | s == 1 = Left (Ended NoAnswer) <$ endSession f s NoAnswer
         | otherwise = answeringAfter 0 s q
   link <- WL.newLink (fakeRequests f answer (const Nothing))
-  first <- WL.ask link StatusOverview
-  second <- WL.ask link StatusOverview
+  first <- WL.askTimed link StatusOverview
+  second <- WL.askTimed link StatusOverview
   pure
     ( "a web link drops a session a request ended, and opens another for the next",
       do

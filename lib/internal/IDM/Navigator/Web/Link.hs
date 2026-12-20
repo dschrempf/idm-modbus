@@ -65,7 +65,6 @@ module IDM.Navigator.Web.Link
     linkOpenings,
 
     -- * Reading
-    ask,
     askTimed,
     askFor,
     askStatus,
@@ -88,7 +87,7 @@ import IDM.Navigator.Web.Clock (ClockSetting, Force, setClockAfterTheHour, setCl
 import IDM.Navigator.Web.Level (Entry, HourStep (..), Leave, Renewal, enterAfterTheHour, enterOnce, renewAfterTheHour, renewOnce)
 import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Query (Query (..))
-import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, timedMessages, writable)
+import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, writable)
 import qualified IDM.Navigator.Web.Session as Session
 import qualified IDM.Navigator.Web.Session.Internal as Session.Internal
 import IDM.Navigator.Web.Status (Status, status)
@@ -183,13 +182,8 @@ type Link = LinkOn Session SessionView
 withLink :: IO (Either OpenFailure Session) -> (Link -> IO a) -> IO a
 withLink = withLinkOn . sessionRequests
 
--- | Send a query through the link, and return every message that arrived
--- until its reply, the reply last, redacted but otherwise verbatim: what a
--- capture keeps, 'timedMessages'.
-ask :: LinkOn s v -> Query -> IO (WebReply v (Either Failure [Value]))
-ask link q = within (fmap timedMessages) <$> askTimed link q
-
--- | 'ask', stamped as 'Session.Internal.askTimed' stamps it.
+-- | Send a query through the link, and return its reply and what arrived
+-- before it, stamped as 'Session.Internal.askTimed' stamps it.
 askTimed :: LinkOn s v -> Query -> IO (WebReply v (Either Failure (Timed ZonedTime)))
 askTimed link q = callIO link (\rq s -> Just (askOn rq s q))
 
