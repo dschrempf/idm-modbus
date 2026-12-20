@@ -26,6 +26,7 @@ import Control.Concurrent.Async (withAsync)
 import Control.Exception (Exception, IOException, SomeAsyncException, SomeException, bracket, catch, finally, fromException, throwIO, toException, try)
 import Control.Monad (forever, when)
 import qualified Data.ByteString as B
+import Data.List (find)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
@@ -118,10 +119,21 @@ unlessAsync act = try act >>= either (\e -> when (isAsync e) (throwIO e)) pure
 catchIO :: IO a -> (IOException -> IO a) -> IO a
 catchIO = catch
 
+-- | A reply's first line, @accepted@ or @refused@, which 'steerControl'
+-- reads back.
+verdict :: Reply -> String
+verdict r = case r of
+  Took _ -> "accepted"
+  Refused _ -> "refused"
+
+-- | A reply's text, after its first line.
+replyText :: Reply -> T.Text
+replyText r = case r of
+  Took t -> t
+  Refused t -> t
+
 render :: Reply -> T.Text
-render r = case r of
-  Took t -> T.pack "accepted\n" <> t
-  Refused t -> T.pack "refused\n" <> t
+render r = T.pack (verdict r <> "\n") <> replyText r
 
 -- | Read until the peer shuts down its side, or until more than the limit
 -- came.
@@ -148,10 +160,9 @@ steerControl path message =
     bytes <- maybe (throwIO (userError (path <> ": no reply within " <> show patience))) pure answered
     let (first, rest) = T.breakOn (T.pack "\n") (TE.decodeUtf8Lenient bytes)
         text = T.drop 1 rest
-    case T.unpack first of
-      "accepted" -> pure (Took text)
-      "refused" -> pure (Refused text)
-      _ -> throwIO (userError (path <> ": not a reply: " <> show bytes))
+    case find ((== T.unpack first) . verdict) [Took text, Refused text] of
+      Just reply -> pure reply
+      Nothing -> throwIO (userError (path <> ": not a reply: " <> show bytes))
 
 -- | The document of these phases, each the keys of an inline table as a
 -- phase of a schedule states them, such as @surplus = 1.0, until = "stop"@.

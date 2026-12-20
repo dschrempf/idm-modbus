@@ -41,6 +41,7 @@ module IDM.Navigator.Capture.Fields
     statusName,
     failureStatus,
     answerStatus,
+    answeredStatus,
     parseStatus,
     namesMachine,
     redactedJSON,
@@ -196,6 +197,11 @@ answerStatus :: BadAnswer d -> Status a
 answerStatus a = case a of
   DeviceException e -> StatusException e
   _ -> StatusError
+
+-- | What was answered, or why it was not, as a line records it: @ok@, or as
+-- 'answerStatus'.
+answeredStatus :: Either (BadAnswer d) a -> Status a
+answeredStatus = either answerStatus StatusOk
 
 -- | The fields @status@ and @exception@.
 statusOf :: Status a -> [(Key, Encoding)]

@@ -94,7 +94,7 @@ watchRead :: (v -> Either Unread ModbusVersion) -> AskedOn v -> WatchLine
 watchRead softwareOf a =
   WatchLine
     { watchTime = sentLocal (askedTime a),
-      watchSoftware = maybe NoSessionSoftware (SessionSoftware . either answerStatus StatusOk . softwareOf . fst) (askedSent a),
+      watchSoftware = maybe NoSessionSoftware (SessionSoftware . answeredStatus . softwareOf . fst) (askedSent a),
       watchReading = Listed (askedKey a) (maybe StatusError (sampleStatus (askedKey a) . sampleResult . snd) (askedSent a))
     }
 
@@ -223,7 +223,7 @@ document :: Captured Encoding SessionView OpenFailure Ending r -> [[(Key, Encodi
 document c entries =
   E.unsafeToEncoding $
     "{\n"
-      <> field ("software", maybe E.null_ (software . either answerStatus StatusOk . viewSoftware) (capturedSession c))
+      <> field ("software", maybe E.null_ (software . answeredStatus . viewSoftware) (capturedSession c))
       <> ",\n"
       <> E.fromEncoding (E.text "entries")
       <> ": [\n"

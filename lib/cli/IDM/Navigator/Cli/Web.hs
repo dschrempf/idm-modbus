@@ -15,7 +15,6 @@ module IDM.Navigator.Cli.Web
     webFlags,
     webUsage,
     pinVariable,
-    seconds,
     minutes,
   )
 where
@@ -27,7 +26,7 @@ import qualified Data.Text as T
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP (Host (..))
 import IDM.Navigator.Capture.Tenacity (Tenacity, defaultTenacity)
-import IDM.Navigator.Cli (Unparsed (..), periodArg, tenacityArgs, tenacityFlags, tenacityUsage, withFlags)
+import IDM.Navigator.Cli (Unparsed (..), periodArg, seconds, tenacityArgs, tenacityFlags, tenacityUsage, withFlags)
 import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Rounds (Period)
 import IDM.Navigator.Web.Clock (Force (..), clockBound, clockThreshold)
@@ -205,9 +204,6 @@ webUsage name =
        ]
   where
     Tries tries = maxTries
-
-seconds :: NominalDiffTime -> String
-seconds t = show (round t :: Int) <> " s"
 
 minutes :: NominalDiffTime -> String
 minutes t = show (round (t / 60) :: Int) <> " min"

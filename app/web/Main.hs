@@ -21,9 +21,9 @@ import IDM.Navigator.Capture.Tenacity (Captured (..), Tenacity, capture)
 import qualified IDM.Navigator.Capture.Walk as Walk
 import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, openFailureText, unreadAfter)
 import qualified IDM.Navigator.Capture.Web as Capture
-import IDM.Navigator.Cli (captureEnding, runMain)
+import IDM.Navigator.Cli (captureEnding, runMain, seconds)
 import qualified IDM.Navigator.Cli as Cli
-import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), minutes, pinVariable, seconds, webArguments, webUsage)
+import IDM.Navigator.Cli.Web (Hold (..), LeaveLock (..), Mode (..), minutes, pinVariable, webArguments, webUsage)
 import IDM.Navigator.Signals (ignoreSignals, interruptible)
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Clock

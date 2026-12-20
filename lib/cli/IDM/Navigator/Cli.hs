@@ -25,6 +25,7 @@ module IDM.Navigator.Cli
     tenacityArgs,
     tenacityFlags,
     tenacityUsage,
+    seconds,
     captureEnding,
     warn,
     warnWeb,
@@ -33,6 +34,7 @@ where
 
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
+import Data.Time (NominalDiffTime)
 import qualified IDM.Navigator.Capture.Fields as Fields
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), Texts, causeText, defaultTenacity)
 import qualified IDM.Navigator.Capture.Web as CaptureWeb
@@ -119,8 +121,8 @@ tenacityArgs = go (Nothing, Nothing)
   where
     go given@(giveUp, pause) args = case args of
       (f : n : rest)
-        | f == giveUpFlag, Nothing <- giveUp -> seconds f n >>= \d -> go (Just d, pause) rest
-        | f == pauseFlag, Nothing <- pause -> seconds f n >>= \d -> go (giveUp, Just d) rest
+        | f == giveUpFlag, Nothing <- giveUp -> secondsArg f n >>= \d -> go (Just d, pause) rest
+        | f == pauseFlag, Nothing <- pause -> secondsArg f n >>= \d -> go (giveUp, Just d) rest
       (f : _) | f `elem` tenacityFlags -> Left (Invalid (f <> ": given twice, or without SECONDS"))
       rest -> Right (stated given, rest)
     stated (Nothing, Nothing) = Nothing
@@ -130,7 +132,7 @@ tenacityArgs = go (Nothing, Nothing)
           { giveUpAfter = fromMaybe (giveUpAfter defaultTenacity) giveUp,
             pauseAfterFailure = fromMaybe (pauseAfterFailure defaultTenacity) pause
           }
-    seconds f n = case readMaybe n >>= nonNegativeSeconds of
+    secondsArg f n = case readMaybe n >>= nonNegativeSeconds of
       Just k -> Right (toDuration k)
       Nothing -> Left (Invalid (f <> " " <> n <> ": not a whole number of seconds"))
 
@@ -151,9 +153,9 @@ tenacityUsage =
     "  got no reply is recorded and not sent again, one that found no session",
     "  is asked again, and after either it waits "
       <> seconds (pauseAfterFailure defaultTenacity)
-      <> " s, or as "
+      <> ", or as "
       <> pauseFlag,
-    "  says. It gives up once nothing has replied for " <> seconds (giveUpAfter defaultTenacity) <> " s, or as",
+    "  says. It gives up once nothing has replied for " <> seconds (giveUpAfter defaultTenacity) <> ", or as",
     "  " <> giveUpFlag <> " says, and stops where its first request does not go",
     "  out, so that a host down from the start is not waited for, where the",
     "  controller refuses the PIN of the web interface, where a new session",
@@ -162,8 +164,10 @@ tenacityUsage =
     "  reply, and exits with 0 where it got to its end, else with 1, or 128",
     "  and the signal."
   ]
-  where
-    seconds d = show (round d :: Int)
+
+-- | A duration as a usage or a person reads it, in whole seconds.
+seconds :: NominalDiffTime -> String
+seconds t = show (round t :: Int) <> " s"
 
 -- | What a capture that reads once says on stderr once it is done, a line
 -- each, given how a request and the channel's views and failures read, and
