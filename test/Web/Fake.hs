@@ -15,7 +15,6 @@ module Web.Fake
     FakeLock (..),
     answeredOn,
     answeringAfter,
-    collectedFor,
     endSession,
     fakeLock,
     fakeRequests,
@@ -27,6 +26,7 @@ module Web.Fake
     sayings,
     stamp,
     statusMessage,
+    timedFor,
     tryFakeLock,
   )
 where
@@ -36,7 +36,6 @@ import Control.Exception (Exception, onException)
 import Control.Monad (when)
 import qualified Data.Aeson as A
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
-import Data.Maybe (isJust)
 import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, getZonedTime, parseTimeOrError)
 import IDM.Navigator.Duration (delayFor)
 import IDM.Navigator.Web
@@ -86,9 +85,9 @@ asking f act = do
 endSession :: Fake -> Int -> Ending -> IO ()
 endSession f s why = atomicModifyIORef' (fakeEnded f) (\es -> ((s, why) : es, ()))
 
--- | A web link's requests of the fake: the answers to a query and the
+-- | A web link's requests of the fake: the reply to a query and the
 -- level's writes on each session.
-fakeRequests :: Fake -> (Int -> Query -> IO (Either Failure [A.Value])) -> (Int -> Maybe (WL.Writes IO)) -> WL.LinkRequests IO Int Int
+fakeRequests :: Fake -> (Int -> Query -> IO (Either Failure A.Value)) -> (Int -> Maybe (WL.Writes IO)) -> WL.LinkRequests IO Int Int
 fakeRequests f answer writes =
   WL.LinkRequests
     { WL.linkSessions =
@@ -104,18 +103,16 @@ fakeRequests f answer writes =
           },
       WL.linkRequests =
         WL.WebRequests
-          { WL.askOn = \s q -> asking f (answer s q) >>= \r -> (\t -> r >>= collectedFor q t) <$> getZonedTime,
+          { WL.askOn = \s q -> asking f (answer s q) >>= \r -> (\t -> r >>= timedFor q t) <$> getZonedTime,
             WL.writesOn = writes
           }
     }
 
--- | Messages as a connection collects them for the query, up to the first
--- that 'replyTo' reads as its reply, stamped at the time given; none such
+-- | The message given as the query's reply, with nothing before it,
+-- stamped at the time given; one that 'replyTo' does not read as its reply
 -- is no answer.
-collectedFor :: Query -> t -> [A.Value] -> Either Failure (Session.Timed t)
-collectedFor q t ms = case break (isJust . replyTo q) ms of
-  (earlier, m : _) | Just r <- replyTo q m -> Right (Session.Timed t earlier m r t)
-  _ -> Left (Ended NoAnswer)
+timedFor :: Query -> t -> A.Value -> Either Failure (Session.Timed t)
+timedFor q t m = maybe (Left (Ended NoAnswer)) (\r -> Right (Session.Timed t [] m r t)) (replyTo q m)
 
 -- | A status answer at the level given.
 statusMessage :: UserLevel -> A.Value
@@ -128,8 +125,8 @@ otherLevel = case userLevel 4 of
   l -> error ("not another level: " <> show l)
 
 -- | Every query answered with a status at customer level, after the time given.
-answeringAfter :: NominalDiffTime -> Int -> Query -> IO (Either Failure [A.Value])
-answeringAfter t _ _ = delayFor t >> pure (Right [statusMessage Customer])
+answeringAfter :: NominalDiffTime -> Int -> Query -> IO (Either Failure A.Value)
+answeringAfter t _ _ = delayFor t >> pure (Right (statusMessage Customer))
 
 -- | The session a reply's request went out on, if it went out.
 answeredOn :: Reply v o e a -> Maybe v

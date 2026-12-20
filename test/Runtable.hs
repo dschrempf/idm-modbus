@@ -24,7 +24,7 @@ import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, stripPrefix)
 import Data.Time (Day (..), LocalTime (..), TimeOfDay (..), ZonedTime (..), addLocalTime, addUTCTime, diffUTCTime, minutesToTimeZone, utcToZonedTime, zonedTimeToUTC)
 import IDM.Modbus.TCP.Internal (Address (..), ExceptionCode (..))
 import IDM.Navigator.Capture (LineRead (..), LineSoftware (..), Raw (..), Status (..), WatchLine (..))
-import IDM.Navigator.Capture.Web (RequestLine (..), WebLine (..), parseLevelText, parseWebLine)
+import IDM.Navigator.Capture.Web (LineReply (..), RequestLine (..), WebLine (..), parseLevelText, parseWebLine)
 import IDM.Navigator.Cli (Unparsed (..))
 import IDM.Navigator.Cli.Runtable (Files (..), runtableArguments)
 import IDM.Navigator.Register (Register (..), Value (..), toWire)
@@ -194,6 +194,19 @@ runtableChecks = do
           rows <- table options (Run watch [l | l@(WebRequest _) <- web] Nothing)
           expect (take 1 rows) [words "time 74 4122 mean74 rps motor forecast"]
           expect (take 2 (drop 4 (rows !! 4))) ["32.0", "1.3"]
+      ),
+      ( "a request of the webwatch sets its cells from its reply alone, not from a message that arrived before it",
+        -- the detail of 6245 asked at 12:00:13 arrived again before the
+        -- reply to the one asked at 12:00:03
+        let pushed = [lineReply x | (3, WebRequest (RequestLine {requestResult = Right x})) <- zip [0 :: Int ..] web]
+            withPushed = [if i == 1 then pushBefore l else l | (i, l) <- zip [0 :: Int ..] web]
+            pushBefore l = case l of
+              WebRequest r -> WebRequest r {requestResult = (\x -> x {lineEarlier = pushed}) <$> requestResult r}
+              _ -> l
+         in do
+              that "the fixture's line 3 is no reply" (not (null pushed))
+              rows <- table options (Run watch [l | l@(WebRequest _) <- withPushed] Nothing)
+              expect (take 1 (rows !! 2) <> take 2 (drop 4 (rows !! 2))) ["12:00:10", "30.0", "1.2"]
       ),
       ( "a request of the webwatch that failed shows error for what it asks, until the next answer",
         -- the requests of 6245 and 10263 at 12:00:13 failed, at installer

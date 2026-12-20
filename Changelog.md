@@ -305,7 +305,9 @@ Nothing has been released yet; this is the package as it stands.
   4112 on 20.24-1574; a webwatch's `RequestLine` and `LevelLine`, a
   `WebLine` either, by `webLine` and `parseWebLine`, which reads the level
   spelled `Kunde (0)` and `Fachmann (2)` before 2026-12-11 as the
-  `UserLevel`; a drive file's `DriveLine`, a read or an `Entry`, a
+  `UserLevel`, a request's `LineReply`, `lineReplyOf` a `Timed`, as its
+  `reply` and what arrived before it, `earlier`, and a request of a line
+  before 2026-12-20, whose `responses` hold every message, its reply last; a drive file's `DriveLine`, a read or an `Entry`, a
   constructor per event, by `driveLine` and `parseDriveLine` in
   `IDM.Navigator.Schedule.Log`; a notices capture's `NoticeLine` and its
   `LevelLine`, a `NoticesLine` either, by `noticesLine` and
@@ -477,8 +479,8 @@ Nothing has been released yet; this is the package as it stands.
   time the query was sent and its reply came, `askTimedWith` with the
   clock given; a message that arrives after the reply is the next
   query's. `answerOf` reads the answer off a `Timed`, and `timedMessages`
-  gives its every message, the reply last, as `ask` and a capture keep
-  them.
+  gives its every message, the reply last, as `ask` and a webapi capture
+  keep them.
 - `IDM.Navigator.Web.Link`, one web session shared by every part of a
   program, from any thread, on the core of `IDM.Navigator.Link` and with
   the same `Reply`, `Exchange` and `LinkEventOn`, and the same `newLink`,
@@ -506,7 +508,7 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Web.Rounds`, what `IDM.Navigator.Rounds` is for Modbus,
   for the web backend: `rounds` asks the union of the queries of the
   `Need`s due once per `Period` through a web link, and hands each need the
-  answers it named; `needEvery` and `Every` as for Modbus, on the same
+  answers it named, each a `Timed`, as `askTimed` returns it; `needEvery` and `Every` as for Modbus, on the same
   round, needs and loop of rounds, and with the names of its events: a
   query is the `askedKey` of its read, and a web round's `roundMark` is
   `()`.
@@ -696,8 +698,10 @@ Nothing has been released yet; this is the package as it stands.
   installer level, which needs `$XDG_RUNTIME_DIR`. After an entry or a
   renewal it did not see take, it reads customer level again a second later before it gives
   up the leave. Each change of level is a line of the webwatch. The watch asks
-  through a web link and `IDM.Navigator.Web.Rounds`, and stamps a line with
-  the time the link sent its request. A `SETTING` is a whole number, 0 or
+  through a web link and `IDM.Navigator.Web.Rounds`, stamps a line with
+  the time the link sent its request, and records the reply, `reply`, apart
+  from what arrived before it, `earlier`, so that `idm-runtable` reads the
+  reply as the connection read it. A `SETTING` is a whole number, 0 or
   more. `--walk [--installer]` walks the web backend to a webapi capture,
   sending only reads: the page of the software, the pages, a heating
   circuit's after the system overview that lists it, every graph over the

@@ -21,7 +21,8 @@
 -- answered; in a round not known to be at installer level, 6245 has no answer,
 -- and its speed and power are @-@ rather than the last ones read. A request
 -- of the webwatch that failed shows @error@ for what it asks, as a failed
--- read does, until the next answer.
+-- read does, until the next answer. A request's cells are its @reply@'s, as
+-- its line records it, never those of a message that arrived before it.
 --
 -- The run is a watch or the drive file of @idm-drive@, which holds the same
 -- read lines and an event line wherever the drive did something. A drive
@@ -79,7 +80,7 @@ import Data.Time
 import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Capture (LineRead (..), Raw (..), Status (..), WatchLine (..))
 import IDM.Navigator.Capture.Fields (statusName)
-import IDM.Navigator.Capture.Web (LevelLine (..), RequestLine (..), WebLine (..), levelText)
+import IDM.Navigator.Capture.Web (LevelLine (..), LineReply (..), RequestLine (..), WebLine (..), levelText)
 import IDM.Navigator.Duration (PositiveSeconds, positiveSecondsOf, toDuration)
 import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Register (Register (..), Value (..), asWritten)
@@ -396,10 +397,9 @@ webCells l = case l of
   where
     answered q result = case result of
       Left _ -> [(f, Text "error") | f <- asked q]
-      Right [] -> []
-      Right ms@(m : _) -> case q of
-        SystemOverview -> concat [pump o | Just (Answered a) <- map (replyTo q) ms, Just o <- [operation a]]
-        SettingDetail i -> rowsOf i [(i', infoRows) | Just (Answered a) <- [replyTo q m], Just (Setting i' _ _ (SettingInfo infoRows)) <- [setting a]]
+      Right r -> case (q, replyTo q (lineReply r)) of
+        (SystemOverview, Just (Answered a)) -> maybe [] pump (operation a)
+        (SettingDetail i, Just (Answered a)) -> rowsOf i [infoRows | Just (Setting _ _ _ (SettingInfo infoRows)) <- [setting a]]
         _ -> []
     asked q = case q of
       SystemOverview -> [Mode, Info]
@@ -414,8 +414,8 @@ webCells l = case l of
     bits [] = "0"
     bits bs = T.unpack (T.intercalate "+" (map (T.pack . show) bs))
     rowsOf (SettingId i) found = case (i, found) of
-      ("6245", (_, rs) : _) -> [(f, Text v) | (label, f) <- [("motor speed", Rps), ("motor power", Motor)], Just v <- [labelled label rs]]
-      ("10263", (_, rs) : _) -> [(Forecast, Text v) | Just v <- [labelled "mom./prog. Leistung Heizen" rs]]
+      ("6245", rs : _) -> [(f, Text v) | (label, f) <- [("motor speed", Rps), ("motor power", Motor)], Just v <- [labelled label rs]]
+      ("10263", rs : _) -> [(Forecast, Text v) | Just v <- [labelled "mom./prog. Leistung Heizen" rs]]
       _ -> []
     labelled label rs = case [v | r <- rs, Just v <- [cellAfter label r]] of
       v : _ -> Just v

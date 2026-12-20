@@ -29,7 +29,7 @@ import qualified IDM.Navigator.Web.Session as Web
 import Support (fakeWaitClocks, json, spanOf, zoned)
 import System.Posix.Signals (Handler (..), installHandler, raiseSignal, sigHUP, sigINT, sigTERM)
 import System.Timeout (timeout)
-import Web.Fake (collectedFor)
+import Web.Fake (timedFor)
 
 -- | The checks of a walk of a fake backend, whose answers are made up in
 -- the shapes the controller sends, and of the capture it prints, which is
@@ -170,7 +170,7 @@ fakeInstallerStep q
 
 -- | The reply given to the query, as a connection hands it on.
 repliedWith :: Query -> t -> A.Value -> Web.Timed t
-repliedWith q t m = either (\e -> error ("the fake answer is no reply: " <> show e)) id (collectedFor q t [m])
+repliedWith q t m = either (\e -> error ("the fake answer is no reply: " <> show e)) id (timedFor q t m)
 
 -- | The fake backend, where the log gets no reply.
 fakeUnrepliedLog :: Query -> Try Web.SessionView Web.OpenFailure Web.Failure Walk.Entry

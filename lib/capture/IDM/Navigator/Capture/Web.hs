@@ -10,13 +10,16 @@
 -- request, and a line per change of the user level beside them; and of
 -- @captures\/navigator-10-notices-*.jsonl@: a line per notice of the
 -- display's log, and a line per change of the user level beside them. The
--- responses are what the session handed over, which
--- "IDM.Navigator.Web.Connection" redacted as they arrived. Each line is a
+-- messages are what the session handed over, which
+-- "IDM.Navigator.Web.Connection" redacted as they arrived, and a request's
+-- reply is the one the connection read as its reply. Each line is a
 -- record, which its writer takes and its parser returns, as
 -- "IDM.Navigator.Capture" says.
 module IDM.Navigator.Capture.Web
   ( -- * Lines
     RequestLine (..),
+    LineReply (..),
+    lineReplyOf,
     watchLine,
     parseRequestLine,
     LevelLine (..),
@@ -72,7 +75,7 @@ import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText, webVersi
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
 import IDM.Navigator.Web.Query (Query, SettingId (..), parseQuery, queryJSON)
-import IDM.Navigator.Web.Session (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..), SessionView, SessionViewOn (..), Unread (..))
+import IDM.Navigator.Web.Session (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..), SessionView, SessionViewOn (..), Timed (..), Unread (..))
 import IDM.Navigator.Web.Setting (Setting (..))
 import IDM.Navigator.Web.Status (LoggedNotice (..), OtherLevel, UserLevel (..), noticeTimeText, parseNoticeTime, userLevel, userLevelNumber)
 
@@ -84,38 +87,61 @@ data RequestLine = RequestLine
     -- | the software of the session the query went out on
     requestSoftware :: LineSoftware WebSoftware,
     requestQuery :: Query,
-    -- | the responses, or what went wrong
-    requestResult :: Either String [Value]
+    -- | the reply, or what went wrong
+    requestResult :: Either String LineReply
   }
   deriving (Show)
 
--- | A request's line. Its fields stand in the order of their keys.
+-- | A query's reply, and what arrived before it.
+data LineReply = LineReply
+  { -- | what arrived before the reply, in the order it arrived
+    lineEarlier :: [Value],
+    -- | the message the connection read as the query's reply
+    lineReply :: Value
+  }
+  deriving (Show)
+
+-- | What a line keeps of a query's reply.
+lineReplyOf :: Timed t -> LineReply
+lineReplyOf t = LineReply (timedEarlier t) (timedReply t)
+
+-- | A request's line: its @reply@, null where none came, and @earlier@,
+-- what arrived before it. Its fields stand in the order of their keys.
 watchLine :: RequestLine -> Encoding
 watchLine l =
   E.pairs $
     E.pair "captured" (stamp (requestCaptured l))
+      <> "earlier" .= either (const []) lineEarlier (requestResult l)
       <> "error" .= either Just (const Nothing) (requestResult l)
+      <> "reply" .= either (const Nothing) (Just . lineReply) (requestResult l)
       <> "request" .= queryJSON (requestQuery l)
-      <> "responses" .= either (const []) id (requestResult l)
       <> foldMap (uncurry E.pair) (lineSoftwareField software (requestSoftware l))
 
--- | Read what 'watchLine' writes.
+-- | Read what 'watchLine' writes, and a line written before 2026-12-20,
+-- whose @responses@ hold every message, the reply last.
 parseRequestLine :: Object -> Parser RequestLine
 parseRequestLine o = do
   t <- o .: "captured" >>= parseStamp
   sw <- parseLineSoftware parseWebSoftware o
   q <- o .: "request" >>= parseQuery
   e <- o .: "error"
-  responses <- o .: "responses"
-  result <- case e of
-    Nothing -> pure (Right responses)
-    Just why
-      | null responses -> pure (Left why)
-      | otherwise -> fail "responses beside an error"
+  messages <-
+    if KM.member "reply" o
+      then (,) <$> o .: "earlier" <*> o .: "reply"
+      else replyLast <$> o .: "responses"
+  result <- case (e, messages) of
+    (Nothing, (earlier, Just reply)) -> pure (Right (LineReply earlier reply))
+    (Nothing, _) -> fail "neither a reply nor an error"
+    (Just why, ([], Nothing)) -> pure (Left why)
+    (Just _, _) -> fail "messages beside an error"
   pure (RequestLine t sw q result)
+  where
+    replyLast rs = case rs of
+      [] -> ([], Nothing)
+      _ -> (init rs, Just (last rs))
 
 -- | A line for a change of level, beside the lines of the reads. It has no
--- @request@ and no @responses@.
+-- @request@ and no @reply@.
 data LevelLine = LevelLine
   { levelCaptured :: ZonedTime,
     -- | the session the change went out on

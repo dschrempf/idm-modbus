@@ -349,7 +349,7 @@ roundEvent e = case e of
     case snd <$> Rounds.askedSent a of
       Nothing -> line (Left "not connected")
       Just (Left failure) -> complain (failureText failure) >> line (Left (failureText failure))
-      Just (Right ms) -> line (Right ms)
+      Just (Right t) -> line (Right (Capture.lineReplyOf t))
   Rounds.LinkDid l -> linkEvent l
 
 -- | What the link did with its session: a new session warns where it reads
