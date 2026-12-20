@@ -10,7 +10,8 @@ the writes beyond PV on the machine. The walk and `runtable.py` in
 Haskell, which went first, closed on 2026-12-16, as did the data types
 of the review of that day and the faster, narrower reads of the web.
 The design review of 2026-12-17, a third track of the code's own, closed
-on 2026-12-20 with its sixteen todos.
+on 2026-12-20 with its sixteen todos, and the four todos from the review
+of it closed the same day.
 
 ## 1. A write during a 20101
 
@@ -26,17 +27,3 @@ the same of a consumer that dies, is done. The targets pipeline is built,
 so target 1710 can be added without the manual; the two fixes of
 section 5 it waited on, the `BOOL` decode and a target's datatype pinned,
 are in since 2026-12-16.
-
-## 3. After the design review
-
-Four todos from the review of the closed design review of 2026-12-17, the
-code's own track, waiting on nothing outside. In this order: the latent
-defect first, then the pause the controller may need, then the two that
-only tighten the interface and the tests.
-
-1. `the-webwatch-capture-marks-the-reply-so-runtable-stops-restating-the-rule`:
-   a capture format change; idm-runtable misreads a line whose reply is
-   not its only message.
-2. `a-modbus-connection-pauses-after-an-exception-too`.
-3. `the-web-session-s-reads-leave-the-public-library`.
-4. `the-web-link-s-hour-wait-sleeps-through-its-clocks`.
