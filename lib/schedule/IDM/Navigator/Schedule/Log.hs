@@ -85,9 +85,9 @@ import qualified Data.ByteString as B
 import Data.List (intercalate, isSuffixOf)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime, ZonedTime)
-import IDM.Modbus.TCP (Address (..), Failure (..))
+import IDM.Modbus.TCP (Address (..))
 import IDM.Navigator.Capture (Status (..), WatchLine, parseWatchLine, watchLine, watchRead)
-import IDM.Navigator.Capture.Fields (answerStatus, endingText, failureText, hex, number, object, openFailureText, parseHex, parseSoftware, parseSpelled, parseStamp, parseValueOf, refusalText, software, stamp, value)
+import IDM.Navigator.Capture.Fields (Delivery (..), answerStatus, delivery, deliveryText, endingText, failureText, hex, number, object, openFailureText, parseHex, parseSoftware, parseSpelled, parseStamp, parseValueOf, refusalText, software, stamp, value)
 import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
@@ -175,13 +175,6 @@ data WriteOutcome
   | WriteReadBackFailed String
   | WriteRefused String
   | WriteFailed String Delivery
-  deriving (Show, Eq)
-
--- | Whether a failed write went out.
-data Delivery
-  = NothingSent
-  | -- | it may have taken effect
-    WentOut
   deriving (Show, Eq)
 
 -- | Why a write was skipped.
@@ -383,12 +376,6 @@ outcomesWith detail =
       | suffix `isSuffixOf` d = Just (take (length d - length suffix) d)
       | otherwise = Nothing
 
--- | Whether a failed write went out, as the end of its @detail@ says.
-deliveryText :: Delivery -> String
-deliveryText d = case d of
-  NothingSent -> "; nothing was sent"
-  WentOut -> "; the request went out and may have taken effect"
-
 -- | What came of a change of phases, as a @steer@ line spells it by its
 -- @outcome@ and its @detail@.
 steerSpelling :: SteerOutcome -> (String, Maybe String)
@@ -506,8 +493,7 @@ writeOutcome o = case o of
   Sent Unconfirmed -> WriteUnconfirmed
   Sent (ReadBackFailed f) -> WriteReadBackFailed (failureText f)
   Refused r -> WriteRefused (refusalText r)
-  Failed f@(Unsent _) -> WriteFailed (failureText f) NothingSent
-  Failed f -> WriteFailed (failureText f) WentOut
+  Failed f -> WriteFailed (failureText f) (delivery f)
 
 -- | A phase's keys, as the file names them, and their values, each written
 -- as TOML and JSON both write it.

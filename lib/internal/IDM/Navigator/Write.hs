@@ -9,7 +9,7 @@
 --
 -- A write goes to a 'Target', whose type says what it costs. A starred
 -- register of the parameter list is written to the controller's EEPROM,
--- rated at 300000 cycles; there 'write' reads first and sends nothing when the
+-- rated at 'IDM.Navigator.Register.eepromCycles'; there 'write' reads first and sends nothing when the
 -- register holds the value already, since the manual says the EEPROM is
 -- written "bei Wertänderungen". A volatile write is always sent: several of
 -- them, the PV surplus at 74 among them, are meant to be repeated.

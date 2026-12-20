@@ -38,6 +38,7 @@ module IDM.Navigator.Capture.Web
     failureText,
     openFailureText,
     unreadText,
+    mismatchLine,
     nothingSent,
     unreadAfter,
     levelText,
@@ -65,9 +66,10 @@ import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (LineSoftware (..))
-import IDM.Navigator.Capture.Fields (lineSoftwareField, parseLineSoftware, parseSpelled, parseStamp, stamp)
+import IDM.Navigator.Capture.Fields (endedBeforeText, lineSoftwareField, parseLineSoftware, parseSpelled, parseStamp, stamp)
 import IDM.Navigator.Named (NoticeCode (..))
-import IDM.Navigator.Software (WebVersion (..), webVersion)
+import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText, webVersion)
+import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
 import IDM.Navigator.Web.Query (Query, SettingId (..), parseQuery, queryJSON)
 import IDM.Navigator.Web.Session (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..), SessionView, SessionViewOn (..), Unread (..))
@@ -299,7 +301,7 @@ unreadAfter failure = "sent, but the level was not read after it: " <> failureTe
 failureText :: Failure -> String
 failureText f = case f of
   Ended e -> endingText e
-  Unsent e -> "not sent, the session had ended: " <> endingText e
+  Unsent e -> endedBeforeText (endingText e)
   BadAnswer a -> answerText a
 
 -- | What the controller answered, as 'failureText' says it.
@@ -329,8 +331,13 @@ unreadText u = case u of
       SettingId i = settingId st
   Unspelled t -> "a version spelled otherwise than expected: " <> T.unpack t
 
--- | Why a session ended, as 'IDM.Navigator.Capture.endingText' says it of a
--- Modbus connection.
+-- | Both versions, for a person, where a web session read other software
+-- than the table describes.
+mismatchLine :: Mismatch Unread WebVersion -> String
+mismatchLine = T.unpack . mismatchText (T.pack . unreadText) webVersionText navigator10Software
+
+-- | Why a session ended, as 'IDM.Navigator.Capture.Fields.endingText' says
+-- it of a Modbus connection.
 endingText :: Ending -> String
 endingText e = case e of
   NoAnswer -> "no answer in time"

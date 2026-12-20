@@ -99,7 +99,9 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Register`, the manual's vocabulary as types. `Access` has
   `Supplied` for the 127 registers 812663 marks `RW/RO`: the energy
   management block at 74 to 88 and every zone module room value.
-  `Persistence` has `UnknownPersistence` for a page row, `Datatype`
+  `Persistence` has `UnknownPersistence` for a page row, and
+  `eepromCycles` is the 300000 write cycles the manual rates the EEPROM
+  at, which `idm-write` states; `Datatype`
   `OneRegister` for a width with no encoding stated, and `Register`
   `registerSource` and `registerScale`, `Magnitude` or `Enumeration`;
   `registerRead` is the `ReadRequest` of every register its datatype
@@ -635,7 +637,10 @@ Nothing has been released yet; this is the package as it stands.
   end with `incomplete`, null where they got to their end. Where a
   session reads other software than the first, `incomplete` names a
   version not read by its answer, as `DeviceException IllegalDataAddress`,
-  where it was `UnreadRefused IllegalDataAddress`; no capture holds one.
+  where it was `UnreadRefused IllegalDataAddress`, and a request not sent
+  since the session had ended as `not sent, the session had ended: …`, as
+  a walk's `incomplete` does, where it was `not sent, the connection had
+  ended: …`; no capture holds either.
 - `idm-write HOST ADDRESS VALUE`, which writes a target through a link, reads the value
   as the register's scale says, writes an EEPROM target only with
   `--eeprom`, and refuses on other software with both versions. Where it
@@ -660,7 +665,9 @@ Nothing has been released yet; this is the package as it stands.
   level line `not-writable` gives in its `error`, and stderr repeats, that
   the program itself refuses, with the software the controller runs and
   the one the table describes, and every program's warning on opening a
-  session says what it then refuses; `--leave-installer`
+  session says what it then refuses, naming a web version not read in
+  words, as a webwatch's `software` does, where it was Haskell's `show`;
+  `--leave-installer`
   refuses where a holder on the host holds the lock of the installer level,
   unless `--force`; `--set-clock [--force]`
   sets the controller's clock with the web link's `setClock`, prints the

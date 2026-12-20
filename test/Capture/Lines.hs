@@ -23,8 +23,9 @@ import qualified Data.Text as T
 import FakeController (FakeSession (..))
 import IDM.Modbus.TCP.Internal (BadAnswer (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..))
 import IDM.Navigator.Capture (watchLine, watchRead)
-import IDM.Navigator.Capture.Fields (failureText, parseValueOf, refusalText, value)
+import IDM.Navigator.Capture.Fields (failureText, mismatchLine, parseValueOf, refusalText, value)
 import IDM.Navigator.Capture.Web (LevelChange (..), LevelLine (..), levelLine, parseLevelLine)
+import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Client (Unread, sampleOf)
 import IDM.Navigator.Drive (DriveEventOn (RoundEvent))
 import IDM.Navigator.Link (LinkEventOn (..))
@@ -33,7 +34,9 @@ import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Software
-import IDM.Navigator.Web (UserLevel (..))
+import IDM.Navigator.Table (navigator10Software)
+import IDM.Navigator.Web (SettingId (..), UserLevel (..))
+import qualified IDM.Navigator.Web.Session as Web
 import Support (register, rendered, zoned)
 
 -- | The checks of a watch line, and of a drive log's line of a retirement.
@@ -54,6 +57,14 @@ lineChecks =
         expect (refusalText (OutOfRange (Range (-1) 1) (-2))) "OutOfRange (Range {rangeMinimum = -1.0, rangeMaximum = 1.0}) (-2.0)"
         expect (refusalText (Unrepresentable UChar 300)) "Unrepresentable UChar 300"
         expect (refusalText (NotWritable ReadOnly)) "NotWritable ReadOnly"
+    ),
+    ( "a mismatch states both versions, a Modbus version not read by its answer as a failure spells it, a web one in words",
+      do
+        let described = "; the table describes " <> T.unpack (softwareText navigator10Software)
+        expect (mismatchLine (NotRead (DeviceException IllegalDataAddress))) ("the controller's software could not be read (DeviceException IllegalDataAddress)" <> described)
+        expect
+          (CaptureWeb.mismatchLine (NotRead (Web.UnreadAnswer (Web.Refused (SettingId (T.pack "N2_SYSTEM_INFO"))))))
+          ("the controller's software could not be read (setting N2_SYSTEM_INFO is not accessible at this user level)" <> described)
     ),
     ( "every change of level reads back as its line spells it",
       mapM_

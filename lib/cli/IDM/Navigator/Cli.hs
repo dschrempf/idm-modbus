@@ -33,15 +33,13 @@ where
 
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
-import Data.Text (Text)
-import qualified Data.Text as T
+import qualified IDM.Navigator.Capture.Fields as Fields
 import IDM.Navigator.Capture.Tenacity (Captured (..), Cause (..), Incomplete (..), Tenacity (..), Texts, causeText, defaultTenacity)
+import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import qualified IDM.Navigator.Client as Modbus
 import IDM.Navigator.Duration (nonNegativeSeconds, positiveSeconds, toDuration)
 import IDM.Navigator.Rounds (Period, period)
 import IDM.Navigator.Signals (interruptionExitCode)
-import IDM.Navigator.Software (Mismatch, mismatchText, modbusVersionText, webVersionText)
-import IDM.Navigator.Table (navigator10Software)
 import qualified IDM.Navigator.Web.Session as Web
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitWith)
@@ -194,15 +192,16 @@ captureEnding requestText texts c = (counted <> stopped, code)
 -- | On the terminal, both versions, where a Modbus session read another
 -- software than the table describes.
 warn :: Modbus.SessionView -> IO ()
-warn = warnOf "write" (T.pack . show) modbusVersionText . Modbus.viewWritable
+warn = warnOf "write" Fields.mismatchLine . Modbus.viewWritable
 
 -- | 'warn' for a web session.
 warnWeb :: Web.SessionView -> IO ()
-warnWeb = warnOf "write or change the user level" (T.pack . show) webVersionText . Web.viewWritable
+warnWeb = warnOf "write or change the user level" CaptureWeb.mismatchLine . Web.viewWritable
 
--- | The warning, given what the program refuses on other software.
-warnOf :: String -> (e -> Text) -> (v -> Text) -> Either (Mismatch e v) () -> IO ()
-warnOf refused unread version =
+-- | The warning, given what the program refuses on other software and the
+-- channel's @mismatchLine@.
+warnOf :: String -> (m -> String) -> Either m () -> IO ()
+warnOf refused line =
   either
-    (\m -> hPutStrLn stderr ("warning: " <> T.unpack (mismatchText unread version navigator10Software m) <> "; so this program reads, but does not " <> refused <> " until its table describes the software the controller runs"))
+    (\m -> hPutStrLn stderr ("warning: " <> line m <> "; so this program reads, but does not " <> refused <> " until its table describes the software the controller runs"))
     pure

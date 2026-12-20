@@ -160,7 +160,7 @@ failureChecks =
         let says = causeText modbusTexts
         expect (says (NeverSent (NoSessionHeld Nothing))) "nothing went out: no session"
         expect (says (NeverSent (NoSessionHeld (Just (VersionReadEnded NoAnswer))))) "nothing went out: no session: the connection ended while the software was read: no answer in time"
-        expect (says (GaveUp 30 (FailedUnsent (SessionHadEnded ConnectionClosed)))) "nothing replied for 30 s, the last failure: not sent, the connection had ended: connection closed"
+        expect (says (GaveUp 30 (FailedUnsent (SessionHadEnded ConnectionClosed)))) "nothing replied for 30 s, the last failure: not sent, the session had ended: connection closed"
         expect (says (GaveUp 300 (FailedUnreplied NoAnswer))) "nothing replied for 300 s, the last failure: no answer in time"
         expect (says (Fatally ReadRefused)) "the link refused a read"
     ),

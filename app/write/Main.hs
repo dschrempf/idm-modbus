@@ -9,16 +9,13 @@ module Main (main) where
 
 import qualified Data.ByteString as B
 import Data.Maybe (mapMaybe)
-import qualified Data.Text as T
 import IDM.Modbus.TCP
-import IDM.Navigator.Capture.Fields (failureText, openFailureText, refusalText)
+import IDM.Navigator.Capture.Fields (delivery, deliveryText, failureText, mismatchLine, openFailureText, refusalText, unwritableLine)
 import IDM.Navigator.Cli (runMain)
 import IDM.Navigator.Cli.Write (Plan (..), registerText, writeArguments, writeUsage)
 import IDM.Navigator.Client (openAt, viewWritable)
 import IDM.Navigator.Link (Exchange (..), LinkEvent, LinkEventOn (..), Reply (..), SkipReason (..), withLink, writeTo)
 import IDM.Navigator.Register
-import IDM.Navigator.Software (mismatchText, modbusVersionText)
-import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Target
 import IDM.Navigator.Write
 import System.Exit (die, exitFailure)
@@ -41,12 +38,7 @@ run host (Plan t v) = do
     AsAsked -> pure ()
     NotAsAsked -> exitFailure
   where
-    refusal view =
-      "refused, nothing written: "
-        <> either
-          (T.unpack . mismatchText (T.pack . show) modbusVersionText navigator10Software)
-          (const "the session runs other software than the table describes")
-          (viewWritable view)
+    refusal view = "refused, nothing written: " <> unwritableLine mismatchLine (viewWritable view)
 
 -- | Why the link opened no session, where the event says.
 notOpened :: LinkEvent -> Maybe String
@@ -66,14 +58,12 @@ report reg cost v outcome = case outcome of
     ReadBackFailed f -> ("wrote " <> number v <> spent <> "; reading it back failed: " <> failureText f, NotAsAsked)
   Refused r -> ("refused, nothing sent: " <> refusalText r, NotAsAsked)
   CheckFailed f -> ("reading it before the write failed, nothing sent: " <> failureText f, NotAsAsked)
-  Failed f -> ("the write failed: " <> failureText f <> sentText f, NotAsAsked)
+  Failed f -> ("the write failed: " <> failureText f <> deliveryText (delivery f), NotAsAsked)
   where
     spent = case cost of
       SFree -> ""
       SEepromCycle -> ", one EEPROM cycle spent"
     heldText bytes = maybe (hex bytes) number (asWritten reg bytes) <> " (" <> hex bytes <> ")"
-    sentText (Unsent _) = "; nothing was sent"
-    sentText _ = "; the request went out and may have taken effect"
 
 -- | Whether the write did what was asked, which the exit code says.
 data Verdict

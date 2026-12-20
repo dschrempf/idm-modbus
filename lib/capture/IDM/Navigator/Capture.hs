@@ -203,7 +203,7 @@ widthsCapture c = document (requests request c) (map fields (capturedRecords c))
 
 -- | The software a session read, as a person reads it.
 modbusViewText :: SessionView -> String
-modbusViewText = either show (T.unpack . modbusVersionText) . viewSoftware
+modbusViewText = either unreadText (T.unpack . modbusVersionText) . viewSoftware
 
 -- | How a scan's or a widths probe's views and failures read.
 modbusTexts :: Texts SessionView OpenFailure Ending
@@ -211,7 +211,7 @@ modbusTexts =
   Texts
     { textView = modbusViewText,
       textOpening = openFailureText,
-      textEndedBefore = ("not sent, the connection had ended: " <>) . endingText,
+      textEndedBefore = endedBeforeText . endingText,
       textNoReply = endingText
     }
 

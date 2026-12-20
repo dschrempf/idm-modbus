@@ -316,7 +316,6 @@ executable idm-write
     , idm-modbus
     , idm-modbus:capture
     , idm-modbus:cli
-    , text                <2.2
 
 test-suite idm-modbus-test
   import:         test

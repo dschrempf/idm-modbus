@@ -17,8 +17,12 @@
 -- by a function from the value to its spelling, and read back by
 -- 'parseSpelled', which looks it up over the values it may stand for. No
 -- line spells a value by a derived 'Show', which renaming a constructor
--- would change: 'failureText' and 'refusalText' name each constructor, in
--- the spelling the derived one had.
+-- would change: 'failureText', 'unreadText' and 'refusalText' name each
+-- constructor, in the spelling the derived one had.
+--
+-- What a person reads of a Modbus session and its failures is stated here
+-- too, since a capture records much of it: 'mismatchLine', and the end of a
+-- failed write's line, 'deliveryText'.
 module IDM.Navigator.Capture.Fields
   ( -- * Fields
     Status (..),
@@ -40,8 +44,15 @@ module IDM.Navigator.Capture.Fields
     redactedJSON,
     endingText,
     openFailureText,
+    endedBeforeText,
     failureText,
+    unreadText,
+    Delivery (..),
+    delivery,
+    deliveryText,
     refusalText,
+    mismatchLine,
+    unwritableLine,
     parseSpelled,
 
     -- * JSON
@@ -70,9 +81,9 @@ import Data.List (find, intersperse)
 import qualified Data.Text as T
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime, parseTimeM)
 import IDM.Modbus.TCP (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..), exceptionByte, exceptionCode)
-import IDM.Navigator.Client (OpenFailure (..))
+import IDM.Navigator.Client (OpenFailure (..), Unread)
 import IDM.Navigator.Register
-import IDM.Navigator.Software (ModbusVersion (..))
+import IDM.Navigator.Software (Mismatch, ModbusVersion (..), mismatchText, modbusVersionText)
 import qualified IDM.Navigator.Table as Table
 import Numeric (showHex)
 
@@ -230,16 +241,55 @@ openFailureText f = case f of
   CouldNotConnect e -> show e
   VersionReadEnded e -> "the connection ended while the software was read: " <> endingText e
 
+-- | Why a request was not sent, given why its session had ended, as a
+-- capture or a person reads it, of either channel.
+endedBeforeText :: String -> String
+endedBeforeText why = "not sent, the session had ended: " <> why
+
 -- | Why a request did not produce its answer, as a drive file's @write@
 -- line and @idm-write@ say it: in Haskell's syntax, as the derived 'Show'
 -- spelled it.
 failureText :: Failure d -> String
 failureText f = failureTerm f 0
 
+-- | Why a session's version was not read, as 'failureText' spells the
+-- answer of a failure.
+unreadText :: Unread -> String
+unreadText a = answerTerm a 0
+
+-- | Whether a failed request went out.
+data Delivery
+  = NothingSent
+  | -- | it may have taken effect
+    WentOut
+  deriving (Show, Eq)
+
+delivery :: Failure d -> Delivery
+delivery f = case f of
+  Unsent _ -> NothingSent
+  _ -> WentOut
+
+-- | Whether a failed write went out, as the end of a drive file's @write@
+-- line and of @idm-write@'s say it.
+deliveryText :: Delivery -> String
+deliveryText d = case d of
+  NothingSent -> "; nothing was sent"
+  WentOut -> "; the request went out and may have taken effect"
+
 -- | Why 'encode' refused a value, as a drive file's @write@ line and
 -- @idm-write@ say it, spelled as 'failureText' spells a failure.
 refusalText :: Refusal -> String
 refusalText r = refusalTerm r 0
+
+-- | Both versions, for a person, where a Modbus session read other software
+-- than the table describes.
+mismatchLine :: Mismatch Unread ModbusVersion -> String
+mismatchLine = T.unpack . mismatchText (T.pack . unreadText) modbusVersionText Table.navigator10Software
+
+-- | Why the link refused a session, of either channel: its mismatch, as
+-- the channel's @mismatchLine@ given says it.
+unwritableLine :: (m -> String) -> Either m () -> String
+unwritableLine line = either line (const "the session runs other software than the table describes")
 
 -- | A value spelled in Haskell's syntax at the precedence given, in
 -- parentheses where it is an argument, as a derived 'Show' spells it.

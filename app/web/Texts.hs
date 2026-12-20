@@ -9,7 +9,6 @@ module Texts
   ( noLock,
     heldByOthers,
     softwareLine,
-    mismatch,
     unleavableText,
     offsetText,
     renderSetting,
@@ -30,10 +29,10 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
+import IDM.Navigator.Capture.Fields (unwritableLine)
 import qualified IDM.Navigator.Capture.Walk as Walk
-import IDM.Navigator.Capture.Web (declined, failureText, levelText, nothingSent, openFailureText, unreadAfter, unreadText)
-import IDM.Navigator.Software (Mismatch, WebVersion (..), mismatchText)
-import IDM.Navigator.Table (navigator10Software)
+import IDM.Navigator.Capture.Web (declined, failureText, levelText, mismatchLine, nothingSent, openFailureText, unreadAfter, unreadText)
+import IDM.Navigator.Software (WebVersion (..))
 import IDM.Navigator.Web.Clock (Offset (..))
 import IDM.Navigator.Web.Installer (NotHeld (..), NotLeft (..), NotRenewed (..))
 import IDM.Navigator.Web.Level (Unleavable (..))
@@ -53,9 +52,6 @@ heldByOthers = "another program on this host holds the installer level"
 
 softwareLine :: Either Unread WebVersion -> String
 softwareLine = either (("not read: " <>) . unreadText) (T.unpack . webVersionText)
-
-mismatch :: Mismatch Unread WebVersion -> String
-mismatch = T.unpack . mismatchText (T.pack . unreadText) webVersionText navigator10Software
 
 unleavableText :: Unleavable -> String
 unleavableText u = case u of
@@ -138,12 +134,12 @@ skipText why = case why of
 unwritableText :: SessionView -> String
 unwritableText v =
   "this program changes the user level and writes only on the software its table describes: "
-    <> either mismatch (const "the session runs other software than the table describes") (viewWritable v)
+    <> unwritableLine mismatchLine (viewWritable v)
 
 notHeldText :: NotHeld SessionView -> String
 notHeldText n = case n of
   UnheldNotOpened failure -> "no session: " <> openFailureText failure
   UnheldNoSession -> "no session"
   UnheldUnread failure -> failureText failure
-  UnheldUnwritable v -> either (("refused, nothing sent: " <>) . mismatch) (const "refused, nothing sent") (viewWritable v)
+  UnheldUnwritable v -> either (("refused, nothing sent: " <>) . mismatchLine) (const "refused, nothing sent") (viewWritable v)
   UnheldAt o -> declined o

@@ -25,6 +25,7 @@ module IDM.Navigator.Register
     Access (..),
     isReadable,
     Persistence (..),
+    eepromCycles,
     Cost (..),
     costOf,
     SCost (..),
@@ -116,8 +117,8 @@ isReadable _ = True
 
 -- | Whether writing the register wears out the controller.
 --
--- The manual marks these with a star and warns of at most 300000 write cycles
--- before the EEPROM is destroyed. Keeping it in the type is the whole point:
+-- The manual marks these with a star and warns of at most 'eepromCycles'
+-- write cycles before the EEPROM is destroyed. Keeping it in the type is the whole point:
 -- an automation that nudges a setpoint every minute would exhaust a starred
 -- register in about seven months.
 data Persistence
@@ -128,11 +129,15 @@ data Persistence
     UnknownPersistence
   deriving (Show, Eq, Ord, Lift)
 
+-- | The write cycles the manual rates the EEPROM at.
+eepromCycles :: Int
+eepromCycles = 300000
+
 -- | What a write costs, as a kind: a target of a write carries it in its
 -- type, so that code writing an EEPROM register says so in its signature.
 data Cost
   = Free
-  | -- | one of the EEPROM's 300000 cycles, where the value changes
+  | -- | one of the EEPROM's 'eepromCycles', where the value changes
     EepromCycle
   deriving (Show, Eq, Ord, Lift)
 

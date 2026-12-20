@@ -28,7 +28,7 @@ where
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Address (..), Host (..), addressOf)
 import IDM.Navigator.Cli (Unparsed (..), withFlags)
-import IDM.Navigator.Register (Register (..), SCost (..), Value, parseValue)
+import IDM.Navigator.Register (Register (..), SCost (..), Value, eepromCycles, parseValue)
 import IDM.Navigator.Target (SomeTarget (..), Target, targetCost, targetRegister, targets)
 import IDM.Navigator.Write (targetAt)
 import Text.Read (readMaybe)
@@ -56,7 +56,7 @@ writeUsage name =
     "  Writes VALUE to the register at ADDRESS and reads it back.",
     "  Only the targets of data/navigator-10-targets.tsv may be",
     "  written. A write that changes a register stored in the EEPROM",
-    "  costs one of the controller's 300000 EEPROM cycles, so without",
+    "  costs one of the controller's " <> show eepromCycles <> " EEPROM cycles, so without",
     "  --eeprom nothing is done for one, not even a read. With it, the",
     "  register is read first and left alone if it holds VALUE already.",
     "  Nothing is written unless the controller runs the software the",
@@ -107,7 +107,7 @@ unplannedText u = case u of
   NeedsConsent reg ->
     registerText reg
       <> " is stored in EEPROM; a write that changes it costs one of"
-      <> " 300000 cycles. Repeat with --eeprom."
+      <> (" " <> show eepromCycles <> " cycles. Repeat with --eeprom.")
 
 -- | A register's address and name, for a person.
 registerText :: Register -> String
