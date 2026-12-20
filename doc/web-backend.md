@@ -18,7 +18,13 @@ controller's JavaScript names five commands: three read, `overview`,
 `detail` and `traverse`, and two write, `save` and `execute`
 ([2026-09-20-webapi](verification/2026-09-20-webapi.md)). `overview` on a
 menu yields its children, `detail` on a leaf its value, unit, limits and
-`param`. `IDM.Navigator.Web` has a constructor for each read the library
+`param`. A `detail` of a menu gets no answer, at customer and at installer
+level, and neither does one of an id the tree lacks; the request waits out
+its patience and ends its session, so that the stall names neither a menu
+nor the user level
+([2026-12-20-a-detail-of-a-menu-or-of-an-id-the-tree-lacks-gets-no-answer-at-either-level](verification/2026-12-20-a-detail-of-a-menu-or-of-an-id-the-tree-lacks-gets-no-answer-at-either-level.md)).
+`idm-web --show` says so for an id whose `detail` stalls, and `--walk` with
+the id reads a menu. `IDM.Navigator.Web` has a constructor for each read the library
 needs and none for a write; the writes of `IDM.Navigator.Web.Level` and
 `IDM.Navigator.Web.Clock` are the exception. Nor does it send two reads:
 `relaytest`/`overview`, which opens the relay test, and
@@ -87,11 +93,16 @@ machine without cooling, 1006, the three demands 1091 to 1093, 1122 and
 The controller stands at customer level ("Kundenebene"), user level 0, or at
 installer level ("Fachmannebene"), user level 2. Several pages answer only
 at installer level: 5888, 6245, 12763 `N2_GLTMON`, 4838 `N2_SERVICE_INFO`,
-4831 `N2_LOG_HISTORY`, the PV menu 10256. At customer level a `detail` of them stalls rather than being refused, or answers "not accessible"
-([2026-10-01-charge](verification/2026-10-01-charge.md),
-[2026-11-07-restart](verification/2026-11-07-restart.md)); the log is
-refused at once
-([2026-12-16-n2-log-history-is-refused-at-customer-level-and-answers-at-installer-level](verification/2026-12-16-n2-log-history-is-refused-at-customer-level-and-answers-at-installer-level.md)).
+4831 `N2_LOG_HISTORY`, the PV menu 10256. At customer level a `detail` of
+5888, 6245, 12763 and 4831 is refused at once, "not accessible", since
+20.24-2608
+([2026-11-07-restart](verification/2026-11-07-restart.md),
+[2026-12-16-n2-log-history-is-refused-at-customer-level-and-answers-at-installer-level](verification/2026-12-16-n2-log-history-is-refused-at-customer-level-and-answers-at-installer-level.md),
+[2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone](verification/2026-12-16-a-leave-seconds-after-an-entry-does-not-take-and-the-notice-is-gone.md),
+[2026-12-20-a-detail-of-a-menu-or-of-an-id-the-tree-lacks-gets-no-answer-at-either-level](verification/2026-12-20-a-detail-of-a-menu-or-of-an-id-the-tree-lacks-gets-no-answer-at-either-level.md));
+on 20.24-1574 one of 5888 stalled instead
+([2026-10-01-charge](verification/2026-10-01-charge.md)). 10256 is a menu,
+whose `detail` stalls at either level.
 
 `IDM.Navigator.Web.Level` enters installer level with a `setting`/`save` of item
 12503, a code spelled from the controller's clock, from customer level only, and

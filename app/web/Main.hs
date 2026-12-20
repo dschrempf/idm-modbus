@@ -77,7 +77,9 @@ usage h = do
   hPutStrLn h "  notices standing, and what the heat pump does and at whose"
   hPutStrLn h "  request, by the keys the web interface translates. --show reads"
   hPutStrLn h "  settings by the id the settings tree gives them, e.g. 4768 for the"
-  hPutStrLn h "  sensor values, and says where the user level does not reach one."
+  hPutStrLn h "  sensor values, and says where the user level does not reach one. A"
+  hPutStrLn h "  menu, or an id the settings tree lacks, gets no answer in time, which"
+  hPutStrLn h "  it says; --walk reads a menu."
   hPutStrLn h "  --notices prints the display's log of notices, its last 100, a line"
   hPutStrLn h "  per notice, newest first, each with the software and the time it was"
   hPutStrLn h "  asked; the controller shows it at installer level only."
@@ -268,9 +270,12 @@ showSettings host pin ids = do
 
 -- | Print a setting, or why not on stderr. Whether it was printed.
 showSetting :: SettingId -> Asked Setting -> IO Bool
-showSetting (SettingId t) r = case r of
+showSetting i@(SettingId t) r = case r of
   Right (_, _, Right st) -> True <$ putStr (renderSetting st)
-  Right (_, _, Left failure) -> False <$ complain (failureText failure)
+  Right (_, _, Left (Ended NoAnswer)) -> False <$ complain (unansweredText i)
+  -- the refusal names the setting
+  Right (_, _, Left failure@(Refused _)) -> False <$ complain (failureText failure)
+  Right (_, _, Left failure) -> False <$ complain (T.unpack t <> ": " <> failureText failure)
   Left why -> False <$ complain (T.unpack t <> ": " <> why)
 
 -- | Print the display's log of notices, read as 'once' reads, a line per

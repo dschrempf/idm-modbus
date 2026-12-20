@@ -15,6 +15,7 @@ module Texts
     seconds,
     minutes,
     renderSetting,
+    unansweredText,
     modeText,
     reasonText,
     undatedWarning,
@@ -93,6 +94,12 @@ renderSetting st = header <> body (settingValue st)
       InfoCells cs -> "  " <> T.unpack (T.intercalate " | " cs) <> "\n"
     infoText (InfoNumber x) = show x
     infoText (InfoText t) = T.unpack t
+
+-- | Why a setting's @detail@ got no answer, as doc/web-backend.md, "The
+-- protocol", says.
+unansweredText :: SettingId -> String
+unansweredText (SettingId i) =
+  T.unpack i <> ": no answer in time; the controller answers no detail of a menu, nor of an id its settings tree lacks: --walk " <> T.unpack i <> " walks a menu"
 
 modeText :: OperationMode -> String
 modeText m = case m of
