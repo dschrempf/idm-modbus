@@ -17,8 +17,7 @@ import IDM.Navigator.Software
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web
 import IDM.Navigator.Web.Session (softwareOf)
-import Link (tableView)
-import Support (json, register)
+import Support (json, register, tableView)
 
 -- | The checks of a version, as the table states it and as each channel reads it.
 softwareChecks :: [Check]

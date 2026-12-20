@@ -13,21 +13,22 @@ import Check (Check, expect, that, timedOut)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, fromException, throwIO, toException, try)
 import Control.Monad (join, when)
-import Control.Monad.Trans.State.Strict (State, gets, runState)
+import Control.Monad.Trans.State.Strict (State, gets)
 import qualified Data.ByteString as B
+import Data.Either (rights)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import Data.Word (Word16)
-import FakeController (Controller (..), FakeSession (..), RoundRequest (..), Seen (..), endedWith, endingOf, fakeClocks, fakeLink, requested, requestedBesideAlarms, requestsOf, saw, seenOf, seenRound)
+import FakeController (Controller (..), FakeSession (..), RoundRequest (..), Seen (..), controller, fakeClocks, fakeLinkIO, inIO, requestedBesideAlarms, requestsOf, saw, seenOf, seenRound)
 import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Direction (..), Ending (..), ExceptionCode (..), Failure (..))
 import IDM.Navigator.Cli.Output (Printed (..), withOutput)
 import IDM.Navigator.Client (OpenFailure)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (RoundEvent, Skipped, Wrote), DriveOn (..), DriveRequests (..), Finish (..), ReleasedOn (..), Reopening (..), SkipReason (..), WrittenOn (..), defaultReopening, driveWith, release)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Duration (delayFor, hoistClocks, timeoutAfter)
-import IDM.Navigator.Link (LinkRequestsOn (..), ModbusRequests (..), Sessions (..), Writer (..), withLinkOn)
+import IDM.Navigator.Link (withLinkOn)
 import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
@@ -460,46 +461,18 @@ rig ::
   ((forall b. State Controller b -> IO b) -> DriveRequests FakeSession FakeSession -> (DriveEventOn FakeSession -> IO ()) -> IO a) ->
   IO (Either SomeException a, Controller)
 rig rigged writables openings answers act = do
-  controller <- newIORef (Controller (riggedAlarms rigged) openings answers 0 (riggedIdle rigged) 0 [] [] [])
-  written <- newIORef (riggedWrites rigged)
-  opened <- newIORef (riggedOpenings rigged)
+  ref <- newIORef controller {controllerAlarms = riggedAlarms rigged, controllerOpenings = openings, controllerAnswers = answers, controllerWrites = rights (riggedWrites rigged), controllerIdle = riggedIdle rigged}
+  writeThrows <- newIORef (map (either Just (const Nothing)) (riggedWrites rigged))
+  openingThrows <- newIORef (riggedOpenings rigged)
   let run :: State Controller b -> IO b
-      run m = atomicModifyIORef' controller (\c -> let (a, c') = runState m c in (c', a))
-      next ref end = atomicModifyIORef' ref (\xs -> case xs of x : rest -> (rest, x); [] -> ([], end))
-      -- as a connection does, an exception in a write ends it Abandoned
-      writer s = Writer $ \t v -> do
-        run (requested (WriteOn s (registerAddress (targetRegister t)) v))
-        o <- next written (Right (Sent Confirmed)) >>= either (\e -> run (endedWith s Abandoned) >> throwIO e) pure
-        case o of
-          Failed f -> mapM_ (run . endedWith s) (endingOf f)
-          _ -> pure ()
-        pure $ case o of
-          Sent c -> Sent c
-          Refused r -> Refused r
-          Failed f -> Failed f
-      opening =
-        next opened Nothing >>= \o -> case o of
-          Just e -> run (requested Opening) >> throwIO e
-          Nothing -> run (openSession (linkSessions fakeLink))
-      fake = linkSessions fakeLink
-      linked =
-        LinkRequests
-          { linkSessions =
-              Sessions
-                { openSession = opening,
-                  closeSession = run . closeSession fake,
-                  viewOf = viewOf fake,
-                  endedOf = run . endedOf fake,
-                  idlePast = run . idlePast fake,
-                  sessionClocks = hoistClocks run (sessionClocks fake)
-                },
-            linkRequests =
-              ModbusRequests
-                { readSample = \s r -> run (readSample (linkRequests fakeLink) s r),
-                  readRaw = \s rq -> run (readRaw (linkRequests fakeLink) s rq),
-                  writerOn = \s -> if s `elem` writables then Just (writer s) else Nothing
-                }
-          }
+      run = inIO ref
+      throwing throws act' = atomicModifyIORef' throws (\xs -> case xs of x : rest -> (rest, x); [] -> ([], Nothing)) >>= maybe act' throwIO
+      around :: RoundRequest -> IO b -> IO b
+      around q act' = case q of
+        Opening -> throwing openingThrows act'
+        WriteOn {} -> throwing writeThrows act'
+        _ -> act'
+      linked = fakeLinkIO ref around (`elem` writables)
       requests link = DriveRequests link (hoistClocks run fakeClocks)
       report e = do
         let seen = case e of
@@ -511,7 +484,7 @@ rig rigged writables openings answers act = do
         run (saw seen)
         when (riggedReport rigged seen) (throwIO (userError "report"))
   finish <- try (withLinkOn linked (\link -> act run (requests link) report))
-  (,) finish <$> readIORef controller
+  (,) finish <$> readIORef ref
 
 -- | The writes a drive made of the fake controller, in order.
 writesOf :: Controller -> [(FakeSession, Word16, Value)]

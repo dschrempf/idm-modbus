@@ -25,10 +25,9 @@ import IDM.Navigator.Link (LinkEventOn (..), closeLink, newLink, sessionRequests
 import qualified IDM.Navigator.Link as ML
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
-import Link (tableView)
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
-import Support (Signalled (..), refusedConnect, register, zoned)
+import Support (Signalled (..), refusedConnect, register, tableView, zoned)
 import System.Timeout (timeout)
 
 -- | The checks of rounds, against the fake controller, on a fake clock and

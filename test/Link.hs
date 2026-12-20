@@ -6,7 +6,7 @@
 -- Description :  Checks of a link, from several threads, against a fake controller
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
-module Link (linkChecks, tableView) where
+module Link (linkChecks) where
 
 import Check (Check, expect, that)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay, throwTo, tryPutMVar)
@@ -15,36 +15,31 @@ import Control.Monad (replicateM, when)
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
-import Data.Time (NominalDiffTime, diffUTCTime, getZonedTime, zonedTimeToUTC)
-import IDM.Modbus.TCP (Address (..), Direction (..), Ending (..), Failure (..))
+import Data.Time (diffUTCTime, getZonedTime, zonedTimeToUTC)
+import FakeController (Controller (..), FakeSession (..), RoundRequest (..), askedOn, controller, fakeLinkIO, requestsOf)
+import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
 import IDM.Navigator.Capture (modbusTexts, sampleTry)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Tenacity (..), Texts (..), capture, causeText, defaultTenacity)
-import IDM.Navigator.Client (SessionView, SessionViewOn (..), sampleOf, sampleRegister)
+import IDM.Navigator.Client (sampleRegister)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..), isReadable)
 import IDM.Navigator.Rounds (AskedOver (..), RoundOver (..), period, positiveSecondsOf, readRound, restrict, roundRequestsOn)
-import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..))
-import IDM.Navigator.Table (navigator10, navigator10Software)
+import IDM.Navigator.Table (navigator10)
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Confirmation (..), Outcome (..))
 import Support (fakeWaitClocks)
 import System.Timeout (timeout)
 
--- | What a fake controller has seen, its sessions numbered from 1 in the
--- order opened.
+-- | The fake controller, and what it timed of its reads and writes.
 data Fake = Fake
-  { fakeOpened :: IORef Int,
+  { fakeController :: IORef Controller,
     fakeInFlight :: IORef Int,
     -- | whether a request arrived while another was in flight
     fakeOverlapped :: IORef Bool,
     -- | latest first
-    fakeDone :: IORef [Done],
-    -- | as a connection does: a request's failure, or an exception in one
-    fakeEnded :: IORef [(Int, Ending)],
-    -- | latest first
-    fakeClosed :: IORef [Int]
+    fakeDone :: IORef [Done]
   }
 
 -- | When a request the fake answered began and ended, on the monotonic
@@ -54,74 +49,46 @@ data Done = Done
     doneEnd :: Instant
   }
 
--- | How the fake answers a request on a session.
-data Answers = Answers
-  { readAnswer :: Int -> IO (Either (Failure 'Reading) B.ByteString),
-    -- | 'Right' is a write confirmed
-    writeAnswer :: Int -> IO (Either (Failure 'Writing) ())
-  }
-
 data Interrupt = Interrupt
   deriving (Show)
 
 instance Exception Interrupt
 
--- | The view of a session on the software the table describes; a fake
--- reads on it.
-tableView :: SessionView
-tableView = SessionView (Right (ModbusVersion major minor (case patch of Patch n -> n; UnknownPatch -> 0)))
+-- | A controller that answers every read with a register of 1, and
+-- confirms every write.
+readingOne :: Controller
+readingOne = controller {controllerAnswers = repeat (Right (B.pack [0, 1]))}
+
+-- | A fake of the controller given, which has timed no request.
+newFake :: Controller -> IO Fake
+newFake c = Fake <$> newIORef c <*> newIORef 0 <*> newIORef False <*> newIORef []
+
+-- | A link's requests of the fake, on the host's clocks, each read and
+-- write held up by the action given on its session before it is answered.
+fakeRequests :: Fake -> (FakeSession -> IO ()) -> LinkRequests IO FakeSession FakeSession
+fakeRequests f holdUp = rq {linkSessions = (linkSessions rq) {sessionClocks = systemClocks}}
   where
-    Software _ major minor patch = navigator10Software
-
-newFake :: IO Fake
-newFake = Fake <$> newIORef 0 <*> newIORef 0 <*> newIORef False <*> newIORef [] <*> newIORef [] <*> newIORef []
-
--- | A link's requests of the fake.
-fakeRequests :: Fake -> Answers -> LinkRequests IO Int Int
-fakeRequests f answers =
-  LinkRequests
-    { linkSessions =
-        Sessions
-          { openSession = Right <$> atomicModifyIORef' (fakeOpened f) (\n -> (n + 1, n + 1)),
-            closeSession = \s -> atomicModifyIORef' (fakeClosed f) (\ss -> (s : ss, ())),
-            viewOf = id,
-            endedOf = \s -> lookup s <$> readIORef (fakeEnded f),
-            idlePast = const (pure Nothing),
-            sessionClocks = systemClocks
-          },
-      linkRequests =
-        ModbusRequests
-          { readSample = \s r -> sampleOf tableView r <$> asking f s (readAnswer answers s),
-            readRaw = \s _ -> asking f s (readAnswer answers s),
-            writerOn = \s -> Just (Writer (\_ _ -> either Failed (const (Sent Confirmed)) <$> asking f s (writeAnswer answers s)))
-          }
-    }
-
--- | A request on a session, as the fake sees it.
-asking :: Fake -> Int -> IO (Either (Failure d) a) -> IO (Either (Failure d) a)
-asking f s act = do
-  start <- monotonicNow
-  n <- atomicModifyIORef' (fakeInFlight f) (\k -> (k + 1, k + 1))
-  when (n > 1) (writeIORef (fakeOverlapped f) True)
-  r <- act `onException` (leave >> endWith Abandoned)
-  leave
-  end <- monotonicNow
-  atomicModifyIORef' (fakeDone f) (\ds -> (Done start end : ds, ()))
-  case r of
-    Left (Ended why) -> endWith why
-    Left (Unsent why) -> endWith why
-    _ -> pure ()
-  pure r
-  where
+    rq = fakeLinkIO (fakeController f) timed (const True)
+    timed :: RoundRequest -> IO a -> IO a
+    timed q act = maybe act (\s -> timing (holdUp s >> act)) (askedOn q)
+    timing act = do
+      start <- monotonicNow
+      n <- atomicModifyIORef' (fakeInFlight f) (\k -> (k + 1, k + 1))
+      when (n > 1) (writeIORef (fakeOverlapped f) True)
+      r <- act `onException` leave
+      leave
+      end <- monotonicNow
+      atomicModifyIORef' (fakeDone f) (\ds -> (Done start end : ds, ()))
+      pure r
     leave = atomicModifyIORef' (fakeInFlight f) (\k -> (k - 1, ()))
-    endWith why = atomicModifyIORef' (fakeEnded f) (\es -> ((s, why) : es, ()))
 
--- | Answers every read with a register of 1 after the time given, and
--- confirms every write after them.
-answering :: NominalDiffTime -> Answers
-answering t = Answers (const (wait >> pure (Right (B.pack [0, 1])))) (const (wait >> pure (Right ())))
-  where
-    wait = delayFor t
+-- | Holds up no request.
+promptly :: FakeSession -> IO ()
+promptly = const (pure ())
+
+-- | How many sessions the fake opened, and those it closed, in order.
+sessionsOf :: Fake -> IO (Int, [FakeSession])
+sessionsOf f = (\c -> (controllerSessions c, [s | Closing s <- requestsOf c])) <$> readIORef (fakeController f)
 
 -- | Run in a thread of its own; the action given waits for its result.
 concurrently :: IO a -> IO (IO (Either SomeException a))
@@ -131,7 +98,7 @@ concurrently act = do
   pure (readMVar done)
 
 -- | The session a reply's request went out on, if it went out.
-answeredOn :: LinkReply Int a -> Maybe Int
+answeredOn :: LinkReply FakeSession a -> Maybe FakeSession
 answeredOn r = either (const Nothing) (Just . exchangeSession) (replyResult r)
 
 register1100 :: Register
@@ -150,21 +117,14 @@ linkChecks = do
 -- reads the next on a new session.
 scanPastEnded :: IO Check
 scanPastEnded = do
-  f <- newFake
-  count <- newIORef (0 :: Int)
-  let answers =
-        (answering 0)
-          { readAnswer = \_ -> do
-              n <- atomicModifyIORef' count (\k -> (k + 1, k + 1))
-              pure (if n == 2 then Left (Ended NoAnswer) else Right (B.pack [0, 1]))
-          }
-      regs = take 3 (filter (isReadable . registerAccess) navigator10)
-      rq = fakeRequests f answers
+  f <- newFake readingOne {controllerAnswers = Right (B.pack [0, 1]) : Left (Ended NoAnswer) : controllerAnswers readingOne}
+  let regs = take 3 (filter (isReadable . registerAccess) navigator10)
+      rq = fakeRequests f promptly
   link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = const (10 :: Int)}}
   (clock, slept) <- fakeWaitClocks
   scanned <- capture defaultTenacity clock (\r -> sampleTry <$> readAt link r) (\ask -> mapM_ ask regs)
   pauses <- slept
-  opened <- readIORef (fakeOpened f)
+  (opened, _) <- sessionsOf f
   pure
     ( "a scan through a link records a read that ended its connection, pauses, and reads the next on a new session",
       do
@@ -180,9 +140,9 @@ scanPastEnded = do
 -- | A reply and an event carry the view of a session, not the session.
 viewed :: IO Check
 viewed = do
-  f <- newFake
-  let rq = fakeRequests f (answering 0)
-  link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = show . (* 10)}}
+  f <- newFake readingOne
+  let rq = fakeRequests f promptly
+  link <- newLink rq {linkSessions = (linkSessions rq) {viewOf = \(FakeSession n) -> show (n * 10)}}
   r <- readAt link register1100
   pure
     ( "a link's reply and events carry the view of its session",
@@ -195,10 +155,9 @@ viewed = do
 -- out, not when it was asked.
 sentAfterWait :: IO Check
 sentAfterWait = do
-  f <- newFake
+  f <- newFake readingOne
   entered <- newEmptyMVar
-  let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 200000) >> pure (Right (B.pack [0, 1]))}
-  link <- newLink (fakeRequests f answers)
+  link <- newLink (fakeRequests f (\_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 200000)))
   other <- concurrently (readAt link register1100)
   takeMVar entered
   asked <- monotonicNow
@@ -220,8 +179,8 @@ sentAfterWait = do
 -- | Requests from two threads never overlap at the fake.
 overlap :: IO Check
 overlap = do
-  f <- newFake
-  link <- newLink (fakeRequests f (answering 0.002))
+  f <- newFake readingOne
+  link <- newLink (fakeRequests f (const (delayFor 0.002)))
   readers <- concurrently (replicateM 20 (readAt link register1100))
   writes <- concurrently (replicateM 10 (writeTo link PvSurplus (Real 1) >> readAt link register1100))
   rs <- readers
@@ -234,54 +193,51 @@ overlap = do
         that "a thread threw" (either (const False) (const True) rs && either (const False) (const True) ws)
         expect overlapped False
         expect (length done) 40
-        expect (map answeredOn (either (const []) id rs)) (replicate 20 (Just 1))
+        expect (map answeredOn (either (const []) id rs)) (replicate 20 (Just (FakeSession 1)))
     )
 
 -- | A closed link opens no session, for a thread that outlives its owner.
 closedStaysClosed :: IO Check
 closedStaysClosed = do
-  f <- newFake
-  link <- newLink (fakeRequests f (answering 0))
+  f <- newFake readingOne
+  link <- newLink (fakeRequests f promptly)
   _ <- readAt link register1100
   closeLink link
   after <- readAt link register1100
-  opened <- readIORef (fakeOpened f)
-  closed <- readIORef (fakeClosed f)
+  sessions <- sessionsOf f
   pure
     ( "a closed link closes its session and opens none after, answering NoSession",
       do
         expect (replyBefore after, either Just (const Nothing) (replyResult after)) ([], Just NoSession)
-        expect (opened, closed) (1, [1])
+        expect sessions (1, [FakeSession 1])
     )
 
 -- | A session that a write ended is dropped before the next read.
 endedByWrite :: IO Check
 endedByWrite = do
-  f <- newFake
-  let answers = (answering 0) {writeAnswer = \s -> pure (if s == 1 then Left (Ended NoAnswer) else Right ())}
-  link <- newLink (fakeRequests f answers)
+  f <- newFake readingOne {controllerWrites = [Failed (Ended NoAnswer)]}
+  link <- newLink (fakeRequests f promptly)
   w <- writeTo link PvSurplus (Real 1)
-  closed <- readIORef (fakeClosed f)
+  (_, closed) <- sessionsOf f
   r <- readAt link register1100
   pure
     ( "a session that a write ended is closed with the write, and the next read goes out on a new one",
       do
-        expect (replyBefore w) [SessionOpened 1]
+        expect (replyBefore w) [SessionOpened (FakeSession 1)]
         expect (fmap exchangeEnded (replyResult w)) (Right (Just NoAnswer))
         expect (fmap exchangeResult (replyResult w)) (Right (Failed (Ended NoAnswer)))
-        expect closed [1]
-        expect (replyBefore r) [SessionOpened 2]
-        expect (answeredOn r) (Just 2)
+        expect closed [FakeSession 1]
+        expect (replyBefore r) [SessionOpened (FakeSession 2)]
+        expect (answeredOn r) (Just (FakeSession 2))
     )
 
 -- | An exception in one thread's request leaves the link to the other.
 interrupted :: IO Check
 interrupted = do
-  f <- newFake
+  f <- newFake readingOne
   entered <- newEmptyMVar
   never <- newEmptyMVar
-  let answers = (answering 0) {readAnswer = \s -> if s == 1 then putMVar entered () >> takeMVar never else pure (Right (B.pack [0, 1]))}
-  link <- newLink (fakeRequests f answers)
+  link <- newLink (fakeRequests f (\s -> when (s == FakeSession 1) (putMVar entered () >> takeMVar never)))
   done <- newEmptyMVar
   reader <- forkIO (try (readAt link register1100) >>= putMVar done)
   takeMVar entered
@@ -289,24 +245,24 @@ interrupted = do
   first <- takeMVar done
   other <- concurrently (readAt link register1100)
   second <- timeout 1000000 other
-  closed <- readIORef (fakeClosed f)
+  (_, closed) <- sessionsOf f
   pure
     ( "an exception in one thread's request leaves the link usable by another, which reports the opening of the interrupted call and drops the session it ended",
       do
         that "the interrupted read returned" (either (\Interrupt -> True) (const False) first)
         case second of
           Just (Right r) -> do
-            expect (replyBefore r) [SessionOpened 1, SessionDropped Abandoned, SessionOpened 2]
-            expect (answeredOn r) (Just 2)
+            expect (replyBefore r) [SessionOpened (FakeSession 1), SessionDropped Abandoned, SessionOpened (FakeSession 2)]
+            expect (answeredOn r) (Just (FakeSession 2))
           _ -> Left "the other thread's read did not return within 1 s"
-        expect closed [1]
+        expect closed [FakeSession 1]
     )
 
 -- | A round whose report blocks holds up no other request.
 blockedReport :: IO Check
 blockedReport = do
-  f <- newFake
-  link <- newLink (fakeRequests f (answering 0))
+  f <- newFake readingOne
+  link <- newLink (fakeRequests f promptly)
   release <- newEmptyMVar
   reported <- newEmptyMVar
   -- the round's first report blocks, and the others go through
@@ -317,18 +273,17 @@ blockedReport = do
   _ <- blocked
   pure
     ( "a round whose report blocks holds up no other request through its link",
-      expect (answeredOn <$> other) (Just (Just 1))
+      expect (answeredOn <$> other) (Just (Just (FakeSession 1)))
     )
 
 -- | The finals of a drive wait for a request another thread is in, and then
 -- go out on its session.
 finalsBehindRequest :: IO Check
 finalsBehindRequest = do
-  f <- newFake
+  f <- newFake readingOne
   entered <- newEmptyMVar
-  let answers = (answering 0) {readAnswer = \_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 300000) >> pure (Right (B.pack [0, 1]))}
-      finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
-  link <- newLink (fakeRequests f answers)
+  let finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
+  link <- newLink (fakeRequests f (\_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 300000)))
   events <- newIORef []
   reader <- concurrently (readAt link register1100)
   let step _ _ = takeMVar entered >> pure (Left "done")
@@ -338,12 +293,12 @@ finalsBehindRequest = do
   seen <- reverse <$> readIORef events
   done <- sortOn doneStart <$> readIORef (fakeDone f)
   overlapped <- readIORef (fakeOverlapped f)
-  opened <- readIORef (fakeOpened f)
+  (opened, _) <- sessionsOf f
   pure
     ( "a drive's finals wait for a request another thread is in, and then go out on the link's session",
       do
         that "the drive did not finish with its step's reason" (case finish of Finished "done" -> True; _ -> False)
-        expect (either (const Nothing) answeredOn read') (Just 1)
+        expect (either (const Nothing) answeredOn read') (Just (FakeSession 1))
         expect [(c, o) | Wrote c o <- seen] [(c, Sent Confirmed) | c <- finals]
         expect overlapped False
         expect opened 1

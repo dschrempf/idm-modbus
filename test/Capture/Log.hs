@@ -40,8 +40,7 @@ import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software
 import IDM.Navigator.Target
 import IDM.Navigator.Write.Core
-import Link (tableView)
-import Support (boundsOf, limitOf, refusedConnect, register, rendered, seconds, surplusOf, targetOf, zoned)
+import Support (boundsOf, limitOf, refusedConnect, register, rendered, seconds, surplusOf, tableView, targetOf, zoned)
 
 -- | The checks of the lines idm-drive writes: each event kind built from
 -- literal values, against the line of @tools/fixtures/drive.jsonl@ that

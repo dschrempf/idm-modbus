@@ -1,60 +1,64 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE RankNTypes #-}
 
 -- |
 -- Module      :  FakeController
--- Description :  A fake controller in State, for rounds and drives
+-- Description :  The fake controller, in State or in IO, for links, rounds and drives
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- "Rounds" reads through a link to it, and "Drive" drives through one. It
--- records each request made of it and each report it was handed, for a
--- check to state in order.
+-- "Rounds" reads through a link to it in 'State', and "Drive" drives and
+-- "Link" asks from several threads through one in IO. It records each
+-- request made of it and each report it was handed, for a check to state
+-- in order.
 module FakeController
   ( FakeSession (..),
     RoundRequest (..),
     Seen (..),
     Controller (..),
+    controller,
     roundsAgainst,
     roundsIdle,
     roundsAlarmed,
     isAlarmCode,
     besideAlarms,
     requestedBesideAlarms,
-    fakeLink,
+    fakeLinkIO,
+    inIO,
+    askedOn,
     fakeClocks,
-    requested,
     saw,
     seenRound,
-    endingOf,
-    endedWith,
     requestsOf,
     seenOf,
   )
 where
 
+import Control.Exception (onException)
 import Control.Monad (foldM)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (State, StateT (..), gets, modify, runState, state)
 import qualified Data.ByteString as B
+import Data.IORef (IORef, atomicModifyIORef')
 import Data.Time (NominalDiffTime)
-import IDM.Modbus.TCP.Internal (Address, Direction (..), Ending (..), Failure (..), ReadRequest (..))
+import IDM.Modbus.TCP (Address, Direction (..), Ending (..), Failure (..), ReadRequest (..), failureEnding)
 import IDM.Navigator.Client (Answer (..), OpenFailure, ReadFailure, Sample (..), sampleOf)
 import IDM.Navigator.Drive (Command, SkipReason, WrittenOn)
 import IDM.Navigator.Duration (hoistClocks)
-import IDM.Navigator.Link (LinkEventOn (..), LinkRequests, LinkRequestsOn (..), ModbusRequests (..), Sessions (..))
+import IDM.Navigator.Link (LinkEventOn (..), LinkRequests, LinkRequestsOn (..), ModbusRequests (..), Sessions (..), Writer (..))
 import IDM.Navigator.Link.Core (LinkState, holding, step)
 import IDM.Navigator.Register
 import IDM.Navigator.Rounds
+import IDM.Navigator.Target (targetRegister)
 import IDM.Navigator.Write.Core
-import Link (tableView)
-import Support (zoned)
+import Support (tableView, zoned)
 
 -- | A session of the fake controller: the how-manyth opening made it. A
 -- round given a session at the start is given the 0th.
 newtype FakeSession = FakeSession Int
   deriving (Show, Eq)
 
--- | A request a round made of the fake controller.
+-- | A request made of the fake controller.
 data RoundRequest
   = Opening
   | ReadOn FakeSession Address
@@ -82,14 +86,17 @@ data Seen
     SawHanded [WrittenOn FakeSession]
   deriving (Show, Eq)
 
--- | A controller that answers each opening and each read with the next of
--- its answers: once they run out, an opening succeeds and a read is not
--- answered. A read of an alarm code takes the next of the alarm codes'
--- answers instead, and reads 0 once they run out.
+-- | A controller that answers each opening, each read and each write with
+-- the next of its answers: once they run out, an opening succeeds, a read
+-- is not answered, and a write is confirmed. A read of an alarm code takes
+-- the next of the alarm codes' answers instead, and reads 0 once they run
+-- out.
 data Controller = Controller
   { controllerAlarms :: [Either (Failure 'Reading) B.ByteString],
     controllerOpenings :: [Either OpenFailure ()],
     controllerAnswers :: [Either (Failure 'Reading) B.ByteString],
+    controllerWrites :: [Outcome 'Free],
+    -- | how many sessions it opened
     controllerSessions :: Int,
     -- | the sessions idle past their limit
     controllerIdle :: [FakeSession],
@@ -103,6 +110,10 @@ data Controller = Controller
     -- records it
     controllerEnded :: [(FakeSession, Ending)]
   }
+
+-- | A controller that has seen nothing and has no answers.
+controller :: Controller
+controller = Controller [] [] [] [] 0 [] 0 [] [] []
 
 -- | Rounds read one after another off the fake controller, each from the
 -- session the one before it ended with, its alarm codes reading 0.
@@ -120,7 +131,7 @@ roundsAlarmed alarms = roundsOn alarms []
 
 roundsOn :: [Either (Failure 'Reading) B.ByteString] -> [FakeSession] -> [Either OpenFailure ()] -> [Either (Failure 'Reading) B.ByteString] -> Maybe FakeSession -> [[Register]] -> ([RoundOn FakeSession], Controller)
 roundsOn alarms idle openings answers held regss =
-  let ((done, _), c) = runState (foldM next ([], holding held) regss) (Controller alarms openings answers 0 idle 0 [] [] [])
+  let ((done, _), c) = runState (foldM next ([], holding held) regss) controller {controllerAlarms = alarms, controllerOpenings = openings, controllerAnswers = answers, controllerIdle = idle}
    in (reverse done, c)
   where
     next (done, st) regs = do
@@ -145,36 +156,80 @@ fakeClocks =
       local = pure (zoned "2026-11-10T12:00:00.000+01:00")
     }
 
--- | A link's requests of the fake controller, which writes nowhere and
--- does not pause.
+-- | A link's requests of the fake controller in 'State', which writes
+-- nowhere.
 fakeLink :: LinkRequests (State Controller) FakeSession FakeSession
-fakeLink =
+fakeLink = fakeLinkIn id (const id) (const False)
+
+-- | A link's requests of the fake controller in IO, its state in the
+-- reference given. An exception in a read or write ends its session's
+-- connection 'Abandoned', as a connection does.
+fakeLinkIO ::
+  IORef Controller ->
+  -- | what an opening, a read or a write goes through, after it is
+  -- recorded and before it is answered
+  (forall a. RoundRequest -> IO a -> IO a) ->
+  -- | the sessions a write may go out on
+  (FakeSession -> Bool) ->
+  LinkRequests IO FakeSession FakeSession
+fakeLinkIO ref around = fakeLinkIn (inIO ref) (\q act -> around q act `onException` mapM_ abandon (askedOn q))
+  where
+    abandon s = inIO ref (endedWith s Abandoned)
+
+-- | The fake controller's state in IO, in the reference given.
+inIO :: IORef Controller -> State Controller a -> IO a
+inIO ref m = atomicModifyIORef' ref (\c -> let (a, c') = runState m c in (c', a))
+
+-- | A link's requests of the fake controller in a monad that holds its
+-- state. A request ends its session's connection where its failure did.
+fakeLinkIn ::
+  (Monad m) =>
+  -- | the controller's state in the monad
+  (forall a. State Controller a -> m a) ->
+  -- | what an opening, a read or a write goes through, after it is
+  -- recorded and before it is answered
+  (forall a. RoundRequest -> m a -> m a) ->
+  -- | the sessions a write may go out on
+  (FakeSession -> Bool) ->
+  LinkRequests m FakeSession FakeSession
+fakeLinkIn run around writable =
   LinkRequests
     { linkSessions =
         Sessions
-          { openSession = requested Opening >> state opening,
-            closeSession = requested . Closing,
+          { openSession = asking Opening opening (const Nothing),
+            closeSession = run . requested . Closing,
             viewOf = id,
-            endedOf = \s -> gets (lookup s . controllerEnded),
-            idlePast = \s -> gets (\c -> if s `elem` controllerIdle c then Just 11 else Nothing),
-            sessionClocks = fakeClocks
+            endedOf = \s -> run (gets (lookup s . controllerEnded)),
+            idlePast = \s -> run (gets (\c -> if s `elem` controllerIdle c then Just 11 else Nothing)),
+            sessionClocks = hoistClocks run fakeClocks
           },
       linkRequests =
         ModbusRequests
-          { readSample = \s r -> do
-              requested (ReadOn s (registerAddress r))
-              a <- state (if isAlarmCode (registerAddress r) then alarm else answer)
-              either (mapM_ (endedWith s) . endingOf) (const (pure ())) a
-              pure (sampleOf tableView r a),
-            readRaw = \s rq -> do
-              requested (ReadOn s (readAddress rq))
-              r <- state answer
-              either (mapM_ (endedWith s) . endingOf) (const (pure ())) r
-              pure r,
-            writerOn = const Nothing
+          { readSample = \s r ->
+              let a = registerAddress r
+               in sampleOf tableView r <$> asking (ReadOn s a) (if isAlarmCode a then alarm else answer) readEnding,
+            readRaw = \s rq -> asking (ReadOn s (readAddress rq)) answer readEnding,
+            writerOn = \s ->
+              if writable s
+                then Just (Writer (\t v -> widened <$> asking (WriteOn s (registerAddress (targetRegister t)) v) write writeEnding))
+                else Nothing
           }
     }
   where
+    asking q answering ending = do
+      run (requested q)
+      a <- around q (run (state answering))
+      mapM_ (\s -> run (mapM_ (endedWith s) (ending a))) (askedOn q)
+      pure a
+    readEnding = either failureEnding (const Nothing)
+    writeEnding o = case o of
+      Failed f -> failureEnding f
+      _ -> Nothing
+    widened :: Outcome 'Free -> Outcome c
+    widened o = case o of
+      Sent c -> Sent c
+      Refused r -> Refused r
+      Failed f -> Failed f
     opening c = case controllerOpenings c of
       Left why : rest -> (Left why, c {controllerOpenings = rest})
       rest -> let n = controllerSessions c + 1 in (Right (FakeSession n), c {controllerOpenings = drop 1 rest, controllerSessions = n})
@@ -184,6 +239,16 @@ fakeLink =
     alarm c = case controllerAlarms c of
       a : rest -> (a, c {controllerAlarms = rest})
       [] -> (Right (B.pack [0, 0]), c)
+    write c = case controllerWrites c of
+      o : rest -> (o, c {controllerWrites = rest})
+      [] -> (Sent Confirmed, c)
+
+-- | The session a read or a write goes out on.
+askedOn :: RoundRequest -> Maybe FakeSession
+askedOn q = case q of
+  ReadOn s _ -> Just s
+  WriteOn s _ _ -> Just s
+  _ -> Nothing
 
 -- | Whether a round reads the address as an alarm code, besides the needs.
 isAlarmCode :: Address -> Bool
@@ -197,13 +262,6 @@ besideAlarms = filter (\e -> case e of SawRead a _ _ -> not (isAlarmCode a); _ -
 -- alarm codes.
 requestedBesideAlarms :: Controller -> [RoundRequest]
 requestedBesideAlarms = filter (\q -> case q of ReadOn _ a -> not (isAlarmCode a); _ -> True) . requestsOf
-
--- | Why a failure ended the connection, where it did.
-endingOf :: Failure d -> Maybe Ending
-endingOf f = case f of
-  Ended why -> Just why
-  Unsent why -> Just why
-  _ -> Nothing
 
 -- | Records that a request ended the session's connection, and why.
 endedWith :: FakeSession -> Ending -> State Controller ()

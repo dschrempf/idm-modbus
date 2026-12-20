@@ -18,6 +18,7 @@ module Support
     versionEnded,
     refusedConnect,
     fakeWaitClocks,
+    tableView,
     writableWhere,
     Signalled (..),
   )
@@ -33,12 +34,12 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime, ZonedTime, defaultTimeLocale, parseTimeOrError)
 import IDM.Modbus.TCP.Internal (Address (..), Ending (..))
-import IDM.Navigator.Client (OpenFailure (..))
+import IDM.Navigator.Client (OpenFailure (..), SessionView, SessionViewOn (..))
 import IDM.Navigator.Drive (Command (..))
 import IDM.Navigator.Duration (Clocks (..), Instant (..), PositiveSeconds, addInstant, nonNegativeSeconds, positiveSeconds)
 import IDM.Navigator.Register
 import IDM.Navigator.Schedule (Bounds, bounds)
-import IDM.Navigator.Software (Writability (..))
+import IDM.Navigator.Software (ModbusVersion (..), Patch (..), Software (..), Writability (..))
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Target
 import IDM.Navigator.Web (Span (..))
@@ -72,6 +73,13 @@ spanOf :: Integer -> Integer -> Maybe Integer -> Span
 spanOf from step to = case Span <$> positiveSeconds from <*> nonNegativeSeconds step <*> traverse nonNegativeSeconds to of
   Just s -> s
   Nothing -> error ("not a span: " <> show (from, step, to))
+
+-- | The view of a session on the software the table describes; a fake
+-- reads on it.
+tableView :: SessionView
+tableView = SessionView (Right (ModbusVersion major minor (case patch of Patch n -> n; UnknownPatch -> 0)))
+  where
+    Software _ major minor patch = Table.navigator10Software
 
 -- | A fake's writability, by a predicate on its session's view.
 writableWhere :: (v -> Bool) -> v -> Writability

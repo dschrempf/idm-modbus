@@ -21,9 +21,9 @@
 -- @Web@ a web link, a web round and the hold in IO, @Hold@ the hold's
 -- decisions, @Signals@ the signal handlers.
 --
--- A check against a fake reuses its layer's: @FakeController@'s controller
--- in @State@, which rounds and drives read through a link, @WriteCore@'s for
--- a write, @Link@'s for a link from several threads, @Web.Fake@'s web link
+-- A check against a fake reuses its layer's: @FakeController@'s controller,
+-- which rounds read through a link in @State@, and drives and a link from
+-- several threads in IO, @WriteCore@'s for a write, @Web.Fake@'s web link
 -- and lock and @Web.Hold@'s controller for a web link and the hold.
 -- @Support@ holds what several groups share. @Check@ builds an @Outcome@:
 -- @expect actual expected@ prints both values where they differ, @that@
