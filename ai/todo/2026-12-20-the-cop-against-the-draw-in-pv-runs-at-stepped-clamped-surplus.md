@@ -1,4 +1,4 @@
-# The coefficient of performance against the draw, in PV runs at stepped power limits
+# The coefficient of performance against the draw, in PV runs at a stepped, clamped surplus
 
 ## The question
 
@@ -29,22 +29,24 @@ What the measurement showed has to shape the runs:
 - **The floor's figure rests on a spread of 1.5 K**, so an offset of 0.1 K
   between B124 and B125 is 7 % of its heat.
 
-## The tool: 4108 under a constant 74
+## The tool: a clamped 74
 
-A PV store charge with 74 at a constant well above +0.25 drives the speed
-to the top, `IV002`'s cap, and 4108 caps the draw below it: from 1.0 to
-1.5 kW it held the draw after the start program and followed a lowered
-value without a stop; below 1.0 it ends the run
-(`doc/pv-control.md`, "The power limit at 4108"). So:
+The draw is set through 74 alone, never through 4108, which stays at
+-1.0 (`doc/pv-control.md`, "The power limit at 4108", says why; `CLAUDE.md`
+holds the rule). A phase's `pv` is a simulated PV, and `idm-drive` writes
+74 as its export, `pv` less 4122, clamped to `min` and `max`, +0.15 and
++0.35, around the +0.25 the controller holds 74 at. So the draw settles
+near `pv` less 0.25: `pv` 1.25 for 1.0 kW, 2.25 for 2.0. So:
 
-- **1.0 kW to the top** through 4108. That 4108 holds at 2.0 and above,
-  and that a raised value lifts the cap without a stop, are not measured:
-  run 1 tries both first.
-- **The top** is `IV002` at 80 %, 96.0 rps, 2.1 to 2.7 kW. To reach 3.5
+- **From the floor up** through the clamp. It settled from 1.0 to
+  2.0 kW of PV with `IV017` at 1.0; at 2.0, which these runs keep, it is
+  not measured in heating, and run 1 tries it first. A swing would spoil
+  `tools/cop.py`'s windows, the draw within 7 % of its mean.
+- **The top** is 74 at a constant 3.0, unclamped (`surplus = 3.0`): the
+  speed runs to `IV002`'s cap, 80 %, 96.0 rps, 2.1 to 2.7 kW. To reach 3.5
   kW, `IV002` goes to 100 % at the display for a run, and back after.
-- **Below 1.0 kW** 4108 cannot go. `IV002` lowered at the display, to 25
-  to 35 % (30 to 42 rps), caps the speed instead, a run per value; or
-  run 0's passive watch catches the controller's own floor runs.
+- **The start program** holds its own speed, whatever 74 says, for 4 to
+  8 minutes, inside the first level's 10 minutes past the start.
 
 No sun is needed: `idm-drive` writes 74.
 
@@ -72,73 +74,38 @@ of ordinary heating, for the floor and the colder air the captures lack.
 It also catches the charge pump running with the compressor at rest,
 which gives B124 against B125 with no heat between them, the offset.
 
-**Runs 1 to 3, steps.** Each holds its first level 20 minutes past the
-start, so that the start's lag settles and gives a reading of its own,
-then steps every 20 minutes, of which the last 10 count. The levels
+**Runs 1 to 3, steps.** Each holds its first level 10 minutes past the
+start, then steps every 10 minutes: longer would warm the store toward
+`PV006` before the steps are through. The heat lags a step by 5 to 10
+minutes and a start by 12 to 16, so a step's heat is read from its fit
+as a first-order lag (below), not from a settled window. The levels
 alternate, so that each is reached from below in one run and from above
-in another:
+in another. A level is the draw, in kW; its `pv` is 0.25 above it:
 
-| Run | After the start, 20 min | Then, 20 min each, to the stop         |
+| Run | After the start, 10 min | Then, 10 min each, to the stop         |
 | --- | ----------------------- | -------------------------------------- |
 | 1   | 1.0                     | 2.0, 1.0, 2.0, 1.0                     |
-| 2   | the top, 4108 at -1.0   | 1.3, the top, 1.3, the top             |
+| 2   | the top, 74 at 3.0      | 1.3, the top, 1.3, the top             |
 | 3   | 1.6                     | 1.0, 1.6, 2.0, 1.6, 1.3                |
 
-A draft of run 1 for `schedules/`, written there when it runs:
-
-    # 74 at a constant 3.0, 4108 stepped: 1.0 for 20 min past the start,
-    # then 2.0 and 1.0 by turns, 20 min each, to the stop.
-    round = 10
-    watch = [74, 88, 4108, 4122, 4126, 1068, 1070, 1072, 1074, 1000, 1008, 1066, 1090, 1091, 1100, 1756, 1004, 1098]
-
-    [final]
-    surplus = -0.5
-    target = 0.0
-    limit = -1.0
-
-    [[phase]]
-    surplus = 3.0
-    target = 0.0
-    limit = 1.0
-    until = "start"
-
-    [[phase]]
-    surplus = 3.0
-    limit = 1.0
-    after-start = 1200
-
-    [[phase]]
-    surplus = 3.0
-    limit = 2.0
-    for = 1200
-
-    [[phase]]
-    surplus = 3.0
-    limit = 1.0
-    for = 1200
-
-    [[phase]]
-    surplus = 3.0
-    limit = 2.0
-    for = 1200
-
-    [[phase]]
-    surplus = 3.0
-    limit = 1.0
-    until = "stop"
+Run 1 is `schedules/pv-cop-steps-1-0-2-0.toml`. Its first try, on
+2026-12-20 from 21:51, began with the 4108 draft this note held then,
+74 at 3.0 and 4108 at 1.0, and was steered to the clamp at 21:59, six
+minutes past the start, with 4108 at -1.0, and to steps of 10 minutes at
+22:02 (`captures/navigator-10-drive-20.24-2614-2026-12-20-2151.jsonl`).
 
 Repeat runs 1 to 3 on days whose air differs, near 0, 5 and 10 °C. A
 defrost during a step spoils that step and the 20 minutes after it; the
 control socket can lengthen the step in place.
 
-**Runs 4, below 1.0 kW**, if run 0 leaves the range thin: `IV002` at 25,
-30 and 35 %, a run each, 74 at 3.0 and 4108 at -1.0, held to the stop.
+**Run 4, below 1.0 kW**, if run 0 leaves the range thin: the clamp at
+`pv` 0.95, 1.05 and 1.15, for 0.7, 0.8 and 0.9 kW, as run 1 steps.
 
 **The analysis.** `tools/cop.py` over the captures. It needs, for these
 runs:
 
-- a window that skips the 10 minutes after a change of 4108, or of the
-  draw by more than 10 %, as it skips those after a start;
+- a window that skips the 10 minutes after a change of a phase's `pv`,
+  or of the draw by more than 10 %, as it skips those after a start;
 - per step, the heat's response to the step fitted as a first-order lag:
   its time constant says how long a step must be, and its end value is
   the step's heat, read without waiting it out;

@@ -31,9 +31,9 @@ are in since 2026-12-16.
 
 ## 3. The coefficient of performance against the draw
 
-`the-cop-against-the-draw-in-pv-runs-at-stepped-power-limits`: PV runs
-with 4108 stepped, on days of different air, and a passive watch. Its
-runs want the heating season and a store well below `PV006`, so they go
+`the-cop-against-the-draw-in-pv-runs-at-stepped-clamped-surplus`: PV runs
+with the draw stepped by a clamped 74, on days of different air, and a
+passive watch. Its runs want the heating season and a store well below `PV006`, so they go
 in the evenings between the write runs of section 2; run 0 writes
 nothing and can run at any time. `tools/cop.py` needs a window that
 skips the minutes after a step before the step runs are read.
