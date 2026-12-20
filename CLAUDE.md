@@ -67,9 +67,10 @@ document cites one by its upstream name, not by its path there.
 
 The web backend is a second channel. `IDM.Navigator.Web` sends only its
 reads, `overview`, `detail` and `traverse`; `save` and `execute` go out
-only as the writes of `IDM.Navigator.Web.Level` and
-`IDM.Navigator.Web.Clock`. Note `web-backend-and-captures`: read it before
-changing the walk or the web modules, or reading a web capture as evidence.
+only as the writes of `IDM.Navigator.Web.Level.Internal` and
+`IDM.Navigator.Web.Clock.Internal`. Note `web-backend-and-captures`: read
+it before changing the walk or the web modules, or reading a web capture
+as evidence.
 
 ### Modules
 
@@ -94,8 +95,9 @@ parentheses:
   `Write`, `Link`, `Rounds`, `Drive`, `Signals`.
 - Web, all under `IDM.Navigator.Web`: `Web`, which re-exports `Query`,
   `Status`, `Operation`, `Setting` and `Redact` (`Envelope`), (`Change`),
-  (`Connection`), `Session` (`Session.Internal`), `Level`, `Clock`
-  (`Hour`), `Link`, `Rounds`, (`Installer.Core`), `Installer`, `Lock`.
+  (`Connection`), `Session` (`Session.Internal`), `Level`
+  (`Level.Internal`), `Clock` (`Clock.Internal`, `Hour`), `Link`,
+  `Rounds`, (`Installer.Core`), `Installer`, `Lock`.
 - Private, evidence and tools rather than interface: `capture`
   (`IDM.Navigator.Capture`, `.Fields`, `.Tenacity`, `.Walk`, `.Web`), `schedule`
   (`IDM.Navigator.Schedule`, `.Parse`, `.Step`, `.Drive`, `.Control`,

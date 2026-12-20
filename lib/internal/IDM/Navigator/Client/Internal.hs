@@ -7,9 +7,10 @@
 -- License     :  BSD-3-Clause
 --
 -- What the package's own modules need of a session and a consumer must not
--- reach: its connection, which "IDM.Navigator.Write" writes on, and its
--- read, 'readRaw', which "IDM.Navigator.Link" sends, so that a consumer
--- reads only through its link.
+-- reach: its connection, which the write of "IDM.Navigator.Write.Core"
+-- goes out on, and its read, 'readRaw', which "IDM.Navigator.Link" sends
+-- and that write reads with, so that a consumer reads only through its
+-- link.
 module IDM.Navigator.Client.Internal
   ( Poll (..),
     defaultPoll,

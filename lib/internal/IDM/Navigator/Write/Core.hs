@@ -6,27 +6,33 @@
 
 -- |
 -- Module      :  IDM.Navigator.Write.Core
--- Description :  What a write sends, and what it came to, apart from the socket
+-- Description :  What a write sends, and what it came to, on a session and apart from the socket
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- 'writeWith' writes any register it is given, at the cost it is given, so
--- the package does not expose it: @IDM.Navigator.Write@ applies it to a
--- target and a connection.
+-- 'writeWith' writes any register it is given, at the cost it is given,
+-- and 'write' applies it to a target on a session's connection, so the
+-- package does not expose either: a program writes through its link,
+-- 'IDM.Navigator.Link.writeTo', and "IDM.Navigator.Write" says what a write
+-- costs and what it came to.
 --
--- It runs in any monad, so that the test suite runs it against a fake
--- controller in @State@.
+-- 'writeWith' runs in any monad, so that the test suite runs it against a
+-- fake controller in @State@.
 module IDM.Navigator.Write.Core
   ( Outcome (..),
     Confirmation (..),
     Requests (..),
     writeWith,
+    write,
   )
 where
 
 import qualified Data.ByteString as B
 import IDM.Modbus.TCP.Internal
+import IDM.Navigator.Client (Writable, writableSession)
+import IDM.Navigator.Client.Internal (Session (..), readRaw)
 import IDM.Navigator.Register
+import IDM.Navigator.Target (Target, targetCost, targetRegister)
 
 -- | What a write came to, by what it costs.
 data Outcome (c :: Cost) where
@@ -91,3 +97,16 @@ writeWith requests cost reg v = case encode reg v of
       Right now
         | now == bytes -> Confirmed
         | otherwise -> DidNotStick now
+
+-- | Write a value to a target, on a session that read the software the table
+-- describes. Its connection pauses after each of its requests, as after a
+-- read's.
+write :: Writable -> Target c -> Value -> IO (Outcome c)
+write w target = writeWith requests (targetCost target) (targetRegister target)
+  where
+    s = writableSession w
+    requests =
+      Requests
+        { requestRead = readRaw s,
+          requestWrite = writeRegisters (sessionConnection s)
+        }

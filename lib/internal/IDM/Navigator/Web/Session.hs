@@ -14,9 +14,10 @@
 -- "IDM.Navigator.Web.Session.Internal".
 --
 -- Read support only: a session sends a 'Query' and nothing else. Changing
--- the user level and setting the controller's clock are the exceptions, and
--- they live in "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock"; they
--- need a 'Writable'.
+-- the user level and setting the controller's clock are the exceptions,
+-- described in "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" and
+-- sent by the private "IDM.Navigator.Web.Level.Internal" and
+-- "IDM.Navigator.Web.Clock.Internal"; they need a 'Writable'.
 --
 -- What the backend answers depends on the user level the controller stands
 -- at; nothing here raises it.

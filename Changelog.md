@@ -42,8 +42,8 @@ Nothing has been released yet; this is the package as it stands.
   Connecting, the framing and the requests are in
   `IDM.Modbus.TCP.Internal`, private to the package; `IDM.Modbus.TCP`
   exports the vocabulary of a request and its failure and no
-  `Connection`, so a consumer reads only through a link and writes only
-  to a target.
+  `Connection`, so a consumer reads and writes only through a link, and
+  writes only to a target.
 - The register table, transcribed by `tools/transcribe.py` from the PDF of
   812663 revision 0, "Modbus TCP Navigator 10", to
   `data/navigator-10-registers.tsv` and `data/navigator-10-enums.tsv`, and
@@ -241,8 +241,10 @@ Nothing has been released yet; this is the package as it stands.
 - Writing. A write goes to a `Target (c :: Cost)`, `'Free` or
   `'EepromCycle`, with a constructor per row of
   `data/navigator-10-targets.tsv`: `PvSurplus` at 74, `PvTarget` at 88 and
-  `HeatPumpPowerLimit` at 4108, all `'Free`. `write` in
-  `IDM.Navigator.Write` takes a `Writable` and returns an `Outcome c`. An
+  `HeatPumpPowerLimit` at 4108, all `'Free`. A program writes through its
+  link, `writeTo`, which returns an `Outcome c` of `IDM.Navigator.Write`;
+  that module exports no write, and the write on a session, which takes a
+  `Writable`, is private to the package. An
   EEPROM write reads first and sends nothing when the value is held
   already; a volatile one always sends; both read back. The decision is
   `writeWith` in `IDM.Navigator.Write.Core`, over any register and any
@@ -525,17 +527,18 @@ Nothing has been released yet; this is the package as it stands.
   a round goes on after one refused or not recognized. `readRound` and
   `roundsWith` run on any `RoundRequests`, for the test suite.
 - `IDM.Navigator.Web.Level`, the writes of the web backend, sent as the
-  web interface sends them, which a program sends through its web link:
-  the entry, with the code spelled from the
+  web interface sends them: the entry, with the code spelled from the
   controller's clock, from customer level only and never so close to the hour
   that it could arrive in the next one; the renewal, the same code from
   installer level only, which never leaves the level and restarts the
   controller's sixty minutes; and
-  `leaveInstaller`, which acknowledges the notice `N2_USERLEVELACTIVE`, from
-  installer level only. `enterOnce` and `renewOnce` send the entry and the
-  renewal, or `HourTurnsIn` of an `HourStep` where the hour turns too
-  soon, and `enterAfterTheHour` and `renewAfterTheHour` send them once the
-  hour has turned. At a level neither customer nor installer each
+  the leave, which acknowledges the notice `N2_USERLEVELACTIVE`, from
+  installer level only. The module exports no write: the link's
+  `enterInstaller`, `renewInstaller` and `leaveInstaller` send them, and the
+  writes on a session are private to the package. An entry and a renewal
+  come in two steps: the first sends nothing where the hour turns too soon,
+  `HourTurnsIn` of an `HourStep`, and the second sends once the hour has
+  turned. At a level neither customer nor installer each
   sends nothing, `EntryDeclined` and `RenewalDeclined` with the
   `OtherLevel`, and `LeaveDeclined` with an `Unleavable`, `UnleavableAt`,
   which a leave at installer level without the notice is too, `NoNotice`;
@@ -552,8 +555,7 @@ Nothing has been released yet; this is the package as it stands.
 - `IDM.Navigator.Web.Clock`, setting the controller's clock to the host's
   local time, with the `setting`/`save` of `N2_SETDATETIME` the web
   interface sends, the local time with a literal `Z`, sent at the whole
-  second it names, which a program sends through its web link. A write
-  takes a `Force`: `Judged` writes only where
+  second it names. A write takes a `Force`: `Judged` writes only where
   a status read bounds the offset, the controller's clock less the host's,
   surely past `clockThreshold`, 5 s, and within `clockBound`, 35 min, and
   otherwise sends nothing, `ClockWithin` or `ClockBeyond` with the
@@ -563,14 +565,14 @@ Nothing has been released yet; this is the package as it stands.
   renewal keeps widened by the time the write takes to land, or where
   the two stand in different hours, since the code of the installer level
   is spelled from the controller's clock: it waits for the hour instead,
-  `hourWait`, and `setClockOnce` and `setClockAfterTheHour` are its two
-  steps, as for an entry or a renewal. A `Left` says that nothing was sent; once the
+  `hourWait`, in two steps, as for an entry or a renewal. The module
+  exports no write: the link's `setClock` sends it, and the write on a
+  session is private to the package. A `Left` says that nothing was sent; once the
   write is tried, the result is a `ClockSent`, with the offset before, the
   time sent, the answer, and the offset read after or why it was not.
-  `readOffset` reads the offset alone, on any session, as a `ClockRead`,
-  which `offsetOf` bounds. Each of the three takes the `Clocks` that give
-  the host's local time a read is stamped with and a write names, and the
-  sleep to its whole second; a web link gives them its own.
+  A status read is a `ClockRead`, which `offsetOf` bounds. The host's
+  local time a read is stamped with and a write names, and the sleep to
+  its whole second, are those of the web link's `Clocks`.
 - `IDM.Navigator.Web.Installer`, holding the installer level while a program
   reads. `withInstaller LOCK LINK REPORT ACTION` takes the host's lock of
   the installer level shared, waiting while another holder leaves the level

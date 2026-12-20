@@ -36,7 +36,8 @@ costAt addr = case costOf . registerPersistence <$> target addr of
 
 -- | The register a target may write, or why the build fails: the table has
 -- no register there, nothing may write it, or it is write-only and costs an
--- EEPROM cycle, which 'IDM.Navigator.Write.write' saves only by reading first.
+-- EEPROM cycle, which 'IDM.Navigator.Write.Core.write' saves only by
+-- reading first.
 target :: Address -> Either String Register
 target addr@(Address a) = case M.lookup addr byAddress of
   Nothing -> refuse "the table has no register there"

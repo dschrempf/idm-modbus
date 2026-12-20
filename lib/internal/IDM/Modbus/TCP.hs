@@ -6,9 +6,9 @@
 --
 -- What a consumer of the package may reach of "IDM.Modbus.TCP.Internal":
 -- the names a request and its failure are given in, and no connection. A
--- read goes only through a link, on a session that reads the controller's
--- software when it opens, and a write only through a target and the guard
--- of "IDM.Navigator.Write".
+-- read and a write go only through a link, on a session that reads the
+-- controller's software when it opens, and a write only to a target
+-- ("IDM.Navigator.Write").
 --
 -- 'Failure', 'failureEnding', 'BadAnswer' and 'Ending' share their names,
 -- and those of most of their constructors, with the web channel's,

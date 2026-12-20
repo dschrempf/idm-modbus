@@ -7,15 +7,17 @@
 -- License     :  BSD-3-Clause
 --
 -- Every write this library sends, each a 'Change': the code of the
--- installer level, which "IDM.Navigator.Web.Level" saves to enter or renew
--- the level, the acknowledgement of a notice, by which it leaves it, and the
--- controller's clock, which "IDM.Navigator.Web.Clock" saves. 'changeJSON'
--- spells every one with the command @save@, and no other. The package does
--- not expose it: a write goes out only through those two modules, which
--- check the level, the clock and the software first.
+-- installer level, which "IDM.Navigator.Web.Level.Internal" saves to enter
+-- or renew the level, the acknowledgement of a notice, by which it leaves
+-- it, and the controller's clock, which "IDM.Navigator.Web.Clock.Internal"
+-- saves. 'changeJSON' spells every one with the command @save@, and no
+-- other. The package does not expose it: a write goes out only through
+-- those two modules, which check the level, the clock and the software
+-- first.
 module IDM.Navigator.Web.Change
   ( InstallerCode (..),
     Change (..),
+    acknowledging,
     changeJSON,
     changeAwaited,
     settleTime,
@@ -31,7 +33,7 @@ import qualified Data.Text as T
 import Data.Time (LocalTime, NominalDiffTime, defaultTimeLocale, formatTime)
 import IDM.Navigator.Web.Envelope (Awaited (..), Controller (..), answerKeyOf, request)
 import IDM.Navigator.Web.Query (SettingId (..), n2CodeEntryExpert, n2SetDateTime)
-import IDM.Navigator.Web.Status (NotificationCode (..), QuitType (..))
+import IDM.Navigator.Web.Status (Notification (..), NotificationCode (..), QuitType (..))
 
 -- | The code of the installer level, which
 -- 'IDM.Navigator.Web.Level.installerCode' spells.
@@ -48,6 +50,10 @@ data Change
     -- does
     SaveDateTime LocalTime
   deriving (Show, Eq)
+
+-- | The acknowledgement of the notice given.
+acknowledging :: Notification -> Change
+acknowledging notice = AcknowledgeNotice (notificationCode notice) (notificationQuitType notice)
 
 -- | The one command a 'Change' names.
 save :: Text
