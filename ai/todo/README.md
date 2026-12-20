@@ -7,7 +7,8 @@ of them is ideas, which idm-manager's first version waits on none of. The
 leak check closed on 2026-12-17. Three tracks run beside each other, since
 each waits on something different: the write during an outage on an outage,
 the writes beyond PV on the machine, and the coefficient of performance on
-the machine and the weather. The walk and `runtable.py` in
+the machine and the weather; 4108 and the clamp share the coefficient's
+evenings and go before its runs 2 and 3. The walk and `runtable.py` in
 Haskell, which went first, closed on 2026-12-16, as did the data types
 of the review of that day and the faster, narrower reads of the web.
 The design review of 2026-12-17, a third track of the code's own, closed
@@ -37,3 +38,14 @@ passive watch. Its runs want the heating season and a store well below `PV006`, 
 in the evenings between the write runs of section 2; run 0 writes
 nothing and can run at any time. `tools/cop.py` needs a window that
 skips the minutes after a step before the step runs are read.
+
+## 4. 4108 on 2614, set once, and the clamp
+
+`test-4108-on-2614-set-it-once-per-schedule-and-clamp-74-at-0-1-to-0-4`:
+two pre-runs of 4108 on 20.24-2614, then the schedule format with 4108
+set once and checked against the phases, and the clamp at +0.1 to +0.4
+with `IV017` at 1.0. It interleaves with section 3. Its pre-runs want the
+same evenings and go first, since they write 4108 per phase, which the
+format change removes. The format change lands between the cop runs,
+after run 1, together with the new schedules of the cop todo. Its runs 2
+and 3 then use the new clamp, with `IV017` at 1.0 from after run 1 on.
