@@ -310,11 +310,12 @@ executable idm-write
   main-is:        Main.hs
   hs-source-dirs: app/write
   build-depends:
-    , base            >=4.7 && <5
-    , bytestring      <0.13
+    , base                >=4.7 && <5
+    , bytestring          <0.13
     , idm-modbus
+    , idm-modbus:capture
     , idm-modbus:cli
-    , text            <2.2
+    , text                <2.2
 
 test-suite idm-modbus-test
   import:         test

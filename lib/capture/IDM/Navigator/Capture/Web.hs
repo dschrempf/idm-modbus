@@ -64,7 +64,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time (ZonedTime)
 import IDM.Navigator.Capture (LineSoftware (..))
-import IDM.Navigator.Capture.Fields (lineSoftwareField, parseLineSoftware, parseStamp, stamp)
+import IDM.Navigator.Capture.Fields (lineSoftwareField, parseLineSoftware, parseSpelled, parseStamp, stamp)
 import IDM.Navigator.Named (NoticeCode (..))
 import IDM.Navigator.Software (WebVersion (..), webVersion)
 import IDM.Navigator.Web.Installer (Change (..), Untaken (..))
@@ -176,17 +176,28 @@ levelLine l =
       <> "userLevel" .= fmap levelText (levelUser l)
       <> "error" .= why
   where
-    (name, why) = case levelChanged l of
-      ChangeEntered -> ("entered", Nothing)
-      ChangeRenewed -> ("renewed", Nothing)
-      ChangeFellBack -> ("fell-back", Nothing)
-      ChangeFailed w -> ("failed", Just w)
-      ChangeGaveUp -> ("gave-up", Nothing)
-      ChangeNotWritable w -> ("not-writable", w)
-      ChangeLeft -> ("left", Nothing)
-      ChangeUnread w -> ("unread", Just w)
-      ChangeRead -> ("read", Nothing)
-      ChangeLeaving -> ("leaving" :: String, Nothing)
+    (name, why) = changeSpelling (levelChanged l)
+
+-- | A change of level, as its line spells it by its @level@ and its
+-- @error@.
+changeSpelling :: LevelChange -> (String, Maybe String)
+changeSpelling c = case c of
+  ChangeEntered -> ("entered", Nothing)
+  ChangeRenewed -> ("renewed", Nothing)
+  ChangeFellBack -> ("fell-back", Nothing)
+  ChangeFailed w -> ("failed", Just w)
+  ChangeGaveUp -> ("gave-up", Nothing)
+  ChangeNotWritable w -> ("not-writable", w)
+  ChangeLeft -> ("left", Nothing)
+  ChangeUnread w -> ("unread", Just w)
+  ChangeRead -> ("read", Nothing)
+  ChangeLeaving -> ("leaving", Nothing)
+
+-- | The changes a line with the @error@ given may hold.
+changesWith :: Maybe String -> [LevelChange]
+changesWith why =
+  [ChangeEntered, ChangeRenewed, ChangeFellBack, ChangeGaveUp, ChangeNotWritable why, ChangeLeft, ChangeRead, ChangeLeaving]
+    <> [change w | Just w <- [why], change <- [ChangeFailed, ChangeUnread]]
 
 -- | Read what 'levelLine' writes.
 parseLevelLine :: Object -> Parser LevelLine
@@ -195,24 +206,9 @@ parseLevelLine o = do
   sw <- o .: "software" >>= traverse parseWebSoftware
   name <- o .: "level"
   why <- o .: "error"
-  change <- case (name :: String, why) of
-    ("failed", Just w) -> pure (ChangeFailed w)
-    ("unread", Just w) -> pure (ChangeUnread w)
-    ("not-writable", w) -> pure (ChangeNotWritable w)
-    (_, Nothing) -> maybe (fail (name <> ": not a change of level")) pure (lookup name plain)
-    _ -> fail (name <> " with an error")
+  change <- parseSpelled "a change of level" changeSpelling (changesWith why) (name, why)
   level <- o .: "userLevel" >>= traverse parseLevelText
   pure (LevelLine t sw change level)
-  where
-    plain =
-      [ ("entered", ChangeEntered),
-        ("renewed", ChangeRenewed),
-        ("fell-back", ChangeFellBack),
-        ("gave-up", ChangeGaveUp),
-        ("left", ChangeLeft),
-        ("read", ChangeRead),
-        ("leaving", ChangeLeaving)
-      ]
 
 -- | A line of a webwatch.
 data WebLine

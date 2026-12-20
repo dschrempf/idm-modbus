@@ -14,7 +14,7 @@ import Data.List (intercalate)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
 import IDM.Navigator.Capture (modbusTexts, sampleTry, scanCapture, watchLine, watchRead, widthTry, widthsCapture)
-import IDM.Navigator.Capture.Fields (endingText, namesMachine, openFailureText)
+import IDM.Navigator.Capture.Fields (endingText, failureText, namesMachine, openFailureText)
 import IDM.Navigator.Capture.Tenacity (Captured (..), capture)
 import IDM.Navigator.Cli (Unparsed (..), captureEnding, tenacityUsage, warn)
 import IDM.Navigator.Cli.Dump (Miss (..), Mode (..), Scope (..), dumpArguments, miss)
@@ -143,7 +143,7 @@ render s =
     reg = sampleRegister s
     Address addr = registerAddress reg
     valueText = case sampleResult s of
-      Left e -> failureText e
+      Left e -> readFailureText e
       Right _ | namesMachine reg -> T.unpack redacted
       Right a -> case answerReading a of
         NoValue -> "--"
@@ -197,12 +197,12 @@ linkEvent l = case l of
   SessionDropped why -> hPutStrLn stderr (endingText why)
   SessionRetired _ _ -> pure ()
 
-failureText :: ReadFailure -> String
-failureText f = case f of
+readFailureText :: ReadFailure -> String
+readFailureText f = case f of
   ReadFailed (DeviceException IllegalDataAddress) -> "(absent)"
   ReadFailed (Ended e) -> "(" <> endingText e <> ")"
   ReadFailed (Unsent e) -> "(not sent: " <> endingText e <> ")"
-  ReadFailed e -> "(" <> show e <> ")"
+  ReadFailed e -> "(" <> failureText e <> ")"
   WidthDiffers bytes -> "(" <> show (B.length bytes) <> " bytes)"
 
 accessText :: Access -> String

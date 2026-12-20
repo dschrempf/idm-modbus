@@ -21,9 +21,10 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text as T
 import FakeController (FakeSession (..))
-import IDM.Modbus.TCP.Internal (Direction (..), Ending (..), ExceptionCode (..), Failure (..), UnitId (..))
+import IDM.Modbus.TCP.Internal (Direction (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..))
 import IDM.Navigator.Capture (watchLine, watchRead)
-import IDM.Navigator.Capture.Fields (parseValueOf, value)
+import IDM.Navigator.Capture.Fields (failureText, parseValueOf, refusalText, value)
+import IDM.Navigator.Capture.Web (LevelChange (..), LevelLine (..), levelLine, parseLevelLine)
 import IDM.Navigator.Client (Unread (..), sampleOf)
 import IDM.Navigator.Drive (DriveEventOn (RoundEvent))
 import IDM.Navigator.Link (LinkEventOn (..))
@@ -32,12 +33,40 @@ import IDM.Navigator.Register
 import IDM.Navigator.Rounds
 import qualified IDM.Navigator.Schedule.Log as Log
 import IDM.Navigator.Software
+import IDM.Navigator.Web (UserLevel (..))
 import Support (register, rendered, zoned)
 
 -- | The checks of a watch line, and of a drive log's line of a retirement.
 lineChecks :: [Check]
 lineChecks =
-  [ ( "a drive capture records a retired session with the seconds it had been idle",
+  [ ( "a write's failure and refusal are spelled as the derived Show spelled them",
+      do
+        expect (failureText (Unsent ConnectionClosed :: Failure 'Writing)) "Unsent ConnectionClosed"
+        expect (failureText (Ended (Lost "reset by peer") :: Failure 'Writing)) "Ended (Lost \"reset by peer\")"
+        expect (failureText (Ended (UnexpectedTransaction (TransactionId 7)) :: Failure 'Writing)) "Ended (UnexpectedTransaction (TransactionId 7))"
+        expect (failureText (UnexpectedUnit (UnitId 2) :: Failure 'Reading)) "UnexpectedUnit (UnitId 2)"
+        expect (failureText (DeviceException (OtherException 11) :: Failure 'Reading)) "DeviceException (OtherException 11)"
+        expect (failureText (UnexpectedEcho (B.pack [0, 74]))) "UnexpectedEcho \"\\NULJ\""
+        expect (failureText (ShortResponse (-1) :: Failure 'Reading)) "ShortResponse (-1)"
+        expect (refusalText (NotFinite (1 / 0))) "NotFinite Infinity"
+        expect (refusalText (Mismatch Boolean (Undocumented 2))) "Mismatch Boolean (Undocumented 2)"
+        expect (refusalText (Mismatch Float32 (DriveSignal (Driven (-3))))) "Mismatch Float32 (DriveSignal (Driven (-3)))"
+        expect (refusalText (OutOfRange (Range (-1) 1) (-2))) "OutOfRange (Range {rangeMinimum = -1.0, rangeMaximum = 1.0}) (-2.0)"
+        expect (refusalText (Unrepresentable UChar 300)) "Unrepresentable UChar 300"
+        expect (refusalText (NotWritable ReadOnly)) "NotWritable ReadOnly"
+    ),
+    ( "every change of level reads back as its line spells it",
+      mapM_
+        ( \c ->
+            let l = LevelLine (zoned "2026-11-10T12:00:41.500+01:00") Nothing c (Just Customer)
+                back = A.decode (E.encodingToLazyByteString (levelLine l)) >>= parseMaybe (A.withObject "level line" parseLevelLine)
+             in inCase (show c) (expect (levelChanged <$> back) (Just c))
+        )
+        ( [ChangeEntered, ChangeRenewed, ChangeFellBack, ChangeGaveUp, ChangeLeft, ChangeRead, ChangeLeaving]
+            <> [ChangeFailed "why", ChangeUnread "why", ChangeNotWritable (Just "why"), ChangeNotWritable Nothing]
+        )
+    ),
+    ( "a drive capture records a retired session with the seconds it had been idle",
       expect
         (either (Left . rendered . watchLine) (Right . rendered . Log.eventLine (zoned "2026-11-10T12:00:41.500+01:00")) (Log.driveEntry (const (Left UnreadShort)) (const CannotWrite) (RoundEvent (LinkDid (SessionRetired (FakeSession 1) 11)))))
         (Right "{\"time\": \"2026-11-10T12:00:41.500+01:00\", \"event\": \"retired\", \"idle\": 11.0}")

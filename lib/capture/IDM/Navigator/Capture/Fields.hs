@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- |
@@ -11,6 +12,13 @@
 -- each written and read back here, so that the watch, the scan, the widths
 -- probe, the webwatch and the drive log state them once. A line is written
 -- with aeson, in the field order and spacing @tools\/@ reads.
+--
+-- A name a line spells, of an event, an outcome or a change, is stated once,
+-- by a function from the value to its spelling, and read back by
+-- 'parseSpelled', which looks it up over the values it may stand for. No
+-- line spells a value by a derived 'Show', which renaming a constructor
+-- would change: 'failureText' and 'refusalText' name each constructor, in
+-- the spelling the derived one had.
 module IDM.Navigator.Capture.Fields
   ( -- * Fields
     Status (..),
@@ -32,6 +40,9 @@ module IDM.Navigator.Capture.Fields
     redactedJSON,
     endingText,
     openFailureText,
+    failureText,
+    refusalText,
+    parseSpelled,
 
     -- * JSON
     object,
@@ -55,10 +66,10 @@ import Data.Aeson.Types (Parser)
 import qualified Data.ByteString as B
 import Data.ByteString.Builder (Builder)
 import Data.Char (digitToInt, isHexDigit)
-import Data.List (intersperse)
+import Data.List (find, intersperse)
 import qualified Data.Text as T
 import Data.Time (ZonedTime, defaultTimeLocale, formatTime, parseTimeM)
-import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode, Failure (..), TransactionId (..), exceptionByte, exceptionCode)
+import IDM.Modbus.TCP (Address (..), Ending (..), ExceptionCode (..), Failure (..), TransactionId (..), UnitId (..), exceptionByte, exceptionCode)
 import IDM.Navigator.Client (OpenFailure (..), Unread (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Software (ModbusVersion (..))
@@ -218,6 +229,109 @@ openFailureText :: OpenFailure -> String
 openFailureText f = case f of
   CouldNotConnect e -> show e
   VersionReadEnded e -> "the connection ended while the software was read: " <> endingText e
+
+-- | Why a request did not produce its answer, as a drive file's @write@
+-- line and @idm-write@ say it: in Haskell's syntax, as the derived 'Show'
+-- spelled it.
+failureText :: Failure d -> String
+failureText f = failureTerm f 0
+
+-- | Why 'encode' refused a value, as a drive file's @write@ line and
+-- @idm-write@ say it, spelled as 'failureText' spells a failure.
+refusalText :: Refusal -> String
+refusalText r = refusalTerm r 0
+
+-- | A value spelled in Haskell's syntax at the precedence given, in
+-- parentheses where it is an argument, as a derived 'Show' spells it.
+type Term = Int -> String
+
+-- | A constructor applied to its arguments.
+applied :: String -> [Term] -> Term
+applied name args d
+  | null args = name
+  | otherwise = parenthesized (d > 10) (unwords (name : map ($ 11) args))
+
+-- | A value of a type the package does not define, by its own 'Show'.
+literal :: (Show a) => a -> Term
+literal x d = showsPrec d x ""
+
+parenthesized :: Bool -> String -> String
+parenthesized p s = if p then "(" <> s <> ")" else s
+
+failureTerm :: Failure d -> Term
+failureTerm f = case f of
+  DeviceException e -> applied "DeviceException" [exceptionTerm e]
+  ShortResponse n -> applied "ShortResponse" [literal n]
+  UnexpectedFunctionCode c -> applied "UnexpectedFunctionCode" [literal c]
+  UnexpectedUnit (UnitId u) -> applied "UnexpectedUnit" [applied "UnitId" [literal u]]
+  UnexpectedCount n -> applied "UnexpectedCount" [literal n]
+  UnexpectedEcho bytes -> applied "UnexpectedEcho" [literal bytes]
+  Ended e -> applied "Ended" [endingTerm e]
+  Unsent e -> applied "Unsent" [endingTerm e]
+
+exceptionTerm :: ExceptionCode -> Term
+exceptionTerm e = case e of
+  IllegalFunction -> applied "IllegalFunction" []
+  IllegalDataAddress -> applied "IllegalDataAddress" []
+  IllegalDataValue -> applied "IllegalDataValue" []
+  ServerDeviceFailure -> applied "ServerDeviceFailure" []
+  OtherException n -> applied "OtherException" [literal n]
+
+endingTerm :: Ending -> Term
+endingTerm e = case e of
+  NoAnswer -> applied "NoAnswer" []
+  UnexpectedTransaction (TransactionId t) -> applied "UnexpectedTransaction" [applied "TransactionId" [literal t]]
+  Malformed frame -> applied "Malformed" [literal frame]
+  ConnectionClosed -> applied "ConnectionClosed" []
+  Lost why -> applied "Lost" [literal why]
+  Abandoned -> applied "Abandoned" []
+  Closed -> applied "Closed" []
+
+refusalTerm :: Refusal -> Term
+refusalTerm r = case r of
+  Mismatch t v -> applied "Mismatch" [datatypeTerm t, valueTerm v]
+  OutOfRange range x -> applied "OutOfRange" [rangeTerm range, literal x]
+  Unrepresentable t n -> applied "Unrepresentable" [datatypeTerm t, literal n]
+  NotFinite x -> applied "NotFinite" [literal x]
+  NotWritable a -> applied "NotWritable" [accessTerm a]
+  where
+    -- a record's fields are spelled as no argument is
+    rangeTerm (Range lo hi) d = parenthesized (d > 10) ("Range {rangeMinimum = " <> literal lo 0 <> ", rangeMaximum = " <> literal hi 0 <> "}")
+
+datatypeTerm :: Datatype -> Term
+datatypeTerm t = applied name []
+  where
+    name = case t of
+      Float32 -> "Float32"
+      UChar -> "UChar"
+      Word -> "Word"
+      Boolean -> "Boolean"
+      DWord -> "DWord"
+      OneRegister -> "OneRegister"
+
+accessTerm :: Access -> Term
+accessTerm a = applied name []
+  where
+    name = case a of
+      ReadOnly -> "ReadOnly"
+      ReadWrite -> "ReadWrite"
+      WriteOnly -> "WriteOnly"
+      Supplied -> "Supplied"
+
+valueTerm :: Value -> Term
+valueTerm v = case v of
+  Real x -> applied "Real" [literal x]
+  Count n -> applied "Count" [literal n]
+  Code n -> applied "Code" [literal n]
+  Flag b -> applied "Flag" [literal b]
+  Undocumented n -> applied "Undocumented" [literal n]
+  DriveSignal NotDriven -> applied "DriveSignal" [applied "NotDriven" []]
+  DriveSignal (Driven n) -> applied "DriveSignal" [applied "Driven" [literal n]]
+
+-- | Read back what a writer spells by the function given: the one of the
+-- values given that it spells as read, where @what@ says what was expected.
+parseSpelled :: (Eq s, Show s) => String -> (a -> s) -> [a] -> s -> Parser a
+parseSpelled what spelling known s = maybe (fail (show s <> ": not " <> what)) pure (find ((== s) . spelling) known)
 
 -- | The marker that stands for what was read, where it names the machine.
 redactedJSON :: Encoding
