@@ -56,8 +56,10 @@ Nothing has been released yet; this is the package as it stands.
   `IDM.Navigator.Table` exports `navigator10`, `navigator10Enums`,
   `navigator10Software`, `byAddress`, `readable`, `presentOnReference`,
   the readable registers the reference machine answered for, `enumLabel`,
-  `myIdmAddress` and `readableAt`, the register at an address where a read
-  may ask it, or why not, `Unlisted` or `WriteOnlyRegister`.
+  `myIdmAddress`, `redacted`, the marker a capture of either channel
+  holds in place of what names the machine, and `readableAt`, the register
+  at an address where a read may ask it, or why not, `Unlisted` or
+  `WriteOnlyRegister`.
 - `tools/transcribe.py` reads the PDF with `pdftotext -layout` and
   `-bbox`, each cell by the column it is printed in and a remark by its
   smaller type, cropped to the type area. It shares an enumeration across

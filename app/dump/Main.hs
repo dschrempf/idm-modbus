@@ -22,7 +22,6 @@ import IDM.Navigator.Register
 import IDM.Navigator.Rounds (Period, RoundEventOver (..), need, rounds)
 import IDM.Navigator.Signals (ignoreSignals, interruptible)
 import qualified IDM.Navigator.Table as Table
-import IDM.Navigator.Web.Redact (redacted)
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import Text.Printf (printf)
@@ -99,7 +98,7 @@ render s =
     Address addr = registerAddress reg
     valueText = case sampleResult s of
       Left e -> readFailureText e
-      Right _ | namesMachine reg -> T.unpack redacted
+      Right _ | namesMachine reg -> T.unpack Table.redacted
       Right a -> case answerReading a of
         NoValue -> "--"
         NoValueOr v -> "-- or " <> shown v

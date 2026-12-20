@@ -11,7 +11,6 @@
 -- machine.
 module IDM.Navigator.Web.Redact
   ( redact,
-    redacted,
   )
 where
 
@@ -24,7 +23,7 @@ import Data.Char (isDigit, isHexDigit)
 import Data.Text (Text)
 import qualified Data.Text as T
 import IDM.Modbus.TCP (Address (..))
-import IDM.Navigator.Table (myIdmAddress)
+import IDM.Navigator.Table (myIdmAddress, redacted)
 
 -- | Strip a response of what identifies the machine: the code that opens the controller and the mainboard's serial number,
 -- the myIDM identifier and the MAC address, in keys and values alike, and the
@@ -59,9 +58,6 @@ redact v = case v of
     -- its @key@ and @name@; the entry and its @idx@ stay
     hideChoice (Object e) = Object (KM.mapWithKey (\k x -> if k `elem` ["key", "name"] then String redacted else x) e)
     hideChoice e = e
-
-redacted :: Text
-redacted = "<redacted>"
 
 -- | Replace every myIDM identifier, @m@ digits @\@@ hex, and every MAC
 -- address, hex in six pairs joined by @:@ or @-@. Hex in either case.

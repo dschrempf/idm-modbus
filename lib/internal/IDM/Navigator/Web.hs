@@ -111,7 +111,6 @@ module IDM.Navigator.Web
 
     -- * Captures
     redact,
-    redacted,
   )
 where
 

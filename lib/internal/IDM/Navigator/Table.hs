@@ -24,12 +24,14 @@ module IDM.Navigator.Table
     enumLabel,
     myIdmAddress,
     readsMyIdm,
+    redacted,
   )
 where
 
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as M
 import Data.Text (Text)
+import qualified Data.Text as T
 import IDM.Modbus.TCP (Address (..), Quantity, addressOf, quantityCount)
 import IDM.Navigator.Register
 import IDM.Navigator.Software (Software)
@@ -104,3 +106,8 @@ readsMyIdm (Address a) q = start < idStart + idWidth && idStart < start + fromIn
     Address i = myIdmAddress
     idStart = fromIntegral i
     idWidth = maybe 1 (fromIntegral . quantityCount . registerWidth . registerDatatype) (M.lookup myIdmAddress byAddress)
+
+-- | The marker that stands, in a capture of either channel, for what was
+-- read where it names the machine, as 'myIdmAddress' does.
+redacted :: Text
+redacted = T.pack "<redacted>"

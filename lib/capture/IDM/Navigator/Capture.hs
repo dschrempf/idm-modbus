@@ -67,7 +67,6 @@ import IDM.Navigator.Register
 import IDM.Navigator.Rounds (AskedOn, AskedOver (..))
 import IDM.Navigator.Software (ModbusVersion (..), modbusVersionText)
 import qualified IDM.Navigator.Table as Table
-import IDM.Navigator.Web.Redact (redacted)
 
 -- | A watch's line, and a drive file's line of a read.
 data WatchLine = WatchLine
@@ -134,7 +133,7 @@ parseWatchLine o = do
     Left why -> fail (show n <> ": " <> show why)
   where
     rawOf reg r
-      | r == redacted = pure RawRedacted
+      | r == Table.redacted = pure RawRedacted
       | otherwise = do
           bytes <- parseHex (T.unpack r)
           maybe (fail ("raw: not a " <> show (registerDatatype reg))) (const (pure (Raw bytes))) (asWritten reg bytes)

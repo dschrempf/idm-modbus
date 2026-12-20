@@ -74,7 +74,6 @@ import IDM.Navigator.Client (OpenFailure (..))
 import IDM.Navigator.Register
 import IDM.Navigator.Software (ModbusVersion (..))
 import qualified IDM.Navigator.Table as Table
-import IDM.Navigator.Web.Redact (redacted)
 import Numeric (showHex)
 
 -- | What a request came to, as a line records it by its @status@ and its
@@ -342,7 +341,7 @@ parseSpelled what spelling known s = maybe (fail (show s <> ": not " <> what)) p
 
 -- | The marker that stands for what was read, where it names the machine.
 redactedJSON :: Encoding
-redactedJSON = E.text redacted
+redactedJSON = E.text Table.redacted
 
 -- | An object with its fields in the order given, separated as Python's
 -- @json.dumps@ separates them, @{"a": 1, "b": 2}@, as @tools\/@ writes its

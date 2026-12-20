@@ -54,10 +54,11 @@ import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
 import IDM.Navigator.Duration (Instant, addInstant, delayFor, diffInstant, monotonicNow, timeoutAfter)
+import IDM.Navigator.Table (redacted)
 import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
 import IDM.Navigator.Web.Envelope (Awaited (..))
 import IDM.Navigator.Web.Query (Query, Response, SettingId, queryJSON, replyTo)
-import IDM.Navigator.Web.Redact (redact, redacted)
+import IDM.Navigator.Web.Redact (redact)
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
 import qualified Network.WebSockets.Stream as WS
