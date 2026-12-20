@@ -822,7 +822,9 @@ Nothing has been released yet; this is the package as it stands.
   under its name, so what nix and cabal print stays out of it. A part that
   fails, a setting the user level does not reach among them, is recorded
   in the capture and does not stop the others; the capture is kept, the
-  failures are named on stderr, and the script exits 1. Where no web part
+  failures are named on stderr, and the script exits 1; after a refused
+  setting, it says on stderr that `idm-web HOST --enter-installer` reaches
+  the installer level. Where no web part
   printed the software, the capture is named for software `unknown`, and
   the script exits 1 as well.
 - `doc/`, the topic documents listed in `doc/README.md`, and

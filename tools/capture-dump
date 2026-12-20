@@ -42,7 +42,8 @@ web=$(cabal list-bin -v0 exe:idm-web)
 
 start=$(date '+%Y-%m-%d-%H%M')
 tmp=$(mktemp "captures/.capture-dump-$start-XXXXXX")
-trap 'rm -f "$tmp"' EXIT
+errors=$(mktemp)
+trap 'rm -f "$tmp" "$errors"' EXIT
 
 stamp() { date '+%Y-%m-%d %H:%M'; }
 failed=()
@@ -62,12 +63,16 @@ part() {
   part "idm-dump HOST" "$dump" "$host"
   part "idm-web HOST --status" "$web" "$host" --status
   part "idm-web HOST --show ${settings[*]}" "$web" "$host" --show "${settings[@]}"
-} >"$tmp"
+} >"$tmp" 2> >(tee "$errors" >&2)
+# wait for the tee, so that the file holds every line before it is read
+wait $!
 
 for f in "${failed[@]}"; do
   echo "$0: $f" >&2
 done
-if grep ' not accessible at user level ' "$tmp" >&2; then
+# idm-web names a refused setting on stderr, in the words of `answerText` of
+# IDM.Navigator.Capture.Web: "setting X is not accessible at this user level"
+if grep -q ' is not accessible at this user level$' "$errors"; then
   echo "$0: a refused setting needs a higher user level; \`idm-web HOST --enter-installer\` reaches the installer level" >&2
 fi
 
@@ -84,11 +89,11 @@ fi
 out="captures/navigator-10-dump-$software-$start.txt"
 if [[ -e $out ]]; then
   echo "$0: $out exists; left the capture at $tmp" >&2
-  trap - EXIT
+  trap 'rm -f "$errors"' EXIT
   exit 1
 fi
 mv "$tmp" "$out"
-trap - EXIT
+trap 'rm -f "$errors"' EXIT
 echo "$out"
 if [[ ${#failed[@]} -ne 0 || $software == unknown ]]; then
   exit 1
