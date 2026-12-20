@@ -82,13 +82,17 @@ holdChecks =
     ( "a renewal that took restarts the hold's time, one that found Customer is a fall-back, and one that sent nothing leaves the hold as it stood",
       let sent after = Right (RenewalSent (Level.LevelSent Installer after (Right [])))
        in do
-            expect (renewalAttempt (sent (Right Installer))) (RenewalTried Took)
-            expect (renewalAttempt (sent (Right Customer))) (RenewalTried (Untaken (AnsweredAt Customer)))
-            expect (renewalAttempt (sent (Left (Web.Unsent Web.NoAnswer)))) (RenewalTried (Untaken (UnreadAfter (Web.Unsent Web.NoAnswer))))
-            expect (renewalAttempt (Right (RenewalDeclined otherLevel))) (RenewalTried (Untaken (Declined otherLevel)))
+            expect (renewalAttempt (sent (Right Installer))) Took
+            expect (renewalAttempt (sent (Right Customer))) (Untaken (AnsweredAt Customer))
+            expect (renewalAttempt (sent (Left (Web.Unsent Web.NoAnswer)))) (Untaken (UnreadAfter (Web.Unsent Web.NoAnswer)))
+            expect (renewalAttempt (Right (RenewalDeclined otherLevel))) (Untaken (Declined otherLevel))
             expect (renewalAttempt (Right RenewalAtCustomer)) RenewalFoundCustomer
             expect (renewalAttempt (Left (Web.Ended Web.NoAnswer))) (RenewalUnsent (Web.Ended Web.NoAnswer))
             expect (afterTry 4000 (held (Tries 0) (Taken (700 :: Int))) Took) (held (Tries 0) (Taken 4000))
+            expect (afterTry 4000 (held (Tries 1) (Taken (700 :: Int))) RenewalFoundCustomer) (held (Tries 1) Unknown)
+            expect (afterTry 4000 (held (Tries 1) (Taken (700 :: Int))) (RenewalUnsent (Web.Ended Web.NoAnswer))) (held (Tries 1) (Taken 700))
+            expect (codeAfter (4000 :: Int) (CodeTaken 700) RenewalFoundCustomer) NoCode
+            expect (codeAfter (4000 :: Int) (CodeTaken 700) (RenewalUnsent (Web.Ended Web.NoAnswer))) (CodeTaken 700)
     ),
     ( "the hold decides to try 30 s apart, to give up after three, and to try no more",
       let failed = Untaken (AnsweredAt Customer)

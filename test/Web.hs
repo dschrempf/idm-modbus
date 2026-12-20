@@ -48,6 +48,7 @@ webLinkChecks = do
           beginningAtInstaller,
           refusedAtOtherSoftware,
           cancelledInRequest,
+          cancelledInRenewal,
           enteredBeforeAction,
           failedBeforeTheSave,
           pastDueBarred,

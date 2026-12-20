@@ -12,7 +12,7 @@ import qualified Data.ByteString as B
 import Data.Maybe (isJust)
 import qualified Data.Text as T
 import IDM.Modbus.TCP.Internal (Direction (..), Ending (..), ExceptionCode (..), Failure (..))
-import IDM.Navigator.Client (Answer (..), ReadFailure (..), Sample (..), Unread (..), sampleOf, viewWritable)
+import IDM.Navigator.Client (Answer (..), ReadFailure (..), Sample (..), Unread (..), sampleOf, viewWritability, viewWritable)
 import IDM.Navigator.Software
 import qualified IDM.Navigator.Table as Table
 import IDM.Navigator.Web
@@ -76,7 +76,7 @@ softwareChecks =
             expect (viewWritable (SessionView (Right other))) (Left (OtherSoftware other))
             expect (viewWritable (SessionView (Left (UnreadCount 4)))) (Left (NotRead (UnreadCount 4)))
             expect
-              (map (writability . viewWritable . SessionView) [Right described, Right other, Left (UnreadCount 4)])
+              (map (viewWritability . SessionView) [Right described, Right other, Left (UnreadCount 4)])
               [CanWrite, CannotWrite, CannotWrite]
     ),
     ( "a reading says whether the table describes the software it was read on, and is kept where it does not",

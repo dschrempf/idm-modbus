@@ -26,7 +26,7 @@ import IDM.Navigator.Capture.Fields (value)
 import IDM.Navigator.Cli (Unparsed (..), warn)
 import qualified IDM.Navigator.Cli.Drive as Cli
 import IDM.Navigator.Cli.Output (Output, Printed (..), withOutput)
-import IDM.Navigator.Client (SessionViewOn (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
+import IDM.Navigator.Client (SessionViewOn (..), defaultPoll, navigatorPort, navigatorUnit, open, viewWritability)
 import IDM.Navigator.Drive (Command (..), DriveEvent, DriveEventOn (..), Finish (..), drive)
 import qualified IDM.Navigator.Drive as Drive
 import IDM.Navigator.Duration (monotonicNow, wholeSeconds)
@@ -40,7 +40,6 @@ import IDM.Navigator.Schedule.Log
 import IDM.Navigator.Schedule.Parse (parseSchedule, parseSteer)
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Signals (Interruption, ignoreSignals, interruptOnSignals, interruptionExitCode, signalName)
-import IDM.Navigator.Software (writability)
 import System.Environment (getArgs, getProgName)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (BufferMode (..), Handle, hPutStr, hPutStrLn, hSetBuffering, hSetEncoding, stderr, stdout, utf8)
@@ -150,7 +149,7 @@ driving control host path (text, s) output = do
   let line l = output (BLC.putStrLn (encodingToLazyByteString l))
       emitAt t entry = line (eventLine t entry)
       emit entry = getZonedTime >>= \t -> emitAt t entry
-  (scheduled, steering) <- scheduleDrive (writability . viewWritable) monotonicNow (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
+  (scheduled, steering) <- scheduleDrive viewWritability monotonicNow (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
   let listening = maybe id (\c -> withControl c (steered emit (scheduleRound s) steering)) control
       taken (PathTaken p) = ExitFailure 1 <$ output (hPutStrLn stderr (p <> ": exists; remove it where no drive listens on it"))
       -- a signal before the drive began, which has written nothing yet
@@ -215,7 +214,7 @@ driveEvent output closing line emit e = do
     Drive.Finals -> ignoreSignals >> closing
     RoundEvent (LinkDid (SessionOpened v)) -> output (warn v)
     _ -> pure ()
-  either (line . watchLine) emit (driveEntry viewSoftware (writability . viewWritable) e)
+  either (line . watchLine) emit (driveEntry viewSoftware viewWritability e)
 
 -- | How long a drive that has ended waits for stdout to take the lines
 -- left, before it exits without them.

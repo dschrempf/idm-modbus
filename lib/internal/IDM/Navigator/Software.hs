@@ -182,6 +182,6 @@ data Writability = CanWrite | CannotWrite
   deriving (Show, Eq)
 
 -- | Whether a session may write, by what 'checked' found of its software:
--- @writability . viewWritable@ of either channel.
+-- the channel's @viewWritability@.
 writability :: Either (Mismatch e v) () -> Writability
 writability = either (const CannotWrite) (const CanWrite)

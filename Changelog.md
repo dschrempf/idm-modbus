@@ -127,7 +127,8 @@ Nothing has been released yet; this is the package as it stands.
   channel reads it, and whether the two agree; `Mismatch` is `NotRead`,
   `OtherSoftware` or `Unconfirmable`. `writability` reads from either
   channel's `viewWritable` whether a session may write, a `Writability`,
-  `CanWrite` or `CannotWrite`. Each channel's `SessionView` is a
+  `CanWrite` or `CannotWrite`, as each channel's `viewWritability` does of
+  a view. Each channel's `SessionView` is a
   `SessionViewOn`, its `viewSoftware` the software the session read, and
   its `Writable` a `Writable` of its session, which only `writableBy`
   makes.
@@ -164,7 +165,7 @@ Nothing has been released yet; this is the package as it stands.
   `close` ended it. A
   `SessionView`, from `sessionView`, is what a link, a round and a capture
   say of a session: the software it read, and by `viewWritable` whether a
-  write may go out on it.
+  write may go out on it, by `viewWritability` as a `Writability`.
 - `IDM.Navigator.Link`, one session shared by every part of a program, from
   any thread. `readAt`, `readRawAt` and `writeTo` each send under the
   link's lock, a read one register, or so many from any address, a write
@@ -447,7 +448,8 @@ Nothing has been released yet; this is the package as it stands.
   close frame to go out, and closes the socket whatever interrupts it.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
-  whether the level may be changed on it. `askTimed` returns a query's
+  whether the level may be changed on it, by `viewWritability` as a
+  `Writability`. `askTimed` returns a query's
   reply as a `Timed`: the first message `replyTo` reads as its reply, the
   `Response` it reads, and what arrived before it, stamped with the local
   time the query was sent and its reply came, `askTimedWith` with the
@@ -554,7 +556,8 @@ Nothing has been released yet; this is the package as it stands.
   waiting: where another holder on the host holds it, it sends nothing and
   says so, `ExitNotLeft LeaveToOthers`; otherwise it leaves the level, holding
   the lock until it is done, on a new session where the link's fails,
-  `tryGap` after its last code at the earliest, since a leave seconds after
+  `tryGap` after its last code at the earliest, one cut short in flight
+  included, since a leave seconds after
   an entry takes the notice and leaves the level standing (`LeaveWaits`), and
   after an entry or a renewal it did not see take, reads customer level again
   a second later before it gives up the leave. On a session that gives no
