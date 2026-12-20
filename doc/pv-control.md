@@ -277,6 +277,18 @@ about 1.0 kW. A limit of 1.0 to 1.5 does not hold off a start, the request
 coming about 1 min 24 s after the first write as without one. The
 forecast on the PV page does not follow the limit.
 
+So a run that sets the draw does it through 74, as the export of a
+simulated PV clamped around the +0.25 the controller holds 74 at (a
+schedule's `pv`, `min` and `max`), and leaves 4108 at -1.0. 4108 is
+measured too thinly to set a level with: from 1.0 to 1.5 only, and none
+of those runs raised it under a running compressor. Below 1.0 it ends
+the run at once, and the run held at 1.0 ended after 30 minutes, short
+of `PV006`, for reasons not known ([below](#open)). The start program
+draws past it.
+A clamped 74 settled at every level from 1.0 to 2.0 kW of PV with `IV017`
+at 1.0 ([above](#what-sets-the-speed)), and reaches below 1.0, toward the
+floor.
+
 ## A value no one renews
 
 The register holds a value nobody renews

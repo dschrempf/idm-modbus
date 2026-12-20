@@ -144,6 +144,9 @@ through the socket of `--control`, and the run's capture records each
 change; a change is phases as a file states them, so it computes nothing a
 file could not, and the finals stay the file's. `IDM.Navigator.Drive`, the
 loop it runs on, holds no strategy.
+A schedule that sets the draw does it through 74, a simulated PV clamped
+with `pv`, `min` and `max`, never through 4108, which it leaves at -1.0:
+`doc/pv-control.md`, "The power limit at 4108", says why.
 
 ## Documents
 
