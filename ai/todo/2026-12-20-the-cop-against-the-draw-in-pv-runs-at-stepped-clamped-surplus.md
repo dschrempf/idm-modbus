@@ -46,7 +46,7 @@ near `pv` less 0.25: `pv` 1.25 for 1.0 kW, 2.25 for 2.0. So:
   speed runs to `IV002`'s cap, 80 %, 96.0 rps, 2.1 to 2.7 kW. To reach 3.5
   kW, `IV002` goes to 100 % at the display for a run, and back after.
 - **The start program** holds its own speed, whatever 74 says, for 4 to
-  8 minutes, inside the first level's 10 minutes past the start.
+  8 minutes, inside the first level's 15 minutes past the start.
 
 No sun is needed: `idm-drive` writes 74.
 
@@ -74,15 +74,16 @@ of ordinary heating, for the floor and the colder air the captures lack.
 It also catches the charge pump running with the compressor at rest,
 which gives B124 against B125 with no heat between them, the offset.
 
-**Runs 1 to 3, steps.** Each holds its first level 10 minutes past the
-start, then steps every 10 minutes: longer would warm the store toward
-`PV006` before the steps are through. The heat lags a step by 5 to 10
-minutes and a start by 12 to 16, so a step's heat is read from its fit
-as a first-order lag (below), not from a settled window. The levels
+**Runs 1 to 3, steps.** Each holds its first level 15 minutes past the
+start, then steps every 15 minutes: longer would warm the store toward
+`PV006` before the steps are through, and 10 would leave no settled
+minutes, since the heat lags a step by 5 to 10 minutes and a start by
+12 to 16. A step's heat is read from the last 5 to 10 minutes and from
+its fit as a first-order lag (below). The levels
 alternate, so that each is reached from below in one run and from above
 in another. A level is the draw, in kW; its `pv` is 0.25 above it:
 
-| Run | After the start, 10 min | Then, 10 min each, to the stop         |
+| Run | After the start, 15 min | Then, 15 min each, to the stop         |
 | --- | ----------------------- | -------------------------------------- |
 | 1   | 1.0                     | 2.0, 1.0, 2.0, 1.0                     |
 | 2   | the top, 74 at 3.0      | 1.3, the top, 1.3, the top             |
@@ -91,8 +92,9 @@ in another. A level is the draw, in kW; its `pv` is 0.25 above it:
 Run 1 is `schedules/pv-cop-steps-1-0-2-0.toml`. Its first try, on
 2026-12-20 from 21:51, began with the 4108 draft this note held then,
 74 at 3.0 and 4108 at 1.0, and was steered to the clamp at 21:59, six
-minutes past the start, with 4108 at -1.0, and to steps of 10 minutes at
-22:02 (`captures/navigator-10-drive-20.24-2614-2026-12-20-2151.jsonl`).
+minutes past the start, with 4108 at -1.0; to steps of 10 minutes at
+22:02, and of 15 at 22:04, so that its first level had 10
+(`captures/navigator-10-drive-20.24-2614-2026-12-20-2151.jsonl`).
 
 Repeat runs 1 to 3 on days whose air differs, near 0, 5 and 10 °C. A
 defrost during a step spoils that step and the 20 minutes after it; the

@@ -1,6 +1,6 @@
 # The draw stepped through a clamped 74, 4108 left at -1.0: a simulated
-# PV of 1.25 kW, so a draw near 1.0, for 10 min past the start, then 2.25
-# and 1.25 by turns, 10 min each, to the stop; 74 its export, clamped to
+# PV of 1.25 kW, so a draw near 1.0, for 15 min past the start, then 2.25
+# and 1.25 by turns, 15 min each, to the stop; 74 its export, clamped to
 # +0.15 to +0.35 around the +0.25 the controller holds 74 at.
 round = 10
 watch = [74, 88, 4108, 4122, 4126, 1068, 1070, 1072, 1074, 1000, 1008, 1066, 1090, 1091, 1100, 1756, 1004, 1098]
@@ -20,25 +20,25 @@ until = "start"
 pv = 1.25
 min = 0.15
 max = 0.35
-after-start = 600
+after-start = 900
 
 [[phase]]
 pv = 2.25
 min = 0.15
 max = 0.35
-for = 600
+for = 900
 
 [[phase]]
 pv = 1.25
 min = 0.15
 max = 0.35
-for = 600
+for = 900
 
 [[phase]]
 pv = 2.25
 min = 0.15
 max = 0.35
-for = 600
+for = 900
 
 [[phase]]
 pv = 1.25
