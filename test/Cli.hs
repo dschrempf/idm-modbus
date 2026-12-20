@@ -103,13 +103,17 @@ helpChecks =
       mapM_ (\p -> expect (programName p, usageFlags (programUsage p "PROGRAM")) (programName p, sorted (programFlags p))) programs
     ),
     ( "every executable's parser takes each of its flags, and refuses one it does not name wherever it stands",
-      mapM_
-        ( \p -> do
-            mapM_ (\args -> expect (programName p, args, programParse p args) (programName p, args, Right ())) (programExamples p)
-            expect (programName p, sorted [takeWhile (/= '=') a | args <- programExamples p, a <- args, "--" `isPrefixOf` a]) (programName p, sorted (programFlags p))
-            mapM_ (\args -> expect (programName p, args, programParse p args) (programName p, args, Left Usage)) [a <> ["--bogus"] | a <- programExamples p]
-        )
-        programs
+      do
+        mapM_
+          ( \p -> do
+              mapM_ (\args -> expect (programName p, args, programParse p args) (programName p, args, Right ())) (programExamples p)
+              expect (programName p, sorted [takeWhile (/= '=') a | args <- programExamples p, a <- args, "--" `isPrefixOf` a]) (programName p, sorted (programFlags p))
+              mapM_ (\args -> expect (programName p, args, programParse p args) (programName p, args, Left Usage)) [a <> ["--bogus"] | a <- programExamples p]
+          )
+          programs
+        -- an argument a mode takes, where a strict parser would not refuse
+        -- it as an extra one but read it as a setting id
+        expect (WebCli.webArguments ["h", "--show", "--x"]) (Left Usage)
     )
   ]
   where
