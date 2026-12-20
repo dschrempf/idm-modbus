@@ -1,33 +1,38 @@
+{-# LANGUAGE LambdaCase #-}
+
 -- |
 -- Module      :  Modbus
--- Description :  Checks of the framing, and of a connection against listeners on the loopback interface
+-- Description :  Checks of the framing, of the pause after a request, and of a connection against listeners on the loopback interface
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 module Modbus (modbusChecks) where
 
 import Check (Check, expect, that, timedOut)
 import Control.Concurrent (forkIO, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
-import Control.Exception (IOException, SomeException, bracket, fromException, try)
+import Control.Exception (IOException, SomeException, bracket, fromException, throwIO, try)
 import Control.Monad (void, when)
 import qualified Data.ByteString as B
+import Data.IORef (newIORef, readIORef, writeIORef)
+import GHC.Conc (BlockReason (..), ThreadStatus (..), threadStatus)
 import IDM.Modbus.TCP.Internal (Address (..), BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..), FunctionCode (..), Host (..), Patience (..), Port (..), ReadRequest (..), Registers (..), TransactionId (..), UnitId (..), Write (..), connect, disconnect, exceptionByte, exceptionCode, openFirst, parseResponse, parseWriteResponse, quantity, quantityCount, readRegisters, registerPair, singleRegister)
 import qualified IDM.Modbus.TCP.Internal as TCP
 import IDM.Navigator.Client (Poll (..), defaultPoll)
 import qualified IDM.Navigator.Client as Client
-import IDM.Navigator.Duration (diffInstant, monotonicNow)
+import IDM.Navigator.Duration (Clocks (..), diffInstant, monotonicNow, pausedAfter)
 import IDM.Navigator.Link (LinkRequestsOn (..), Sessions (..), sessionRequests)
 import IDM.Navigator.Software
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
-import Support (Signalled (..), versionEnded)
+import Support (Signalled (..), fakeWaitClocks, versionEnded)
 import System.Timeout (timeout)
 
 -- | The checks of the framing and of a connection.
 modbusChecks :: IO [Check]
 modbusChecks = do
+  pauses <- pauseChecks
   connections <- connectionChecks
   addresses <- addressChecks
-  pure (frameChecks <> connections <> addresses)
+  pure (frameChecks <> pauses <> connections <> addresses)
 
 -- | The checks of a frame, which need no connection.
 frameChecks :: [Check]
@@ -127,6 +132,57 @@ frameChecks =
     )
   ]
 
+-- | The checks of the pause a connection of either channel waits after a
+-- request, 'pausedAfter', by fake clocks and a sleep the check lets end,
+-- rather than by time. The whole runs under a time limit.
+pauseChecks :: IO [Check]
+pauseChecks = do
+  results <- timeout 10000000 $ do
+    (clocks, slept) <- fakeWaitClocks
+    answered <- try (pausedAfter (sleep clocks) 0.15 (pure 'a'))
+    failed <- try (pausedAfter (sleep clocks) 0.15 (throwIO Signalled))
+    pauses <- slept
+    -- a sleep that waits for the gate, and an exception thrown into it
+    entered <- newEmptyMVar
+    gate <- newEmptyMVar
+    ended <- newIORef False
+    let held d = putMVar entered d >> takeMVar gate >> writeIORef ended True
+    done <- newEmptyMVar
+    sleeper <- forkIO (try (pausedAfter held 0.15 (pure ())) >>= putMVar done)
+    pause <- takeMVar entered
+    thrown <- newEmptyMVar
+    thrower <- forkIO (throwTo sleeper Signalled >> readIORef ended >>= putMVar thrown)
+    blockedInThrow thrower
+    putMVar gate ()
+    endedFirst <- takeMVar thrown
+    heldOut <- takeMVar done
+    pure
+      ( do
+          expect (answered :: Either Signalled Char) (Right 'a')
+          expect (failed :: Either Signalled ()) (Left Signalled)
+          expect pauses [0.15, 0.15],
+        do
+          expect pause 0.15
+          that "the exception cut the pause short" endedFirst
+          expect heldOut (Left Signalled)
+      )
+  pure
+    [ ( "a request's pause follows its answer, and an exception that interrupts it, which goes on after the pause",
+        maybe timedOut fst results
+      ),
+      ( "an exception thrown into a request's pause waits for its end, and its thrower with it",
+        maybe timedOut snd results
+      )
+    ]
+  where
+    -- wait until the thread waits in its throw, or has given up on it
+    blockedInThrow t =
+      threadStatus t >>= \case
+        ThreadBlocked BlockedOnException -> pure ()
+        ThreadFinished -> pure ()
+        ThreadDied -> pure ()
+        _ -> threadDelay 1000 >> blockedInThrow t
+
 -- | The checks of a connection against a listener on the loopback interface
 -- that accepts and never answers. The whole runs under a time limit, so a
 -- defect fails the checks rather than hanging the suite.
@@ -142,18 +198,23 @@ connectionChecks = do
           t1 <- monotonicNow
           pure (r, diffInstant t1 t0)
         ask conn = readRegisters conn ReadHoldingRegisters (ReadRequest (Address 1100) singleRegister)
-    interrupted <- serving lsock $ \(request, rest) -> bracket (open 10) disconnect $ \conn -> do
+    -- the exception goes on only after the pause, so whatever the thread
+    -- does next, as opening a connection, comes a pause after it
+    interrupted <- serving lsock $ \(request, rest) -> bracket (openPaced 10 0.3) disconnect $ \conn -> do
       done <- newEmptyMVar
-      reader <- forkIO (try (ask conn) >>= putMVar done)
+      reader <- forkIO (try (ask conn) >>= \r -> monotonicNow >>= \t -> putMVar done (r, t))
       sent <- takeMVar request
+      thrown <- monotonicNow
       throwTo reader Signalled
-      first <- takeMVar done
-      second <- ask conn
+      (first, returned) <- takeMVar done
+      (second, secondTook) <- timed (ask conn)
       after <- takeMVar rest
       pure $ do
         expect (B.length sent) 12
         expect (either fromException (const Nothing) first) (Just Signalled)
+        that ("the exception went on after " <> show (diffInstant returned thrown)) (diffInstant returned thrown >= 0.3)
         expect second (Left (Unsent Abandoned))
+        that ("the unsent request returned after " <> show secondTook) (secondTook < 0.3)
         expect after B.empty
     unanswered <- serving lsock $ \(_, rest) -> do
       conn <- open 0.2
@@ -178,19 +239,20 @@ connectionChecks = do
         expect r (Left (Unsent Closed))
         expect (sent, after) (B.empty, B.empty)
     -- the answer to 522 sends the opening into its pause, where the
-    -- exception lands
+    -- exception lands and waits for the pause to end
     opening <- answeringFirst lsock $ \(answered, rest) -> do
       done <- newEmptyMVar
-      let slow = defaultPoll {pollInterval = 10}
-      opener <- forkIO (try (Client.open (Patience 10) slow (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit) >>= putMVar done)
-      takeMVar answered
+      let slow = defaultPoll {pollInterval = 0.5}
+      opener <- forkIO (try (Client.open (Patience 10) slow (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit) >>= \r -> monotonicNow >>= \t -> putMVar done (r, t))
+      sent <- takeMVar answered
       threadDelay 100000
       throwTo opener Signalled
-      thrown <- takeMVar done
+      (thrown, returned) <- takeMVar done
       remaining <- timeout 2000000 (takeMVar rest)
       mapM_ Client.close (either (const Nothing) (either (const Nothing) Just) thrown)
       pure $ do
         expect (either fromException (const Nothing) thrown) (Just Signalled)
+        that ("the opening returned " <> show (diffInstant returned sent) <> " after the answer") (diffInstant returned sent >= 0.5)
         expect remaining (Just B.empty)
     let opened p = openSession (linkSessions (sessionRequests (Client.open (Patience p) defaultPoll (Host "127.0.0.1") (Port (fromIntegral port)) Client.navigatorUnit)))
     ended <- serving lsock $ \(_, rest) -> do
@@ -235,9 +297,9 @@ connectionChecks = do
     pure [interrupted, unanswered, opening, ended >> unread, closed, paced, endedPaced]
   pure $
     zip
-      [ "an exception that interrupts a request goes on, and ends the connection Abandoned; a later request fails unsent",
+      [ "an exception that interrupts a request ends the connection Abandoned, and goes on a pause later, so that the next opening comes a pause after it; a later request fails unsent at once",
         "a request that gets no answer in time ends the connection NoAnswer, not Abandoned",
-        "an exception during an opening's version read goes on, and closes the connection",
+        "an exception during an opening's version read goes on, and closes the connection; one in the pause after the answer goes on only after the pause",
         "a version read that ends the connection is a failed opening, and closes it; one refused, or answered otherwise than as a register, opens a session that cannot write, its version unread as it was answered",
         "a closed connection sends nothing, and a later request fails unsent Closed; one a request ended keeps its reason",
         "a connection waits its pause after each answer before the request returns, and a request it does not send does not wait",
@@ -261,15 +323,16 @@ connectionChecks = do
             recvUpTo sock maxBound B.empty >>= putMVar rest
       bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (request, rest)))
     -- Accept one connection, answer its first read request with a register
-    -- of zeros, and say so; then hand over what else arrives until the
-    -- client closes.
+    -- of zeros, and say when, just before the answer went out; then hand
+    -- over what else arrives until the client closes.
     answeringFirst lsock k = do
       answered <- newEmptyMVar
       rest <- newEmptyMVar
       let serve = bracket (fst <$> N.accept lsock) N.close $ \sock -> do
             req <- recvUpTo sock 12 B.empty
+            sent <- monotonicNow
             NB.sendAll sock (B.take 4 req <> B.pack [0, 5, B.index req 6, 3, 2, 0, 0])
-            putMVar answered ()
+            putMVar answered sent
             recvUpTo sock maxBound B.empty >>= putMVar rest
       bracket (forkIO (void (try serve :: IO (Either SomeException ())))) killThread (const (k (answered, rest)))
     -- Accept one connection and answer every read request alike, until the

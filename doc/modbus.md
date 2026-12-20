@@ -121,10 +121,13 @@ request at `pollInterval`: a connection waits it after each request it
 sends, past the answer or the failure that ended the connection, before
 the request returns, and a link holds its lock through the wait, so that
 whatever goes out next, from any thread and on a connection opened after,
-goes out a pause later. A request not sent waits nothing, nor does one an
-exception interrupts. Watches here read a dozen registers
-every 10 s, one request each, for hours without a failure, two connections
-at once included.
+goes out a pause later. An exception that interrupts a request, as a
+signal's, may come after the request went out, so it ends the connection
+and goes on only after the pause, and one that arrives in the pause waits
+for its end: the finals a signal sends go out a pause after the last
+request too. A request not sent waits nothing. Watches here read a dozen
+registers every 10 s, one request each, for hours without a failure, two
+connections at once included.
 
 ### An idle connection
 

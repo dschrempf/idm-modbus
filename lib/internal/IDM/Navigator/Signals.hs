@@ -17,7 +17,10 @@
 -- then on, runs the program's action, as its record of the signal, for
 -- 'firstLimit' at most, and throws an 'Interruption' to that thread. The
 -- limit keeps an action that waits, as for a stdout no one reads, from
--- holding the interruption back. The exit runs under
+-- holding the interruption back. A connection's pause after a request
+-- holds it back further, by one pause at most, since no exception cuts the
+-- pause short ('IDM.Navigator.Duration.pausedAfter'), so that the finals go
+-- out a pause after the last request. The exit runs under
 -- the ordinary mask, so that the timeout of each of its requests still
 -- works, which a second signal would otherwise interrupt in its first wait
 -- for an answer.

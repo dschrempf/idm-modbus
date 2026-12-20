@@ -12,8 +12,8 @@
 -- It sends one request at a time, so that two parts never interleave on the
 -- socket, and paces them as one client, which the controller needs
 -- (@doc\/modbus.md@): a session's connection waits its 'pollInterval'
--- after each answer before the request returns, and the link's lock is held
--- through it.
+-- after each request it sent before the request returns, or the exception
+-- that interrupted it goes on, and the link's lock is held through it.
 --
 -- Each call, under the link's lock, drops a session whose connection has
 -- ended, retires one idle past its limit, opens a session where none is

@@ -61,7 +61,7 @@ import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import Data.Word (Word16, Word8)
-import IDM.Navigator.Duration (Instant, delayFor, diffInstant, monotonicNow, timeoutAfter)
+import IDM.Navigator.Duration (Instant, delayFor, diffInstant, monotonicNow, pausedAfter, timeoutAfter)
 import Language.Haskell.TH.Syntax (Lift)
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
@@ -260,9 +260,10 @@ withConnection patience pause host port unit = bracket (connect patience pause h
 
 -- | Open a connection, or throw an 'IOException', also when it takes longer
 -- than the patience. Each request it sends waits the pause given after its
--- answer, or after the failure that ended the connection, before it
--- returns, so that whatever is sent next, on it or on a connection opened
--- after it, goes out a pause later (@doc\/modbus.md@).
+-- answer, or after the failure or the exception that ended the connection,
+-- before it returns or the exception goes on, so that whatever is sent
+-- next, on it or on a connection opened after it, goes out a pause later
+-- (@doc\/modbus.md@).
 --
 -- Each address the host resolves to is tried in turn, by 'openFirst', all
 -- within the one patience: an address that refuses passes on to the next at
@@ -382,8 +383,9 @@ parseWriteResponse expected unit w frame = do
 -- | Send a PDU, parse its answer, and wait the connection's pause. A
 -- failure that leaves the stream out of step ends the connection, and so
 -- does an exception, an asynchronous one among them, that arrives before
--- the answer was read: it ends it as 'Abandoned', and goes on without the
--- pause. A request not sent, 'Unsent', does not wait.
+-- the answer was read: it ends it as 'Abandoned', and goes on after the
+-- pause, since the request may have gone out. No exception cuts the pause
+-- short ('pausedAfter'). A request not sent, 'Unsent', does not wait.
 transact ::
   Connection ->
   B.ByteString ->
@@ -392,7 +394,7 @@ transact ::
 transact conn pdu parse =
   readIORef (connectionEnded conn) >>= \case
     Just e -> pure (Left (Unsent e))
-    Nothing -> do
+    Nothing -> pausedAfter delayFor (connectionPause conn) $ do
       tid <- nextTransaction conn
       let adu =
             word16BE tid
@@ -410,7 +412,6 @@ transact conn pdu parse =
           writeIORef (connectionEnded conn) (Just e)
           disconnect conn
         _ -> pure ()
-      delayFor (connectionPause conn)
       pure result
   where
     unUnitId (UnitId u) = u

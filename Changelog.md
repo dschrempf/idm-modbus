@@ -147,8 +147,10 @@ Nothing has been released yet; this is the package as it stands.
   where the controller answers. A `Session` holds its connection and its
   `Poll`, reads the software at 522 to 526 when it opens, and its
   connection waits `pollInterval` after each request it sends before the
-  request returns, so that what goes out next, on it or on a session opened
-  after it, goes a pause later; a program opens one only through its link,
+  request returns, or the exception that interrupted it goes on, and no
+  exception cuts the wait short, so that what goes out next, on it or on a
+  session opened after it, as the finals after a signal, goes a pause
+  later; a program opens one only through its link,
   `IDM.Navigator.Link`, by `open`, or by `openAt` with the host alone and
   `defaultPatience`, `defaultPoll`, `navigatorPort` and `navigatorUnit`.
   `open` says why no
@@ -452,9 +454,12 @@ Nothing has been released yet; this is the package as it stands.
   it ended reads as its ending, without the "not sent" a query's failure
   says. A request
   that fails out of step, or that an exception interrupts, ends the
-  session, and every later request fails unsent. `Failure` has the Modbus
-  channel's shape: `Ended` where the request went out, or may have, and
-  ended the session, `Unsent` where it did not go out, or a `BadAnswer`,
+  session, and every later request fails unsent. Each request waits the
+  session's `paceInterval` before it returns, or the exception that
+  interrupted it goes on, and no exception cuts the wait short. `Failure`
+  has the Modbus channel's shape: `Ended` where the request went out, or
+  may have, and ended the session, `Unsent` where it did not go out, or a
+  `BadAnswer`,
   `Unrecognized` or `Refused`, so that a query's failure holds no refused
   PIN; `ended`, `Ended` and `Unsent` say why, an
   `Ending`: `NoAnswer`, `NotJson` with the length of the message, which is
