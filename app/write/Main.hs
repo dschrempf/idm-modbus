@@ -11,6 +11,7 @@ import qualified Data.ByteString as B
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
 import IDM.Modbus.TCP
+import IDM.Navigator.Capture.Fields (failureText, openFailureText, refusalText)
 import IDM.Navigator.Cli (Unparsed (..))
 import IDM.Navigator.Cli.Write (Plan (..), registerText, writeArguments)
 import IDM.Navigator.Client (defaultPoll, navigatorPort, navigatorUnit, open, viewWritable)
@@ -81,7 +82,7 @@ run host (Plan t v) = do
 -- | Why the link opened no session, where the event says.
 notOpened :: LinkEvent -> Maybe String
 notOpened e = case e of
-  SessionNotOpened why -> Just (show why)
+  SessionNotOpened why -> Just (openFailureText why)
   SessionOpeningThrew what -> Just what
   _ -> Nothing
 
@@ -93,10 +94,10 @@ report reg cost v outcome = case outcome of
     Confirmed -> ("wrote " <> number v <> spent <> "; reads it back", AsAsked)
     DidNotStick bytes -> ("wrote " <> number v <> spent <> "; reads back " <> heldText bytes, NotAsAsked)
     Unconfirmed -> ("wrote " <> number v <> spent <> "; write-only, not read back", AsAsked)
-    ReadBackFailed f -> ("wrote " <> number v <> spent <> "; reading it back failed: " <> show f, NotAsAsked)
-  Refused r -> ("refused, nothing sent: " <> show r, NotAsAsked)
-  CheckFailed f -> ("reading it before the write failed, nothing sent: " <> show f, NotAsAsked)
-  Failed f -> ("the write failed: " <> show f <> sentText f, NotAsAsked)
+    ReadBackFailed f -> ("wrote " <> number v <> spent <> "; reading it back failed: " <> failureText f, NotAsAsked)
+  Refused r -> ("refused, nothing sent: " <> refusalText r, NotAsAsked)
+  CheckFailed f -> ("reading it before the write failed, nothing sent: " <> failureText f, NotAsAsked)
+  Failed f -> ("the write failed: " <> failureText f <> sentText f, NotAsAsked)
   where
     spent = case cost of
       SFree -> ""

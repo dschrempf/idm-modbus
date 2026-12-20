@@ -72,9 +72,9 @@ logChecks = do
         \[[phase]]\nsurplus = 2.0\ntarget = 0.0\nuntil = \"start\"\n\n\
         \[[phase]]\npv = 2.0\nmin = -0.1\nmax = 0.1\nuntil = \"stop\"\n"
       escaped = "a\"b\\c\n\t\r\x01\x7f é ∑ 😀"
-      -- every kind Log writes, by hand, since nothing enumerates the events'
-      -- constructors; the last check asks the fixture for a line of each
-      kinds = ["begin", "session", "unopened", "lost", "retired", "phase", "start", "stop", "export", "skip", "write", "unstepped", "steer", "signal", "final", "end"]
+      -- every kind Log writes; the last check asks the fixture for a line
+      -- of each
+      kinds = Log.entryNames
       unended = "phase = [{surplus = 1.0}]\n"
   pure
     [ ( "idm-drive's begin, session, unopened, lost and retired lines are the fixture's",
@@ -178,6 +178,31 @@ logChecks = do
         let line = E.encodingToLazyByteString (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 escaped Nothing (T.pack escaped)))
             field k = parseEither (\o -> o .: K.fromString k) =<< A.eitherDecode line
          in expect (map field ["schedule", "text"]) (replicate 2 (Right (T.pack escaped)))
+      ),
+      ( "every outcome of a write, a skip, a steer and an end reads back as its line spells it",
+        mapM_
+          ( \e -> inCase (rendered (Log.eventLine (zoned t0) e)) $ do
+              v <- maybe (Left "not JSON") Right (parsed (renderedAt t0 e))
+              l <- parseEither Log.parseDriveLine v
+              case l of
+                Log.DriveEvent _ e' -> expect e' e
+                other -> Left ("not an event: " <> show other)
+          )
+          ( [ Log.WriteLine PvSurplus (Real 1) o
+            | o <-
+                [ Log.WriteConfirmed,
+                  Log.WriteDidNotStick (B.pack [0, 0, 0xbf, 0]),
+                  Log.WriteUnconfirmed,
+                  Log.WriteReadBackFailed "DeviceException ServerDeviceFailure",
+                  Log.WriteRefused "NotFinite Infinity",
+                  Log.WriteFailed "Unsent ConnectionClosed" Log.NothingSent,
+                  Log.WriteFailed "Ended NoAnswer" Log.WentOut
+                ]
+            ]
+              <> [Log.SkipLine PvSurplus w | w <- [minBound ..]]
+              <> [Log.SteerLine (T.pack "t") o | o <- [Log.SteerAccepted, Log.SteerRefused "why"]]
+              <> [Log.EndLine w | w <- [Log.EndSchedule, Log.EndStop, Log.EndSignal, Log.EndError "user error (step)"]]
+          )
       ),
       ( "the drive fixture has a line of every kind IDM.Navigator.Schedule.Log writes, and of no other",
         let written = [T.unpack k | Just (A.Object o) <- map parsed fixture, Just (A.String k) <- [KM.lookup (K.fromString "event") o]]

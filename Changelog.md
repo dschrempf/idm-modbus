@@ -620,7 +620,9 @@ Nothing has been released yet; this is the package as it stands.
   end with `incomplete`, null where they got to their end.
 - `idm-write HOST ADDRESS VALUE`, which writes a target through a link, reads the value
   as the register's scale says, writes an EEPROM target only with
-  `--eeprom`, and refuses on other software with both versions. Its
+  `--eeprom`, and refuses on other software with both versions. Where it
+  opened no session, it says why as `idm-dump` and a drive file's
+  `unopened` line do. Its
   arguments are read by `IDM.Navigator.Cli.Write`, which the test suite
   checks.
 - `idm-web`: `--status` prints the user level, the controller's clock, the

@@ -54,6 +54,7 @@ module IDM.Navigator.Schedule.Log
     SteerOutcome (..),
     EndWhy (..),
     entryName,
+    entryNames,
     outageText,
     eventLine,
     parseEntry,
@@ -78,7 +79,7 @@ import Data.Aeson (Key, Object, (.:), (.:?))
 import qualified Data.Aeson as A
 import Data.Aeson.Encoding (Encoding)
 import qualified Data.Aeson.Encoding as E
-import Data.Aeson.Types (Parser)
+import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Bool (bool)
 import qualified Data.ByteString as B
 import Data.List (intercalate, isSuffixOf)
@@ -86,7 +87,7 @@ import qualified Data.Text as T
 import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Modbus.TCP (Address (..), Failure (..))
 import IDM.Navigator.Capture (Status, WatchLine, parseWatchLine, watchLine, watchRead)
-import IDM.Navigator.Capture.Fields (endingText, hex, number, object, openFailureText, parseHex, parseSoftware, parseStamp, parseValueOf, software, stamp, value, versionStatus)
+import IDM.Navigator.Capture.Fields (endingText, failureText, hex, number, object, openFailureText, parseHex, parseSoftware, parseSpelled, parseStamp, parseValueOf, refusalText, software, stamp, value, versionStatus)
 import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
@@ -189,7 +190,7 @@ data SkipWhy
   | SkipNotWritable
   | -- | the round has no read of 4122
     SkipNoDraw
-  deriving (Show, Eq)
+  deriving (Show, Eq, Enum, Bounded)
 
 data SteerOutcome
   = SteerAccepted
@@ -206,25 +207,71 @@ data EndWhy
     EndError String
   deriving (Show, Eq)
 
+-- | What an event's line is, which its @event@ names.
+data EntryKind
+  = BeginKind
+  | SessionKind
+  | UnopenedKind
+  | LostKind
+  | RetiredKind
+  | WriteKind
+  | SkipKind
+  | UnsteppedKind
+  | FinalKind
+  | PhaseKind
+  | StartKind
+  | StopKind
+  | ExportKind
+  | SteerKind
+  | SignalKind
+  | EndKind
+  deriving (Eq, Enum, Bounded)
+
+entryKind :: Entry -> EntryKind
+entryKind e = case e of
+  BeginLine {} -> BeginKind
+  SessionLine {} -> SessionKind
+  UnopenedLine _ -> UnopenedKind
+  LostLine _ -> LostKind
+  RetiredLine _ -> RetiredKind
+  WriteLine {} -> WriteKind
+  SkipLine {} -> SkipKind
+  UnsteppedLine _ -> UnsteppedKind
+  FinalLine -> FinalKind
+  PhaseLine {} -> PhaseKind
+  StartLine -> StartKind
+  StopLine -> StopKind
+  ExportLine _ -> ExportKind
+  SteerLine {} -> SteerKind
+  SignalLine _ -> SignalKind
+  EndLine _ -> EndKind
+
+kindName :: EntryKind -> String
+kindName k = case k of
+  BeginKind -> "begin"
+  SessionKind -> "session"
+  UnopenedKind -> "unopened"
+  LostKind -> "lost"
+  RetiredKind -> "retired"
+  WriteKind -> "write"
+  SkipKind -> "skip"
+  UnsteppedKind -> "unstepped"
+  FinalKind -> "final"
+  PhaseKind -> "phase"
+  StartKind -> "start"
+  StopKind -> "stop"
+  ExportKind -> "export"
+  SteerKind -> "steer"
+  SignalKind -> "signal"
+  EndKind -> "end"
+
 -- | The name of an event's line.
 entryName :: Entry -> String
-entryName e = case e of
-  BeginLine {} -> "begin"
-  SessionLine {} -> "session"
-  UnopenedLine _ -> "unopened"
-  LostLine _ -> "lost"
-  RetiredLine _ -> "retired"
-  WriteLine {} -> "write"
-  SkipLine {} -> "skip"
-  UnsteppedLine _ -> "unstepped"
-  FinalLine -> "final"
-  PhaseLine {} -> "phase"
-  StartLine -> "start"
-  StopLine -> "stop"
-  ExportLine _ -> "export"
-  SteerLine {} -> "steer"
-  SignalLine _ -> "signal"
-  EndLine _ -> "end"
+entryName = kindName . entryKind
+
+-- | The name of every event's line.
+entryNames :: [String]
+entryNames = map kindName [minBound ..]
 
 -- | The line of an event at the time given.
 eventLine :: ZonedTime -> Entry -> Encoding
@@ -242,7 +289,7 @@ eventLine t e = object (("time", stamp t) : ("event", E.string (entryName e)) : 
       UnopenedLine why -> [("why", E.string why)]
       LostLine why -> [("why", E.string why)]
       RetiredLine idle -> [("idle", number (realToFrac idle))]
-      WriteLine t' v o -> [("address", address t'), ("value", value v)] <> outcomeFields o
+      WriteLine t' v o -> [("address", address t'), ("value", value v)] <> spelled "outcome" (outcomeSpelling o)
       SkipLine t' why -> [("address", address t'), ("why", E.string (skipText why))]
       UnsteppedLine o -> [("outage", E.string (outageText o))]
       FinalLine -> []
@@ -255,74 +302,46 @@ eventLine t e = object (("time", stamp t) : ("event", E.string (entryName e)) : 
           ("export", number (computationExport c)),
           ("written", number (computationWritten c))
         ]
-      SteerLine text o ->
-        ("text", E.text text) : case o of
-          SteerAccepted -> [("outcome", E.text "accepted"), ("detail", E.null_)]
-          SteerRefused why -> [("outcome", E.text "refused"), ("detail", E.string why)]
+      SteerLine text o -> ("text", E.text text) : spelled "outcome" (steerSpelling o)
       SignalLine name -> [("name", E.string name)]
-      EndLine why -> case why of
-        EndSchedule -> [("why", E.text "schedule"), ("detail", E.null_)]
-        EndStop -> [("why", E.text "stop"), ("detail", E.null_)]
-        EndSignal -> [("why", E.text "signal"), ("detail", E.null_)]
-        EndError d -> [("why", E.text "error"), ("detail", E.string d)]
+      EndLine why -> spelled "why" (endSpelling why)
+    -- a name, and its @detail@
+    spelled key (name, detail) = [(key, E.string name), ("detail", maybe E.null_ E.string detail)]
 
 -- | Read the fields of an event's line, by its name.
 parseEntry :: String -> Object -> Parser Entry
-parseEntry name o = case name of
-  "begin" -> BeginLine . fromInteger <$> o .: "pid" <*> o .: "schedule" <*> control <*> o .: "text"
-  "session" -> SessionLine <$> (o .: "software" >>= parseSoftware) <*> (bool CannotWrite CanWrite <$> o .: "writable")
-  "unopened" -> UnopenedLine <$> o .: "why"
-  "lost" -> LostLine <$> o .: "why"
-  "retired" -> RetiredLine . realToFrac <$> (o .: "idle" :: Parser Double)
-  "write" -> do
-    t <- target
-    WriteLine t <$> (o .: "value" >>= parseValueOf (targetRegister t)) <*> outcome
-  "skip" -> SkipLine <$> target <*> (o .: "why" >>= named "a skip" [("no-session", SkipNoSession), ("not-writable", SkipNotWritable), ("no-draw", SkipNoDraw)])
-  "unstepped" -> UnsteppedLine <$> (o .: "outage" >>= named "a mark" [(outageText m, m) | m <- [NoOutage, InOutage, OutageUnknown]])
-  "final" -> pure FinalLine
-  "phase" -> PhaseLine <$> o .: "index" <*> (o .: "phase" >>= parsePhase)
-  "start" -> pure StartLine
-  "stop" -> pure StopLine
-  "export" -> fmap ExportLine (Computation <$> o .: "pv" <*> o .: "draw" <*> o .: "export" <*> o .: "written")
-  "steer" -> do
-    text <- o .: "text"
-    detail <- o .: "detail"
-    o .: "outcome" >>= \oc -> case (oc :: String, detail) of
-      ("accepted", Nothing) -> pure (SteerLine text SteerAccepted)
-      ("refused", Just why) -> pure (SteerLine text (SteerRefused why))
-      _ -> fail ("a steer " <> oc <> " with the detail " <> show detail)
-  "signal" -> SignalLine <$> o .: "name"
-  "end" -> do
-    detail <- o .: "detail"
-    o .: "why" >>= \why -> case (why :: String, detail) of
-      ("schedule", Nothing) -> pure (EndLine EndSchedule)
-      ("stop", Nothing) -> pure (EndLine EndStop)
-      ("signal", Nothing) -> pure (EndLine EndSignal)
-      ("error", Just d) -> pure (EndLine (EndError d))
-      _ -> fail ("an end " <> why <> " with the detail " <> show detail)
-  _ -> fail (name <> ": not an event idm-drive writes")
+parseEntry name o =
+  parseSpelled "an event idm-drive writes" kindName [minBound ..] name >>= \k -> case k of
+    BeginKind -> BeginLine . fromInteger <$> o .: "pid" <*> o .: "schedule" <*> control <*> o .: "text"
+    SessionKind -> SessionLine <$> (o .: "software" >>= parseSoftware) <*> (bool CannotWrite CanWrite <$> o .: "writable")
+    UnopenedKind -> UnopenedLine <$> o .: "why"
+    LostKind -> LostLine <$> o .: "why"
+    RetiredKind -> RetiredLine . realToFrac <$> (o .: "idle" :: Parser Double)
+    WriteKind -> do
+      t <- target
+      WriteLine t <$> (o .: "value" >>= parseValueOf (targetRegister t)) <*> spelled "outcome" "a write's outcome" outcomeSpelling outcomesWith
+    SkipKind -> SkipLine <$> target <*> (o .: "why" >>= parseSpelled "a skip" skipText [minBound ..])
+    UnsteppedKind -> UnsteppedLine <$> (o .: "outage" >>= parseSpelled "a mark" outageText [NoOutage, InOutage, OutageUnknown])
+    FinalKind -> pure FinalLine
+    PhaseKind -> PhaseLine <$> o .: "index" <*> (o .: "phase" >>= parsePhase)
+    StartKind -> pure StartLine
+    StopKind -> pure StopLine
+    ExportKind -> fmap ExportLine (Computation <$> o .: "pv" <*> o .: "draw" <*> o .: "export" <*> o .: "written")
+    SteerKind -> SteerLine <$> o .: "text" <*> spelled "outcome" "a steer's outcome" steerSpelling steersWith
+    SignalKind -> SignalLine <$> o .: "name"
+    EndKind -> EndLine <$> spelled "why" "an end" endSpelling endsWith
   where
     control = maybe ControlUnrecorded (maybe NoControl ControlAt) <$> o .:? "control" <|> pure ControlUnrecorded
     target = do
       n <- o .: "address"
       maybe (fail (show n <> ": not a target a drive writes")) pure (targetAt (Address n) >>= \(SomeTarget t) -> freeTarget t)
-    outcome = do
+    -- a name and its @detail@, as the value of those the detail may stand
+    -- for that is spelled so
+    spelled :: Key -> String -> (a -> (String, Maybe String)) -> (Maybe String -> [a]) -> Parser a
+    spelled key what spelling known = do
+      given <- o .: key
       detail <- o .: "detail"
-      o .: "outcome" >>= \oc -> case (oc :: String, detail) of
-        ("confirmed", Nothing) -> pure WriteConfirmed
-        ("did-not-stick", Just d) -> WriteDidNotStick <$> parseHex d
-        ("unconfirmed", Nothing) -> pure WriteUnconfirmed
-        ("read-back-failed", Just d) -> pure (WriteReadBackFailed d)
-        ("refused", Just d) -> pure (WriteRefused d)
-        ("failed", Just d)
-          | Just f <- unsuffixed nothingSent d -> pure (WriteFailed f NothingSent)
-          | Just f <- unsuffixed wentOut d -> pure (WriteFailed f WentOut)
-        _ -> fail ("a write " <> oc <> " with the detail " <> show detail)
-    unsuffixed suffix d
-      | suffix `isSuffixOf` d = Just (take (length d - length suffix) d)
-      | otherwise = Nothing
-    named :: String -> [(String, a)] -> String -> Parser a
-    named what known w = maybe (fail (w <> ": not " <> what)) pure (lookup w known)
+      parseSpelled what spelling (known detail) (given, detail)
 
 -- | A mark as an @unstepped@ line spells it.
 outageText :: Outage -> String
@@ -331,11 +350,68 @@ outageText o = case o of
   InOutage -> "outage"
   OutageUnknown -> "unknown"
 
+-- | Why a write was skipped, as a @skip@ line spells it.
 skipText :: SkipWhy -> String
 skipText why = case why of
   SkipNoSession -> "no-session"
   SkipNotWritable -> "not-writable"
   SkipNoDraw -> "no-draw"
+
+-- | What came of a write, as its line spells it by its @outcome@ and its
+-- @detail@.
+outcomeSpelling :: WriteOutcome -> (String, Maybe String)
+outcomeSpelling o = case o of
+  WriteConfirmed -> ("confirmed", Nothing)
+  WriteDidNotStick bytes -> ("did-not-stick", Just (hex bytes))
+  WriteUnconfirmed -> ("unconfirmed", Nothing)
+  WriteReadBackFailed f -> ("read-back-failed", Just f)
+  WriteRefused r -> ("refused", Just r)
+  WriteFailed f d -> ("failed", Just (f <> deliveryText d))
+
+-- | The outcomes a write's line with the @detail@ given may hold.
+outcomesWith :: Maybe String -> [WriteOutcome]
+outcomesWith detail =
+  [WriteConfirmed, WriteUnconfirmed]
+    <> concat
+      [ [WriteReadBackFailed d, WriteRefused d]
+          <> [WriteDidNotStick b | Just b <- [parseMaybe parseHex d]]
+          <> [WriteFailed f dl | dl <- [NothingSent, WentOut], Just f <- [unsuffixed (deliveryText dl) d]]
+      | Just d <- [detail]
+      ]
+  where
+    unsuffixed suffix d
+      | suffix `isSuffixOf` d = Just (take (length d - length suffix) d)
+      | otherwise = Nothing
+
+-- | Whether a failed write went out, as the end of its @detail@ says.
+deliveryText :: Delivery -> String
+deliveryText d = case d of
+  NothingSent -> "; nothing was sent"
+  WentOut -> "; the request went out and may have taken effect"
+
+-- | What came of a change of phases, as a @steer@ line spells it by its
+-- @outcome@ and its @detail@.
+steerSpelling :: SteerOutcome -> (String, Maybe String)
+steerSpelling o = case o of
+  SteerAccepted -> ("accepted", Nothing)
+  SteerRefused why -> ("refused", Just why)
+
+-- | The outcomes a @steer@ line with the @detail@ given may hold.
+steersWith :: Maybe String -> [SteerOutcome]
+steersWith detail = SteerAccepted : map SteerRefused (maybe [] pure detail)
+
+-- | Why the drive ended, as an @end@ line spells it by its @why@ and its
+-- @detail@.
+endSpelling :: EndWhy -> (String, Maybe String)
+endSpelling why = case why of
+  EndSchedule -> ("schedule", Nothing)
+  EndStop -> ("stop", Nothing)
+  EndSignal -> ("signal", Nothing)
+  EndError d -> ("error", Just d)
+
+-- | The ends an @end@ line with the @detail@ given may hold.
+endsWith :: Maybe String -> [EndWhy]
+endsWith detail = [EndSchedule, EndStop, EndSignal] <> map EndError (maybe [] pure detail)
 
 -- | The first line, as 'BeginLine' says.
 beginEntry ::
@@ -428,28 +504,10 @@ writeOutcome o = case o of
   Sent Confirmed -> WriteConfirmed
   Sent (DidNotStick bytes) -> WriteDidNotStick bytes
   Sent Unconfirmed -> WriteUnconfirmed
-  Sent (ReadBackFailed f) -> WriteReadBackFailed (show f)
-  Refused r -> WriteRefused (show r)
-  Failed f@(Unsent _) -> WriteFailed (show f) NothingSent
-  Failed f -> WriteFailed (show f) WentOut
-
--- | The @outcome@ and @detail@ of a write.
-outcomeFields :: WriteOutcome -> [(Key, Encoding)]
-outcomeFields o = case o of
-  WriteConfirmed -> plain "confirmed"
-  WriteDidNotStick bytes -> detailed "did-not-stick" (hex bytes)
-  WriteUnconfirmed -> plain "unconfirmed"
-  WriteReadBackFailed f -> detailed "read-back-failed" f
-  WriteRefused r -> detailed "refused" r
-  WriteFailed f NothingSent -> detailed "failed" (f <> nothingSent)
-  WriteFailed f WentOut -> detailed "failed" (f <> wentOut)
-  where
-    plain name = [("outcome", E.text name), ("detail", E.null_)]
-    detailed name d = [("outcome", E.text name), ("detail", E.string d)]
-
-nothingSent, wentOut :: String
-nothingSent = "; nothing was sent"
-wentOut = "; the request went out and may have taken effect"
+  Sent (ReadBackFailed f) -> WriteReadBackFailed (failureText f)
+  Refused r -> WriteRefused (refusalText r)
+  Failed f@(Unsent _) -> WriteFailed (failureText f) NothingSent
+  Failed f -> WriteFailed (failureText f) WentOut
 
 -- | A phase's keys, as the file names them, and their values, each written
 -- as TOML and JSON both write it.
