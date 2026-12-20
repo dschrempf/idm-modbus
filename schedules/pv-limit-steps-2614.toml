@@ -1,0 +1,47 @@
+# Whether 4108 sets the draw on 20.24-2614: 74 at a constant 3.0 to push
+# against the limit throughout; 4108 at -1.0 to the top, 10 min past the
+# start, then 1.0, a sudden drop; 2.0, a raise; 1.5 and 1.0, lowered;
+# 5 min each, and 0.9, the line, to the stop.
+round = 10
+watch = [74, 88, 4108, 4122, 4126, 1068, 1070, 1072, 1074, 1000, 1008, 1066, 1090, 1091, 1100, 1756, 1004, 1098]
+
+[final]
+surplus = -0.5
+target = 0.0
+limit = -1.0
+
+[[phase]]
+surplus = 3.0
+target = 0.0
+limit = -1.0
+until = "start"
+
+[[phase]]
+surplus = 3.0
+limit = -1.0
+after-start = 600
+
+[[phase]]
+surplus = 3.0
+limit = 1.0
+for = 300
+
+[[phase]]
+surplus = 3.0
+limit = 2.0
+for = 300
+
+[[phase]]
+surplus = 3.0
+limit = 1.5
+for = 300
+
+[[phase]]
+surplus = 3.0
+limit = 1.0
+for = 300
+
+[[phase]]
+surplus = 3.0
+limit = 0.9
+until = "stop"
