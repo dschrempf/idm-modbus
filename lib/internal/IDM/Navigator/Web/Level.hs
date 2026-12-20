@@ -66,8 +66,8 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), InstallerCode (..), changeJSON, settleTime)
 import IDM.Navigator.Web.Connection (Failure (..), andThen, exchange, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour)
-import IDM.Navigator.Web.Session (Writable, askNotifications, askStatus, writableSession)
-import IDM.Navigator.Web.Session.Internal (Session (..))
+import IDM.Navigator.Web.Session (Writable, writableSession)
+import IDM.Navigator.Web.Session.Internal (Session (..), askNotifications, askStatus)
 
 -- | What 'IDM.Navigator.Web.Link.enterInstaller' came to.
 data Entry

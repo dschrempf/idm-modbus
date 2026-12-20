@@ -66,8 +66,9 @@ common exec
 -- the test suite reaches each where it belongs: the core of a write takes
 -- any register, not only a target; the socket connects and writes without a
 -- session; the core of a link runs any action on its session; the hold of
--- the installer level decides without IO; and a web session's connection
--- sends the writes. The library below re-exports what a consumer may reach.
+-- the installer level decides without IO; a session of either channel
+-- reads without a link; and a web session's connection sends the writes.
+-- The library below re-exports what a consumer may reach.
 library internal
   import:          lib
   exposed-modules:

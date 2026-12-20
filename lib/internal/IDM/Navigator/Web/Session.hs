@@ -3,9 +3,15 @@
 
 -- |
 -- Module      :  IDM.Navigator.Web.Session
--- Description :  Reading a Navigator's web backend
+-- Description :  A session with a Navigator's web backend, without its reads
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
+--
+-- A session and the software it read, but no way to ask it: a program asks
+-- through its link, "IDM.Navigator.Web.Link", which opens its sessions with
+-- 'open', and reads an answer off the 'Timed' a query returns with
+-- 'answerOf'. The reads on a session are in the private
+-- "IDM.Navigator.Web.Session.Internal".
 --
 -- Read support only: a session sends a 'Query' and nothing else. Changing
 -- the user level and setting the controller's clock are the exceptions, and
@@ -13,8 +19,7 @@
 -- need a 'Writable'.
 --
 -- What the backend answers depends on the user level the controller stands
--- at; nothing here raises it. A program asks through its link,
--- "IDM.Navigator.Web.Link", which opens its sessions with 'open'.
+-- at; nothing here raises it.
 --
 -- A session judges against the one table, "IDM.Navigator.Table", whatever
 -- controller it reaches: 'writable' and 'viewWritable' compare the software
@@ -54,29 +59,20 @@ module IDM.Navigator.Web.Session
     Writable,
     writableSession,
     writable,
-    ask,
     Timed (..),
     timedMessages,
-    askTimed,
-    askTimedWith,
-    askFor,
     answerOf,
-    askStatus,
-    askNotifications,
-    askSetting,
   )
 where
 
 import Control.Exception (onException)
-import Data.Aeson (Value)
 import Data.Functor ((<&>))
-import Data.Time (ZonedTime, getZonedTime)
 import IDM.Modbus.TCP (Host, Port)
 import IDM.Navigator.Software (Mismatch, SessionViewOn (..), WebVersion, Writability, checked, webAgreement, webVersion, writability, writableBy, writableSession)
 import qualified IDM.Navigator.Software as Software
 import IDM.Navigator.Table (navigator10Software)
 import IDM.Navigator.Web
-import IDM.Navigator.Web.Connection (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..), Pace (..), Pin (..), Timed (..), andThen, defaultPace, failureEnding, timedMessages, webPort)
+import IDM.Navigator.Web.Connection (BadAnswer (..), Ending (..), Failure (..), OpenFailure (..), Pace (..), Pin (..), Timed (..), andThen, answerOf, defaultPace, failureEnding, timedMessages, webPort)
 import qualified IDM.Navigator.Web.Connection as C
 import IDM.Navigator.Web.Session.Internal (Session (..), Unread (..))
 
@@ -105,7 +101,7 @@ ended = C.ended . sessionLink
 -- where the read ended the connection or found it ended.
 readSoftware :: C.Session -> IO (Either Ending (Either Unread WebVersion))
 readSoftware l =
-  askForOn setting l (SettingDetail n2SystemInfo) <&> \case
+  C.askFor setting l (SettingDetail n2SystemInfo) <&> \case
     Right st -> Right (softwareOf st)
     Left (BadAnswer a) -> Right (Left (UnreadAnswer a))
     Left (Ended why) -> Left why
@@ -144,45 +140,3 @@ type Writable = Software.Writable Session
 -- failed.
 writable :: Session -> Either (Mismatch Unread WebVersion) Writable
 writable = writableBy sessionView viewWritable
-
--- | Send a query and return every message that arrived until its reply, the
--- reply last, redacted but otherwise verbatim. This is what a capture keeps.
-ask :: Session -> Query -> IO (Either Failure [Value])
-ask = askOn . sessionLink
-
--- | 'ask', stamped with the local time just before the query was sent and
--- just after its reply arrived, before the pause after it.
-askTimed :: Session -> Query -> IO (Either Failure (Timed ZonedTime))
-askTimed = askTimedWith getZonedTime
-
--- | 'askTimed', stamped by the clock given.
-askTimedWith :: IO t -> Session -> Query -> IO (Either Failure (Timed t))
-askTimedWith clock = askTimedOn clock . sessionLink
-
-askOn :: C.Session -> Query -> IO (Either Failure [Value])
-askOn l q = fmap timedMessages <$> askTimedOn (pure ()) l q
-
-askTimedOn :: IO t -> C.Session -> Query -> IO (Either Failure (Timed t))
-askTimedOn = C.askTimed
-
--- | Send a query and read its answer; a refusal is a 'BadAnswer' 'Refused'.
-askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)
-askFor parse = askForOn parse . sessionLink
-
-askForOn :: (Value -> Maybe a) -> C.Session -> Query -> IO (Either Failure a)
-askForOn parse l q = andThen (askTimedOn (pure ()) l q) (pure . answerOf parse)
-
--- | The answer a query's reply gives; a refusal is a 'BadAnswer' 'Refused'.
-answerOf :: (Value -> Maybe a) -> Timed t -> Either Failure a
-answerOf parse t = case timedResponse t of
-  Answered a -> maybe (Left (BadAnswer (Unrecognized (timedReply t)))) Right (parse a)
-  Inaccessible i -> Left (BadAnswer (Refused i))
-
-askStatus :: Session -> IO (Either Failure Status)
-askStatus s = askFor status s StatusOverview
-
-askNotifications :: Session -> IO (Either Failure [Notification])
-askNotifications s = askFor notifications s NotificationOverview
-
-askSetting :: Session -> SettingId -> IO (Either Failure Setting)
-askSetting s = askFor setting s . SettingDetail

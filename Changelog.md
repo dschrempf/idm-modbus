@@ -42,7 +42,7 @@ Nothing has been released yet; this is the package as it stands.
   Connecting, the framing and the requests are in
   `IDM.Modbus.TCP.Internal`, private to the package; `IDM.Modbus.TCP`
   exports the vocabulary of a request and its failure and no
-  `Connection`, so a consumer reads only through a session and writes only
+  `Connection`, so a consumer reads only through a link and writes only
   to a target.
 - The register table, transcribed by `tools/transcribe.py` from the PDF of
   812663 revision 0, "Modbus TCP Navigator 10", to
@@ -164,9 +164,10 @@ Nothing has been released yet; this is the package as it stands.
   `pollIdleLimit` is how long it may stay idle and still be
   asked, below the 12.25 s after which the controller closes a connection.
   `writable` gives the `Writable` a write needs only on the software the
-  table describes. `readOne` reads; `readRaw` reads any `ReadRequest`, any address at any
-  width, as a width probe asks; `sampleOf` makes a `Sample` from what a read returned on a
-  session of the `SessionView` given. A `Sample` holds an `Answer` or a
+  table describes. `IDM.Navigator.Client` exports no read: a program reads through its link,
+  and the read on a session is private to the package. `sampleOf` makes a
+  `Sample` from what a read returned on a session of the `SessionView`
+  given. A `Sample` holds an `Answer` or a
   `ReadFailure`: `ReadFailed`, the wire's `Failure` of a read, or
   `WidthDiffers`, bytes not as wide as the register, which a replay of a capture made
   before the table changed a width meets, and which it keeps. `Answer`,
@@ -182,7 +183,8 @@ Nothing has been released yet; this is the package as it stands.
   write may go out on it, by `viewWritability` as a `Writability`.
 - `IDM.Navigator.Link`, one session shared by every part of a program, from
   any thread. `readAt`, `readRawAt` and `writeTo` each send under the
-  link's lock, a read one register, or so many from any address, a write
+  link's lock, a read one register, or by `readRawAt` any `ReadRequest`,
+  any address at any width, as a width probe asks, a write
   all its requests, so two threads never interleave on
   the socket. Before each request the link drops a session whose connection
   ended, retires one idle past its limit, and opens one where none is
@@ -478,22 +480,21 @@ Nothing has been released yet; this is the package as it stands.
   `SessionView`, from `sessionView`, is what a web link, a round and a
   capture say of a session: the software it read, and by `viewWritable`
   whether the level may be changed on it, by `viewWritability` as a
-  `Writability`. `askTimed` returns a query's
-  reply as a `Timed`: the first message `replyTo` reads as its reply, the
-  `Response` it reads, and what arrived before it, stamped with the local
-  time the query was sent and its reply came, `askTimedWith` with the
-  clock given; a message that arrives after the reply is the next
-  query's. `answerOf` reads the answer off a `Timed`, and `timedMessages`
-  gives its every message, the reply last, as `ask` and a webapi capture
-  keep them.
+  `Writability`. `IDM.Navigator.Web.Session` exports no read: a program asks through its link, and
+  the reads on a session are private to the package. A query's reply is a
+  `Timed`: the first message `replyTo` reads as its reply, the `Response`
+  it reads, and what arrived before it, stamped with the local time the
+  query was sent and its reply came; a message that arrives after the
+  reply is the next query's. `answerOf` reads the answer off a `Timed`,
+  and `timedMessages` gives its every message, the reply last, as the
+  link's `ask` and a webapi capture keep them.
 - `IDM.Navigator.Web.Link`, one web session shared by every part of a
   program, from any thread, on the core of `IDM.Navigator.Link` and with
   the same `Reply`, `Exchange` and `LinkEventOn`, and the same `newLink`,
   `closeLink`, `dropSession`, `withLinkOn` and `linkOpenings`: a web request takes what
   arrived before it off the session's one inbox, so two at once would take
   each other's answers. `ask`, `askFor` and `askStatus` send a `Query`,
-  and `askTimed` stamps its reply with when it was sent and when its
-  answer came, as the session's `askTimed` does;
+  and `askTimed` returns its reply as a `Timed`;
   `enterInstaller`, `renewInstaller` and `leaveInstaller` change the level,
   and `setClock` sets the controller's clock, where the session runs the
   table's software, and skip with `NotWritableOn` otherwise; a

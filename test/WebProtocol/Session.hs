@@ -25,6 +25,7 @@ import qualified IDM.Navigator.Capture.Web as CaptureWeb
 import IDM.Navigator.Duration (diffInstant, monotonicNow, timeoutAfter)
 import IDM.Navigator.Web
 import qualified IDM.Navigator.Web.Session as Web
+import IDM.Navigator.Web.Session.Internal (askNotifications, askSetting, askStatus)
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
 import Support (Signalled (..))
@@ -48,14 +49,14 @@ webChecks = do
         Left e -> unopened e
         Right s -> do
           done <- newEmptyMVar
-          asker <- forkIO (try (Web.askStatus s) >>= \r -> monotonicNow >>= \t -> putMVar done (r, t))
+          asker <- forkIO (try (askStatus s) >>= \r -> monotonicNow >>= \t -> putMVar done (r, t))
           -- the request is out, and its answer will not come
           threadDelay 200000
           thrown <- monotonicNow
           throwTo asker Signalled
           (first, returned) <- takeMVar done
           lost <- Web.ended s
-          second <- timeout 1000000 (Web.askStatus s)
+          second <- timeout 1000000 (askStatus s)
           pure $ do
             expect (either fromException (const Nothing) first) (Just Signalled)
             that ("the exception went on after " <> show (diffInstant returned thrown)) (diffInstant returned thrown >= 0.3)
@@ -64,7 +65,7 @@ webChecks = do
       garbled <- opening "0000" $ \case
         Left e -> unopened e
         Right s -> do
-          r <- Web.askNotifications s
+          r <- askNotifications s
           lost <- Web.ended s
           pure $ do
             expect r (Left (Web.Ended (Web.NotJson (length garbage))))
@@ -84,7 +85,7 @@ webChecks = do
         Right s -> do
           Web.close s
           why <- Web.ended s
-          r <- timeout 1000000 (Web.askStatus s)
+          r <- timeout 1000000 (askStatus s)
           pure $ do
             expect why (Just Web.Closed)
             expect r (Just (Left (Web.Unsent Web.Closed)))
@@ -127,7 +128,7 @@ webChecks = do
     fill s n
       | n > 10000 = pure (n, Nothing)
       | otherwise =
-          Web.askSetting s (SettingId (T.pack long)) >>= \case
+          askSetting s (SettingId (T.pack long)) >>= \case
             Left (Web.BadAnswer (Web.Refused _)) -> fill s (n + 1)
             other -> pure (n, Just (show other))
     -- Accept one connection, take the PIN, and read nothing after it, but

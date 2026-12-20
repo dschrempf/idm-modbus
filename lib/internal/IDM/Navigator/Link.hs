@@ -78,11 +78,11 @@ where
 import Control.Monad (guard)
 import qualified Data.ByteString as B
 import IDM.Modbus.TCP (Direction (..), Ending, Failure, ReadRequest)
-import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, readOne, sessionIdleTime, sessionPoll, sessionView, writable)
-import qualified IDM.Navigator.Client as Client
+import IDM.Navigator.Client (OpenFailure (..), Poll (..), Sample, Session, SessionView, close, ended, sampleOf, sessionIdleTime, sessionPoll, sessionView, writable)
+import qualified IDM.Navigator.Client.Internal as Client.Internal
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
 import IDM.Navigator.Link.Core
-import IDM.Navigator.Register (Register, Value)
+import IDM.Navigator.Register (Register, Value, registerRead)
 import IDM.Navigator.Target (Target)
 import IDM.Navigator.Write (Outcome, write)
 
@@ -97,7 +97,7 @@ newtype Writer m = Writer (forall c. Target c -> Value -> m (Outcome c))
 -- | A Modbus link's requests on one session, of type @s@.
 data ModbusRequests m s = ModbusRequests
   { readSample :: s -> Register -> m Sample,
-    -- | as 'IDM.Navigator.Client.readRaw'
+    -- | as 'IDM.Navigator.Client.Internal.readRaw'
     readRaw :: s -> ReadRequest -> m (Either (Failure 'Reading) B.ByteString),
     -- | 'Nothing' on a session that runs other software than the table
     -- describes
@@ -127,8 +127,8 @@ sessionRequests opening =
             },
       linkRequests =
         ModbusRequests
-          { readSample = readOne,
-            readRaw = Client.readRaw,
+          { readSample = \s reg -> sampleOf (sessionView s) reg <$> Client.Internal.readRaw s (registerRead reg),
+            readRaw = Client.Internal.readRaw,
             writerOn = either (const Nothing) (\w -> Just (Writer (write w))) . writable
           }
     }
@@ -148,7 +148,7 @@ readAt :: LinkOn s v -> Register -> IO (LinkReply v Sample)
 readAt link reg = callIO link (\rq s -> Just (readSample rq s reg))
 
 -- | Read registers through the link, the table's or not, as
--- 'IDM.Navigator.Client.readRaw' does.
+-- 'IDM.Navigator.Client.Internal.readRaw' does.
 readRawAt :: LinkOn s v -> ReadRequest -> IO (LinkReply v (Either (Failure 'Reading) B.ByteString))
 readRawAt link r = callIO link (\rq s -> Just (readRaw rq s r))
 

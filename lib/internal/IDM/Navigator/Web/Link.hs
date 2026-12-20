@@ -90,6 +90,7 @@ import qualified IDM.Navigator.Web.Level as Level
 import IDM.Navigator.Web.Query (Query (..))
 import IDM.Navigator.Web.Session (Ending (..), Failure, OpenFailure (..), Session, SessionView, Timed (..), answerOf, close, ended, sessionView, timedMessages, writable)
 import qualified IDM.Navigator.Web.Session as Session
+import qualified IDM.Navigator.Web.Session.Internal as Session.Internal
 import IDM.Navigator.Web.Status (Status, status)
 
 -- | What a web link did with its session: an opening fails as the session's
@@ -123,7 +124,7 @@ data Writes m = Writes
 
 -- | A web link's requests on one session, of type @s@.
 data WebRequests m s = WebRequests
-  { -- | 'Session.askTimed'
+  { -- | 'Session.Internal.askTimed'
     askOn :: s -> Query -> m (Either Failure (Timed ZonedTime)),
     -- | 'Nothing' on a session that runs other software than the table
     -- describes
@@ -154,7 +155,7 @@ sessionRequests opening =
             },
       linkRequests =
         WebRequests
-          { askOn = Session.askTimed,
+          { askOn = Session.Internal.askTimed,
             writesOn = either (const Nothing) (Just . writesOf clocks) . writable
           }
     }
@@ -183,11 +184,12 @@ withLink :: IO (Either OpenFailure Session) -> (Link -> IO a) -> IO a
 withLink = withLinkOn . sessionRequests
 
 -- | Send a query through the link, and return every message that arrived
--- until its reply, as 'Session.ask' does.
+-- until its reply, the reply last, redacted but otherwise verbatim: what a
+-- capture keeps, 'timedMessages'.
 ask :: LinkOn s v -> Query -> IO (WebReply v (Either Failure [Value]))
 ask link q = within (fmap timedMessages) <$> askTimed link q
 
--- | 'ask', stamped as 'Session.askTimed' stamps it.
+-- | 'ask', stamped as 'Session.Internal.askTimed' stamps it.
 askTimed :: LinkOn s v -> Query -> IO (WebReply v (Either Failure (Timed ZonedTime)))
 askTimed link q = callIO link (\rq s -> Just (askOn rq s q))
 

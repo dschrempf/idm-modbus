@@ -29,6 +29,7 @@ import IDM.Navigator.Web.Link
 import qualified IDM.Navigator.Web.Link as WL
 import IDM.Navigator.Web.Session (Ending (..), Failure (..), OpenFailure (..))
 import qualified IDM.Navigator.Web.Session as Session
+import qualified IDM.Navigator.Web.Session.Internal as Session.Internal
 import qualified Network.Socket as N
 import qualified Network.Socket.ByteString as NB
 import qualified Network.WebSockets as WS
@@ -97,7 +98,7 @@ backendChecks = do
         Right replies -> [handshakes replies, closed replies]
   pushes <- againstBackend [Pushing] $ \opening ->
     bracket opening (either (const (pure ())) Session.close) $
-      either (pure . Left . ("no session: " <>) . show) (fmap pushedAround . replicateM 2 . flip Session.askTimed StatusOverview)
+      either (pure . Left . ("no session: " <>) . show) (fmap pushedAround . replicateM 2 . flip Session.Internal.askTimed StatusOverview)
   pure $
     zip
       [ "a web link fails to open where the handshake is answered 503 or not at all, throws nothing, and opens on the next request",

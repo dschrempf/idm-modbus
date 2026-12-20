@@ -1,24 +1,40 @@
 -- |
 -- Module      :  IDM.Navigator.Web.Session.Internal
--- Description :  A web session and the websocket it holds
+-- Description :  A web session, the websocket it holds, and its reads
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
+-- What the package's own modules need of a session and a consumer must not
+-- reach, so the package does not expose it.
+--
 -- The websocket of a session sends the writes of the hidden
--- "IDM.Navigator.Web.Change" too, so the package does not expose it:
--- "IDM.Navigator.Web.Session" keeps 'Session' abstract, and
--- "IDM.Navigator.Web.Level" and "IDM.Navigator.Web.Clock" reach the
--- websocket here for their writes.
+-- "IDM.Navigator.Web.Change" too: "IDM.Navigator.Web.Session" keeps
+-- 'Session' abstract, and "IDM.Navigator.Web.Level" and
+-- "IDM.Navigator.Web.Clock" reach the websocket here for their writes.
+--
+-- The reads on a session are here too, so that a consumer reads only
+-- through its link, "IDM.Navigator.Web.Link", which sends one request at a
+-- time: the link sends 'askTimed', and "IDM.Navigator.Web.Level" and
+-- "IDM.Navigator.Web.Clock" read on the session they write on.
 module IDM.Navigator.Web.Session.Internal
   ( Session (..),
     Unread (..),
+    askTimed,
+    askTimedWith,
+    askFor,
+    askStatus,
+    askNotifications,
+    askSetting,
   )
 where
 
+import Data.Aeson (Value)
 import Data.Text (Text)
+import Data.Time (ZonedTime, getZonedTime)
 import IDM.Navigator.Software (WebVersion)
+import IDM.Navigator.Web
+import IDM.Navigator.Web.Connection (Failure, Timed)
 import qualified IDM.Navigator.Web.Connection as C
-import IDM.Navigator.Web.Setting (Setting)
 
 -- | A connection, and the software the controller ran when it was made.
 -- An update restarts the controller and ends the connection, so the version
@@ -43,3 +59,28 @@ data Unread
     -- read
     Unspelled Text
   deriving (Show, Eq)
+
+-- | Send a query and return its reply, with every message that arrived
+-- before it, redacted but otherwise verbatim, stamped with the local time
+-- just before the query was sent and just after its reply arrived, before
+-- the pause after it.
+askTimed :: Session -> Query -> IO (Either Failure (Timed ZonedTime))
+askTimed = askTimedWith getZonedTime
+
+-- | 'askTimed', stamped by the clock given.
+askTimedWith :: IO t -> Session -> Query -> IO (Either Failure (Timed t))
+askTimedWith clock = C.askTimed clock . sessionLink
+
+-- | Send a query and read its answer; a refusal is a 'C.BadAnswer'
+-- 'C.Refused'.
+askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)
+askFor parse = C.askFor parse . sessionLink
+
+askStatus :: Session -> IO (Either Failure Status)
+askStatus s = askFor status s StatusOverview
+
+askNotifications :: Session -> IO (Either Failure [Notification])
+askNotifications s = askFor notifications s NotificationOverview
+
+askSetting :: Session -> SettingId -> IO (Either Failure Setting)
+askSetting s = askFor setting s . SettingDetail

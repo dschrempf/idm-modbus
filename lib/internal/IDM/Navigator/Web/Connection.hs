@@ -13,7 +13,8 @@
 -- by what the request is: a query's is the first message 'replyTo' reads as
 -- its reply, so that no one after the connection reads a query's messages
 -- for it again. The package does not expose it, since a change
--- writes: "IDM.Navigator.Web.Session" sends only a query, and
+-- writes: "IDM.Navigator.Web.Session" and
+-- "IDM.Navigator.Web.Session.Internal" send only a query, and
 -- "IDM.Navigator.Web.Level" the changes that open, renew and close a code
 -- level, and "IDM.Navigator.Web.Clock" the one that sets the controller's
 -- clock.
@@ -36,6 +37,8 @@ module IDM.Navigator.Web.Connection
     Timed (..),
     timedMessages,
     askTimed,
+    answerOf,
+    askFor,
     andThen,
   )
 where
@@ -57,7 +60,7 @@ import IDM.Navigator.Duration (Instant, addInstant, delayFor, diffInstant, monot
 import IDM.Navigator.Table (redacted)
 import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
 import IDM.Navigator.Web.Envelope (Awaited (..))
-import IDM.Navigator.Web.Query (Query, Response, SettingId, queryJSON, replyTo)
+import IDM.Navigator.Web.Query (Query, Response (..), SettingId, queryJSON, replyTo)
 import IDM.Navigator.Web.Redact (redact)
 import qualified Network.Socket as N
 import qualified Network.WebSockets as WS
@@ -272,6 +275,16 @@ askTimed clock s q = (>>= timed) <$> exchangeWith clock s (queryJSON q) (pacePat
     timed x = case collectedReply x of
       Just r -> Right (Timed (collectedSent x) (collectedEarlier x) (repliedMessage r) (repliedAs r) (collectedEnded x))
       Nothing -> Left (Ended NoAnswer)
+
+-- | The answer a query's reply gives; a refusal is a 'BadAnswer' 'Refused'.
+answerOf :: (Value -> Maybe a) -> Timed t -> Either Failure a
+answerOf parse t = case timedResponse t of
+  Answered a -> maybe (Left (BadAnswer (Unrecognized (timedReply t)))) Right (parse a)
+  Inaccessible i -> Left (BadAnswer (Refused i))
+
+-- | Send a query and read its answer; a refusal is a 'BadAnswer' 'Refused'.
+askFor :: (Value -> Maybe a) -> Session -> Query -> IO (Either Failure a)
+askFor parse s q = andThen (askTimed (pure ()) s q) (pure . answerOf parse)
 
 -- | What a request collected, stamped on a clock of type @t@, its reply read
 -- as an @r@.

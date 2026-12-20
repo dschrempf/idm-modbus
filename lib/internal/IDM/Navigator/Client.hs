@@ -4,18 +4,22 @@
 
 -- |
 -- Module      :  IDM.Navigator.Client
--- Description :  Reading registers off a Navigator 10
+-- Description :  A Modbus session with a Navigator 10, and what a read on it returns
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- Reading only. Writing some registers wears out an EEPROM
--- ('registerPersistence'), and has its interface in "IDM.Navigator.Write".
+-- A session and what a read on it returns, but no way to read: a program
+-- reads and writes through its link, "IDM.Navigator.Link", which opens its
+-- sessions with 'open', or 'openAt' with the defaults, and reads a register
+-- as a 'Sample'. The read on a session is in the private
+-- "IDM.Navigator.Client.Internal". Writing some registers wears out an
+-- EEPROM ('registerPersistence'), and has its interface in
+-- "IDM.Navigator.Write".
 --
--- A read goes through a 'Session', which reads the controller's software
--- when it opens, so that what was read can be said to have been read on it.
--- A write needs a 'Writable', which only a session on the software the table
--- describes gives. A program asks through its link, "IDM.Navigator.Link",
--- which opens its sessions with 'open', or 'openAt' with the defaults.
+-- A session reads the controller's software when it opens, so that what
+-- was read on it can be said to have been read on that software. A write
+-- needs a 'Writable', which only a session on the software the table
+-- describes gives.
 --
 -- A session judges against the one table, "IDM.Navigator.Table", whatever
 -- controller it reaches: 'writable' and 'viewWritable' compare the software
@@ -58,8 +62,6 @@ module IDM.Navigator.Client
     ReadFailure (..),
     Sample (..),
     sampleOf,
-    readOne,
-    readRaw,
   )
 where
 
@@ -212,15 +214,6 @@ data Sample = Sample
     sampleAgreement :: Maybe Agreement
   }
   deriving (Show, Eq)
-
-readOne :: Session -> Register -> IO Sample
-readOne s reg = sampleOf (sessionView s) reg <$> readRaw s (registerRead reg)
-
--- | Read registers, the table's or not, by the session's function code: the
--- bytes in wire order, or the failure. What tells the width of a register
--- the parameter list does not name.
-readRaw :: Session -> ReadRequest -> IO (Either (Failure 'Reading) B.ByteString)
-readRaw s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
 
 -- | What a register said, from what its read returned on a session of the
 -- view given: the bytes in wire order, or the failure. A replay builds the

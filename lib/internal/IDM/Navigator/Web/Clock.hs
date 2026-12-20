@@ -73,8 +73,8 @@ import IDM.Navigator.Web
 import IDM.Navigator.Web.Change (Change (..), changeJSON, clockText)
 import IDM.Navigator.Web.Connection (Failure (..), Pace (..), Timed (..), andThen, exchange, paceOf)
 import IDM.Navigator.Web.Hour (HourStep (..), hourMargin, untilTheHour)
-import IDM.Navigator.Web.Session (Writable, answerOf, askTimedWith, writableSession)
-import IDM.Navigator.Web.Session.Internal (Session (..))
+import IDM.Navigator.Web.Session (Writable, answerOf, writableSession)
+import IDM.Navigator.Web.Session.Internal (Session (..), askTimedWith)
 
 -- | The controller's clock less the host's local time, as a status read
 -- bounds it.

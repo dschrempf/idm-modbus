@@ -80,7 +80,7 @@ import IDM.Navigator.Web.Query (Query)
 import IDM.Navigator.Web.Session (Ending, Failure, OpenFailure, SessionView, Timed)
 
 -- | One query of a round, with its reply and what arrived before it, as
--- 'IDM.Navigator.Web.Session.askTimed' returns them.
+-- 'IDM.Navigator.Web.Link.askTimed' returns them.
 type AskedOn v = AskedOver Query v (Either Failure (Timed ZonedTime))
 
 type Asked = AskedOn SessionView

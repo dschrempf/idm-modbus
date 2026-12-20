@@ -2,22 +2,26 @@
 
 -- |
 -- Module      :  IDM.Navigator.Client.Internal
--- Description :  A session's connection, which the package does not expose
+-- Description :  A session's connection and its read, which the package does not expose
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
--- What "IDM.Navigator.Write" needs of a session and a consumer must not
--- reach: its connection, which writes.
+-- What the package's own modules need of a session and a consumer must not
+-- reach: its connection, which "IDM.Navigator.Write" writes on, and its
+-- read, 'readRaw', which "IDM.Navigator.Link" sends, so that a consumer
+-- reads only through its link.
 module IDM.Navigator.Client.Internal
   ( Poll (..),
     defaultPoll,
     Session (..),
     Unread,
+    readRaw,
   )
 where
 
+import qualified Data.ByteString as B
 import Data.Time (NominalDiffTime)
-import IDM.Modbus.TCP.Internal (BadAnswer, Connection, Direction (..), FunctionCode (..))
+import IDM.Modbus.TCP.Internal (BadAnswer, Connection, Direction (..), Failure, FunctionCode (..), ReadRequest, readRegisters)
 import IDM.Navigator.Software (ModbusVersion)
 
 -- | How a session reads, and how its connection paces its requests.
@@ -69,3 +73,9 @@ data Session = Session
 -- 20.24-1574, which lists none of them, refuses them with
 -- 'IDM.Modbus.TCP.IllegalDataAddress'.
 type Unread = BadAnswer 'Reading
+
+-- | Read registers, the table's or not, by the session's function code: the
+-- bytes in wire order, or the failure. What tells the width of a register
+-- the parameter list does not name.
+readRaw :: Session -> ReadRequest -> IO (Either (Failure 'Reading) B.ByteString)
+readRaw s = readRegisters (sessionConnection s) (pollFunctionCode (sessionPoll s))
