@@ -15,6 +15,7 @@ module Web.Hold
   ( barredForAWhile,
     beginningAtInstaller,
     cancelledInRequest,
+    cancelledInRenewal,
     enteredBeforeAction,
     failedBeforeTheSave,
     fallingBack,
@@ -270,6 +271,35 @@ cancelledInRequest = do
       do
         expect r (Right ())
         expect asked ["enter", "enter", "interrupted", "leave", "leave"]
+    )
+
+-- | The action returns while the hold is in a renewal: the renewal may have
+-- gone out, so the leave on exit waits 'tryGap' after it.
+cancelledInRenewal :: IO Check
+cancelledInRenewal = do
+  c <- newController Installer True
+  started <- newEmptyMVar
+  tries <- newIORef (0 :: Int)
+  let renewing' = do
+        n <- atomicModifyIORef' tries (\k -> (k + 1, k + 1))
+        -- the first round's, before the action, takes; the thread's is cut
+        -- short
+        if n == 1
+          then holdRenew (controllerRequests c)
+          else do
+            logged c "renew"
+            putMVar started ()
+            threadDelay 10000000 `onException` logged c "interrupted"
+            holdRenew (controllerRequests c)
+  r <- withInstallerOn (controllerRequests c) {holdRenew = renewing'} (reportTo c) (takeMVar started)
+  asked <- filter (/= "status") . map snd . reverse <$> readIORef (ctlLog c)
+  waits <- (\es -> [w | (_, LeaveWaits w) <- reverse es]) <$> readIORef (ctlEvents c)
+  pure
+    ( "the hold's thread, cut short in a renewal, ends before the leave on exit, which waits for the gap after it",
+      do
+        expect r (Right ())
+        expect asked ["renew", "renew", "interrupted", "leave"]
+        expect waits [tryGap]
     )
 
 -- | The first round enters the level before the action begins.

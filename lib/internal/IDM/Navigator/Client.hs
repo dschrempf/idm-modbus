@@ -25,7 +25,7 @@
 -- built rather than took from the table.
 --
 -- 'Session', 'open', 'close', 'ended', 'SessionView',
--- 'sessionView', 'viewWritable', 'Writable', 'writable',
+-- 'sessionView', 'viewWritable', 'viewWritability', 'Writable', 'writable',
 -- 'sessionSoftware' and 'Unread' share their names with those of the web
 -- channel, "IDM.Navigator.Web.Session", and so does 'UnreadRefused': import
 -- one of the two qualified where both are in scope. 'SessionViewOn' and
@@ -48,6 +48,7 @@ module IDM.Navigator.Client
     SessionView,
     sessionView,
     viewWritable,
+    viewWritability,
     viewAgreement,
     Writable,
     writableSession,
@@ -70,7 +71,7 @@ import IDM.Modbus.TCP.Internal
 import IDM.Navigator.Client.Internal
 import IDM.Navigator.Named (softwareMajor, softwareMinor, softwarePatch)
 import IDM.Navigator.Register
-import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), SessionViewOn (..), checked, modbusAgreement, writableBy, writableSession)
+import IDM.Navigator.Software (Agreement, Mismatch, ModbusVersion (..), SessionViewOn (..), Writability, checked, modbusAgreement, writability, writableBy, writableSession)
 import qualified IDM.Navigator.Software as Software
 import IDM.Navigator.Table (enumLabel, navigator10Software)
 
@@ -92,6 +93,10 @@ sessionView = SessionView . sessionSoftware
 -- minor and patch, as 'writable' requires.
 viewWritable :: SessionView -> Either (Mismatch Unread ModbusVersion) ()
 viewWritable = checked modbusAgreement navigator10Software . viewSoftware
+
+-- | 'viewWritable' as a 'Writability': whether a write may go out on a session of the view.
+viewWritability :: SessionView -> Writability
+viewWritability = writability . viewWritable
 
 -- | How the software the session read agrees with the software the table
 -- describes, by which every read on it is decoded; 'Nothing' where the

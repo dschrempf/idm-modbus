@@ -37,7 +37,6 @@ module IDM.Navigator.Web.Installer.Core
     Untaken (..),
     attempt,
     afterTry,
-    RenewalAttempt (..),
     renewalAttempt,
     LastCode (..),
     codeAfter,
@@ -224,15 +223,21 @@ entryStep writability level h = case level of
   where
     d = decide writability level h
 
--- | What a try came to.
+-- | What a try, an entry or a renewal, came to.
 data Attempt
   = -- | the level is Installer now
     Took
   | Untaken Untaken
-  | -- | Installer already, though the round read another level; nothing was
-    -- sent. An earlier try that went out, or may have, took late, or someone
-    -- else entered the level; the next round renews it.
+  | -- | an entry: Installer already, though the round read another level;
+    -- nothing was sent. An earlier try that went out, or may have, took
+    -- late, or someone else entered the level; the next round renews it.
     FoundInstaller
+  | -- | a renewal: the level fell back before it; nothing was sent
+    RenewalFoundCustomer
+  | -- | a renewal: nothing was sent, the level could not be read before it.
+    -- Unlike an entry's 'FailedWith', no try: the hold stands as before, and
+    -- the next round decides again.
+    RenewalUnsent Failure
   deriving (Show, Eq)
 
 -- | Why a try did not take.
@@ -263,29 +268,20 @@ sentAttempt sent = case sentAfter sent of
   Right l -> Untaken (AnsweredAt l)
   Left e -> Untaken (UnreadAfter e)
 
--- | What a renewal came to.
-data RenewalAttempt
-  = -- | what came of it, as of an entry: it took, or did not
-    RenewalTried Attempt
-  | -- | the level fell back before the renewal; nothing was sent
-    RenewalFoundCustomer
-  | -- | nothing was sent: the level could not be read before the renewal.
-    -- The hold stands as before, and the next round decides again.
-    RenewalUnsent Failure
-  deriving (Show, Eq)
-
--- | What a renewal, or its failure, came to.
-renewalAttempt :: Either Failure Renewal -> RenewalAttempt
+-- | What a renewal, or its failure, came to as a try of the hold.
+renewalAttempt :: Either Failure Renewal -> Attempt
 renewalAttempt r = case r of
-  Right (RenewalSent sent) -> RenewalTried (sentAttempt sent)
-  Right (RenewalDeclined o) -> RenewalTried (Untaken (Declined o))
+  Right (RenewalSent sent) -> sentAttempt sent
+  Right (RenewalDeclined o) -> Untaken (Declined o)
   Right RenewalAtCustomer -> RenewalFoundCustomer
   Left e -> RenewalUnsent e
 
 -- | Where the hold stands after a try. A try that sent nothing counts, but
 -- leaves no code that may take late. One that found the level at installer
 -- level leaves the hold as it stood after a try that may still take, and
--- 'Unknown' otherwise; the next round renews the level either way.
+-- 'Unknown' otherwise; the next round renews the level either way. A
+-- renewal that found the level fallen back, or could not read it, counts
+-- none, and leaves the hold 'Unknown', or as it stood.
 afterTry ::
   -- | when the try began
   t ->
@@ -301,6 +297,8 @@ afterTry t h@(Holding (Tries n) since _ _) a = case a of
   FoundInstaller -> case since of
     Tried _ -> h
     _ -> h {holdingSince = Unknown}
+  RenewalFoundCustomer -> h {holdingSince = Unknown}
+  RenewalUnsent _ -> h
   where
     failed s = h {holdingTries = Tries (n + 1), holdingSince = s}
 
@@ -313,7 +311,7 @@ data LastCode t
   | -- | a code of the hold went out, or may have, and the level did not
     -- read at installer level after it, so that the leave on exit, finding
     -- customer level, reads the level again before it gives up. The hold
-    -- counts an entry as one from before it is sent.
+    -- counts a code as one from before it is sent.
     CodePending t
   | -- | the hold's last code took, and the level has not been seen to fall
     -- back since
@@ -325,7 +323,8 @@ data LastCode t
 -- not read after it may have gone out. A try that failed before it was
 -- sent leaves none: the round's read found the level not at installer level,
 -- 'tryGap' or more after the hold's last try. One that found the level at
--- installer level leaves it as it was.
+-- installer level leaves it as it was, as does a renewal that could not read
+-- the level; one that found it fallen back leaves none.
 codeAfter ::
   -- | when the try's answer came, by which its code had gone out
   t ->
@@ -341,6 +340,8 @@ codeAfter t before a = case a of
   Untaken (FailedWith _) -> NoCode
   Untaken (Declined _) -> NoCode
   FoundInstaller -> before
+  RenewalFoundCustomer -> NoCode
+  RenewalUnsent _ -> before
 
 -- | The time from a try that took, an entry or a renewal, to the next renewal,
 -- 'renewalMargin' short of the sixty minutes the controller grants from

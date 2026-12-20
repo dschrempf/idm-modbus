@@ -79,13 +79,13 @@ import Control.Monad (unless, void, when)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Time (NominalDiffTime)
 import IDM.Navigator.Duration (Clocks (..), Instant (..), addInstant, diffInstant, systemClocks)
-import IDM.Navigator.Software (Writability (..), writability)
+import IDM.Navigator.Software (Writability (..))
 import IDM.Navigator.Web.Installer.Core
 import IDM.Navigator.Web.Level (Entry (..), Leave (..), LevelSent (..), Renewal, Unleavable, settleTime)
 import IDM.Navigator.Web.Link (Exchange (..), LinkEventOn (..), LinkOn, Reply (..), SkipReason (..), aroundReply, dropSession, enterInstaller, leaveInstaller, renewInstaller)
 import qualified IDM.Navigator.Web.Link as Link
 import IDM.Navigator.Web.Lock (HoldLock (..), InstallerLock, SharedExclusive (..), fileLock)
-import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritable)
+import IDM.Navigator.Web.Session (Ending, Failure, SessionView, viewWritability)
 import IDM.Navigator.Web.Status (OtherLevel, Status (..), UserLevel (..))
 
 -- | The requests a hold is made of, on sessions viewed as @v@ that end for
@@ -225,7 +225,7 @@ holdPeriod = 30
 -- | 'withInstallerOn' the web link given, under the lock given, the level
 -- changed only on a session on the software the table describes.
 withInstaller :: InstallerLock -> LinkOn s SessionView -> (HoldEvent -> IO ()) -> IO a -> IO (Either (NotHeld SessionView) a)
-withInstaller lock link = withInstallerOn (holdRequestsOn (fileLock lock) (writability . viewWritable) link)
+withInstaller lock link = withInstallerOn (holdRequestsOn (fileLock lock) viewWritability link)
 
 -- | Hold the installer level while the action runs, and leave it on exit
 -- where the hold is the last holder on the host.
@@ -296,7 +296,7 @@ data FirstRead a
 -- | 'readAtInstallerOn' the web link given, under the lock given, the level
 -- changed only on a session on the software the table describes.
 readAtInstaller :: InstallerLock -> LinkOn s SessionView -> (HoldEvent -> IO ()) -> IO () -> IO (FirstRead a) -> IO a
-readAtInstaller lock link = readAtInstallerOn (holdRequestsOn (fileLock lock) (writability . viewWritable) link)
+readAtInstaller lock link = readAtInstallerOn (holdRequestsOn (fileLock lock) viewWritability link)
 
 -- | Read once at whatever level the controller is at, and what the level
 -- refused once more at installer level: a read of seconds, where a hold
@@ -484,55 +484,51 @@ holdAct rq report code h decision noted =
     Unwritable -> Just h {holdingBar = Barred} <$ noted LevelNotWritable
     GiveUp -> Nothing <$ noted LevelGaveUp
     FellBack -> Just h {holdingSince = Unknown} <$ (writeIORef code NoCode >> noted LevelFellBack)
-    Enter -> Just <$> entry
-    Renew -> Just <$> renewal
+    Enter -> Just <$> tried rq report code h LevelEntered (const Nothing) (holdEnter rq) attempt
+    Renew -> Just <$> tried rq report code h LevelRenewed (Just . RenewalNotSent . RenewalSkipped) (holdRenew rq) renewalAttempt
+
+-- | Send a code of the installer level, an entry or a renewal, and act on
+-- what came of it as a try, where the hold stands. The code counts as one
+-- from before it is sent: one interrupted in flight may have gone out.
+tried ::
+  HoldRequests IO v e ->
+  (HoldEventOn v e -> IO ()) ->
+  IORef (LastCode Instant) ->
+  Holding Instant ->
+  -- | what a code that took reports
+  Change ->
+  -- | what a code the link skipped reports
+  (SkipReason v -> Maybe (HoldEventOn v e)) ->
+  IO (Reply v Failure e (Either Failure r)) ->
+  -- | what the code's answer came to as a try
+  (Either Failure r -> Attempt) ->
+  IO (Holding Instant)
+tried rq report code h took skipped send attemptOf = do
+  started <- monotonic (holdClocks rq)
+  before <- readIORef code
+  writeIORef code (CodePending started)
+  reply <- send
+  answered <- monotonic (holdClocks rq)
+  linked report reply $ case replyResult reply of
+    -- nothing was sent
+    Left why -> h <$ (writeIORef code before >> mapM_ report (skipped why))
+    Right x -> do
+      let a = attemptOf (exchangeResult x)
+          changed c l = Just (LevelChanged (exchangeSession x) c l)
+      writeIORef code (codeAfter answered before a)
+      mapM_ report $ case a of
+        Took -> changed took (Just Installer)
+        Untaken u -> changed (LevelFailed u) (untakenLevel u)
+        FoundInstaller -> Nothing
+        RenewalFoundCustomer -> changed LevelFellBack (Just Customer)
+        RenewalUnsent e -> Just (RenewalNotSent (RenewalUnread e))
+      pure (afterTry started h a)
   where
-    entry = do
-      started <- monotonic (holdClocks rq)
-      before <- readIORef code
-      -- an entry interrupted in flight may have gone out
-      writeIORef code (CodePending started)
-      reply <- holdEnter rq
-      answered <- monotonic (holdClocks rq)
-      linked report reply $ case replyResult reply of
-        -- nothing was sent
-        Left _ -> h <$ writeIORef code before
-        Right x -> do
-          let a = attempt (exchangeResult x)
-              v = exchangeSession x
-          writeIORef code (codeAfter answered before a)
-          case a of
-            Took -> report (LevelChanged v LevelEntered (Just Installer))
-            Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
-            FoundInstaller -> pure ()
-          pure (afterTry started h a)
     untakenLevel u = case u of
       AnsweredAt l -> Just l
       Declined o -> Just (OtherLevel o)
       FailedWith _ -> Nothing
       UnreadAfter _ -> Nothing
-    renewal = do
-      started <- monotonic (holdClocks rq)
-      before <- readIORef code
-      reply <- holdRenew rq
-      answered <- monotonic (holdClocks rq)
-      linked report reply $ case replyResult reply of
-        Left why -> h <$ report (RenewalNotSent (RenewalSkipped why))
-        Right x -> do
-          let v = exchangeSession x
-          case renewalAttempt (exchangeResult x) of
-            RenewalTried a -> do
-              writeIORef code (codeAfter answered before a)
-              case a of
-                Took -> report (LevelChanged v LevelRenewed (Just Installer))
-                Untaken u -> report (LevelChanged v (LevelFailed u) (untakenLevel u))
-                FoundInstaller -> pure ()
-              pure (afterTry started h a)
-            RenewalFoundCustomer -> do
-              writeIORef code NoCode
-              report (LevelChanged v LevelFellBack (Just Customer))
-              pure h {holdingSince = Unknown}
-            RenewalUnsent e -> h <$ report (RenewalNotSent (RenewalUnread e))
 
 -- | What a try of the leave on exit came to.
 data LeaveTry
