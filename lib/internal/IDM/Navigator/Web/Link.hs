@@ -21,16 +21,13 @@
 -- turn is outside it ('enterInstaller'), is handed to a callback before
 -- it begins, and sleeps by the link's 'Clocks'.
 --
--- As on Modbus, 'withLink' makes a link on the controller, and 'newLink'
--- and 'withLinkOn' one of any 'LinkRequests', such as a fake's; the
+-- What does not depend on the channel, a link's making and closing among
+-- it, is shared with "IDM.Navigator.Link", whose header lists it; the
 -- requests on the controller are in the private
--- "IDM.Navigator.Web.Link.Internal".
---
--- 'LinkEvent', 'LinkRequests', 'LinkOn', 'Link' and 'withLink' share their
--- names with those of "IDM.Navigator.Link": import one of the two
--- qualified where both are in scope. The types of a reply are the same,
--- and so are 'newLink', 'closeLink', 'dropSession', 'withLinkOn' and
--- 'linkOpenings'.
+-- "IDM.Navigator.Web.Link.Internal". 'LinkEvent', 'LinkRequests',
+-- 'LinkOn', 'Link' and 'withLink' share their names with those of
+-- "IDM.Navigator.Link": import one of the two qualified where both are in
+-- scope.
 module IDM.Navigator.Web.Link
   ( -- * What a call came to
     LinkEventOn (..),
