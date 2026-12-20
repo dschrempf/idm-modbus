@@ -53,7 +53,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (NominalDiffTime)
 import IDM.Modbus.TCP.Internal (Host (..), Port (..), openFirst)
-import IDM.Navigator.Duration (Instant, addInstant, delayFor, diffInstant, monotonicNow, timeoutAfter)
+import IDM.Navigator.Duration (Instant, addInstant, delayFor, diffInstant, monotonicNow, pausedAfter, timeoutAfter)
 import IDM.Navigator.Table (redacted)
 import IDM.Navigator.Web.Change (Change, changeAwaited, changeJSON)
 import IDM.Navigator.Web.Envelope (Awaited (..))
@@ -71,7 +71,8 @@ newtype Pin = Pin String
 -- The manufacturer's own client polls a settings page every 500 ms, so that is
 -- what the controller is known to bear.
 data Pace = Pace
-  { -- | pause after each answer, before the next request
+  { -- | pause after each request, before it returns or the exception
+    -- that interrupted it goes on; none where the session had ended
     paceInterval :: NominalDiffTime,
     -- | how long an answer, or the connection, may take
     pacePatience :: NominalDiffTime
@@ -339,15 +340,15 @@ decoded bytes = maybe (Left (NotJson (B.length bytes))) Right (decodeStrict byte
 -- step, and pause afterwards, whatever came of it. An exception that
 -- interrupts the request, a signal's or a timeout's, ends the session too,
 -- since it may leave half a frame on the wire or an answer on its way; it
--- goes on, and the pause is skipped.
+-- goes on after the pause. No exception cuts the pause short
+-- ('pausedAfter').
 paced :: Session -> IO (Either Failure a) -> IO (Either Failure a)
 paced s action =
   ended s >>= \case
     Just reason -> pure (Left (Unsent reason))
-    Nothing -> do
+    Nothing -> pausedAfter delayFor (paceInterval (sessionPace s)) $ do
       r <- caught Ended action `onException` loseWith (sessionLost s) Abandoned
       mapM_ (loseWith (sessionLost s)) (either failureEnding (const Nothing) r)
-      delayFor (paceInterval (sessionPace s))
       pure r
 
 -- | A stalled controller does not signal at all.

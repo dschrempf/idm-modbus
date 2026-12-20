@@ -15,10 +15,11 @@
 -- "IDM.Navigator.Link" for Modbus, re-exports a link's making and closing
 -- and gives a consumer only that channel's typed requests, of type @r@. A
 -- channel states how its sessions open, end and idle in a 'Sessions'. Each
--- channel's connection paces its own requests, waiting a pause after an
--- answer before the request returns, so that the lock, held through the
--- pause, paces the requests of every thread, and the request that ended a
--- session the opening of the next.
+-- channel's connection paces its own requests, waiting a pause after each
+-- request it sent before the request returns, or the exception that
+-- interrupted it goes on, so that the lock, held through the pause, paces
+-- the requests of every thread, and the request that ended a session the
+-- opening of the next.
 --
 -- A reply and an event carry a session's view, of type @v@, never the
 -- session itself, so that nothing reaches the session but through the link.

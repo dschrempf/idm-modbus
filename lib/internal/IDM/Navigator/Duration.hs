@@ -22,6 +22,8 @@
 -- so that an instant is never taken for a duration. A requests record
 -- takes the clocks it reads and the sleep it waits by as one 'Clocks',
 -- which the test suite fakes, and 'systemClocks' are the host's.
+-- 'pausedAfter' is the pause a connection waits after each request it sent,
+-- which no exception cuts short or skips.
 --
 -- Where a person or a file states a duration, or the web backend takes
 -- one, it is a whole number of seconds, positive or not negative as the
@@ -35,6 +37,9 @@ module IDM.Navigator.Duration
     microseconds,
     delayFor,
     timeoutAfter,
+
+    -- * A pause no exception cuts short
+    pausedAfter,
 
     -- * The monotonic clock
     Instant (..),
@@ -67,6 +72,7 @@ module IDM.Navigator.Duration
 where
 
 import Control.Concurrent (threadDelay)
+import Control.Exception (finally, uninterruptibleMask_)
 import Data.Fixed (Fixed (..))
 import Data.Proxy (Proxy (..))
 import Data.Time (NominalDiffTime, ZonedTime, getZonedTime, secondsToNominalDiffTime)
@@ -90,6 +96,15 @@ delayFor = threadDelay . microseconds
 -- waits forever and a zero one not at all.
 timeoutAfter :: NominalDiffTime -> IO a -> IO (Maybe a)
 timeoutAfter = timeout . microseconds
+
+-- | Run the action, then wait the duration given by the sleep given, also
+-- where the action throws, so that whatever follows, the exception's
+-- handler among it, comes the duration later. The wait is uninterruptible:
+-- an asynchronous exception thrown into it, as a signal's, is raised only
+-- after it, and its thrower waits as long. A connection waits its pause so
+-- after each request that may have gone out (@doc\/modbus.md@).
+pausedAfter :: (NominalDiffTime -> IO ()) -> NominalDiffTime -> IO a -> IO a
+pausedAfter sleepFor pause action = action `finally` uninterruptibleMask_ (sleepFor pause)
 
 -- | An instant on the monotonic clock: the time since an unspecified
 -- origin, which a fake clock may put where it likes. Only the difference of

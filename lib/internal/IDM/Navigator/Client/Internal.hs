@@ -28,7 +28,8 @@ import IDM.Navigator.Software (ModbusVersion)
 data Poll = Poll
   { pollFunctionCode :: FunctionCode,
     -- | the pause after each request the connection sends, before the
-    -- request returns: 'IDM.Modbus.TCP.Internal.connect'
+    -- request returns or the exception that interrupted it goes on:
+    -- 'IDM.Modbus.TCP.Internal.connect'
     pollInterval :: NominalDiffTime,
     -- | how long a session may stay idle and still be asked, under the time
     -- after which the controller closes it (@doc\/modbus.md@); a link

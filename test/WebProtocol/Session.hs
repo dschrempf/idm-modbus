@@ -40,22 +40,25 @@ webChecks = do
   results <- timeout 20000000 $ bracket listener N.close $ \lsock -> do
     port <- N.socketPort lsock
     let pace = Web.defaultPace {Web.paceInterval = 0, Web.pacePatience = 2}
-        opening pin = bracket (Web.open pace (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin pin)) (either (const (pure ())) Web.close)
+        openingPaced p pin = bracket (Web.open p (Host "127.0.0.1") (Port (fromIntegral port)) (Web.Pin pin)) (either (const (pure ())) Web.close)
+        opening = openingPaced pace
         unopened e = pure (Left ("the session did not open: " <> show e))
     bracket (forkIO (backend lsock)) killThread $ \_ -> do
-      interrupted <- opening "0000" $ \case
+      interrupted <- openingPaced pace {Web.paceInterval = 0.3} "0000" $ \case
         Left e -> unopened e
         Right s -> do
           done <- newEmptyMVar
-          asker <- forkIO (try (Web.askStatus s) >>= putMVar done)
+          asker <- forkIO (try (Web.askStatus s) >>= \r -> monotonicNow >>= \t -> putMVar done (r, t))
           -- the request is out, and its answer will not come
           threadDelay 200000
+          thrown <- monotonicNow
           throwTo asker Signalled
-          first <- takeMVar done
+          (first, returned) <- takeMVar done
           lost <- Web.ended s
           second <- timeout 1000000 (Web.askStatus s)
           pure $ do
             expect (either fromException (const Nothing) first) (Just Signalled)
+            that ("the exception went on after " <> show (diffInstant returned thrown)) (diffInstant returned thrown >= 0.3)
             expect lost (Just Web.Abandoned)
             expect second (Just (Left (Web.Unsent Web.Abandoned)))
       garbled <- opening "0000" $ \case
@@ -107,7 +110,7 @@ webChecks = do
             that ("the close took " <> show took) (isJust closed)
   pure $
     zip
-      [ "an exception that interrupts a web request ends the session, and the next request fails unsent",
+      [ "an exception that interrupts a web request ends the session, and goes on a pause later; the next request fails unsent",
         "a web message that is not JSON ends the session, and only its length is kept",
         "a refused PIN keeps the controller's greeting, redacted",
         "a web version read the controller refuses opens a session whose version is unread, refused, as a capture records it",
