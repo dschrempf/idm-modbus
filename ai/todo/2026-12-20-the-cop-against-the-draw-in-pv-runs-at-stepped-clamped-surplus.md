@@ -102,7 +102,10 @@ followed by one started the same way, a row each below:
 | 101146 | `idm-dump HOST --watch 10 …`            | `captures/navigator-10-watch-20.24-2614-2026-12-21-1259`    |
 | 101147 | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-1259` |
 
-The first two ended with the reboot; the last two run. Its web watch
+The first two ended with the reboot. The user stopped the last two with
+`kill -TERM` for the day on 2026-12-21 at 16:51, as the heating stops at
+17:00; the Modbus watch's last read is 16:51:34. None runs: to go on, start
+a pair as above under a new capture name and add its row. The first pair's web watch
 began at installer level, `--installer 4768 5888 6245`,
 `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0742`, which ended
 at 08:01:58 and left the level; the one at customer level took over at
@@ -121,7 +124,7 @@ at 08:01:58 and left the level; the one at customer level took over at
   pair to the table. The analysis takes every gap as it comes (below).
 - **Stop it** after a few days and nights, when the user says: check
   with `pgrep -af 'idm-(dump|web) .*--watch'` that the pids are still
-  the running two, then `kill -TERM 101146 101147`. Then record the stop here and
+  those of the table's last row, then `kill -TERM` them. Then record the stop here and
   read it as "The analysis" says.
 
 **Runs 1 to 3, steps.** Each holds its first level 15 minutes past the
