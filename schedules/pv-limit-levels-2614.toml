@@ -1,0 +1,37 @@
+# Whether 4108 holds a level for 15 minutes and sets the draw above 2.0
+# on 20.24-2614: 74 at a constant 3.0 to push against the limit
+# throughout; 4108 at 1.25 written before the start, to 15 min past it;
+# then 2.25 and 2.75, 15 min each, and 1.25 to the stop.
+round = 10
+watch = [74, 88, 4108, 4122, 4126, 1068, 1070, 1072, 1074, 1000, 1008, 1066, 1090, 1091, 1100, 1756, 1004, 1098]
+
+[final]
+surplus = -0.5
+target = 0.0
+limit = -1.0
+
+[[phase]]
+surplus = 3.0
+target = 0.0
+limit = 1.25
+until = "start"
+
+[[phase]]
+surplus = 3.0
+limit = 1.25
+after-start = 900
+
+[[phase]]
+surplus = 3.0
+limit = 2.25
+for = 900
+
+[[phase]]
+surplus = 3.0
+limit = 2.75
+for = 900
+
+[[phase]]
+surplus = 3.0
+limit = 1.25
+until = "stop"
