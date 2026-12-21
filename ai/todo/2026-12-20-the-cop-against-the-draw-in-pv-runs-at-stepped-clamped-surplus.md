@@ -81,6 +81,31 @@ of ordinary heating, for the floor and the colder air the captures lack.
 It also catches the charge pump running with the compressor at rest,
 which gives B124 against B125 with no heat between them, the offset.
 
+Run 0 is running since 2026-12-21 07:42, on 20.24-2614, both watches
+as above, detached (`setsid nohup`) from the binaries of `dist-newstyle`
+at commit b6d7621, which a rebuild leaves alone:
+
+| Pid   | Program                                     | Capture, `.jsonl` and `.stderr`                             |
+| ----- | ------------------------------------------- | ----------------------------------------------------------- |
+| 20129 | `idm-dump HOST --watch 10 …`                | `captures/navigator-10-watch-20.24-2614-2026-12-21-0742`    |
+| 20130 | `idm-web … --watch 10 --reason --installer` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0742` |
+
+- **It is not passive while something writes.** A drive run or a write
+  beside it, such as run 1's repeat, may go ahead, since two Modbus
+  connections at once stall nothing (`doc/modbus.md`, "Pacing") and the
+  `idm-web` holders share a lock; but the analysis of run 0 leaves out
+  every span from a run's `begin` to the 20 minutes after its `end`, as
+  the drive captures date them.
+- **It needs the host it runs on awake and on the network.** A sleep or
+  a lost network is a gap, recorded as lines with status `error`, and
+  the watches go on after it; a reboot ends them, and the end is the
+  last line.
+- **Stop it** after a few days and nights, when the user says: check
+  with `pgrep -af 'idm-(dump|web) .*--watch'` that the pids are still
+  these, then `kill -TERM 20129 20130`. `idm-web` leaves the installer
+  level on its exit where no other holder holds it. Then record the stop
+  here and read it as "The analysis" says.
+
 **Runs 1 to 3, steps.** Each holds its first level 15 minutes past the
 start, then steps every 15 minutes: longer would warm the store toward
 `PV006` before the steps are through, and 10 would leave no settled
