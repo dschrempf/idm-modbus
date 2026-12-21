@@ -33,7 +33,10 @@ What the measurement showed has to shape the runs:
 
 The draw is set through 74 alone, never through 4108, which stays at
 -1.0 (`doc/pv-control.md`, "The power limit at 4108", says why; `CLAUDE.md`
-holds the rule). A phase's `pv` is a simulated PV, and `idm-drive` writes
+holds the rule). Since 2026-12-21 4108 is measured to set the draw from
+1.0 to 2.0 kW on 2614; whether runs 2 and 3 move to 4108 levels is up
+for review in the todo
+`set-the-draw-through-4108-in-pv-runs-and-beyond-step-2-awaits-review`. A phase's `pv` is a simulated PV, and `idm-drive` writes
 74 as its export, `pv` less 4122, clamped to `min` and `max`, +0.10 and
 +0.40 from run 1's repeat on, around the +0.25 the controller holds 74
 at; run 1 had +0.15 and +0.35. So the draw settles
@@ -45,9 +48,10 @@ near `pv` less 0.25: `pv` 1.25 for 1.0 kW, 2.25 for 2.0. So:
   `tools/cop.py`'s windows, every read within 7 % of the mean, all
   failed; the means were steady (`doc/verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md`).
   The user set `IV017` to 1.0 after run 1; `IV018` and `IV019` stay at
-  10 and 0, as in every run that settled. The band ±0.15, from ±0.1, is
-  the todo `test-4108-on-2614-set-it-once-per-schedule-and-clamp-74-at-0-1-to-0-4`'s
-  step 3; its first step run reads how fast a step settles there.
+  10 and 0, as in every run that settled. The band ±0.15, from ±0.1, was
+  decided on 2026-12-20; the repeat of run 1 reads how fast a 1.0 kW
+  step settles there, up and down, and whether the draw overshoots, for
+  `doc/verification/` and `doc/pv-control.md`, "What sets the speed".
 - **The top** is 74 at a constant 3.0, unclamped (`surplus = 3.0`): the
   speed runs to `IV002`'s cap, 80 %, 96.0 rps, 2.1 to 2.7 kW. To reach 3.5
   kW, `IV002` goes to 100 % at the display for a run, and back after.

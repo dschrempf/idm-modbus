@@ -1,5 +1,16 @@
 # Test 4108 on 2614, set it once per schedule, and clamp 74 at +0.1 to +0.4
 
+**Closed 2026-12-21.** Step 1 ran on 2026-12-21: on 20.24-2614 4108 sets
+the draw from 1.0 to 2.0 kW, lowered and raised under a running
+compressor, short of the limit above 1.0, and 0.9 ends the run
+(`doc/verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md`,
+45f410f). Phase 3's drop did not end the run, so the gradual run was not
+needed. Step 2 as written, 4108 set once and 74 setting the draw, was
+dropped by the condition it states itself; its redesign around 4108 is
+the todo `set-the-draw-through-4108-in-pv-runs-and-beyond-step-2-awaits-review`.
+Step 3, the clamp at +0.1 to +0.4 with `IV017` at 1.0, was already in
+the cop todo's schedule; its reading of a step's settling moved there.
+
 ## Why
 
 4108 works as a cap; whether it sets a level is open. The user saw
