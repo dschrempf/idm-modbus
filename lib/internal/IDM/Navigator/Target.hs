@@ -54,11 +54,12 @@ data Target (c :: Cost) where
   PvTarget :: Target 'Free
   -- | 4108 @Leistungsbegrenzung Wärmepumpe@, kW
   --
-  -- A limit from 1.0 to 1.5 kW caps a PV run after its start program, also
-  -- when it is lowered while the run goes on; a limit below 1.0 kW ends the
-  -- run. A run capped at 1.0 kW held 30 minutes and then ended before the
-  -- store reached its PV maximum, for a reason not yet known. The value is
-  -- lost when the controller restarts.
+  -- A limit from 1.0 to 2.0 kW sets the draw of a PV run after its start
+  -- program: lowered or raised while the run goes on, the draw follows within
+  -- a minute, and above 1.0 kW it stays below the limit, at about 1.8 kW for
+  -- 2.0; a limit below 1.0 kW ends the run. A run capped at 1.0 kW held 30
+  -- minutes and then ended before the store reached its PV maximum, for a
+  -- reason not yet known. The value is lost when the controller restarts.
   HeatPumpPowerLimit :: Target 'Free
 
 deriving instance Show (Target c)

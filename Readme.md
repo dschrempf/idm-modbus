@@ -42,8 +42,10 @@ web backend. Writing works for three targets, each tried on the machine:
 - `PvTarget` (88): The controller accepts a write and reads it back.
   However, none of the values we tried had any effect on a PV run, also not
   while the controller was adjusting the speed.
-- `HeatPumpPowerLimit` (4108): A limit from 1.0 to 1.5 kW caps a PV run
-  after its start program, also when it is lowered during the run. A limit
+- `HeatPumpPowerLimit` (4108): A limit from 1.0 to 2.0 kW sets the draw
+  of a PV run after its start program. When the limit is lowered or
+  raised during the run, the draw follows within a minute. Above 1.0 kW
+  the draw stays below the limit, at about 1.8 kW for 2.0. A limit
   below 1.0 kW ends the run. A run capped at 1.0 kW held for 30 minutes and
   then ended before the store reached its PV maximum; we do not know why
   yet. The controller forgets the value when it restarts.

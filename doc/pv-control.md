@@ -189,28 +189,29 @@ store takes; 4108 holds one at 1.0 kW and above.
 812184: available PV power below the requested, after the minimum runtime.
 The stops measured:
 
-| Run                                                                                                                                      | After         | Speed, rps  | 74                                     | Ended by                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ----------- | -------------------------------------- | -------------------------------------------- |
-| [2026-11-05](verification/2026-11-05-pv-surplus.md)                                                                                      |               | top         | 3.0                                    | the store at `PV006`                         |
-| [2026-11-06, morning](verification/2026-11-06-pv-surplus-own-draw.md)                                                                    | past 10 min   | 81, falling | -0.5, mean negative 72 s               | the mean                                     |
-| [2026-11-06, evening](verification/2026-11-06-pv-surplus-loop.md)                                                                        | 8 min 10 s    | floor       | meter-style, mean back to 0 from below | ?                                            |
-| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                                                                                 | 8 min 0 s     | 60, falling | meter-style, mean -1.23                | ?                                            |
-| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                                                                                 | 10 min 21 s   | floor       | 0, 88 at +1.0                          | the minimum runtime                          |
-| [2026-11-07, evening](verification/2026-11-07-pv-target-ignored.md)                                                                      | 10 min 10 s   | 50.4        | 0                                      | the minimum runtime                          |
-| [2026-11-07, late](verification/2026-11-07-power-limit.md)                                                                               | 5 min 10 s    | 112.5       | 2.0                                    | 4108 at 0.8                                  |
-| [2026-11-08](verification/2026-11-08-power-limit-cap.md)                                                                                 | 46 min 30 s   | 52–59       | 2.0                                    | the store at `PV006`, 4108 at 1.5            |
-| [2026-11-09, noon](verification/2026-11-09-power-limit-floor.md)                                                                         | 17 min 30 s   | 38          | 2.0                                    | 4108 at 0.9                                  |
-| [2026-11-09, evening](verification/2026-11-09-power-limit-held-at-1-0.md)                                                                | 30 min 50 s   | 37          | 2.0                                    | ?, 4108 at 1.0, store 2.1 K below `PV006`    |
-| [2026-11-10](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)                                                                       | 8 min 0 s     | 82, rising  | meter-style, 6 s mean -0.18            | ?                                            |
-| [2026-11-11](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)                                                                 | 77 min 3 s    | 34, rising  | +0.255, at +0.1 to +0.3 before         | the store at `PV006`                         |
-| [2026-12-10](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)                                      | 19 and 20 min | 96, `IV002` | 1.2, written once                      | the store at `PV006`, twice                  |
-| [2026-12-11](verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md)                     | 52 min 53 s   | floor       | +0.15 to +0.35                         | -0.5, the finals, store 2.6 K below `PV006`  |
-| [2026-12-11, `IV017` 1.0](verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md)                           | 31 min 54 s   | 25          | +0.15 to +0.35                         | -0.5, the finals, store 2.5 K below `PV006`  |
-| [2026-12-12, `IV018` 20](verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md)                             | 108 min 39 s  | floor       | +0.15 to +0.35                         | the store at `PV006`                         |
-| [2026-12-13, unclamped](verification/2026-12-13-unclamped-at-iv017-1-0-a-meter-fed-74-settles-and-a-step-below-the-draw-ends-the-run.md) | 12 min 10 s   | 71          | meter-style, -0.25 after a step        | the mean, within 9 s                         |
-| [2026-12-14, hot water](verification/2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005.md)     | 14 min 30 s   | 72.1        | +0.15 for 10 min 19 s, +0.35 before    | 74 below +0.25 for 10 min                    |
-| [2026-12-15, hot water](verification/2026-12-15-a-pv-hot-water-charge-ends-ten-minutes-after-74-falls-below-0-25.md)                     | 83 min 50 s   | 39.9        | +0.15 for 10 min 19 s, 3.0 before      | 74 below +0.25 for 10 min                    |
-| [2026-12-20, `IV017` 2.0](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md)     | 57 min 41 s   | 33–65       | +0.15 to +0.35                         | -0.5, the finals, store 0.15 K below `PV006` |
+| Run                                                                                                                                            | After         | Speed, rps  | 74                                     | Ended by                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ----------- | -------------------------------------- | -------------------------------------------- |
+| [2026-11-05](verification/2026-11-05-pv-surplus.md)                                                                                            |               | top         | 3.0                                    | the store at `PV006`                         |
+| [2026-11-06, morning](verification/2026-11-06-pv-surplus-own-draw.md)                                                                          | past 10 min   | 81, falling | -0.5, mean negative 72 s               | the mean                                     |
+| [2026-11-06, evening](verification/2026-11-06-pv-surplus-loop.md)                                                                              | 8 min 10 s    | floor       | meter-style, mean back to 0 from below | ?                                            |
+| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                                                                                       | 8 min 0 s     | 60, falling | meter-style, mean -1.23                | ?                                            |
+| [2026-11-07, noon](verification/2026-11-07-pv-target.md)                                                                                       | 10 min 21 s   | floor       | 0, 88 at +1.0                          | the minimum runtime                          |
+| [2026-11-07, evening](verification/2026-11-07-pv-target-ignored.md)                                                                            | 10 min 10 s   | 50.4        | 0                                      | the minimum runtime                          |
+| [2026-11-07, late](verification/2026-11-07-power-limit.md)                                                                                     | 5 min 10 s    | 112.5       | 2.0                                    | 4108 at 0.8                                  |
+| [2026-11-08](verification/2026-11-08-power-limit-cap.md)                                                                                       | 46 min 30 s   | 52–59       | 2.0                                    | the store at `PV006`, 4108 at 1.5            |
+| [2026-11-09, noon](verification/2026-11-09-power-limit-floor.md)                                                                               | 17 min 30 s   | 38          | 2.0                                    | 4108 at 0.9                                  |
+| [2026-11-09, evening](verification/2026-11-09-power-limit-held-at-1-0.md)                                                                      | 30 min 50 s   | 37          | 2.0                                    | ?, 4108 at 1.0, store 2.1 K below `PV006`    |
+| [2026-11-10](verification/2026-11-10-pv-loop-at-0-1-min-swings.md)                                                                             | 8 min 0 s     | 82, rising  | meter-style, 6 s mean -0.18            | ?                                            |
+| [2026-11-11](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)                                                                       | 77 min 3 s    | 34, rising  | +0.255, at +0.1 to +0.3 before         | the store at `PV006`                         |
+| [2026-12-10](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)                                            | 19 and 20 min | 96, `IV002` | 1.2, written once                      | the store at `PV006`, twice                  |
+| [2026-12-11](verification/2026-12-11-a-clamp-around-0-25-bounds-the-swing-of-a-meter-fed-74-but-does-not-damp-it.md)                           | 52 min 53 s   | floor       | +0.15 to +0.35                         | -0.5, the finals, store 2.6 K below `PV006`  |
+| [2026-12-11, `IV017` 1.0](verification/2026-12-11-iv017-at-1-0-settles-the-meter-fed-74-that-swings-at-5-0.md)                                 | 31 min 54 s   | 25          | +0.15 to +0.35                         | -0.5, the finals, store 2.5 K below `PV006`  |
+| [2026-12-12, `IV018` 20](verification/2026-12-12-iv018-doubled-halves-the-integral-as-a-reset-time-would.md)                                   | 108 min 39 s  | floor       | +0.15 to +0.35                         | the store at `PV006`                         |
+| [2026-12-13, unclamped](verification/2026-12-13-unclamped-at-iv017-1-0-a-meter-fed-74-settles-and-a-step-below-the-draw-ends-the-run.md)       | 12 min 10 s   | 71          | meter-style, -0.25 after a step        | the mean, within 9 s                         |
+| [2026-12-14, hot water](verification/2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005.md)           | 14 min 30 s   | 72.1        | +0.15 for 10 min 19 s, +0.35 before    | 74 below +0.25 for 10 min                    |
+| [2026-12-15, hot water](verification/2026-12-15-a-pv-hot-water-charge-ends-ten-minutes-after-74-falls-below-0-25.md)                           | 83 min 50 s   | 39.9        | +0.15 for 10 min 19 s, 3.0 before      | 74 below +0.25 for 10 min                    |
+| [2026-12-20, `IV017` 2.0](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md)           | 57 min 41 s   | 33–65       | +0.15 to +0.35                         | -0.5, the finals, store 0.15 K below `PV006` |
+| [2026-12-21, 4108](verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md) | 30 min 8 s    | 39.6        | 3.0                                    | 4108 at 0.9                                  |
 
 What they show, the store charges first:
 
@@ -265,35 +266,48 @@ On a Navigator 2.0 a user reports no visible effect either.
 
 The power limit at 4108 is in
 [registers.md](registers.md#4108-to-4114-the-power-limits). Beside 74 at
-2.0:
+2.0, and at 3.0 on 2026-12-21, the first run on 20.24-2614:
 
-| Run                                                                       | 4108 | Written          | What it did                                                                                    |
-| ------------------------------------------------------------------------- | ---- | ---------------- | ---------------------------------------------------------------------------------------------- |
-| [2026-11-07](verification/2026-11-07-power-limit.md)                      | 0.8  | at 3.1 kW        | ended the run within 9 s, without coming down first                                            |
-| [2026-11-08](verification/2026-11-08-power-limit-cap.md)                  | 1.5  | before the start | capped the draw near 1.4 kW for 42 min, one step past the start program, to `PV006`            |
-| [2026-11-09, noon](verification/2026-11-09-power-limit-floor.md)          | 1.2  | before the start | let the start program draw 1.24 to 1.30 kW, then held 1.19 on average past the minimum runtime |
-|                                                                           | 1.0  | under the run    | brought the speed to 38.4 rps within 20 s and the draw to 0.98 kW                              |
-|                                                                           | 0.9  | under the run    | ended the run within 8 s                                                                       |
-| [2026-11-09, evening](verification/2026-11-09-power-limit-held-at-1-0.md) | 1.0  | before the start | let the start program draw up to 1.43 kW, then held 1.01 on average, 37 to 41 rps, for 26 min  |
+| Run                                                                                                                                            | 4108 | Written          | What it did                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------- | ---------------------------------------------------------------------------------------------- |
+| [2026-11-07](verification/2026-11-07-power-limit.md)                                                                                           | 0.8  | at 3.1 kW        | ended the run within 9 s, without coming down first                                            |
+| [2026-11-08](verification/2026-11-08-power-limit-cap.md)                                                                                       | 1.5  | before the start | capped the draw near 1.4 kW for 42 min, one step past the start program, to `PV006`            |
+| [2026-11-09, noon](verification/2026-11-09-power-limit-floor.md)                                                                               | 1.2  | before the start | let the start program draw 1.24 to 1.30 kW, then held 1.19 on average past the minimum runtime |
+|                                                                                                                                                | 1.0  | under the run    | brought the speed to 38.4 rps within 20 s and the draw to 0.98 kW                              |
+|                                                                                                                                                | 0.9  | under the run    | ended the run within 8 s                                                                       |
+| [2026-11-09, evening](verification/2026-11-09-power-limit-held-at-1-0.md)                                                                      | 1.0  | before the start | let the start program draw up to 1.43 kW, then held 1.01 on average, 37 to 41 rps, for 26 min  |
+| [2026-12-21, 2614](verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md) | 1.0  | at 2.79 kW       | brought the draw to 1.00 kW within a minute, without a stop                                    |
+|                                                                                                                                                | 2.0  | under the run    | let the draw rise within 37 s, to 1.80 kW, held for 5 min                                      |
+|                                                                                                                                                | 1.5  | under the run    | brought the draw to 1.39 kW within 27 s, held for 5 min                                        |
+|                                                                                                                                                | 1.0  | under the run    | brought the draw to 1.02 kW within 27 s, held for 5 min                                        |
+|                                                                                                                                                | 0.9  | under the run    | ended the run within 10 s                                                                      |
 
-So a limit from 1.0 to 1.5 caps a PV run after its start program and follows
-a lowered value without a stop; a limit below 1.0 ends the run, however close
-to the draw. The line lies between 0.9 and 1.0, above the heating floor's 0.7
-kW: it is the controller's, not the compressor's. The lowest run it gives is
-about 1.0 kW. A limit of 1.0 to 1.5 does not hold off a start, the request
-coming about 1 min 24 s after the first write as without one. The
-forecast on the PV page does not follow the limit.
+So a limit from 1.0 to 2.0 sets the draw of a PV run after its start
+program. Lowered, from the top as well, it caps the draw within a minute
+without a stop; raised under a running compressor, the draw follows within
+40 s; and a level holds, steady
+([2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run](verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md)).
+Above 1.0 the draw falls short of the limit, by 0.11 kW at 1.5 and 0.20 at
+2.0: on 20.24-2614 every level lay on `draw ≈ 1.0 + 0.8 × (4108 − 1.0)`,
+the inverter's own power with it, for a reason not known
+([below](#open)). On 20.24-2608 1.5 capped a run near 1.4 kW too. A limit
+below 1.0 ends the run, however close to the draw, on 2608 and 2614
+alike. The line lies between 0.9 and 1.0, above the heating floor's 0.7
+kW: it is the controller's, not the compressor's. The lowest run it gives
+is about 1.0 kW. A limit of 1.0 to 1.5 does not hold off a start, the
+request coming about 1 min 24 s after the first write as without one.
+The forecast on the PV page does not follow the limit.
 
 So a run that sets the draw does it through 74, as the export of a
 simulated PV clamped around the +0.25 the controller holds 74 at (a
-schedule's `pv`, `min` and `max`), and leaves 4108 at -1.0. 4108 is
-measured too thinly to set a level with: from 1.0 to 1.5 only, and none
-of those runs raised it under a running compressor. Below 1.0 it ends
-the run at once, and the run held at 1.0 ended after 30 minutes, short
-of `PV006`, for reasons not known ([below](#open)). The start program
-draws past it: on 20.24-2614, at 1.0 written before the start, 1.18 to
-1.32 kW at 50.4 rps, and 1.70 within 17 s of 4108 going to -1.0, 5 min
-21 s past the start ([2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md)).
+schedule's `pv`, `min` and `max`), and leaves 4108 at -1.0. 4108 sets a
+level only from 1.0 to 2.0, short of the limit above 1.0, and has held
+one for 5 minutes on 2614. Below 1.0 it ends the run at once, and the
+run held at 1.0 ended after 30 minutes, short of `PV006`, for reasons
+not known ([below](#open)). The start program draws past it: on
+20.24-2614, at 1.0 written before the start, 1.18 to 1.32 kW at 50.4
+rps, and 1.70 within 17 s of 4108 going to -1.0, 5 min 21 s past the
+start ([2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md)).
 A clamped 74 settled at every level from 1.0 to 2.0 kW of PV with `IV017`
 at 1.0 ([above](#what-sets-the-speed)), and reaches below 1.0, toward the
 floor.
@@ -406,6 +420,10 @@ and 74 at a constant 3.0, lowered to +0.15 after 73 minutes
 - **What ended the run capped at 1.0** before `PV006`
   (`what-ended-the-run-capped-at-1-0-before-pv006`).
 - **Whether 88 weighs in the start or the stop.**
+- **Why the draw falls short of 4108 above 1.0**, by a factor of about
+  0.8, and whether that is `IV002`'s 80 %; whether the line goes on above
+  2.0; and whether a level holds longer than 5 minutes, and through a
+  defrost.
 - **4108 beyond what was measured**: whether a limit below 1.0 holds off a
   start, and what 4108 does outside a PV run.
 - **What `SSYSPV030`'s five hours do** to a 74 no one renews: the run
