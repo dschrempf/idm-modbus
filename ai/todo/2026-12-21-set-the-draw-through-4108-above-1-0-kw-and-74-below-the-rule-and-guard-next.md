@@ -1,4 +1,4 @@
-# Set the draw through 4108 above 1.0 kW, and through 74 below: pre-run 1b next
+# Set the draw through 4108 above 1.0 kW, and through 74 below: the rule and the guard next
 
 ## Where it stands
 
@@ -10,8 +10,10 @@ commit 45f410f).
 
 Decided on 2026-12-21 by the user, after reviewing step 2: the draw is
 set in three ranges, below; the cop todo's runs use them; and a drive
-gives way to a run already going, step 2's guard. Pre-run 1b goes next,
-once the store has cooled, and no code changes before it.
+gives way to a run already going, step 2's guard. Pre-run 1b ran the
+same evening, from 22:51, and held each level for its 15 minutes
+(`doc/verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md`);
+step 2 goes next.
 
 ## The three ranges
 
@@ -32,8 +34,8 @@ not 74.
   about every 45 s, 0.72 to 1.26 kW at a mean of 1.0 at `IV017` 2.0
   (`doc/verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md`).
   The draw falls short of the limit above 1.0, on
-  `draw ≈ 1.0 + 0.8 × (4108 − 1.0)`, which rests on one run; below 1.0
-  4108 ends the run.
+  `draw ≈ 1.0 + 0.8 × (4108 − 1.0)` up to 2.25, and 0.90 of the limit
+  from 2.0 up, 2.47 kW at 2.75; below 1.0 4108 ends the run. Two runs.
 - **The floor by a constant.** +0.1 held a store charge at 24 rps for
   45 minutes and on to `PV006`
   (`doc/verification/2026-11-11-the-pv-control-holds-74-at-0-25.md`). It
@@ -62,52 +64,25 @@ to the top, then 1.0, 2.0, 1.5 and 1.0, 5 min each, and 0.9 to the stop.
   line above, the inverter's power alike;
 - 0.9 ended the run within 10 s, as on 2608.
 
-## Step 1b: a second pre-run, longer levels and above 2.0, next
+## Step 1b: the second pre-run of 2026-12-21, done
 
-Before any code, and before a cop run uses 4108.
-`schedules/pv-limit-levels-2614.toml`, written on 2026-12-21 and passed
-by `idm-drive --check`: 74 at 3.0 throughout; 4108 at 1.25 written before
-the start and held to 15 minutes past it; then 2.25 and 2.75, 15 minutes
-each; then 1.25 to the stop. It asks:
+`schedules/pv-limit-levels-2614.toml`, from 22:51 with the store at
+24.3 °C and `PV006` at 40, the user's call
+(`doc/verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md`):
 
-- whether the line goes on above 2.0: 2.25 should set about 2.0 kW and
-  2.75 about 2.4, near the top at `IV002`'s 80 %, 2.4 to 2.7 kW;
-- whether a level holds for 15 minutes, as a cop step needs;
-- 1.25 written before the start, against the start program, and 1.25
-  lowered to from 2.75, if the store leaves room for it.
+- each level held for its whole length, within 0.10 kW once settled:
+  1.21 kW at 1.25, 2.03 at 2.25 for 15 minutes, 2.47 at 2.75 for 12;
+- the line holds to 2.25, and puts 2.75 0.07 kW low: from 2.0 up the
+  draw read 0.90 of the limit, 1.80, 2.03 and 2.47;
+- a raise reached its level within 30 s, and the heat settled within 3
+  minutes of it, against 4 after a step of the clamped 74 and the 5 to
+  10 the captures gave;
+- 1.25 written before the start capped nothing in the start program,
+  which drew 1.13 to 1.47 kW at its own 50.4 rps for 9 minutes;
+- the store reached `PV006` 13 minutes into 2.75, as estimated, though
+  the heating drew on it: 1.25 lowered to from 2.75 never ran.
 
-The store limits the run. Step 1 raised B38 from 23.3 °C at the start to
-33.5 in 30 minutes, about 5 K in the start program and the top's 10
-minutes and 0.2 to 0.3 K a minute after; 1b's 45 minutes of levels,
-two of them near the top, take about 17 K from such a start, so it ends
-at `PV006`, 40 °C, near the end of 2.75. So:
-
-- **1.25 from below**, a 15-minute 1.0 before the last 1.25, which the
-  user wanted where it fits, does not fit; the user does not count it
-  a loss. Step 1 lowered to 1.0 and 1.5 without a stop, and raised to 2.0.
-- **How long a run lasts at a low level**, against the run held at 1.0
-  on 2608 that ended after 30 minutes, short of `PV006`
-  (`what-ended-the-run-capped-at-1-0-before-pv006`), 1b does not tell:
-  that needs a run held low from the start, a run of its own.
-
-Needs as for step 1: heating, `PV002` at No, `PV001` at Yes, `IV017`
-1.0, and the store near 23 °C, where step 1 began. Step 1 ended at 18:27
-with B38 at 33.5 °C, and at 19:05 it read 32.9: about 1 K an hour with
-the heating off from 17:00, so not that evening. Read B38 with
-`idm-dump HOST 1008` before a run. Raising `PV006` for the run is the
-user's call, as in the cop todo. The same watches as step 1's
-"Reproducing", with this schedule:
-
-    idm-web HOST --show 10326 10312 10333 13300 10403 6259 4768 > show.txt
-    idm-web HOST --watch 10 --reason --installer 4768 5888 6245 10263 \
-      10326 10312 10333 13300 10403 6259 > webwatch.jsonl &
-    idm-drive --control SOCKET HOST schedules/pv-limit-levels-2614.toml > drive.jsonl
-
-Record it in `doc/verification/`, and what it changes in
-`doc/pv-control.md`, "The power limit at 4108", `Readme.md` and the
-target's `note`.
-
-## Step 2: the rule and the format, after step 1b
+## Step 2: the rule, the format and the guard, next
 
 - **The rule.** `CLAUDE.md`'s "never through 4108, which it leaves at
   -1.0" and `doc/pv-control.md`'s paragraph "So a run that sets the draw
@@ -137,7 +112,8 @@ target's `note`.
   `lib/cli/IDM/Navigator/Cli/Drive.hs` (the help),
   `Schedule.Drive`'s Haddocks and `Schedule`'s `scheduleWatch`.
 - **Not proposed**: a phase key that states the draw and maps it to 4108
-  by the line; the line rests on one run, two after step 1b.
+  by the line; the line rests on two runs, and its form above 2.0 is
+  open.
 - Tests, `Changelog.md` under "Unreleased" (`idm-drive`'s input and its
   reads).
 
@@ -157,11 +133,13 @@ consumer then sets, idm-manager decides.
 
 ## Step 4: the factor 0.8 against `IV002`
 
-Whether the 0.8 of the line is `IV002`'s 80 %: a run like step 1b with
-`IV002` at 100 %, set at the display and back after. The user wants it
-tested at some point, not before step 2; if the factor follows `IV002`,
-the line holds only at the setting a run reads.
+Whether the 0.8 of the line, or the 0.90 of the limit from 2.0 up, is
+`IV002`'s 80 %: a run like step 1b with `IV002` at 100 %, set at the
+display and back after. The user wants it tested at some point, not
+before step 2; if the factor follows `IV002`, the line holds only at the
+setting a run reads.
 
-## Open from step 1
+## Open from steps 1 and 1b
 
-Why the draw falls short above 1.0; and a level through a defrost.
+Why the draw falls short above 1.0, and in which form; a level
+through a defrost; and a limit lowered to from 2.75.

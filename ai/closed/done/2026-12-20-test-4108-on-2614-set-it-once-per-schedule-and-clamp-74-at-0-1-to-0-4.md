@@ -7,7 +7,7 @@ compressor, short of the limit above 1.0, and 0.9 ends the run
 45f410f). Phase 3's drop did not end the run, so the gradual run was not
 needed. Step 2 as written, 4108 set once and 74 setting the draw, was
 dropped by the condition it states itself; its redesign around 4108 is
-the todo `set-the-draw-through-4108-above-1-0-kw-and-74-below-pre-run-1b-next`.
+the todo `set-the-draw-through-4108-above-1-0-kw-and-74-below-the-rule-and-guard-next`.
 Step 3, the clamp at +0.1 to +0.4 with `IV017` at 1.0, was already in
 the cop todo's schedule; its reading of a step's settling moved there.
 

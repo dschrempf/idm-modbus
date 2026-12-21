@@ -32,19 +32,22 @@ What the measurement showed has to shape the runs:
 ## The tool: 4108 from 1.0 kW, 74 below
 
 The draw is set as the todo
-`set-the-draw-through-4108-above-1-0-kw-and-74-below-pre-run-1b-next`
+`set-the-draw-through-4108-above-1-0-kw-and-74-below-the-rule-and-guard-next`
 sets it, which the user decided on 2026-12-21 for these runs too:
 
 - **1.0 kW and above: 4108 at the level, 74 at a constant 3.0** against
-  the cap. A level held steady for 5 minutes on 2614, where the clamped
+  the cap. A level held steady for 15 minutes on 2614, where the clamped
   74 of run 1 swung about every 45 s, ±25 % at 1.0 kW and ±15 % at 2.0,
   so that every window of `tools/cop.py`, every read within 7 % of the
   mean, failed (`doc/verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md`).
   The draw lies below the limit above 1.0, on
-  `draw ≈ 1.0 + 0.8 × (4108 − 1.0)`; the levels below are draws, and a
-  schedule writes 4108 at `1.0 + (draw − 1.0) / 0.8`, as step 1b of that
-  todo confirms or corrects the line. These runs wait for step 1b, which
-  asks whether a level holds for 15 minutes.
+  `draw ≈ 1.0 + 0.8 × (4108 − 1.0)` up to 2.25 and at 0.90 of the
+  limit from 2.0 up; the levels below are draws, and a schedule writes
+  4108 at `1.0 + (draw − 1.0) / 0.8` up to a draw of 1.8 and at
+  `draw / 0.9` above, 1.75 for 1.6 kW and 2.22 for 2.0. Step 1b of that
+  todo held each level for its 15 minutes, and the heat settled within 3
+  minutes of a raise
+  (`doc/verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md`).
 - **The floor: 74 at a constant +0.1**, 4108 at -1.0, 0.63 to 0.75 kW.
 - **0.75 to 1.0 kW: the clamp**, 4108 at -1.0. A phase's `pv` is a
   simulated PV, and `idm-drive` writes 74 as its export, `pv` less 4122,
@@ -155,7 +158,7 @@ start, with 4108 at -1.0; to steps of 10 minutes at 22:02, and of 15 at
 22:04, so that its first level had 10. It gave 3.83 at 1.0 kW and 3.26
 and 3.03 at 2.0 kW over the steps' last 10 minutes, as means over the
 swing (`doc/verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md`).
-**Repeat it** through 4108, once step 1b holds a level for 15 minutes:
+**Repeat it** through 4108, now that step 1b held a level for 15 minutes:
 a schedule of its own beside that one, which its verification document
 reproduces, with the first level's full 15 minutes and nothing steered.
 Runs 2 and 3 get one each. 4108 at 1.0 lies at the edge of what ends a

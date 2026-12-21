@@ -4,7 +4,7 @@
 
 The user, on 2026-12-21: a later run gives way to one already going.
 Step 2 of the todo
-`set-the-draw-through-4108-above-1-0-kw-and-74-below-pre-run-1b-next`
+`set-the-draw-through-4108-above-1-0-kw-and-74-below-the-rule-and-guard-next`
 holds the guard on 4108: a drive sends nothing until a round has read
 4108 at -1.0. That misses a run that sets no limit: a writer of 74 alone,
 or a run the controller requested itself, leaves 4108 at -1.0. The user
@@ -29,4 +29,4 @@ a measurement anyway.
 
 It goes with step 2's guard, in `Schedule.Step` where the first command
 is decided, with a `SkipWhy` per sign so that the capture says why the
-drive waited. Not before pre-run 1b.
+drive waited.
