@@ -1,7 +1,7 @@
 # At `IV017` 2.0 a clamped 74 holds 1.0 and 2.0 kW as a mean and swings every 45 s
 
 2026-12-20, evening. The first run of the todo
-`the-cop-against-the-draw-in-pv-runs-at-stepped-clamped-surplus` in
+`the-cop-against-the-draw-in-pv-runs-at-stepped-levels` in
 `ai/`: a PV store charge whose draw was stepped between 1.0 and 2.0 kW,
 to read the coefficient of performance at a draw set rather than chosen
 by the controller. It began with 4108 at 1.0 and 74 at a constant 3.0,

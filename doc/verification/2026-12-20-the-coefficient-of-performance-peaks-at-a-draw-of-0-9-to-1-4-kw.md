@@ -19,7 +19,7 @@ restart after a defrost, the coefficient reads 7 to 17 % low with the
 draw already steady. After a change of the draw it is off too, for 5 to
 10 minutes: low after a rise and high after a fall, as the heat lags the
 draw. The todo
-`the-cop-against-the-draw-in-pv-runs-at-stepped-clamped-surplus` in `ai/`
+`the-cop-against-the-draw-in-pv-runs-at-stepped-levels` in `ai/`
 sets the draw rather than reading it.
 
 ## What was read

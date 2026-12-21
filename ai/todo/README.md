@@ -32,19 +32,21 @@ are in since 2026-12-16.
 
 ## 3. The coefficient of performance against the draw
 
-`the-cop-against-the-draw-in-pv-runs-at-stepped-clamped-surplus`: PV runs
-with the draw stepped by a clamped 74, on days of different air, and a
-passive watch. Its runs want the heating season and a store well below `PV006`, so they go
+`the-cop-against-the-draw-in-pv-runs-at-stepped-levels`: PV runs
+with the draw stepped through 4108 from 1.0 kW and through 74 below, on
+days of different air, and a passive watch. Its runs want the heating season and a store well below `PV006`, so they go
 in the evenings between the write runs of section 2; run 0 writes
 nothing and can run at any time. `tools/cop.py` needs a window that
 skips the minutes after a step before the step runs are read.
 
 ## 4. The draw through 4108
 
-`set-the-draw-through-4108-in-pv-runs-and-beyond-step-2-awaits-review`:
+`set-the-draw-through-4108-above-1-0-kw-and-74-below-pre-run-1b-next`:
 the pre-run of 2026-12-21 showed that 4108 sets the draw from 1.0 to 2.0
-kW on 2614. Its step 2, the rule and the format, waits on the user's
-review and goes first, since it decides whether the cop todo's runs 2
-and 3 use 4108 levels or the clamped 74. Its second pre-run wants the
-same evenings as section 3 and goes before those runs; run 1's repeat,
-on the clamp, does not wait for it.
+kW on 2614, and on that day the user decided the draw's three ranges:
+4108 from 1.0 kW, a constant 74 at the floor, the clamped 74 between.
+The cop todo's runs use them, so its pre-run 1b goes before them and
+before step 2's code; it wants a store as cool as section 3's runs do,
+and the same evenings.
+`a-drive-gives-way-to-a-running-compressor-a-74-or-a-4108-it-did-not-write`
+goes with that step 2, after pre-run 1b.
