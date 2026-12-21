@@ -92,14 +92,18 @@ which gives B124 against B125 with no heat between them, the offset.
 
 Run 0 is running since 2026-12-21 07:42, on 20.24-2614, both watches
 as above, detached (`setsid nohup`) from the binaries of `dist-newstyle`
-at commit b6d7621, which a rebuild leaves alone:
+at commit b6d7621, which a rebuild leaves alone. A pair a reboot ended is
+followed by one started the same way, a row each below:
 
-| Pid   | Program                                 | Capture, `.jsonl` and `.stderr`                             |
-| ----- | --------------------------------------- | ----------------------------------------------------------- |
-| 20129 | `idm-dump HOST --watch 10 …`            | `captures/navigator-10-watch-20.24-2614-2026-12-21-0742`    |
-| 26669 | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0802` |
+| Pid    | Program                                 | Capture, `.jsonl` and `.stderr`                             |
+| ------ | --------------------------------------- | ----------------------------------------------------------- |
+| 20129  | `idm-dump HOST --watch 10 …`            | `captures/navigator-10-watch-20.24-2614-2026-12-21-0742`    |
+| 26669  | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0802` |
+| 101146 | `idm-dump HOST --watch 10 …`            | `captures/navigator-10-watch-20.24-2614-2026-12-21-1259`    |
+| 101147 | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-1259` |
 
-Its web watch began at installer level, `--installer 4768 5888 6245`,
+The first two ended with the reboot; the last two run. Its web watch
+began at installer level, `--installer 4768 5888 6245`,
 `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0742`, which ended
 at 08:01:58 and left the level; the one at customer level took over at
 08:02:08, so the web watch misses 10 s.
@@ -113,10 +117,11 @@ at 08:01:58 and left the level; the one at customer level took over at
 - **It needs the host it runs on awake and on the network.** A sleep or
   a lost network is a gap, recorded as lines with status `error`, and
   the watches go on after it; a reboot ends them, and the end is the
-  last line.
+  last line. Restart them as above, under a new capture name, and add the
+  pair to the table. The analysis takes every gap as it comes (below).
 - **Stop it** after a few days and nights, when the user says: check
   with `pgrep -af 'idm-(dump|web) .*--watch'` that the pids are still
-  these, then `kill -TERM 20129 26669`. Then record the stop here and
+  the running two, then `kill -TERM 101146 101147`. Then record the stop here and
   read it as "The analysis" says.
 
 **Runs 1 to 3, steps.** Each holds its first level 15 minutes past the
@@ -152,7 +157,15 @@ control socket can lengthen the step in place.
 **Run 4, below 1.0 kW**, if run 0 leaves the range thin: the clamp at
 `pv` 0.95, 1.05 and 1.15, for 0.7, 0.8 and 0.9 kW, as run 1 steps.
 
-**The analysis.** `tools/cop.py` over the captures. It needs, for these
+**The analysis.** `tools/cop.py` over the captures. Run 0's watches have
+gaps, and more will come: a sleep, a lost network, a reboot. `cop.py`
+already handles one safely: a Modbus gap of over a minute splits a run
+(`runs()`), and the part after it counts as a run whose start nothing
+saw, so its windows begin `--after-start` after its first read; that
+covers a start, a stop or a defrost hidden in the gap. A gap in the web
+watch alone loses only the evaporator's air, and `eta` takes the
+outdoor air 1000 instead. Each addition below must treat a gap the same
+way, as unknown, never interpolate across it. It needs, for these
 runs:
 
 - a window that skips the 10 minutes after a change of a phase's `pv`,
