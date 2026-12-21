@@ -281,16 +281,21 @@ The power limit at 4108 is in
 |                                                                                                                                                | 1.5  | under the run    | brought the draw to 1.39 kW within 27 s, held for 5 min                                        |
 |                                                                                                                                                | 1.0  | under the run    | brought the draw to 1.02 kW within 27 s, held for 5 min                                        |
 |                                                                                                                                                | 0.9  | under the run    | ended the run within 10 s                                                                      |
+| [2026-12-21, late](verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md)                     | 1.25 | before the start | let the start program draw 1.13 to 1.47 kW for 9 min, then held 1.21 for 6 min to the next step |
+|                                                                                                                                                  | 2.25 | under the run    | let the draw rise within 28 s, to 2.04 kW, held for 15 min                                     |
+|                                                                                                                                                  | 2.75 | under the run    | let the draw rise within 18 s, to 2.49 kW, held for 12 min, to `PV006`                         |
 
-So a limit from 1.0 to 2.0 sets the draw of a PV run after its start
+So a limit from 1.0 to 2.75 sets the draw of a PV run after its start
 program. Lowered, from the top as well, it caps the draw within a minute
 without a stop; raised under a running compressor, the draw follows within
-40 s; and a level holds, steady
-([2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run](verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md)).
-Above 1.0 the draw falls short of the limit, by 0.11 kW at 1.5 and 0.20 at
-2.0: on 20.24-2614 every level lay on `draw ≈ 1.0 + 0.8 × (4108 − 1.0)`,
-the inverter's own power with it, for a reason not known
-([below](#open)). On 20.24-2608 1.5 capped a run near 1.4 kW too. A limit
+40 s; and a level holds, steady, for 15 minutes
+([2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run](verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md),
+[2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75](verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md)).
+Above 1.0 the draw falls short of the limit, the inverter's own power with
+it, for a reason not known ([below](#open)): on 20.24-2614, 1.21 kW at
+1.25, 1.39 at 1.5, 1.80 at 2.0, 2.03 at 2.25 and 2.47 at 2.75. Up to 2.0
+the levels lay on `draw ≈ 1.0 + 0.8 × (4108 − 1.0)`, which puts 2.75
+0.07 kW low; from 2.0 up the draw read 0.90 of the limit. On 20.24-2608 1.5 capped a run near 1.4 kW too. A limit
 below 1.0 ends the run, however close to the draw, on 2608 and 2614
 alike. The line lies between 0.9 and 1.0, above the heating floor's 0.7
 kW: it is the controller's, not the compressor's. The lowest run it gives
@@ -301,13 +306,15 @@ The forecast on the PV page does not follow the limit.
 So a run that sets the draw does it through 74, as the export of a
 simulated PV clamped around the +0.25 the controller holds 74 at (a
 schedule's `pv`, `min` and `max`), and leaves 4108 at -1.0. 4108 sets a
-level only from 1.0 to 2.0, short of the limit above 1.0, and has held
-one for 5 minutes on 2614. Below 1.0 it ends the run at once, and the
+level only from 1.0, measured up to 2.75, short of the limit above 1.0,
+and has held one for 15 minutes on 2614. Below 1.0 it ends the run at once, and the
 run held at 1.0 ended after 30 minutes, short of `PV006`, for reasons
 not known ([below](#open)). The start program draws past it: on
 20.24-2614, at 1.0 written before the start, 1.18 to 1.32 kW at 50.4
 rps, and 1.70 within 17 s of 4108 going to -1.0, 5 min 21 s past the
-start ([2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md)).
+start ([2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md));
+at 1.25, 1.13 to 1.47 kW at the same 50.4 rps for 9 minutes
+([2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75](verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md)).
 A clamped 74 settled at every level from 1.0 to 2.0 kW of PV with `IV017`
 at 1.0 ([above](#what-sets-the-speed)), and reaches below 1.0, toward the
 floor.
@@ -420,9 +427,9 @@ and 74 at a constant 3.0, lowered to +0.15 after 73 minutes
 - **What ended the run capped at 1.0** before `PV006`
   (`what-ended-the-run-capped-at-1-0-before-pv006`).
 - **Whether 88 weighs in the start or the stop.**
-- **Why the draw falls short of 4108 above 1.0**, by a factor of about
-  0.8, and whether that is `IV002`'s 80 %; whether the line goes on above
-  2.0; and whether a level holds longer than 5 minutes, and through a
+- **Why the draw falls short of 4108 above 1.0**, and its form: the
+  line's factor of about 0.8, whether that is `IV002`'s 80 %, or 0.90 of
+  the limit, which fits from 2.0 up; and whether a level holds through a
   defrost.
 - **4108 beyond what was measured**: whether a limit below 1.0 holds off a
   start, and what 4108 does outside a PV run.
