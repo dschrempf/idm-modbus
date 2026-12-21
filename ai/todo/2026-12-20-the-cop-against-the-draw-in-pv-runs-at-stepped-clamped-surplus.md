@@ -74,10 +74,19 @@ No sun is needed: `idm-drive` writes 74.
   1068, 1070, 1072, 1074, 1000, 1008, 1066, 1090, 1091, 1100, 1756, 1004, 1098. Beside it,
   `idm-web --watch 10 --reason --installer 4768 5888 6245`: 4768 has the
   evaporating and condensing temperatures, B78v and B86v, the lift the
-  compressor really works against, and 6245 the speed.
+  compressor really works against, and answers at customer level with
+  every row (the walk of 2026-12-17 20:01); 6245 has the speed, which
+  shows the start program's hold and `IV002`'s cap, and 5888 the
+  superheat, the subcooling and the valve's position. Only 5888 and 6245
+  need the installer level, and `tools/cop.py` reads neither.
 
-**Run 0, passive.** No writes: the watch above for a few days and nights
-of ordinary heating, for the floor and the colder air the captures lack.
+**Run 0, passive.** No writes: the Modbus watch above for a few days and
+nights of ordinary heating, for the floor and the colder air the
+captures lack, and beside it `idm-web --watch 10 --reason 4768`, at
+customer level. It holds no installer level: the hold would send the
+code every 55 minutes and keep the display at that level for days, for
+a speed the controller chose, which run 0 needs no more than the
+analysis does.
 It also catches the charge pump running with the compressor at rest,
 which gives B124 against B125 with no heat between them, the offset.
 
@@ -85,26 +94,30 @@ Run 0 is running since 2026-12-21 07:42, on 20.24-2614, both watches
 as above, detached (`setsid nohup`) from the binaries of `dist-newstyle`
 at commit b6d7621, which a rebuild leaves alone:
 
-| Pid   | Program                                     | Capture, `.jsonl` and `.stderr`                             |
-| ----- | ------------------------------------------- | ----------------------------------------------------------- |
-| 20129 | `idm-dump HOST --watch 10 …`                | `captures/navigator-10-watch-20.24-2614-2026-12-21-0742`    |
-| 20130 | `idm-web … --watch 10 --reason --installer` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0742` |
+| Pid   | Program                                 | Capture, `.jsonl` and `.stderr`                             |
+| ----- | --------------------------------------- | ----------------------------------------------------------- |
+| 20129 | `idm-dump HOST --watch 10 …`            | `captures/navigator-10-watch-20.24-2614-2026-12-21-0742`    |
+| 26669 | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0802` |
+
+Its web watch began at installer level, `--installer 4768 5888 6245`,
+`captures/navigator-10-webwatch-20.24-2614-2026-12-21-0742`, which ended
+at 08:01:58 and left the level; the one at customer level took over at
+08:02:08, so the web watch misses 10 s.
 
 - **It is not passive while something writes.** A drive run or a write
   beside it, such as run 1's repeat, may go ahead, since two Modbus
-  connections at once stall nothing (`doc/modbus.md`, "Pacing") and the
-  `idm-web` holders share a lock; but the analysis of run 0 leaves out
-  every span from a run's `begin` to the 20 minutes after its `end`, as
-  the drive captures date them.
+  connections at once stall nothing (`doc/modbus.md`, "Pacing"), and so
+  may the drive run's own web watch at installer level; but the analysis
+  of run 0 leaves out every span from a run's `begin` to the 20 minutes
+  after its `end`, as the drive captures date them.
 - **It needs the host it runs on awake and on the network.** A sleep or
   a lost network is a gap, recorded as lines with status `error`, and
   the watches go on after it; a reboot ends them, and the end is the
   last line.
 - **Stop it** after a few days and nights, when the user says: check
   with `pgrep -af 'idm-(dump|web) .*--watch'` that the pids are still
-  these, then `kill -TERM 20129 20130`. `idm-web` leaves the installer
-  level on its exit where no other holder holds it. Then record the stop
-  here and read it as "The analysis" says.
+  these, then `kill -TERM 20129 26669`. Then record the stop here and
+  read it as "The analysis" says.
 
 **Runs 1 to 3, steps.** Each holds its first level 15 minutes past the
 start, then steps every 15 minutes: longer would warm the store toward
