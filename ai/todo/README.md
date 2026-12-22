@@ -49,4 +49,5 @@ the floor, the clamped 74 between. With pre-run 1b done, the cop todo's
 runs need nothing more from here, and step 2's code, the rule, the
 format and the guard, goes next, on the days between them.
 `a-drive-gives-way-to-a-running-compressor-a-74-or-a-4108-it-did-not-write`
-goes with that step 2.
+holds step 2's guard, decided on 2026-12-22, and is built with it; both
+need nothing from the machine.

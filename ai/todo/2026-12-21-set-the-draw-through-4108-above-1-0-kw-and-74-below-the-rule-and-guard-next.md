@@ -10,7 +10,8 @@ commit 45f410f).
 
 Decided on 2026-12-21 by the user, after reviewing step 2: the draw is
 set in three ranges, below; the cop todo's runs use them; and a drive
-gives way to a run already going, step 2's guard. Pre-run 1b ran the
+gives way to a run already going, step 2's guard, which the user decided
+on 2026-12-22 is an exit at the start. Pre-run 1b ran the
 same evening, from 22:51, and held each level for its 15 minutes
 (`doc/verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md`);
 step 2 goes next.
@@ -99,27 +100,20 @@ to the top, then 1.0, 2.0, 1.5 and 1.0, 5 min each, and 0.9 to the stop.
   header and in the verification document's "Reproducing" that the 0.9
   goes through `idm-write HOST 4108 0.9`.
 - **The guard**: a drive gives way to a run already going, the user
-  decided on 2026-12-21. The closed todo's step 2 guarded only a
-  schedule whose first phase has no `limit`; now every drive sends
-  nothing until a round has read 4108 at -1.0, so that it neither caps
-  a run someone else set nor overwrites their limit, and a limit a
-  consumer left when it died is seen, not obeyed or erased. 4108 is
-  volatile, so a restart clears such a limit. 4108 joins `observedRegisters` (a `heatPumpPowerLimit` in
-  `IDM.Navigator.Named`), the `Observation` gets it, and the step an
-  event that `Schedule.Log` renders as a `skip` of 74 with `why`
-  `limit-stands`, a new `SkipWhy`, so that old captures still parse.
-  "1100 and 4122" becomes "1100, 4122 and 4108" in
-  `lib/cli/IDM/Navigator/Cli/Drive.hs` (the help),
-  `Schedule.Drive`'s Haddocks and `Schedule`'s `scheduleWatch`.
+  decided on 2026-12-21, and on 2026-12-22 that it exits, writing
+  nothing, finals included, where the first round shows a sign of one:
+  4108 not at -1.0, 74 above 0, or the compressor running. The closed
+  todo's step 2 guarded only a schedule whose first phase has no
+  `limit`, and the first draft here waited for 4108 at -1.0 with a
+  `SkipWhy` `limit-stands`; both are superseded. The design, with all
+  three signs, is in the todo
+  `a-drive-gives-way-to-a-running-compressor-a-74-or-a-4108-it-did-not-write`,
+  built with this step.
 - **Not proposed**: a phase key that states the draw and maps it to 4108
   by the line; the line rests on two runs, and its form above 2.0 is
   open.
 - Tests, `Changelog.md` under "Unreleased" (`idm-drive`'s input and its
   reads).
-
-A run that sets no limit, a writer of 74 alone or a run the controller
-requested itself, the user wants given way to as well: the todo
-`a-drive-gives-way-to-a-running-compressor-a-74-or-a-4108-it-did-not-write`.
 
 ## Step 3: 4108 outside a PV run
 
