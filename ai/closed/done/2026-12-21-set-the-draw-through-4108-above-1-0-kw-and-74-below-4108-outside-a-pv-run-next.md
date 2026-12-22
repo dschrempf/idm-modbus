@@ -1,5 +1,13 @@
 # Set the draw through 4108 above 1.0 kW, and through 74 below: 4108 outside a PV run next
 
+**Closed 2026-12-22.** Steps 1, 1b and 2 are done: 4108 sets the draw from
+1.0 to 2.75 kW, the three ranges are the rule of `doc/pv-control.md`,
+"Setting the draw", and the format and the guard are built (69d29da). What
+was left, steps 3 and 4 and what is open from steps 1 and 1b, moved to
+`which-limit-at-4108-ends-a-run-and-what-4108-does-outside-a-pv-run`, with
+the question a run of the same evening raised again, why 1.0 ends a run at
+a store of 37.9 °C.
+
 ## Where it stands
 
 Follows `test-4108-on-2614-set-it-once-per-schedule-and-clamp-74-at-0-1-to-0-4`,

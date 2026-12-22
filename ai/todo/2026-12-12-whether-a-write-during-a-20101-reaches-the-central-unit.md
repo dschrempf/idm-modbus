@@ -18,8 +18,9 @@ A write of 4108, volatile, while 1952 (or another of 1950 to 1958) reads
 20101, and reads of 4108 and of what it limits after the outage ends.
 1952 tells an outage only from about 20 s after its start, which leaves
 about four minutes to write in. It waits for an outage, at most about
-four a day (`doc/controller.md`), so a watch of 1952 that writes when it reads 20101 is the practical form;
-`flag-a-round-read-during-a-20101` may make that a round's flag.
+four a day (`doc/controller.md`), so a watch of 1952 that writes when it
+reads 20101 is the practical form; a round carries that as its mark since
+2026-12-14 (`flag-a-round-read-during-a-20101`).
 
 Record the result as a measurement in `doc/verification/`, and in
 `doc/controller.md` "Open".
