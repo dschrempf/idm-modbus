@@ -11,7 +11,8 @@
 -- answers with the commands to send after the round, or why the schedule
 -- ended. What those commands came to reaches it by 'settle', before the
 -- next round is stepped. "IDM.Navigator.Schedule.Drive" makes the
--- observation, settles the commands and decides which rounds are stepped.
+-- observation, settles the commands and decides which rounds are stepped:
+-- none before 'signsOf' found no sign of a run already going.
 module IDM.Navigator.Schedule.Step
   ( -- * A round as the schedule sees it
     Observation (..),
@@ -19,6 +20,11 @@ module IDM.Navigator.Schedule.Step
     Compressor (..),
     compressorOf,
     drawOf,
+    heldOf,
+
+    -- * A run already going
+    Sign (..),
+    signsOf,
 
     -- * The step
     Progress,
@@ -34,6 +40,7 @@ module IDM.Navigator.Schedule.Step
 where
 
 import Data.Bifunctor (first)
+import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE
 import Data.Maybe (fromMaybe, isJust)
 import Data.Time (NominalDiffTime)
@@ -44,14 +51,18 @@ import IDM.Navigator.Schedule
 import IDM.Navigator.Target (Target (..))
 import IDM.Navigator.Write (Outcome (..))
 
--- | What a round read of the two registers the schedule follows.
+-- | What a round read of the registers the schedule observes.
 data Observation = Observation
   { -- | the time the read of 1100 went out
     observedAt :: SinceBegun,
     -- | 1100, where it gave a value this round
     observedCompressor :: Maybe Compressor,
     -- | 4122, in kW, where it gave a value this round
-    observedDraw :: Maybe Double
+    observedDraw :: Maybe Double,
+    -- | 74, in kW, where it was read this round
+    observedSurplus :: Maybe Double,
+    -- | 4108, in kW, where it was read this round
+    observedLimit :: Maybe Double
   }
   deriving (Show, Eq)
 
@@ -79,6 +90,37 @@ drawOf :: Reading Value -> Maybe Double
 drawOf r = case r of
   Measured (Real x) -> Just x
   _ -> Nothing
+
+-- | What 74 or 4108 holds, in kW. Neither has a range that rules -1 out, so
+-- the -1.0 4108 holds at rest reads as 'NoValueOr', and is its value.
+heldOf :: Reading Value -> Maybe Double
+heldOf r = case r of
+  Measured (Real x) -> Just x
+  NoValueOr (Real x) -> Just x
+  _ -> Nothing
+
+-- | A sign, before the drive wrote anything, of a run it did not start.
+data Sign
+  = -- | 1100 reads 'CompressorOn'
+    CompressorRuns
+  | -- | 74 stands above 0, at this value, in kW: it requests a run, or will
+    -- again. One at or below 0 starts nothing.
+    SurplusStands Double
+  | -- | 4108 stands at this value, in kW, not at 'noLimit'
+    LimitStands Double
+  deriving (Show, Eq)
+
+-- | The signs a round shows of a run already going; 'Nothing' where it did
+-- not read all of 1100, 74 and 4108, and so cannot tell.
+signsOf :: Observation -> Maybe [Sign]
+signsOf o = do
+  compressor <- observedCompressor o
+  surplus <- observedSurplus o
+  limit <- observedLimit o
+  pure $
+    [CompressorRuns | compressor == CompressorOn]
+      <> [SurplusStands surplus | surplus > 0]
+      <> [LimitStands limit | limit /= noLimit]
 
 -- | Where a schedule stands between rounds.
 data Progress = Progress
@@ -189,8 +231,15 @@ data Computation = Computation
   }
   deriving (Show, Eq)
 
--- | Why the schedule ended: its last phase did, or the compressor stopped.
-data Done = ScheduleDone | Stopped
+-- | Why the schedule ended.
+data Done
+  = -- | its last phase did
+    ScheduleDone
+  | -- | the compressor stopped
+    Stopped
+  | -- | it never began: the controller showed these signs of a run already
+    -- going. 'step' does not answer it, "IDM.Navigator.Schedule.Drive" does.
+    GaveWay (NonEmpty Sign)
   deriving (Show, Eq)
 
 -- | One round, in this order:

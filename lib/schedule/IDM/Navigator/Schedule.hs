@@ -8,9 +8,9 @@
 --
 -- What @idm-drive@ runs: phases that write the PV surplus 74, its target 88
 -- and the power limit 4108, each until a time or until the compressor
--- starts or stops, and the values all three get on every exit. A schedule
--- is written before a run, and a person may change its phases while it
--- runs; it is no strategy, so it lives in a private sublibrary and the
+-- starts or stops, and the values all three get on every exit after a
+-- write. A schedule is written before a run, and a person may change its
+-- phases while it runs; it is no strategy, so it lives in a private sublibrary and the
 -- package does not expose it. @IDM.Navigator.Schedule.Parse@ reads one
 -- from a file, and a change, @IDM.Navigator.Schedule.Step@ runs it round
 -- by round, @IDM.Navigator.Schedule.Drive@ makes it a drive, and
@@ -37,7 +37,10 @@ module IDM.Navigator.Schedule
     -- $ranges
     surplusRange,
     targetRange,
+    noLimit,
+    limitFloor,
     limitRange,
+    isLimit,
     clampTo,
   )
 where
@@ -55,12 +58,13 @@ import IDM.Navigator.Rounds (Period, period)
 --
 -- Its numbers in kW are finite too, and each lies in the 'Range' of its
 -- register: a value of 74 in 'surplusRange', and an export's PV and bounds
--- too, a value of 88 in 'targetRange', one of 4108 in 'limitRange'.
+-- too, a value of 88 in 'targetRange'. One of 4108 is 'noLimit' or lies in
+-- 'limitRange', as 'isLimit' says.
 data Schedule = Schedule
   { -- | the period of the rounds, shared by the watch and the driver
     scheduleRound :: PositiveSeconds,
     -- | the registers recorded each round, beside those the driver reads
-    -- itself, 1100 and 4122
+    -- itself, @IDM.Navigator.Schedule.Drive.observedRegisters@
     scheduleWatch :: [Register],
     scheduleFinal :: Finals,
     schedulePhases :: Phases
@@ -85,7 +89,7 @@ phaseList (Phases before final) = NE.prependList (map (fmap Ends) before) (final
 roundPeriod :: Schedule -> Period
 roundPeriod = period . scheduleRound
 
--- | The values written on every exit, in the order of
+-- | The values written on every exit after a write, in the order of
 -- @IDM.Navigator.Schedule.Step.finalCommands@.
 data Finals = Finals
   { -- | to 74, in kW
@@ -197,10 +201,24 @@ surplusRange = Range (-1) 4
 targetRange :: Range
 targetRange = Range (-1) 1
 
--- | 4108's: -1, its default, sets no limit, and 4 lies above the highest
--- draw measured, as 74's does.
+-- | 4108's default, which sets no limit.
+noLimit :: Double
+noLimit = -1
+
+-- | The lowest limit a schedule may write to 4108: one below it ends the
+-- run at once (@doc\/pv-control.md@, "The power limit at 4108").
+limitFloor :: Double
+limitFloor = 1
+
+-- | The limits a schedule may write to 4108, beside 'noLimit': 4 lies above
+-- the highest draw measured, as 74's does.
 limitRange :: Range
-limitRange = Range (-1) 4
+limitRange = Range limitFloor 4
+
+-- | Whether a schedule may write the value to 4108: 'noLimit', or a limit
+-- in 'limitRange'.
+isLimit :: Double -> Bool
+isLimit x = x == noLimit || (x >= rangeMinimum limitRange && x <= rangeMaximum limitRange)
 
 -- | The value brought into the range.
 clampTo :: Range -> Double -> Double

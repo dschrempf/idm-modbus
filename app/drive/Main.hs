@@ -104,7 +104,8 @@ driving control host path (text, s) output = do
   (scheduled, steering) <- scheduleDrive viewWritability monotonicNow (\st -> mapM_ (stepEvent emitAt (steppedRound st)) (steppedEvents st)) s
   let listening = maybe id (\c -> withControl c (steered emit (scheduleRound s) steering)) control
       taken (PathTaken p) = ExitFailure 1 <$ output (hPutStrLn stderr (p <> ": exists; remove it where no drive listens on it"))
-      -- a signal before the drive began, which has written nothing yet
+      -- a signal before the drive began, or as one that has written nothing
+      -- closes its link
       interrupted i = interruptionExitCode i <$ emit (endEntry (Interrupted (toException (i :: Interruption))))
   -- the drive records the signal, and its finals run on its interruption;
   -- the handlers go before the socket, so that a signal while it is set
@@ -120,7 +121,12 @@ driving control host path (text, s) output = do
         (roundPeriod s)
         [need (scheduleWatch s) (const (pure ()))]
         scheduled
+    -- as the finals' beginning did, where there were any
+    ignoreSignals >> closeSteering steering
     emit (endEntry finish)
+    case finish of
+      Finished (GaveWay signs) -> output (hPutStrLn stderr (gaveWay signs))
+      _ -> pure ()
     pure (exitCode finish)
 
 -- | A change of phases from the socket: refused where its text states no
@@ -137,10 +143,19 @@ steered emit r steering text = case parseSteer r text of
   where
     from = "from the next round, unless another change or the drive's end comes first:"
 
+-- | Why the drive ran nothing, and what a person does about it.
+gaveWay :: NE.NonEmpty Sign -> String
+gaveWay signs =
+  "gave way to a run already going, and wrote nothing: "
+    <> signsText signs
+    <> ". Start the schedule again once that run is over; clear a value that a program left behind with idm-write."
+
 -- | 0 where the schedule or the compressor ended the drive, the shell's
--- status of the signal where one did, and 1 for an error.
-exitCode :: Finish r -> ExitCode
+-- status of the signal where one did, and 1 for an error or a drive that
+-- gave way to a run already going.
+exitCode :: Finish Done -> ExitCode
 exitCode f = case f of
+  Finished (GaveWay _) -> ExitFailure 1
   Finished _ -> ExitSuccess
   Interrupted e -> case fromException e of
     Just i -> interruptionExitCode (i :: Interruption)

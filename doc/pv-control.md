@@ -303,21 +303,43 @@ is about 1.0 kW. A limit of 1.0 to 1.5 does not hold off a start, the
 request coming about 1 min 24 s after the first write as without one.
 The forecast on the PV page does not follow the limit.
 
-So a run that sets the draw does it through 74, as the export of a
-simulated PV clamped around the +0.25 the controller holds 74 at (a
-schedule's `pv`, `min` and `max`), and leaves 4108 at -1.0. 4108 sets a
-level only from 1.0, measured up to 2.75, short of the limit above 1.0,
-and has held one for 15 minutes on 2614. Below 1.0 it ends the run at once, and the
-run held at 1.0 ended after 30 minutes, short of `PV006`, for reasons
-not known ([below](#open)). The start program draws past it: on
+The run held at 1.0 ended after 30 minutes, short of `PV006`, for reasons
+not known ([below](#open)). The start program draws past a limit: on
 20.24-2614, at 1.0 written before the start, 1.18 to 1.32 kW at 50.4
 rps, and 1.70 within 17 s of 4108 going to -1.0, 5 min 21 s past the
 start ([2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md));
 at 1.25, 1.13 to 1.47 kW at the same 50.4 rps for 9 minutes
 ([2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75](verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md)).
-A clamped 74 settled at every level from 1.0 to 2.0 kW of PV with `IV017`
-at 1.0 ([above](#what-sets-the-speed)), and reaches below 1.0, toward the
-floor.
+
+## Setting the draw
+
+74 stays in every range: it requests the run and keeps it going, and 4108
+only caps the draw. A run that sets the draw does it in one of three:
+
+| Draw                               | 4108      | 74                              |
+| ---------------------------------- | --------- | ------------------------------- |
+| 1.0 kW and above, to `IV002`'s top | the level | a constant 3.0, against the cap |
+| the floor, 0.63 to 0.75 kW         | -1.0      | a constant +0.1                 |
+| between, 0.75 to 1.0 kW            | -1.0      | a clamped export                |
+
+- **4108 from 1.0**, measured up to 2.75. A level holds steady, where a
+  clamped 74 at `IV017` 2.0 swings about every 45 s
+  ([above](#what-sets-the-speed)). The draw falls short of the limit
+  above 1.0, and a limit below 1.0 ends the run
+  ([above](#the-power-limit-at-4108)), so `idm-drive` takes for 4108 only
+  -1.0 or a value from 1.0 up.
+- **The floor by a constant.** +0.1 held a store charge at the lowest
+  speed for 45 minutes and on to `PV006`
+  ([2026-11-11-the-pv-control-holds-74-at-0-25](verification/2026-11-11-the-pv-control-holds-74-at-0-25.md)).
+  It holds no hot water charge: one ends ten minutes after 74 falls below
+  +0.25 ([above](#what-stops-a-run)).
+- **The clamp between.** Neither register alone reaches 0.75 to 1.0 kW.
+  There 74 is the export of a simulated PV, clamped around the +0.25 the
+  controller holds 74 at, a schedule's `pv`, `min` and `max`. It settled
+  at every level from 1.0 to 2.0 kW of PV with `IV017` at 1.0
+  ([above](#what-sets-the-speed)).
+
+The start program draws past every range for its 4 to 9 minutes.
 
 ## A value no one renews
 

@@ -5,9 +5,10 @@
 -- License     :  BSD-3-Clause
 --
 -- What joins a 'Schedule' to "IDM.Navigator.Drive": the registers the step
--- reads, the 'Observation' it makes of a round, the rounds it steps in, and
--- the 'Steering' a person changes its phases by while it runs. @idm-drive@
--- keeps the link, the signals and the printing.
+-- reads, the 'Observation' it makes of a round, the rounds it steps in,
+-- whether it gives way to a run already going, and the 'Steering' a person
+-- changes its phases by while it runs. @idm-drive@ keeps the link, the
+-- signals and the printing.
 module IDM.Navigator.Schedule.Drive
   ( scheduleDrive,
     Steering (..),
@@ -19,6 +20,7 @@ module IDM.Navigator.Schedule.Drive
 where
 
 import Control.Concurrent.MVar (modifyMVar, modifyMVar_, newMVar)
+import qualified Data.List.NonEmpty as NE
 import IDM.Navigator.Client (Answer (..), Sample (..))
 import IDM.Navigator.Drive (DriveOn (..), defaultReopening)
 import IDM.Navigator.Duration (Instant, diffInstant)
@@ -29,6 +31,7 @@ import IDM.Navigator.Rounds (AskedOver (..), RoundOn, RoundOver (..), askedAt, r
 import IDM.Navigator.Schedule
 import IDM.Navigator.Schedule.Step
 import IDM.Navigator.Software (Writability (..))
+import IDM.Navigator.Target (Target (..), targetRegister)
 
 -- | A round the schedule stepped in, on sessions viewed as @v@.
 data SteppedOn v = Stepped
@@ -40,10 +43,11 @@ data SteppedOn v = Stepped
     steppedEvents :: [Event]
   }
 
--- | The registers the step reads every round, beside the schedule's watch:
--- 1100 and 4122.
+-- | The registers read every round, beside the schedule's watch: 1100, 4122,
+-- 74 and 4108. The step follows the first two; the last two tell a run
+-- already going at the start, and record afterwards what someone else wrote.
 observedRegisters :: [Register]
-observedRegisters = [compressor1Status, heatPumpElectricPower]
+observedRegisters = [compressor1Status, heatPumpElectricPower, targetRegister PvSurplus, targetRegister HeatPumpPowerLimit]
 
 -- | When the round's read of 1100 went out, where it asked 1100.
 compressorSent :: RoundOn v -> Maybe SentAt
@@ -78,11 +82,23 @@ data Steered
   deriving (Show, Eq)
 
 -- | Where a schedule stands, for a step and a change of phases alike.
-data Standing = Running Progress | Over
+data Standing
+  = -- | no round has told yet whether a run is already going, so none was
+    -- stepped
+    Unchecked Progress
+  | Running Progress
+  | Over
 
 -- | The schedule as a drive, which reads 'observedRegisters' and writes the
 -- schedule's finals, and the steering of its phases. It counts its time from
 -- when it is made.
+--
+-- The drive gives way to a run already going: the first round that could
+-- write and read all of 1100, 74 and 4108 decides, by 'signsOf'. A sign ends
+-- the drive with 'GaveWay' before it wrote anything, so without finals, and
+-- without a report; without one that round is the first stepped. A round
+-- before it is not stepped, so writes nothing: what the drive wrote itself
+-- would be a sign to the next. Later rounds look for no sign.
 --
 -- A round is stepped only where its session runs the software the table
 -- describes, so that its commands can go out. A round that cannot write is
@@ -107,36 +123,42 @@ scheduleDrive ::
   IO (DriveOn v Done, Steering)
 scheduleDrive writable clock report s = do
   begun <- clock
-  standing <- newMVar (Running notBegun)
+  standing <- newMVar (Unchecked notBegun)
   let settling previous = modifyMVar_ standing $ \st -> pure $ case st of
         Running p -> Running (settle previous p)
-        Over -> Over
+        _ -> st
       stepping previous r
         | Just session <- roundSession r,
           writable session == CanWrite = do
             o <- observation clock begun r
-            stepped <- modifyMVar standing $ \st -> pure $ case st of
-              Over -> (Over, Nothing)
-              Running p ->
-                let (p', es, result) = step s (settle previous p) o
-                 in (either (const Over) (const (Running p')) result, Just (es, result))
-            case stepped of
-              Nothing -> pure (Right [])
-              Just (es, result) -> report (Stepped r o es) >> pure result
+            let running p =
+                  let (p', es, result) = step s (settle previous p) o
+                   in (either (const Over) (const (Running p')) result, (Just es, result))
+            (stepped, result) <- modifyMVar standing $ \st -> pure $ case st of
+              Over -> (Over, (Nothing, Right []))
+              Running p -> running p
+              Unchecked p -> case NE.nonEmpty <$> signsOf o of
+                Nothing -> (st, (Nothing, Right []))
+                Just Nothing -> running p
+                Just (Just signs) -> (Over, (Nothing, Left (GaveWay signs)))
+            mapM_ (report . Stepped r o) stepped
+            pure result
         | otherwise = settling previous >> pure (Right [])
       steering :: Phases -> (Steered -> IO ()) -> IO Steered
       steering ps recorded = modifyMVar standing $ \st -> do
-        let (st', r) = case st of
-              Running p -> either (\e -> (Running p, EndsOnArrival e)) (\p' -> (Running p', Accepted)) (steer s ps p)
+        let steered as p = either (\e -> (st, EndsOnArrival e)) (\p' -> (as p', Accepted)) (steer s ps p)
+            (st', r) = case st of
+              Unchecked p -> steered Unchecked p
+              Running p -> steered Running p
               Over -> (Over, Ending)
         recorded r
         pure (st', r)
       drive' = Drive observedRegisters stepping (finalCommands (scheduleFinal s)) defaultReopening
   pure (drive', Steering steering (modifyMVar_ standing (const (pure Over))))
 
--- | What the schedule sees of a round: 1100 and 4122, and the time the read
--- of 1100 went out, since the drive began; the time of the step where the
--- round did not ask 1100.
+-- | What the schedule sees of a round: 'observedRegisters', and the time the
+-- read of 1100 went out, since the drive began; the time of the step where
+-- the round did not ask 1100.
 observation :: IO Instant -> Instant -> RoundOn v -> IO Observation
 observation clock begun r = do
   at <- maybe clock (pure . sentMonotonic) (compressorSent r)
@@ -144,7 +166,9 @@ observation clock begun r = do
     Observation
       { observedAt = SinceBegun (diffInstant at begun),
         observedCompressor = compressorOf =<< readingAt compressor1Status,
-        observedDraw = drawOf =<< readingAt heatPumpElectricPower
+        observedDraw = drawOf =<< readingAt heatPumpElectricPower,
+        observedSurplus = heldOf =<< readingAt (targetRegister PvSurplus),
+        observedLimit = heldOf =<< readingAt (targetRegister HeatPumpPowerLimit)
       }
   where
     readingAt reg = either (const Nothing) (Just . answerReading) . sampleResult =<< roundSample r (registerAddress reg)

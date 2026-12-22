@@ -124,6 +124,11 @@ they are not the settled figures the cop todo wants.
       10326 10312 10333 13300 10403 6259 > webwatch.jsonl &
     idm-drive --control SOCKET HOST schedules/pv-limit-steps-2614.toml > drive.jsonl
 
+    idm-write HOST 4108 0.9
+
 with `IDM_PIN` set for both `idm-web`, and the web watch ended with
-SIGTERM after the drive's `end`. The figures are the means over the reads
+SIGTERM after the drive's `end`. The last, 5 minutes into the drive's
+last phase, stands in for the run's own last phase at 0.9: a schedule
+takes no limit below 1.0 since, and its file ends at 1.0 to the stop. The
+drive writes 1.0 again in its next round, up to 10 s after. The figures are the means over the reads
 between the phase lines the drive capture holds.

@@ -3,7 +3,7 @@
 
 -- |
 -- Module      :  IDM.Navigator.Drive
--- Description :  Writing after every round what a step decides, and final values on every exit
+-- Description :  Writing after every round what a step decides, and final values on every exit after a write
 -- Copyright   :  2026 Dominik Schrempf
 -- License     :  BSD-3-Clause
 --
@@ -13,8 +13,10 @@
 -- its last commands came to, and writes the commands it answers with
 -- through the same link; and on every exit, the step's own end or an
 -- exception, it writes the final values, which nothing thrown once they
--- began stops. The step is where a strategy goes, so this module holds
--- none.
+-- began stops. It writes them only where a command of its own may have
+-- reached the controller: a drive that wrote nothing has nothing to
+-- release, and its finals would overwrite what another writer left. The
+-- step is where a strategy goes, so this module holds none.
 --
 -- The finals are 'release' too, for a program that writes without 'drive'
 -- and calls them on its way out, as from its own
@@ -74,9 +76,10 @@ where
 
 import Control.Exception (SomeException, mask, mask_, throwIO, try)
 import Control.Monad (void)
-import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (isNothing)
 import Data.Time (NominalDiffTime)
+import IDM.Modbus.TCP (Failure (..))
 import IDM.Navigator.Client (OpenFailure, Session, SessionView)
 import IDM.Navigator.Link (Exchange (..), LinkOn, Reply (..), SkipReason (..), aroundReply, linkOpenings, replyKept, withLink, writeTo)
 import IDM.Navigator.Register (Cost (..), Register, Value)
@@ -111,7 +114,8 @@ data DriveOn v r = Drive
     -- none, is handed none; one after rounds it was not called for
     -- ('Unstepped'), what the commands of the last step called came to.
     driveStep :: [WrittenOn v] -> RoundOn v -> IO (Either r [Command]),
-    -- | written in this order on every exit
+    -- | written in this order on every exit after a command that may have
+    -- reached the controller
     driveFinal :: [Command],
     driveReopening :: Reopening
   }
@@ -154,7 +158,8 @@ defaultReopening :: Reopening
 defaultReopening = Reopening 3 10
 
 -- | How a drive ended: its step's reason, or an exception, a signal's among
--- them. The finals have gone out either way.
+-- them. The finals have gone out either way, where a command of the drive
+-- may have reached the controller.
 data Finish r
   = Finished r
   | -- | thrown before the finals, or, where the step had ended the drive,
@@ -197,9 +202,12 @@ drive opening report p needs d = withLink opening (\link -> driveWith (driveRequ
 -- what each command came to.
 --
 -- The finals go out on every exit, as in 'Control.Exception.finally', and
--- as 'release' writes them, with the drive's 'driveReopening'. A program
--- stops its other users of the link before a drive exits, so that the
--- finals queue behind no one. The session stays with the link.
+-- as 'release' writes them, with the drive's 'driveReopening', once a
+-- command of the drive may have reached the controller: one that was
+-- 'Sent', one that 'Failed' other than 'Unsent', or one an exception
+-- interrupted. Before that a drive ends without them, and reports no
+-- 'Finals'. A program stops its other users of the link before a drive
+-- exits, so that the finals queue behind no one. The session stays with the link.
 --
 -- After the finals, the first exception a @report@ threw in them is thrown
 -- again; otherwise the first other one turns a 'Finished' into
@@ -212,6 +220,8 @@ drive opening report p needs d = withLink opening (\link -> driveWith (driveRequ
 -- for as long: a program queues such a print and returns.
 driveWith :: DriveRequests s v -> (DriveEventOn v -> IO ()) -> Period -> [NeedOn v] -> DriveOn v r -> IO (Finish r)
 driveWith rq report p needs d = do
+  -- whether a command may have reached the controller
+  reached <- newIORef False
   let roundReport = report . RoundEvent
       skip why c = Written c (Left why) <$ report (Skipped c why)
       oneRound n previous = do
@@ -225,7 +235,11 @@ driveWith rq report p needs d = do
               Right cs -> Right <$> if lost r then mapM (skip NoSession) cs else sending cs
       sending [] = pure []
       sending (c@(Command t v) : cs) = do
+        -- set before the write, so that an exception in it leaves it set
+        before <- readIORef reached
+        writeIORef reached True
         replied <- writeTo link t v
+        writeIORef reached (before || either (const False) (mayHaveReached . exchangeResult) (replyResult replied))
         wrote <- aroundReply (roundReport . LinkDid) replied $ case replyResult replied of
           Left why -> pure (Left why)
           Right x -> Right (exchangeResult x) <$ report (Wrote c (exchangeResult x))
@@ -237,8 +251,9 @@ driveWith rq report p needs d = do
               Just _ -> sending cs
   mask $ \restore -> do
     ended <- try (restore (Core.everyPeriod (driveClocks rq) p [] oneRound))
-    released <- release rq (driveReopening d) report (driveFinal d)
-    pure $ case (ended, releasedThrown released) of
+    wrote <- readIORef reached
+    thrown <- if wrote then releasedThrown <$> release rq (driveReopening d) report (driveFinal d) else pure Nothing
+    pure $ case (ended, thrown) of
       (Left e, _) -> Interrupted e
       (Right _, Just e) -> Interrupted e
       (Right r, Nothing) -> Finished r
@@ -250,6 +265,14 @@ driveWith rq report p needs d = do
       OutageUnknown | not (lost r) -> Just OutageUnknown
       _ -> Nothing
     rr = (roundRequestsOn link) {roundClocks = driveClocks rq}
+
+-- | Whether the write may have taken effect.
+mayHaveReached :: Outcome 'Free -> Bool
+mayHaveReached o = case o of
+  Sent _ -> True
+  Refused _ -> False
+  Failed (Unsent _) -> False
+  Failed _ -> True
 
 -- | What the finals came to, on sessions viewed as @v@.
 data ReleasedOn v = Released
@@ -264,7 +287,8 @@ type Released = ReleasedOn SessionView
 
 -- | Write the finals, in their order, through the link of the requests,
 -- reporting 'Finals' first. A program that writes without 'drive' calls it
--- on its way out; 'drive' calls it on every exit.
+-- on its way out; 'drive' calls it on every exit after a command that may
+-- have reached the controller.
 --
 -- They go out under the ordinary mask, which an operation that blocks still
 -- interrupts, so that the timeout of every request still works. They take

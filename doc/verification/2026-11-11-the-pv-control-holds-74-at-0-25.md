@@ -143,7 +143,9 @@ Once the speed holds the floor, end that drive with SIGKILL and start the
 next at once, here `schedules/pv-floor-target-and-steps.toml`, then a
 schedule of one phase, `surplus` the value of the step and
 `until = "stop"`, as `schedules/pv-floor-0-25.toml`, for each step after.
-The last drive writes the finals. After the stop:
+The last drive writes the finals. A drive since gives way to a running
+compressor, so `idm-drive` of today takes the later schedules' phases by
+`--control` and `--steer` instead. After the stop:
 
     tools/runtable.py drive.jsonl --web webwatch.jsonl
     IDM_PIN=... idm-web HOST --enter-fachmann

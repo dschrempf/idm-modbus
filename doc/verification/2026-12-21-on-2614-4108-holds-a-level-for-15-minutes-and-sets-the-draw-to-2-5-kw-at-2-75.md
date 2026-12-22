@@ -1,7 +1,7 @@
 # On 2614 4108 holds a level for 15 minutes and sets the draw to 2.5 kW at 2.75
 
 2026-12-21, late evening. Pre-run 1b of the todo
-`set-the-draw-through-4108-above-1-0-kw-and-74-below-the-rule-and-guard-next` in
+`set-the-draw-through-4108-above-1-0-kw-and-74-below-4108-outside-a-pv-run-next` in
 `ai/`: a PV store charge with 74 at a constant 3.0 throughout, as in the
 evening's first pre-run
 ([2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run](2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md)),

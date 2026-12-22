@@ -365,7 +365,10 @@ Nothing has been released yet; this is the package as it stands.
   that found no session or lost it is stepped and its commands skipped,
   whatever its mark. On every
   exit, the step's own end or an exception, a signal's included, it writes
-  the final values in their order, letting the link open a session for
+  the final values, once a command of its own may have reached the
+  controller, `Sent`, `Failed` other than `Unsent`, or interrupted: a drive
+  that wrote nothing leaves what another writer did. It writes them in
+  their order, letting the link open a session for
   them where none is, as often and as far apart as the drive's `Reopening`
   says, `defaultReopening` three times, 10 s apart, and the same pause after
   a session they lost; nothing thrown once they began stops them. It ends
@@ -746,10 +749,15 @@ Nothing has been released yet; this is the package as it stands.
   each with `answered` beside `captured`. Both are written by the private
   sublibrary `capture`, the walk in `IDM.Navigator.Capture.Walk`.
 - `idm-drive [--control SOCKET] HOST SCHEDULE` runs a schedule of
-  `schedules/` on `IDM.Navigator.Drive`: the schedule's watch and 1100 and 4122
-  read every round, its writes of 74, 88 and 4108, 74 computed from 4122
-  where a phase states its PV, and the finals to 88, 4108 and 74 on every
-  exit, SIGINT, SIGTERM and SIGHUP included. A phase's 88 goes once, and
+  `schedules/` on `IDM.Navigator.Drive`: the schedule's watch and 1100,
+  4122, 74 and 4108 read every round, its writes of 74, 88 and 4108, 74
+  computed from 4122 where a phase states its PV, and the finals to 88,
+  4108 and 74 on every exit after a write, SIGINT, SIGTERM and SIGHUP
+  included. It gives way to a run already going: where the first round
+  that read 1100, 74 and 4108 shows the compressor on, 74 above 0 or 4108
+  other than -1.0, it writes nothing, finals included, names the signs on
+  stderr and in the `end` line, whose `why` is `gave-way`, and exits 1; a
+  round before it writes nothing either. A phase's 88 goes once, and
   its 74 every round or every `every`; a write the controller did not
   acknowledge, failed, refused or skipped, goes again in the next round
   that steps, a 74 with the 4108 before it. After a round read while the
@@ -776,9 +784,10 @@ Nothing has been released yet; this is the package as it stands.
   passed, is refused, since that round would end the run with the finals.
   It prints the reply and exits 1 on a refusal; the stream
   records each change in a `steer` line, its text and outcome, before the
-  `phase` lines it begins. A value of 74 or 4108 lies within -1 to 4 kW
-  and one of 88 within -1 to 1 kW, in a file's phases and finals and in a
-  change alike, and the parser refuses one outside; an export a phase
+  `phase` lines it begins. A value of 74 lies within -1 to 4 kW,
+  one of 88 within -1 to 1 kW, and one of 4108 is -1.0, no limit, or lies
+  within 1 to 4 kW, since a limit below 1.0 ends the run, in a file's
+  phases and finals and in a change alike, and the parser refuses one outside; an export a phase
   computes is bounded by 74's range too. Its lines and its warnings go out
   on a thread of their own, so that a stdout or stderr no one reads holds
   back neither the rounds nor the finals; once the finals are written it

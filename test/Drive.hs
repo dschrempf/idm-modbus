@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE RankNTypes #-}
+{-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeApplications #-}
 
 -- |
@@ -9,15 +10,16 @@
 -- License     :  BSD-3-Clause
 module Drive (driveChecks) where
 
-import Check (Check, expect, that, timedOut)
+import Check (Check, expect, inCase, that, timedOut)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, fromException, throwIO, toException, try)
 import Control.Monad (join, when)
-import Control.Monad.Trans.State.Strict (State, gets)
+import Control.Monad.Trans.State.Strict (State, gets, modify)
 import qualified Data.ByteString as B
 import Data.Either (rights)
-import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf)
+import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import Data.Word (Word16)
@@ -45,24 +47,29 @@ import Support (Signalled (..), refusedConnect, register, surplusOf, versionEnde
 -- | The checks of a drive against the fake controller.
 driveChecks :: IO [Check]
 driveChecks = do
-  (ended, c0) <- driveAgainst [s1] [] compressorOnReads [] [register 1100] [pure (Left "done")] exampleFinals
+  let wrote = [pure (Right [surplusOf 1])]
+      done = wrote <> [pure (Left "done")]
+  (ended, c0) <- driveAgainst [s1] [] compressorOnReads [] [register 1100] done exampleFinals
   (thrown, c1) <- driveAgainst [s1] [] compressorOnReads [] [register 1100] [pure (Right [surplusOf 1]), throwIO (userError "step")] exampleFinals
   (unopened, c2) <- driveAgainst [] (replicate 5 (Left refusedConnect)) [] [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
   (other, c3) <- driveAgainst [] [] compressorOnReads [] [register 1100] [pure (Right [surplusOf 1])] exampleFinals
-  (_, c4) <- driveAgainst [s1, s2] [] compressorOnReads [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
+  (_, c4) <- driveAgainst [s1, s2] [] compressorOnReads [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] wrote exampleFinals
   let firstFinal = SawWrote (Command PvTarget (Real 0)) (Sent Confirmed)
       signalled = toException Signalled
-      throwing = Rigged [] (const False) [Left signalled] [Nothing, Just signalled, Just signalled] []
-      done = [pure (Left "done")]
+      throwing = Rigged [] (const False) [Right (Sent Confirmed), Left signalled] [Nothing, Just signalled, Just signalled] []
   (reported, c5) <- driveRigged (Rigged [] (\e -> e == SawFinals || e == firstFinal) [] [] []) [s1] [] compressorOnReads [register 1100] done exampleFinals
-  (interrupted, c6) <- driveRigged (Rigged [] (const False) [Left signalled] [] []) [s1, s2] [] compressorOnReads [register 1100] done exampleFinals
+  (interrupted, c6) <- driveRigged (Rigged [] (const False) [Right (Sent Confirmed), Left signalled] [] []) [s1, s2] [] compressorOnReads [register 1100] done exampleFinals
   (reopened, c7) <- driveRigged throwing [s1, s2] [] compressorOnReads [register 1100] done exampleFinals
   (_, c8) <- driveRigged throwing {riggedOpenings = Nothing : replicate 3 (Just signalled)} [s1] [] compressorOnReads [register 1100] done exampleFinals
-  (idled, c9) <- driveRigged (Rigged [] (const False) [] [] [s1]) [s1, s2] [] compressorOnReads [register 1100] done exampleFinals
+  -- s1 goes idle after its write, in the second round's step
+  (idled, c9) <-
+    rig (Rigged [] (const False) [] [] []) [s1, s2] [] compressorOnReads $ \run rq report -> do
+      steps <- newIORef [pure (Right [surplusOf 1]), Left "done" <$ run (modify (\c -> c {controllerIdle = [s1]}))]
+      driveWith rq report (period (positiveSecondsOf @10)) [] (Drive [register 1100] (\_ _ -> next steps) exampleFinals defaultReopening)
   let twoRounds = [pure (Right []), pure (Right [])]
   (_, c11) <- driveRigged (Rigged [] (== SawRetired s1 11) [] [] [s1]) [s1, s2] [] compressorOnReads [register 1100] twoRounds exampleFinals
   (_, c12) <- driveRigged (Rigged [] (== SawDropped NoAnswer) [] [] []) [s1, s2] [] [Left (Ended NoAnswer)] [register 1100] twoRounds exampleFinals
-  (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] compressorOnReads [Failed (Ended NoAnswer)] [register 1100] [] exampleFinals
+  (_, c10) <- driveAgainst [s1, s2] [Right (), Left versionEnded] compressorOnReads [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] wrote exampleFinals
   (_, c13) <- driveAgainst [s1, s2] [] compressorOnReads [Sent Confirmed, Failed (Ended NoAnswer)] [register 1100] [pure (Right [surplusOf 1]), pure (Right [surplusOf 2]), pure (Left "done")] exampleFinals
   (readNothing, c18) <- driveAgainst [s1] [] [] [] [] [pure (Right [surplusOf 1]), pure (Left "done")] exampleFinals
   let zero = Right (B.pack [0, 0])
@@ -75,7 +82,21 @@ driveChecks = do
   (refusedAlarm, c27) <- driveRigged (Rigged [Left (BadAnswer (DeviceException ServerDeviceFailure))] (const False) [] [] []) [s1] [] fourWords [register 1100] outageSteps exampleFinals
   -- the first round's 1950 loses the session
   (_, c28) <- driveRigged (Rigged [Left (Ended NoAnswer)] (const False) [] [] []) [s1, s2] [] fourWords [register 1100] outageSteps exampleFinals
-  (_, c14) <- driveRiggedWith (Reopening 2 5) (Rigged [] (const False) [] [] []) [] (replicate 5 (Left refusedConnect)) [] [register 1100] [pure (Right [])] exampleFinals
+  -- the first final loses the session, and no opening after it succeeds
+  let losing = Rigged [] (const False) [Right (Sent Confirmed), Right (Failed (Ended NoAnswer))] [] []
+      noneAfter = Right () : replicate 5 (Left refusedConnect)
+  (_, c14) <- driveRiggedWith (Reopening 2 5) losing [s1] noneAfter compressorOnReads [register 1100] wrote exampleFinals
+  (_, c29) <- driveRigged losing [s1] noneAfter compressorOnReads [register 1100] wrote exampleFinals
+  -- exits before, in and after the first command
+  let exits writes steps' = driveRigged (Rigged [] (const False) writes [] []) [s1, s2] [] (compressorOnReads <> compressorOnReads) [register 1100] steps' exampleFinals
+  (_, unwrittenEnd) <- exits [] [pure (Left "done")]
+  (signalledBefore, unwrittenSignal) <- exits [] [throwIO Signalled]
+  (signalledIn, writtenSignal) <- exits [Left signalled] wrote
+  (signalledAfter, writtenThenSignal) <- exits [] (wrote <> [throwIO Signalled])
+  unsent <- mapM (\o -> snd <$> exits [Right o] done) [Failed (Unsent ConnectionClosed), Refused (NotFinite 1)]
+  (_, unanswered) <- exits [Right (Failed (Ended NoAnswer))] done
+  (_, deviceRefused) <- exits [Right (Failed (BadAnswer (DeviceException ServerDeviceFailure)))] done
+  (_, sentThenUnsent) <- exits [Right (Sent Confirmed), Right (Refused (NotFinite 1))] (wrote <> done)
   (released, c15) <- rig (Rigged [] (const False) [Right (Failed (Ended NoAnswer))] [] []) [s1, s2] [] [] (\_ rq report -> release rq defaultReopening report exampleFinals)
   counted <- newIORef (0 :: Int)
   let threeRounds _ _ = atomicModifyIORef' counted (\k -> (k + 1, if k >= 2 then Left "done" else Right []))
@@ -96,10 +117,17 @@ driveChecks = do
       compressorOffRead = Right (B.pack [0, 0])
       compressorOnRead = Right (B.pack [0, 1])
       drawn = Right (B.pack [0, 0, 0, 0])
+      -- 74 at -0.5 and 4108 at -1.0, as a drive's finals leave them
+      surplusAtRest = Right (B.pack [0, 0, 0xbf, 0])
+      limitAtRest = Right (B.pack [0, 0, 0xbf, 0x80])
+      atRest = [surplusAtRest, limitAtRest]
+      offRound = [compressorOffRead, drawn] <> atRest
+      onRound = [compressorOnRead, drawn] <> atRest
+      notRead = Left (BadAnswer (DeviceException ServerDeviceFailure))
   steps <- newIORef []
   -- the second round reads Ein, then loses the session on 4122
   (scheduled, c19) <-
-    rig (Rigged [] (const False) [] [] []) [s1, s2] [] [compressorOffRead, drawn, compressorOnRead, Left (Ended NoAnswer), compressorOnRead, drawn, compressorOffRead, drawn] $ \run rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1, s2] [] (offRound <> [compressorOnRead, Left (Ended NoAnswer)] <> onRound <> offRound) $ \run rq report -> do
       begun <- run (gets (Instant . controllerClock))
       (d, _) <- scheduleDrive (writableWhere (`elem` [s1, s2])) (monotonic (driveClocks rq)) (\st -> atomicModifyIORef' steps (\sts -> (st : sts, ()))) twoPhases
       (,) begun <$> driveWith rq report (roundPeriod twoPhases) [] d
@@ -107,14 +135,14 @@ driveChecks = do
   othersSteps <- newIORef []
   -- on other software, until the report of a second session stops the drive
   (_, c20) <-
-    rig (Rigged [] (== SawOpened s2) [] [] []) [] [] [compressorOffRead, drawn, compressorOnRead, drawn] $ \_ rq report -> do
+    rig (Rigged [] (== SawOpened s2) [] [] []) [] [] (offRound <> onRound) $ \_ rq report -> do
       (d, _) <- scheduleDrive (const CannotWrite) (monotonic (driveClocks rq)) (\st -> atomicModifyIORef' othersSteps (\sts -> (st : sts, ()))) twoPhases
       driveWith rq report (roundPeriod twoPhases) [] d
   steppedOnOthers <- readIORef othersSteps
   steers <- newIORef []
   -- the report of the first round steers in a phase, the next round begins it
   (steeredAfter, c21) <-
-    rig (Rigged [] (const False) [] [] []) [s1] [] [compressorOffRead, drawn, compressorOnRead, drawn, compressorOffRead, drawn] $ \_ rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1] [] (offRound <> onRound <> offRound) $ \_ rq report -> do
       rec' <- newIORef Nothing
       let steerOnce st = do
             when (BeganPhase 0 (NE.head (phaseList (schedulePhases twoPhases))) `elem` steppedEvents st) $
@@ -129,7 +157,7 @@ driveChecks = do
   -- that would end on arrival
   refusals <- newIORef []
   (_, c25) <-
-    rig (Rigged [] (const False) [] [] []) [s1] [] [compressorOffRead, drawn, compressorOnRead, drawn, compressorOnRead, drawn, compressorOffRead, drawn] $ \_ rq report -> do
+    rig (Rigged [] (const False) [] [] []) [s1] [] (offRound <> onRound <> onRound <> offRound) $ \_ rq report -> do
       rec' <- newIORef Nothing
       let steerAtStart st =
             when (CompressorStarted `elem` steppedEvents st) $
@@ -154,17 +182,42 @@ driveChecks = do
   recorded <- reverse <$> readIORef records
   let targeted = either (error . unlines) id . parseSchedule . T.pack $ withPhases [["target = 1.0", "surplus = 1.0", "until = \"stop\""]]
       againAfter outcomes =
-        rig (Rigged [] (const False) (map Right outcomes) [] []) [s1, s2] [] [compressorOnRead, drawn, compressorOnRead, drawn, compressorOffRead, drawn] $ \_ rq report -> do
+        rig (Rigged [] (const False) (map Right outcomes) [] []) [s1, s2] [] (offRound <> onRound <> offRound) $ \_ rq report -> do
           (d, _) <- scheduleDrive (writableWhere (`elem` [s1, s2])) (monotonic (driveClocks rq)) (const (pure ())) targeted
           driveWith rq report (roundPeriod targeted) [] d
   -- 88's write ends the session, and 74 is skipped
   (_, c23) <- againAfter [Failed (Ended NoAnswer)]
   -- 88 is refused, and 74 fails, with the session standing
   (_, c24) <- againAfter [Refused (NotFinite 1), Failed (BadAnswer (DeviceException ServerDeviceFailure))]
+  -- the schedule's drive over the rounds' answers: its end, what a change
+  -- of phases then comes to, the phases each stepped round began, and the
+  -- controller
+  let over answers = do
+        began <- newIORef []
+        (r, c) <- rig (Rigged [] (const False) [] [] []) [s1] [] answers $ \_ rq report -> do
+          (d, steering) <- scheduleDrive (const CanWrite) (monotonic (driveClocks rq)) (\st -> atomicModifyIORef' began (\bs -> ([i | BeganPhase i _ <- steppedEvents st] : bs, ()))) targeted
+          finish <- driveWith rq report (roundPeriod targeted) [] d
+          (,) finish <$> steerWith steering phase3 (const (pure ()))
+        (r,c,) . reverse <$> readIORef began
+      surplus3 = Right (B.pack [0, 0, 0x40, 0x40])
+      limit2 = Right (B.pack [0, 0, 0x40, 0])
+      going =
+        [ ([compressorOnRead, drawn] <> atRest, CompressorRuns :| []),
+          ([compressorOffRead, drawn, surplus3, limitAtRest], SurplusStands 3 :| []),
+          ([compressorOffRead, drawn, surplusAtRest, limit2], LimitStands 2 :| []),
+          ([compressorOnRead, drawn, surplus3, limit2], CompressorRuns :| [SurplusStands 3, LimitStands 2])
+        ]
+      -- each without one of 1100, 74 and 4108
+      untold = [[notRead, drawn] <> atRest, [compressorOffRead, drawn, notRead, limitAtRest], [compressorOffRead, drawn, surplusAtRest, notRead]]
+  gaveWay <- mapM (\(answers, signs) -> (,) signs <$> over answers) going
+  toldLater <- mapM (\first' -> over (first' <> offRound <> onRound <> offRound)) untold
+  gaveWayLater <- mapM (\first' -> over (first' <> [compressorOffRead, drawn, surplus3, limitAtRest])) untold
+  withoutDraw <- over ([compressorOffRead, notRead] <> atRest <> onRound <> offRound)
+  signsWhileRunning <- over (offRound <> [compressorOnRead, drawn, surplus3, limit2] <> offRound)
   -- every report queued behind a print that never returns, and a signal in
   -- the second round
   signalSteps <- newIORef [pure (Right [surplusOf 1]), throwIO Signalled]
-  let signalStep _ _ = join (atomicModifyIORef' signalSteps (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
+  let signalStep _ _ = next signalSteps
   queued <-
     timeoutAfter 5 . withOutput 0.1 $ \output ->
       rig (Rigged [] (const False) [] [] []) [s1] [] compressorOnReads $ \_ rq _ ->
@@ -173,7 +226,7 @@ driveChecks = do
     [ ( "the finals go out in the order 88, 4108, 74, after the step's end, and the session is closed",
         do
           expect (reason ended) (Just "done")
-          expect (writesOf c0) (finalsOn s1)
+          expect (writesOf c0) ((s1, 74, Real 1) : finalsOn s1)
           expect (dropWhile (/= SawFinals) (seenOf c0)) (SawFinals : [SawWrote cmd (Sent Confirmed) | cmd <- exampleFinals])
           expect (lastOf 1 (requestsOf c0)) [Closing s1]
       ),
@@ -183,17 +236,42 @@ driveChecks = do
           expect (writesOf c1) ((s1, 74, Real 1) : finalsOn s1)
           that "no finals were reported" (SawFinals `elem` seenOf c1)
       ),
-      ( "a write with no session, or on a session of other software, is skipped; the finals try three openings, 10 s apart",
+      ( "a write with no session, or on a session of other software, is skipped, and a drive that had no other ends without finals",
         do
           expect (reason unopened) (Just "no more steps")
           expect (writesOf c2) []
-          expect (skipped c2) ((PvSurplus, NoSession) : [(t, NoSession) | Command t _ <- exampleFinals])
-          expect (length [() | SawNotOpened _ <- seenOf c2]) 5
-          expect (lastOf 5 (requestsOf c2)) [Opening, SleepFor 10, Opening, SleepFor 10, Opening]
+          expect (skipped c2) [(PvSurplus, NoSession)]
+          expect (length [() | SawNotOpened _ <- seenOf c2]) 2
           expect (reason other) (Just "no more steps")
           expect (writesOf c3) []
-          expect (skipped c3) ((PvSurplus, NotWritableOn s1) : [(t, NotWritableOn s1) | Command t _ <- exampleFinals])
+          expect (skipped c3) [(PvSurplus, NotWritableOn s1)]
           expect (lastOf 1 (requestsOf c3)) [Closing s1]
+          mapM_ (\c -> that "finals were reported" (SawFinals `notElem` seenOf c)) [c2, c3]
+      ),
+      ( "a drive that ends, or is interrupted, before a command may have reached the controller writes no finals",
+        do
+          signalledBy signalledBefore
+          expect (map writesOf [unwrittenEnd, unwrittenSignal]) [[], []]
+          -- an unsent and a refused command
+          expect (map writesOf unsent) [[(s1, 74, Real 1)], [(s1, 74, Real 1)]]
+          mapM_ (\c -> that "finals were reported" (SawFinals `notElem` seenOf c)) (unwrittenEnd : unwrittenSignal : unsent)
+          expect (lastOf 1 (requestsOf unwrittenSignal)) [Closing s1]
+      ),
+      ( "a drive writes its finals once a command may have reached the controller: sent, failed without an answer or by the device's, or interrupted, whatever came after it",
+        do
+          signalledBy signalledIn
+          expect (writesOf writtenSignal) ((s1, 74, Real 1) : finalsOn s2)
+          signalledBy signalledAfter
+          expect (writesOf writtenThenSignal) ((s1, 74, Real 1) : finalsOn s1)
+          expect (writesOf unanswered) ((s1, 74, Real 1) : finalsOn s2)
+          expect (writesOf deviceRefused) ((s1, 74, Real 1) : finalsOn s1)
+          expect (writesOf sentThenUnsent) ([(s1, 74, Real 1), (s1, 74, Real 1)] <> finalsOn s1)
+      ),
+      ( "the finals try three openings, 10 s apart, after a session they lost",
+        do
+          expect (writesOf c29) [(s1, 74, Real 1), (s1, 88, Real 0)]
+          expect (skipped c29) [(t, NoSession) | Command t _ <- exampleFinals]
+          expect (lastOf 6 (requestsOf c29)) [SleepFor 10, Opening, SleepFor 10, Opening, SleepFor 10, Opening]
       ),
       ( "a drive whose step and needs name no register reads the alarm codes, and writes on their session",
         do
@@ -203,7 +281,7 @@ driveChecks = do
       ),
       ( "a final whose write lost the session goes again on a session the finals open",
         do
-          expect (writesOf c4) ((s1, 88, Real 0) : finalsOn s2)
+          expect (writesOf c4) ([(s1, 74, Real 1), (s1, 88, Real 0)] <> finalsOn s2)
           that "no loss was reported" (SawDropped NoAnswer `elem` seenOf c4)
           that "the lost session was not closed" (Closing s1 `elem` requestsOf c4)
           expect (lastOf 1 (requestsOf c4)) [Closing s2]
@@ -211,37 +289,37 @@ driveChecks = do
       ( "a report that throws in the finals stops none of them, and is thrown again after them",
         do
           expect (either fromException (const Nothing) reported) (Just (userError "report"))
-          expect (writesOf c5) (finalsOn s1)
+          expect (writesOf c5) ((s1, 74, Real 1) : finalsOn s1)
           expect (lastOf 1 (requestsOf c5)) [Closing s1]
       ),
       ( "a final whose write throws, as where a signal lands in its wait, goes again on a new session, and the drive ends Interrupted",
         do
           signalledBy interrupted
-          expect (writesOf c6) ((s1, 88, Real 0) : finalsOn s2)
+          expect (writesOf c6) ([(s1, 74, Real 1), (s1, 88, Real 0)] <> finalsOn s2)
           that "no abandoned session was reported" (SawDropped Abandoned `elem` seenOf c6)
           that "the abandoned session was not closed" (Closing s1 `elem` requestsOf c6)
       ),
       ( "an opening in the finals that throws is a failed one, within the three",
         do
           signalledBy reopened
-          expect (writesOf c7) ((s1, 88, Real 0) : finalsOn s2)
+          expect (writesOf c7) ([(s1, 74, Real 1), (s1, 88, Real 0)] <> finalsOn s2)
           expect (length [() | SawNotOpened _ <- seenOf c7] + length [() | SawOpeningThrew _ <- seenOf c7]) 2
           expect (length [() | Opening <- requestsOf c7]) 4
           expect (length [() | Opening <- requestsOf c8]) 4
-          expect (writesOf c8) [(s1, 88, Real 0)]
+          expect (writesOf c8) [(s1, 74, Real 1), (s1, 88, Real 0)]
           expect (skipped c8) [(t, NoSession) | Command t _ <- exampleFinals]
       ),
       ( "the finals retire a session idle past its limit, and write on a new one",
         do
           either (\e -> Left ("threw " <> show e)) (\f -> expect (reason f) (Just "done")) idled
-          expect (writesOf c9) (finalsOn s2)
+          expect (writesOf c9) ((s1, 74, Real 1) : finalsOn s2)
           that "no retirement was reported" (SawRetired s1 11 `elem` seenOf c9)
           that "the retired session was not closed" (Closing s1 `elem` requestsOf c9)
           expect (lastOf 1 (requestsOf c9)) [Closing s2]
       ),
       ( "the finals count a session whose version read ended the connection as a failed opening, and write on the next",
         do
-          expect (writesOf c10) ((s1, 88, Real 0) : finalsOn s2)
+          expect (writesOf c10) ([(s1, 74, Real 1), (s1, 88, Real 0)] <> finalsOn s2)
           that "the failed opening was not reported" (SawNotOpened versionEnded `elem` seenOf c10)
           expect (skipped c10) []
           expect (lastOf 1 (requestsOf c10)) [Closing s2]
@@ -279,8 +357,8 @@ driveChecks = do
       ),
       ( "the finals open as many sessions as the drive's reopening says, as far apart",
         do
-          expect (length [() | Opening <- requestsOf c14]) 4
-          expect (lastOf 3 (requestsOf c14)) [Opening, SleepFor 5, Opening]
+          expect (length [() | Opening <- requestsOf c14]) 3
+          expect (lastOf 4 (requestsOf c14)) [SleepFor 5, Opening, SleepFor 5, Opening]
           expect (skipped c14) [(t, NoSession) | Command t _ <- exampleFinals]
       ),
       ( "release alone writes the finals on a session of its own, again after a loss, and says what each came to",
@@ -315,7 +393,7 @@ driveChecks = do
           expect (skipped c19) []
           expect (length steppedOnOthers) 0
           expect (writesOf c20) []
-          expect (map fst (skipped c20)) [t | Command t _ <- exampleFinals]
+          expect (skipped c20) []
           let phases = phaseList (schedulePhases twoPhases)
           expect (map steppedEvents stepped) [[BeganPhase 0 (NE.head phases)], [CompressorStarted, BeganPhase 1 (phases NE.!! 1)], [CompressorStopped]]
           case scheduled of
@@ -324,6 +402,44 @@ driveChecks = do
               expect
                 (map (observedAt . steppedObservation) stepped)
                 [SinceBegun (diffInstant (ML.sentMonotonic (askedTime a)) begun) | st <- stepped, a <- roundReads (steppedRound st), registerAddress (askedKey a) == Address 1100]
+      ),
+      ( "a schedule gives way to the compressor on, 74 above 0 or 4108 other than -1.0 in its first round, sending nothing, finals included, and takes no phases then",
+        mapM_
+          ( \(signs, (r, c, began)) -> inCase (show signs) $ do
+              (finish, after) <- either (\e -> Left ("threw " <> show e)) Right r
+              expect (reason finish) (Just (GaveWay signs))
+              expect after Ending
+              expect began []
+              expect (writesOf c) []
+              that "finals were reported" (SawFinals `notElem` seenOf c)
+              expect (lastOf 1 (requestsOf c)) [Closing s1]
+          )
+          gaveWay
+      ),
+      ( "a round without 1100, 74 or 4108 tells the schedule nothing and is not stepped; the next that has them all runs it or gives way",
+        do
+          mapM_
+            ( \(r, c, began) -> do
+                expect (either (const Nothing) (reason . fst) r) (Just Stopped)
+                expect began [[0], [], []]
+                expect (writesOf c) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 74, Real 1)] <> finalsOn s1)
+            )
+            toldLater
+          mapM_
+            ( \(r, c, began) -> do
+                expect (either (const Nothing) (reason . fst) r) (Just (GaveWay (SurplusStands 3 :| [])))
+                expect began []
+                expect (writesOf c) []
+            )
+            gaveWayLater
+      ),
+      ( "a schedule begins without 4122 in its first round, and gives way to no sign in a later one",
+        mapM_
+          ( \(r, c, _) -> do
+              expect (either (const Nothing) (reason . fst) r) (Just Stopped)
+              expect (writesOf c) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 74, Real 1)] <> finalsOn s1)
+          )
+          [withoutDraw, signsWhileRunning]
       ),
       ( "phases steered in from a report go out from the next round, and a schedule that ended takes none",
         do
@@ -341,7 +457,7 @@ driveChecks = do
       ( "a schedule refuses phases steered in that would end on arrival, and runs on with its own",
         do
           expect refused [EndsOnArrival AtStart]
-          expect (writesOf c25) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real (-0.5)), (s1, 74, Real 2)] <> finalsOn s1)
+          expect (writesOf c25) ([(s1, 88, Real 1), (s1, 74, Real 1), (s1, 88, Real (-0.5)), (s1, 74, Real 2), (s1, 74, Real 2)] <> finalsOn s1)
       ),
       ( "a change of phases is recorded with its outcome before the steering answers, under the lock a round steps under",
         case recordedSteer of
@@ -386,6 +502,10 @@ driveChecks = do
       SawUnstepped _ -> True
       _ -> False
     lastOf n xs = drop (length xs - n) xs
+
+-- | The next of the steps given, which ends the drive once they run out.
+next :: IORef [IO (Either String [Command])] -> IO (Either String [Command])
+next steps = join (atomicModifyIORef' steps (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
 
 -- | A drive against the fake controller, at a period of 10 s, with no need
 -- beside the step, which reads the registers given. The step makes the next
@@ -447,7 +567,7 @@ driveRiggedWith ::
 driveRiggedWith reopening rigged writables openings answers regs steps finals = do
   pending <- newIORef steps
   rig rigged writables openings answers $ \run rq report ->
-    let stepNext handed _ = run (saw (SawHanded handed)) >> join (atomicModifyIORef' pending (\xs -> case xs of x : rest -> (rest, x); [] -> ([], pure (Left "no more steps"))))
+    let stepNext handed _ = run (saw (SawHanded handed)) >> next pending
      in driveWith rq report (period (positiveSecondsOf @10)) [] (Drive regs stepNext finals reopening)
 
 -- | An action on the fake controller through a link of drive requests,

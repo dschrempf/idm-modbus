@@ -82,7 +82,7 @@ stepChecks =
           without =
             stepping
               [["surplus = 1.0", "until = \"start\""], ["surplus = 2.0", "until = \"stop\""]]
-              [Observation (SinceBegun t) c Nothing | (t, c) <- [(0, Nothing), (10, Just CompressorOn), (20, Nothing), (30, Just CompressorOff)]]
+              [(running t CompressorOff) {observedCompressor = c} | (t, c) <- [(0, Nothing), (10, Just CompressorOn), (20, Nothing), (30, Just CompressorOff)]]
        in do
             expect (map fst first') [[CompressorStarted, BeganPhase 0 constantUntilStart, BeganPhase 1 constantUntilStop]]
             expect (map (filter (`elem` [CompressorStarted, CompressorStopped]) . fst) without) [[], [CompressorStarted], [], [CompressorStopped]]
@@ -133,6 +133,37 @@ stepChecks =
        in do
             expect (map snd rs) (map (Right . pure . surplusOf) [-1, 0.5])
             expect [computationExport e | (es, _) <- rs, Exported e <- es] [-2, 0.5]
+    ),
+    ( "4108 takes -1.0 or a limit from 1.0 up, in a phase, the finals and a change alike, and a refusal names the floor",
+      let phase' l = parseSchedule (T.pack (withPhases [["surplus = 1.0", "limit = " <> l, "until = \"stop\""]]))
+          final l = parseSchedule (T.pack ("round = 10\n[final]\nsurplus = -0.5\ntarget = 0.0\nlimit = " <> l <> "\n[[phase]]\nsurplus = 1.0\nuntil = \"stop\"\n"))
+          change l = parseSteer (seconds 10) (T.pack ("phase = [{surplus = 1.0, limit = " <> l <> ", until = \"stop\"}]"))
+          refusedAtFloor l parsed = inCase l $ case parsed of
+            Left why -> that ("the refusal does not name the floor: " <> unlines why) (any (T.isInfixOf (T.pack "a limit below 1.0 ends a run") . T.pack) why)
+            Right () -> Left "parsed"
+       in do
+            mapM_ (\l -> inCase l (parses (phase' l) >> parses (final l) >> expect (() <$ change l) (Right ()))) ["-1.0", "1.0", "2.75", "4.0"]
+            mapM_
+              (\l -> mapM_ (refusedAtFloor l) [() <$ phase' l, () <$ final l, () <$ change l])
+              ["-1.01", "-0.9", "0.0", "0.9", "0.99", "4.01"]
+    ),
+    ( "74 above 0, 4108 other than -1.0 and the compressor on are each a sign of a run, and a round without one of the three reads tells nothing",
+      let rest = running 0 CompressorOff
+          held a bytes = heldOf =<< decodeRaw a (B.pack bytes)
+       in do
+            expect (signsOf rest) (Just [])
+            mapM_ (\x -> expect (signsOf rest {observedSurplus = Just x}) (Just [])) [0, -1]
+            expect (signsOf rest {observedCompressor = Just CompressorOn}) (Just [CompressorRuns])
+            expect (signsOf rest {observedSurplus = Just 0.1}) (Just [SurplusStands 0.1])
+            expect (signsOf rest {observedLimit = Just 1}) (Just [LimitStands 1])
+            expect (signsOf (Observation (SinceBegun 0) (Just CompressorOn) Nothing (Just 3) (Just 2))) (Just [CompressorRuns, SurplusStands 3, LimitStands 2])
+            expect
+              (map signsOf [rest {observedCompressor = Nothing}, rest {observedSurplus = Nothing}, (running 0 CompressorOn) {observedLimit = Nothing}])
+              [Nothing, Nothing, Nothing]
+            -- -1.0 as the registers' reads give it
+            expect (held 4108 [0x00, 0x00, 0xbf, 0x80]) (Just (-1))
+            expect (held 74 [0x00, 0x00, 0xbf, 0x80]) (Just (-1))
+            expect (held 74 [0x00, 0x00, 0x40, 0x40]) (Just 3)
     ),
     ( "the parser refuses a value outside its register's range, in a phase and in the finals, and takes either end",
       let final f = "round = 10\n[final]\n" <> f <> "\n[[phase]]\nsurplus = 1.0\nuntil = \"stop\"\n"
@@ -438,13 +469,14 @@ schedule ps = either (error . unlines) id (parseSchedule (T.pack (withPhases ps)
 phasesOf :: [[String]] -> Phases
 phasesOf = schedulePhases . schedule
 
--- | A round in which 1100 read this, and 4122 nothing.
+-- | A round in which 1100 read this, 4122 nothing, and 74 and 4108 their
+-- values at rest.
 running :: NominalDiffTime -> Compressor -> Observation
-running t c = Observation (SinceBegun t) (Just c) Nothing
+running t c = Observation (SinceBegun t) (Just c) Nothing (Just (-0.5)) (Just (-1))
 
 -- | A round in which the compressor ran and drew this.
 drawing :: NominalDiffTime -> Maybe Double -> Observation
-drawing t = Observation (SinceBegun t) (Just CompressorOn)
+drawing t d = (running t CompressorOn) {observedDraw = d}
 
 began :: [Event] -> [Int]
 began es = [i | BeganPhase i _ <- es]

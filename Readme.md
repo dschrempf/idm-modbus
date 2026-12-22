@@ -91,7 +91,9 @@ Each program prints all its options with `--help`. In short:
   reads it back. It does not touch a register stored in the EEPROM unless
   you pass `--eeprom`;
 - `idm-drive HOST SCHEDULE` runs a schedule from `schedules/`, for example
-  a PV run in phases, and writes the schedule's final values on every exit.
+  a PV run in phases, and writes the schedule's final values on every exit
+  after a write. If a run is already going, or a value above 0 at 74 or a
+  power limit still stands, it writes nothing and exits.
   You can change a running schedule through a socket (`--control` and
   `--steer`), and
 - `idm-runtable` lines up what `idm-drive` wrote with what the controller

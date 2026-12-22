@@ -36,6 +36,11 @@
 -- other round is marked none, or unknown after its @lost@ or @unopened@
 -- line, and leaves no line for it.
 --
+-- A drive that gave way to a run already going
+-- ('IDM.Navigator.Schedule.Step.GaveWay') has no @phase@, @write@ or
+-- @final@ line, and its @end@ line's @detail@ names the signs. Nor has a
+-- @final@ line any other drive that wrote nothing.
+--
 -- A @steer@ line is written as a change of phases comes, and the @phase@
 -- lines of the round that begins them follow it: none where that round
 -- does not come, as on other software or where the drive ends first.
@@ -65,6 +70,7 @@ module IDM.Navigator.Schedule.Log
     steerRefusal,
     signalEntry,
     endEntry,
+    signsText,
 
     -- * Fields
     phaseKeys,
@@ -83,6 +89,8 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Bool (bool)
 import qualified Data.ByteString as B
 import Data.List (intercalate, isSuffixOf)
+import Data.List.NonEmpty (NonEmpty)
+import qualified Data.List.NonEmpty as NE
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime, ZonedTime)
 import IDM.Modbus.TCP (Address (..))
@@ -92,14 +100,15 @@ import IDM.Navigator.Client (Unread)
 import IDM.Navigator.Drive (Command (..), DriveEventOn (..), Finish (..), SkipReason (..))
 import IDM.Navigator.Duration (positiveSeconds, wholeSeconds)
 import IDM.Navigator.Link (LinkEventOn (..))
+import IDM.Navigator.Named (compressor1Status)
 import IDM.Navigator.Register (Cost (..), Register (..), Value)
 import IDM.Navigator.Rounds (Outage (..), RoundEventOver (..))
-import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..), boundMax, boundMin, bounds, untilOf, untilText)
+import IDM.Navigator.Schedule (End (..), LastEnd (..), Phase (..), Surplus (..), boundMax, boundMin, bounds, noLimit, untilOf, untilText)
 import IDM.Navigator.Schedule.Drive (Steered (..))
-import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..))
+import IDM.Navigator.Schedule.Step (Computation (..), Done (..), Event (..), Sign (..))
 import IDM.Navigator.Signals (Interruption (..))
 import IDM.Navigator.Software (ModbusVersion, Writability (..))
-import IDM.Navigator.Target (SomeTarget (..), Target, targetRegister)
+import IDM.Navigator.Target (SomeTarget (..), Target (..), targetRegister)
 import IDM.Navigator.Write (Confirmation (..), Outcome (..), freeTarget, targetAt)
 import System.Posix.Types (ProcessID)
 
@@ -196,6 +205,9 @@ data EndWhy
   = EndSchedule
   | EndStop
   | EndSignal
+  | -- | the drive gave way to a run already going: the signs of it, as
+    -- 'signsText' states them
+    EndGaveWay String
   | -- | the exception's text
     EndError String
   deriving (Show, Eq)
@@ -394,11 +406,12 @@ endSpelling why = case why of
   EndSchedule -> ("schedule", Nothing)
   EndStop -> ("stop", Nothing)
   EndSignal -> ("signal", Nothing)
+  EndGaveWay d -> ("gave-way", Just d)
   EndError d -> ("error", Just d)
 
 -- | The ends an @end@ line with the @detail@ given may hold.
 endsWith :: Maybe String -> [EndWhy]
-endsWith detail = [EndSchedule, EndStop, EndSignal] <> map EndError (maybe [] pure detail)
+endsWith detail = [EndSchedule, EndStop, EndSignal] <> concat [[EndGaveWay d, EndError d] | Just d <- [detail]]
 
 -- | The first line, as 'BeginLine' says.
 beginEntry ::
@@ -474,6 +487,7 @@ endEntry :: Finish Done -> Entry
 endEntry f = EndLine $ case f of
   Finished ScheduleDone -> EndSchedule
   Finished Stopped -> EndStop
+  Finished (GaveWay signs) -> EndGaveWay (signsText signs)
   Interrupted e
     | signalled e -> EndSignal
     | otherwise -> EndError (inner e)
@@ -484,6 +498,18 @@ endEntry f = EndLine $ case f of
     signalled e = case fromException e of
       Just (Interruption _) -> True
       Nothing -> False
+
+-- | The signs of a run already going, each with the value read, as the
+-- @end@ line and @idm-drive@'s message state them.
+signsText :: NonEmpty Sign -> String
+signsText = intercalate ", " . map text . NE.toList
+  where
+    text s = case s of
+      CompressorRuns -> on (registerAddress compressor1Status) "1, the compressor on"
+      SurplusStands x -> on (addressOf' PvSurplus) (show x <> " kW, above 0")
+      LimitStands x -> on (addressOf' HeatPumpPowerLimit) (show x <> " kW, not " <> show noLimit)
+    on (Address a) what = show a <> " reads " <> what
+    addressOf' = registerAddress . targetRegister
 
 -- | What came of a write, as its line names it.
 writeOutcome :: Outcome 'Free -> WriteOutcome

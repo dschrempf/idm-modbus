@@ -20,6 +20,7 @@ import qualified Data.Aeson.KeyMap as KM
 import Data.Aeson.Types (parseEither, (.:))
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as BL
+import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Text as T
 import FakeController (FakeSession (..))
 import IDM.Modbus.TCP.Internal (BadAnswer (..), Ending (..), ExceptionCode (..), Failure (..))
@@ -164,12 +165,15 @@ logChecks = do
             (fmap parsed (lines (rendered (Log.eventLine (zoned (t' "00:00.000")) (Log.beginEntry 4242 "s.toml" Nothing (T.pack ""))))))
             [parsed "{\"time\": \"2026-11-10T12:00:00.000+01:00\", \"event\": \"begin\", \"pid\": 4242, \"schedule\": \"s.toml\", \"control\": null, \"text\": \"\"}"]
       ),
-      ( "idm-drive's signal, final and end lines are the fixture's, and an end names a signal or an error",
+      ( "idm-drive's signal, final and end lines are the fixture's, and an end names a signal, an error or the signs the drive gave way to",
         do
           exactly (t' "01:11.450") (Log.signalEntry "SIGTERM")
           event Drive.Finals >>= exactly (t' "01:11.500")
           exactly (t' "01:11.900") (Log.endEntry (Finished Stopped))
           expect (renderedAt t0 (Log.endEntry (Finished ScheduleDone))) (line' t0 "end" [("why", "\"schedule\""), ("detail", "null")])
+          expect
+            (renderedAt t0 (Log.endEntry (Finished (GaveWay (CompressorRuns :| [SurplusStands 3, LimitStands 2])))))
+            (line' t0 "end" [("why", "\"gave-way\""), ("detail", "\"1100 reads 1, the compressor on, 74 reads 3.0 kW, above 0, 4108 reads 2.0 kW, not -1.0\"")])
           expect (renderedAt t0 (Log.endEntry (Drive.Interrupted (toException (Interruption 15))))) (line' t0 "end" [("why", "\"signal\""), ("detail", "null")])
           expect (renderedAt t0 (Log.endEntry (Drive.Interrupted (toException (userError "step"))))) (line' t0 "end" [("why", "\"error\""), ("detail", "\"user error (step)\"")])
       ),
@@ -200,7 +204,7 @@ logChecks = do
             ]
               <> [Log.SkipLine PvSurplus w | w <- [minBound ..]]
               <> [Log.SteerLine (T.pack "t") o | o <- [Log.SteerAccepted, Log.SteerRefused "why"]]
-              <> [Log.EndLine w | w <- [Log.EndSchedule, Log.EndStop, Log.EndSignal, Log.EndError "user error (step)"]]
+              <> [Log.EndLine w | w <- [Log.EndSchedule, Log.EndStop, Log.EndSignal, Log.EndGaveWay "74 reads 3.0 kW, above 0", Log.EndError "user error (step)"]]
           )
       ),
       ( "the drive fixture has a line of every kind IDM.Navigator.Schedule.Log writes, and of no other",

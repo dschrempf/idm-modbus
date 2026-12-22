@@ -11,7 +11,7 @@ module Link (linkChecks) where
 import Check (Check, expect, that)
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay, throwTo, tryPutMVar)
 import Control.Exception (Exception, SomeException, onException, try)
-import Control.Monad (replicateM, when)
+import Control.Monad (join, replicateM, when)
 import qualified Data.ByteString as B
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
@@ -21,7 +21,7 @@ import IDM.Modbus.TCP (Address (..), Ending (..), Failure (..))
 import IDM.Navigator.Capture (modbusTexts, sampleTry)
 import IDM.Navigator.Capture.Tenacity (Captured (..), Incomplete (..), Tenacity (..), Texts (..), capture, causeText, defaultTenacity)
 import IDM.Navigator.Client (sampleRegister)
-import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
+import IDM.Navigator.Drive (Command (..), DriveEventOn (..), DriveOn (..), DriveRequests (..), Finish (..), defaultReopening, driveRequestsOn, driveWith)
 import IDM.Navigator.Duration (delayFor, monotonicNow)
 import IDM.Navigator.Link
 import IDM.Navigator.Register (Register (..), Value (..), isReadable)
@@ -277,19 +277,28 @@ blockedReport = do
     )
 
 -- | The finals of a drive wait for a request another thread is in, and then
--- go out on its session.
+-- go out on its session. The drive writes in its first round, so that it has
+-- finals; the other thread's read begins in the second.
 finalsBehindRequest :: IO Check
 finalsBehindRequest = do
   f <- newFake readingOne
   entered <- newEmptyMVar
-  let finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
-  link <- newLink (fakeRequests f (\_ -> tryPutMVar entered () >>= \first -> when first (threadDelay 300000)))
+  reading <- newEmptyMVar
+  stepped <- newIORef False
+  let written = Command PvSurplus (Real 1)
+      finals = [Command PvTarget (Real 0), Command HeatPumpPowerLimit (Real (-1)), Command PvSurplus (Real (-0.5))]
+  link <- newLink (fakeRequests f (\_ -> readIORef stepped >>= \second -> when second (tryPutMVar entered () >>= \first -> when first (threadDelay 300000))))
   events <- newIORef []
-  reader <- concurrently (readAt link register1100)
-  let step _ _ = takeMVar entered >> pure (Left "done")
+  let step previous _
+        | null previous = pure (Right [written])
+        | otherwise = do
+            writeIORef stepped True
+            concurrently (readAt link register1100) >>= putMVar reading
+            takeMVar entered
+            pure (Left "done")
       report e = atomicModifyIORef' events (\es -> (e : es, ()))
-  finish <- driveWith (driveRequestsOn link) report (period (positiveSecondsOf @10)) [] (Drive [] step finals defaultReopening)
-  read' <- reader
+  finish <- driveWith (driveRequestsOn link) {driveClocks = systemClocks {sleep = const (pure ())}} report (period (positiveSecondsOf @10)) [] (Drive [] step finals defaultReopening)
+  read' <- join (takeMVar reading)
   seen <- reverse <$> readIORef events
   done <- sortOn doneStart <$> readIORef (fakeDone f)
   overlapped <- readIORef (fakeOverlapped f)
@@ -299,8 +308,8 @@ finalsBehindRequest = do
       do
         that "the drive did not finish with its step's reason" (case finish of Finished "done" -> True; _ -> False)
         expect (either (const Nothing) answeredOn read') (Just (FakeSession 1))
-        expect [(c, o) | Wrote c o <- seen] [(c, Sent Confirmed) | c <- finals]
+        expect [(c, o) | Wrote c o <- seen] [(c, Sent Confirmed) | c <- written : finals]
         expect overlapped False
         expect opened 1
-        that "a final went out before the read had its answer" (case done of d : rest -> all ((>= doneEnd d) . doneStart) rest && diffInstant (doneEnd d) (doneStart d) >= 0.3; [] -> False)
+        that "a final went out before the read had its answer" (case drop (length done - 4) done of d : rest -> all ((>= doneEnd d) . doneStart) rest && diffInstant (doneEnd d) (doneStart d) >= 0.3; [] -> False)
     )

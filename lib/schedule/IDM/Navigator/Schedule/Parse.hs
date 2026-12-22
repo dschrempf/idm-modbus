@@ -8,7 +8,8 @@
 -- format does not name, a phase with two ends or two values for 74, a bound
 -- beside a constant, @min@ above @max@, @every@ below @round@, a phase after
 -- @until = "stop"@, a number that is not finite, and a value outside its
--- register's 'Range', in a phase and in the finals alike.
+-- register's 'Range', in a phase and in the finals alike, a value of 4108
+-- between -1.0, no limit, and 'limitFloor' among them.
 --
 -- @toml-parser@ 2.0 reports a key that no matcher took as a warning in
 -- a successful result, @Success [\"2:1: unexpected key: b in \<top-level\>\"] x@,
@@ -138,19 +139,33 @@ seconds v = do
 integer :: Value' l -> Matcher l Integer
 integer = fromValue
 
--- | A value of 74, of 88 and of 4108, in the register's range.
-to74, to88, to4108 :: Value' l -> Matcher l Double
+-- | A value of 74, and of 88, in the register's range.
+to74, to88 :: Value' l -> Matcher l Double
 to74 = within PvSurplus surplusRange
 to88 = within PvTarget targetRange
-to4108 = within HeatPumpPowerLimit limitRange
+
+-- | A value of 4108, as 'isLimit' takes it.
+to4108 :: Value' l -> Matcher l Double
+to4108 v = do
+  x <- finite v
+  if isLimit x
+    then pure x
+    else failAt (valueAnn v) (show x <> " is neither " <> show noLimit <> ", no limit, nor " <> kW limitRange <> mayWrite HeatPumpPowerLimit <> "; a limit below " <> show limitFloor <> " ends a run")
 
 -- | A number in the range of the target, both ends included.
 within :: Target c -> Range -> Value' l -> Matcher l Double
-within t (Range lo hi) v = do
+within t range@(Range lo hi) v = do
   x <- finite v
   if x >= lo && x <= hi
     then pure x
-    else failAt (valueAnn v) (show x <> " is outside " <> show lo <> " to " <> show hi <> " kW, what a schedule may write to " <> show address)
+    else failAt (valueAnn v) (show x <> " is outside " <> kW range <> mayWrite t)
+
+-- | A range, and the target it is of, as a refusal names them.
+kW :: Range -> String
+kW (Range lo hi) = show lo <> " to " <> show hi <> " kW"
+
+mayWrite :: Target c -> String
+mayWrite t = ", what a schedule may write to " <> show address
   where
     Address address = registerAddress (targetRegister t)
 
