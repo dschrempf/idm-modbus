@@ -99,10 +99,13 @@ analysis does.
 It also catches the charge pump running with the compressor at rest,
 which gives B124 against B125 with no heat between them, the offset.
 
-Run 0 is running since 2026-12-21 07:42, on 20.24-2614, both watches
-as above, detached (`setsid nohup`) from the binaries of `dist-newstyle`
-at commit b6d7621, which a rebuild leaves alone. A pair a reboot ended is
-followed by one started the same way, a row each below:
+Run 0 runs since 2026-12-21 07:42, with breaks, on 20.24-2614, both
+watches as above, detached (`setsid nohup`, stdout to the `.jsonl`,
+stderr to the `.stderr`) from the binaries of `dist-newstyle`, which a
+rebuild leaves alone: those of commit b6d7621 on 2026-12-21, of 451af73
+from 2026-12-22. `idm-web` refuses to start without `IDM_PIN`, at customer
+level too. A pair a reboot or a stop ended is followed by one started
+the same way, a row each below:
 
 | Pid    | Program                                 | Capture, `.jsonl` and `.stderr`                             |
 | ------ | --------------------------------------- | ----------------------------------------------------------- |
@@ -110,11 +113,14 @@ followed by one started the same way, a row each below:
 | 26669  | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0802` |
 | 101146 | `idm-dump HOST --watch 10 …`            | `captures/navigator-10-watch-20.24-2614-2026-12-21-1259`    |
 | 101147 | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-21-1259` |
+| 22832  | `idm-dump HOST --watch 10 …`            | `captures/navigator-10-watch-20.24-2614-2026-12-22-0733`    |
+| 22998  | `idm-web HOST --watch 10 --reason 4768` | `captures/navigator-10-webwatch-20.24-2614-2026-12-22-0733` |
 
-The first two ended with the reboot. The user stopped the last two with
-`kill -TERM` for the day on 2026-12-21 at 16:51, as the heating stops at
-17:00; the Modbus watch's last read is 16:51:34. None runs: to go on, start
-a pair as above under a new capture name and add its row. The first pair's web watch
+The first two ended with the reboot. The user stopped the second pair
+with `kill -TERM` for the day on 2026-12-21 at 16:51, as the heating stops
+at 17:00; the Modbus watch's last read is 16:51:34. The third pair runs
+since 2026-12-22 07:33, its first reads at 07:33:19 and 07:33:26. The
+first pair's web watch
 began at installer level, `--installer 4768 5888 6245`,
 `captures/navigator-10-webwatch-20.24-2614-2026-12-21-0742`, which ended
 at 08:01:58 and left the level; the one at customer level took over at
