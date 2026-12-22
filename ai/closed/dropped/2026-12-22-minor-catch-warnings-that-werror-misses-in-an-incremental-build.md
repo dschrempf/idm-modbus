@@ -19,3 +19,8 @@ To do:
   hook before a push, or a step before a release. The repository has no CI.
 - Ask the user whether "everywhere" means their other Haskell repositories
   too.
+
+## Dropped 2026-12-22
+
+The user's decision: they had asked for `-Werror` without knowing that
+`cabal.project` sets it already. Nothing of the list above was done.

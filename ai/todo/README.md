@@ -51,8 +51,3 @@ are built since 2026-12-22, and the cop todo's runs need nothing more from
 here. What is left needs the machine: 4108 in a heating or hot water run
 the controller requests itself, in the heating's hours, then the factor
 against `IV002`.
-
-## Minor, at any time
-
-`minor-catch-warnings-that-werror-misses-in-an-incremental-build`: needs
-neither the machine nor another todo.
