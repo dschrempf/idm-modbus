@@ -1,0 +1,43 @@
+# The coefficient of performance at a draw of 1.0 and 2.0 kW by turns, the
+# draw set through 4108, as pv-cop-steps-1-0-2-0.toml set it through a
+# clamped 74: 74 at a constant 3.0 to push against the limit throughout;
+# 4108 at 1.0 written before the start, to 15 min past it, then 2.22, a
+# draw near 2.0, and 1.0 by turns, 15 min each, to the stop.
+round = 10
+watch = [74, 88, 4108, 4122, 4126, 1068, 1070, 1072, 1074, 1000, 1008, 1066, 1090, 1091, 1100, 1756, 1004, 1098]
+
+[final]
+surplus = -0.5
+target = 0.0
+limit = -1.0
+
+[[phase]]
+surplus = 3.0
+target = 0.0
+limit = 1.0
+until = "start"
+
+[[phase]]
+surplus = 3.0
+limit = 1.0
+after-start = 900
+
+[[phase]]
+surplus = 3.0
+limit = 2.22
+for = 900
+
+[[phase]]
+surplus = 3.0
+limit = 1.0
+for = 900
+
+[[phase]]
+surplus = 3.0
+limit = 2.22
+for = 900
+
+[[phase]]
+surplus = 3.0
+limit = 1.0
+until = "stop"
