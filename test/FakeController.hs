@@ -211,7 +211,7 @@ fakeLinkIn run around writable =
             readRaw = \s rq -> asking (ReadOn s (readAddress rq)) answer readEnding,
             writerOn = \s ->
               if writable s
-                then Just (Writer (\t v -> widened <$> asking (WriteOn s (registerAddress (targetRegister t)) v) write writeEnding))
+                then Just (Writer (\t v -> widened <$> asking (WriteOn s (registerAddress (targetRegister t)) v) writing writeEnding))
                 else Nothing
           }
     }
@@ -239,7 +239,7 @@ fakeLinkIn run around writable =
     alarm c = case controllerAlarms c of
       a : rest -> (a, c {controllerAlarms = rest})
       [] -> (Right (B.pack [0, 0]), c)
-    write c = case controllerWrites c of
+    writing c = case controllerWrites c of
       o : rest -> (o, c {controllerWrites = rest})
       [] -> (Sent Confirmed, c)
 
