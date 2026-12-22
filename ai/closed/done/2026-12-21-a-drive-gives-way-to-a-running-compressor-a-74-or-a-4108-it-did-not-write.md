@@ -1,10 +1,30 @@
 # A drive gives way to a running compressor, a 74 or a 4108 it did not write
 
+## Outcome
+
+Built on 2026-12-22 with step 2 of the 4108 todo, as designed below. How
+it settled what the design left open:
+
+- A round that misses 1100, 74 or 4108 is not stepped, so it writes
+  nothing: the drive's own 74 would be a sign to the next round.
+- A command an exception interrupted counts as one that may have reached
+  the controller, so the finals go out after it.
+- 4108's -1.0 decodes as `NoValueOr`, since the table has no range for it,
+  and counts as read.
+- 74 and 4108 are read by their targets' registers, not by a name of their
+  own in `IDM.Navigator.Named`, which would state the address twice.
+- Without finals, `idm-drive` ignores the signals and closes the steering
+  itself once the drive returned.
+
+A run whose drives each took over from one ended with SIGKILL, as on
+2026-11-11, goes through `--steer` now. The exception under "Open" is in
+step 3 of the 4108 todo.
+
 ## Why
 
 The user, on 2026-12-21: a later run gives way to one already going.
 The first draft of step 2's guard in the todo
-`set-the-draw-through-4108-above-1-0-kw-and-74-below-the-rule-and-guard-next`
+`set-the-draw-through-4108-above-1-0-kw-and-74-below-4108-outside-a-pv-run-next`
 looked at 4108 alone, and missed a run that sets no limit: a writer of
 74 alone, or a run the controller requested itself, leaves 4108 at
 -1.0. The user wants those covered too: a PV run started on such a

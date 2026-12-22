@@ -8,7 +8,7 @@ leak check closed on 2026-12-17. Three tracks run beside each other, since
 each waits on something different: the write during an outage on an outage,
 the writes beyond PV on the machine, and the coefficient of performance on
 the machine and the weather; the draw through 4108, its pre-runs done on
-2026-12-21, is code now. The walk and `runtable.py` in
+2026-12-21 and its code on 2026-12-22, waits on the machine too. The walk and `runtable.py` in
 Haskell, which went first, closed on 2026-12-16, as did the data types
 of the review of that day and the faster, narrower reads of the web.
 The design review of 2026-12-17, a third track of the code's own, closed
@@ -41,13 +41,18 @@ skips the minutes after a step before the step runs are read.
 
 ## 4. The draw through 4108
 
-`set-the-draw-through-4108-above-1-0-kw-and-74-below-the-rule-and-guard-next`:
+`set-the-draw-through-4108-above-1-0-kw-and-74-below-4108-outside-a-pv-run-next`:
 the pre-runs of 2026-12-21 showed that 4108 sets the draw from 1.0 to
 2.75 kW on 2614 and holds a level for 15 minutes, and on that day the
 user decided the draw's three ranges: 4108 from 1.0 kW, a constant 74 at
-the floor, the clamped 74 between. With pre-run 1b done, the cop todo's
-runs need nothing more from here, and step 2's code, the rule, the
-format and the guard, goes next, on the days between them.
-`a-drive-gives-way-to-a-running-compressor-a-74-or-a-4108-it-did-not-write`
-holds step 2's guard, decided on 2026-12-22, and is built with it; both
-need nothing from the machine.
+the floor, the clamped 74 between. The rule, the
+format and the guard, by which a drive gives way to a run already going,
+are built since 2026-12-22, and the cop todo's runs need nothing more from
+here. What is left needs the machine: 4108 in a heating or hot water run
+the controller requests itself, in the heating's hours, then the factor
+against `IV002`.
+
+## Minor, at any time
+
+`minor-catch-warnings-that-werror-misses-in-an-incremental-build`: needs
+neither the machine nor another todo.

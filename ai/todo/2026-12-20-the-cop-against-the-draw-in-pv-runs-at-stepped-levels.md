@@ -32,7 +32,7 @@ What the measurement showed has to shape the runs:
 ## The tool: 4108 from 1.0 kW, 74 below
 
 The draw is set as the todo
-`set-the-draw-through-4108-above-1-0-kw-and-74-below-the-rule-and-guard-next`
+`set-the-draw-through-4108-above-1-0-kw-and-74-below-4108-outside-a-pv-run-next`
 sets it, which the user decided on 2026-12-21 for these runs too:
 
 - **1.0 kW and above: 4108 at the level, 74 at a constant 3.0** against

@@ -1,4 +1,4 @@
-# Set the draw through 4108 above 1.0 kW, and through 74 below: the rule and the guard next
+# Set the draw through 4108 above 1.0 kW, and through 74 below: 4108 outside a PV run next
 
 ## Where it stands
 
@@ -14,7 +14,7 @@ gives way to a run already going, step 2's guard, which the user decided
 on 2026-12-22 is an exit at the start. Pre-run 1b ran the
 same evening, from 22:51, and held each level for its 15 minutes
 (`doc/verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md`);
-step 2 goes next.
+step 2, the code, followed on 2026-12-22, and step 3 goes next.
 
 ## The three ranges
 
@@ -83,37 +83,20 @@ to the top, then 1.0, 2.0, 1.5 and 1.0, 5 min each, and 0.9 to the stop.
 - the store reached `PV006` 13 minutes into 2.75, as estimated, though
   the heating drew on it: 1.25 lowered to from 2.75 never ran.
 
-## Step 2: the rule, the format and the guard, next
+## Step 2: the rule, the format and the guard, done on 2026-12-22
 
-- **The rule.** `CLAUDE.md`'s "never through 4108, which it leaves at
-  -1.0" and `doc/pv-control.md`'s paragraph "So a run that sets the draw
-  does it through 74" become the three ranges above.
-- **The format** keeps 4108 per phase, as now: a limit changed under a
-  running compressor is measured safe from 1.0 up. The set-once format
-  of the closed todo's step 2 is dropped. `Export` and `Constant` stay
-  as they are.
-- **A value of 4108 is -1.0 or at least 1.0**, in a phase, the finals
-  and a `--control` change alike: `limitFloor` and `isLimit` in
-  `IDM.Navigator.Schedule`, checked by `Schedule.Parse`'s `to4108`,
-  whose refusal names the floor. `schedules/pv-limit-steps-2614.toml`'s
-  last phase, 0.9, then fails: end it with 1.0 to the stop, and say in its
-  header and in the verification document's "Reproducing" that the 0.9
-  goes through `idm-write HOST 4108 0.9`.
-- **The guard**: a drive gives way to a run already going, the user
-  decided on 2026-12-21, and on 2026-12-22 that it exits, writing
-  nothing, finals included, where the first round shows a sign of one:
-  4108 not at -1.0, 74 above 0, or the compressor running. The closed
-  todo's step 2 guarded only a schedule whose first phase has no
-  `limit`, and the first draft here waited for 4108 at -1.0 with a
-  `SkipWhy` `limit-stands`; both are superseded. The design, with all
-  three signs, is in the todo
-  `a-drive-gives-way-to-a-running-compressor-a-74-or-a-4108-it-did-not-write`,
-  built with this step.
+- **The rule** is `doc/pv-control.md`, "Setting the draw", the three
+  ranges above; `CLAUDE.md` refers to it.
+- **The format** keeps 4108 per phase, and `Export` and `Constant` as they
+  were. A value of 4108 is -1.0 or 1.0 to 4.0, in a phase, the finals and
+  a `--control` change alike (`isLimit` in `IDM.Navigator.Schedule`).
+  `schedules/pv-limit-steps-2614.toml` ends at 1.0 to the stop now, and its
+  0.9 goes through `idm-write`.
+- **The guard** is closed as
+  `a-drive-gives-way-to-a-running-compressor-a-74-or-a-4108-it-did-not-write`.
 - **Not proposed**: a phase key that states the draw and maps it to 4108
   by the line; the line rests on two runs, and its form above 2.0 is
   open.
-- Tests, `Changelog.md` under "Unreleased" (`idm-drive`'s input and its
-  reads).
 
 ## Step 3: 4108 outside a PV run
 
@@ -124,6 +107,11 @@ run too? A write with `idm-write HOST 4108 …` during an ordinary heating
 run, the run 0 watches beside it, would tell; it needs a request of the
 controller's own, in the heating's hours. This is interface: what a
 consumer then sets, idm-manager decides.
+
+An exception to the guard waits for the answer: a PV run that takes over
+ordinary operation, to raise or lower the draw of a heating run the
+controller requested, which the user can imagine. `idm-drive` gives way to
+such a run now; a schedule key would let the schedule in.
 
 ## Step 4: the factor 0.8 against `IV002`
 
