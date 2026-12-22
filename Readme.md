@@ -47,9 +47,11 @@ web backend. Writing works for three targets, each tried on the machine:
   15 minutes. When the limit is lowered or raised during the run, the
   draw follows within a minute. Above 1.0 kW the draw stays below the
   limit, at about 1.8 kW for 2.0 and 2.5 kW for 2.75. A limit
-  below 1.0 kW ends the run. A run capped at 1.0 kW held for 30 minutes and
-  then ended before the store reached its PV maximum; we do not know why
-  yet. The controller forgets the value when it restarts.
+  below 1.0 kW ends the run. A limit of 1.0 kW holds a run only while the
+  store is cooler than about 38 °C: both runs capped at it that got there
+  ended at 37.9 °C, before the store reached its PV maximum. This is likely
+  because the draw the controller forecasts rises with the store's
+  temperature. The controller forgets the value when it restarts.
 
 `doc/pv-control.md` collects what we know about the controller's PV control
 and what is still open.

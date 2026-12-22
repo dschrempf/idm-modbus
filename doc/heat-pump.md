@@ -59,6 +59,11 @@ was 3.83 at 1.0 kW, the flow at 36.5 °C, and 3.26 and 3.03 at 2.0 kW, the
 flow at 33.6 and 40.4 °C; `eta` 0.35, and 0.28 and 0.31, below the
 captures' at either draw, for a reason the run does not tell
 ([2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md)).
+Set through 4108, which holds the draw steady, and with the air at 5.5 °C,
+it was 3.99 at 1.0 kW, the flow at 35.1 °C, between 3.28 and 3.09 at 2.0
+kW, the flow at 32.7 and 38.4 °C; `eta` 0.38, and 0.29 and 0.33. So 1.0 kW
+beats 2.0 with the draw set too, by 22 to 29 %
+([2026-12-22-a-run-capped-at-1-0-ends-again-at-37-9-c-and-1-0-kw-gives-4-0-against-3-1-to-3-3-at-2-0](verification/2026-12-22-a-run-capped-at-1-0-ends-again-at-37-9-c-and-1-0-kw-gives-4-0-against-3-1-to-3-3-at-2-0.md)).
 At the floor on 2026-11-05, at 8.3 °C outdoors, it was 4.1, against the
 circuit's flow rather than the heat sink's
 ([2026-11-05-floor](verification/2026-11-05-floor.md)).
@@ -70,7 +75,7 @@ after a start, or a restart after a defrost, the coefficient reads 7 to
 of the draw it reads low after a rise and high after a fall. A slow
 change, 0.006 kW a minute, left none
 ([2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw](verification/2026-12-20-the-coefficient-of-performance-peaks-at-a-draw-of-0-9-to-1-4-kw.md#after-a-start-a-defrost-a-change)).
-After a step of the draw set from outside it settled 4 minutes after
+After a step of the draw set from outside it settled 3 to 5 minutes after
 the step ([2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s](verification/2026-12-20-at-iv017-2-0-a-clamped-74-holds-1-0-and-2-0-kw-as-a-mean-and-swings-every-45-s.md#the-coefficient-at-the-levels)).
 
 ## A start and a stop

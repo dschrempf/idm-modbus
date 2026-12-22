@@ -58,9 +58,11 @@ data Target (c :: Cost) where
   -- program and holds it steady for at least 15 minutes: lowered or raised
   -- while the run goes on, the draw follows within a minute, and above 1.0 kW
   -- it stays below the limit, at about 1.8 kW for 2.0 and 2.5 kW for 2.75; a
-  -- limit below 1.0 kW ends the run. A run capped at 1.0 kW held 30 minutes
-  -- and then ended before the store reached its PV maximum, for a reason not
-  -- yet known. The value is lost when the controller restarts.
+  -- limit below 1.0 kW ends the run. A limit of 1.0 kW holds a run only while
+  -- the store is cooler than about 38 °C: both runs capped at it that got
+  -- there ended at 37.9 °C, before the store reached its PV maximum, likely
+  -- because the draw the controller forecasts rises with the store's
+  -- temperature. The value is lost when the controller restarts.
   HeatPumpPowerLimit :: Target 'Free
 
 deriving instance Show (Target c)
