@@ -64,9 +64,23 @@ it was 3.99 at 1.0 kW, the flow at 35.1 °C, between 3.28 and 3.09 at 2.0
 kW, the flow at 32.7 and 38.4 °C; `eta` 0.38, and 0.29 and 0.33. So 1.0 kW
 beats 2.0 with the draw set too, by 22 to 29 %
 ([2026-12-22-a-run-capped-at-1-0-ends-again-at-37-9-c-and-1-0-kw-gives-4-0-against-3-1-to-3-3-at-2-0](verification/2026-12-22-a-run-capped-at-1-0-ends-again-at-37-9-c-and-1-0-kw-gives-4-0-against-3-1-to-3-3-at-2-0.md)).
+With the draw chosen by the controller again, the air at 4.0 to 7.6 °C and
+the flow cooler, at 29 to 32 °C, it was highest at 0.81 to 0.86 kW, 4.40 to
+4.48, and 4.1 at the floor's 0.65 to 0.68 kW and 3.5 at 1.8 to 1.9 kW; at one
+temperature of the air the order stayed
+([2026-12-23-in-ordinary-heating-the-coefficient-peaks-near-0-8-kw-at-4-4-to-4-5-and-b125-reads-about-0-16-k-over-b124-at-rest](verification/2026-12-23-in-ordinary-heating-the-coefficient-peaks-near-0-8-kw-at-4-4-to-4-5-and-b125-reads-about-0-16-k-over-b124-at-rest.md)).
 At the floor on 2026-11-05, at 8.3 °C outdoors, it was 4.1, against the
 circuit's flow rather than the heat sink's
 ([2026-11-05-floor](verification/2026-11-05-floor.md)).
+
+These coefficients are likely too high, by about 10 % at the floor and 6 % at
+1.8 kW. With the charge pump
+running and the compressor at rest, B125 reads 0.13 to 0.17 K above B124,
+most likely the sensors' offset, and the heat is computed from their
+spread, which is 1.7 K at the floor and 2.8 K at 1.8 kW. Taking 0.16 K off
+gives 3.7 at the floor, 4.1 at 0.81 to 0.86 kW and 3.3 at 1.8 kW, the peak
+in the same place. The offset was read at 28 to 29 °C and 33 l/min only
+([2026-12-23-in-ordinary-heating-the-coefficient-peaks-near-0-8-kw-at-4-4-to-4-5-and-b125-reads-about-0-16-k-over-b124-at-rest](verification/2026-12-23-in-ordinary-heating-the-coefficient-peaks-near-0-8-kw-at-4-4-to-4-5-and-b125-reads-about-0-16-k-over-b124-at-rest.md#the-offset-between-b124-and-b125)).
 
 The heat is read at the heat sink, behind the intermediate circuit and
 the separation heat exchanger, and lags the draw. For 12 to 16 minutes
@@ -252,8 +266,9 @@ after it began to fall and nine after the first read
 - **Whether the draw sets the coefficient**: at which draw it peaks when
   the draw is set rather than chosen by the controller, at other
   temperatures, and with the fan and the pumps counted; whether the
-  direction of a change matters once the heat has caught up; and what
-  offset B124 and B125 have, which weighs most at the floor.
+  direction of a change matters once the heat has caught up; and whether
+  the offset of B124 and B125 is the same at other temperatures and flow
+  rates.
 - **Why the end of a hot water charge stops the compressor** where heating
   follows, and a change from heating into a charge does not.
 - **What starts and what ends a defrost.**
