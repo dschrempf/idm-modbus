@@ -9,7 +9,7 @@ they run beside each other rather than one after the other.
    one short run, and its answer says which levels the runs of 2 may hold
    as the store warms. Its second question needs a run the controller
    requests itself, in the heating's hours.
-2. `the-cop-against-the-draw-in-pv-runs-at-stepped-levels`: runs 2 and 3,
+2. `the-cop-against-the-draw-in-pv-runs-at-stepped-levels`: run 3,
    in the evening, with the store well below `PV006`; then all three on days
    of other air, so it needs the heating season. `tools/cop.py` needs a
    window that skips the minutes after a step before they are read
