@@ -14,9 +14,9 @@ coefficient of performance".
 
 | Run | Levels after the start, kW, 15 min each | State                                                                 |
 | --- | --------------------------------------- | --------------------------------------------------------------------- |
-| 0   | none, a passive watch                   | 2026-12-21 07:42 to 2026-12-22 16:54, stopped, not analyzed           |
+| 0   | none, a passive watch                   | 2026-12-21 07:42 to 2026-12-22 16:54, again from 2026-12-23 10:45, running, not analyzed |
 | 1   | 1.0, 2.0, 1.0, 2.0, 1.0                 | done on 2026-12-22 at 5.5 °C of air, four levels; other air is to come |
-| 2   | the top, 1.3, the top, 1.3, the top     | **next**, needs its schedule                                          |
+| 2   | the top, 1.3, the top, 1.3, the top     | **next**, `schedules/pv-cop-limits-top-1-3.toml`                      |
 | 3   | 1.6, 1.0, 1.6, 2.0, 1.6, 1.3            | needs its schedule                                                    |
 | 4   | below 1.0, as run 1 steps               | only if run 0 leaves that range thin                                  |
 
@@ -95,6 +95,7 @@ of run 1's `watch` and an `idm-web HOST --watch 10 --reason 4768`, in
 | `2026-12-21-0742`                       | `2026-12-21-0742`, to 08:01:58, then `2026-12-21-0802`          | a reboot                      |
 | `2026-12-21-1259`, last read 16:51:34   | `2026-12-21-1259`                                               | the user, for the day         |
 | `2026-12-22-0733`, 07:33:19 to 16:54:52 | `2026-12-22-0733`, 07:33:26 to 16:54:46                         | the user, before run 1        |
+| `2026-12-23-1045`                       | `2026-12-23-1045`                                               | running                       |
 
 The analysis leaves out every span from a drive's `begin` to 20 minutes
 after its `end`. If the range below 1.0 kW or the colder air stays thin, a
