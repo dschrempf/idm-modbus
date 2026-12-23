@@ -39,8 +39,8 @@ Each run beside `idm-web --watch 10 --reason --installer 4768 6245 10263`.
 What 4108 does in a heating or hot water run the controller requests
 itself: does it cap, does the draw follow a raise, and does a value too low
 end that run too? `idm-write HOST 4108 …` during an ordinary heating run,
-with run 0's watches of
-`the-cop-against-the-draw-in-pv-runs-at-stepped-levels` beside it, would
+with a pair of watches beside it, as run 0 of
+`the-cop-against-the-draw-in-pv-runs-at-stepped-levels` had, would
 tell; it needs a request of the controller's own, in the heating's hours.
 This is interface: what a consumer then sets, idm-manager decides.
 
