@@ -95,7 +95,8 @@ of run 1's `watch` and an `idm-web HOST --watch 10 --reason 4768`, in
 | `2026-12-21-0742`                       | `2026-12-21-0742`, to 08:01:58, then `2026-12-21-0802`          | a reboot                      |
 | `2026-12-21-1259`, last read 16:51:34   | `2026-12-21-1259`                                               | the user, for the day         |
 | `2026-12-22-0733`, 07:33:19 to 16:54:52 | `2026-12-22-0733`, 07:33:26 to 16:54:46                         | the user, before run 1        |
-| `2026-12-23-1045`                       | `2026-12-23-1045`                                               | running                       |
+| `2026-12-23-1045`, last read 11:49:42   | `2026-12-23-1045`                                               | a reboot                      |
+| `2026-12-23-1158`                       | `2026-12-23-1158`                                               | running                       |
 
 The analysis leaves out every span from a drive's `begin` to 20 minutes
 after its `end`. If the range below 1.0 kW or the colder air stays thin, a
