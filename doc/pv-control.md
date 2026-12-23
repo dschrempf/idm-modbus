@@ -215,6 +215,7 @@ The stops measured:
 | [2026-12-21, 4108](verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md) | 30 min 8 s    | 39.6        | 3.0                                    | 4108 at 0.9                                  |
 | [2026-12-21, late](verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md)                   | 43 min 0 s    | 79          | 3.0                                    | the store at `PV006`, 4108 at 2.75           |
 | [2026-12-22](verification/2026-12-22-a-run-capped-at-1-0-ends-again-at-37-9-c-and-1-0-kw-gives-4-0-against-3-1-to-3-3-at-2-0.md)               | 62 min 20 s   | 36          | 3.0                                    | 4108 at 1.0, store 2.1 K below `PV006`       |
+| [2026-12-23](verification/2026-12-23-1-3-kw-gives-a-coefficient-of-3-7-to-3-9-against-2-4-to-2-6-at-the-top-of-the-draw.md)                    | 75 min 11 s   | 96, `IV002` | 3.0                                    | -0.5, the finals, store 0.4 K below `PV006`  |
 
 What they show, the store charges first:
 
@@ -292,16 +293,18 @@ The power limit at 4108 is in
 |                                                                                                                                                | 2.22 | under the run    | let the draw rise within 48 s, to 2.01 kW, held for 15 min, twice                                |
 |                                                                                                                                                | 1.0  | under the run    | brought the draw to 1.00 kW within 48 s, held for 15 min                                         |
 |                                                                                                                                                | 1.0  | under the run    | brought the draw to 1.00 kW, and the run ended after 2 min 19 s, the store at 37.9 °C            |
+| [2026-12-23](verification/2026-12-23-1-3-kw-gives-a-coefficient-of-3-7-to-3-9-against-2-4-to-2-6-at-the-top-of-the-draw.md)                    | 1.38 | at 2.8 to 2.9 kW | brought the draw to 1.29 kW within 58 s, held for 15 min, twice                                  |
+|                                                                                                                                                | -1.0 | under the run    | let the draw rise to `IV002`'s top within 58 s, held for 15 min, twice                           |
 
 So a limit from 1.0 to 2.75 sets the draw of a PV run after its start
 program. Lowered, from the top as well, it caps the draw within a minute
 without a stop; raised under a running compressor, the draw follows within
-40 s; and a level holds, steady, for 15 minutes
+a minute too; and a level holds, steady, for 15 minutes
 ([2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run](verification/2026-12-21-on-2614-4108-sets-the-draw-from-1-0-to-2-0-kw-short-of-the-limit-above-1-0-and-0-9-ends-the-run.md),
 [2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75](verification/2026-12-21-on-2614-4108-holds-a-level-for-15-minutes-and-sets-the-draw-to-2-5-kw-at-2-75.md)).
 Above 1.0 the draw falls short of the limit, the inverter's own power with
 it, for a reason not known ([below](#open)): on 20.24-2614, 1.21 kW at
-1.25, 1.39 at 1.5, 1.80 at 2.0, 2.0 at 2.22, 2.03 at 2.25 and 2.47 at
+1.25, 1.29 at 1.38, 1.39 at 1.5, 1.80 at 2.0, 2.0 at 2.22, 2.03 at 2.25 and 2.47 at
 2.75. Up to 2.0 the levels lay on `draw ≈ 1.0 + 0.8 × (4108 − 1.0)`, which
 puts 2.75 0.07 kW low; from 2.0 up the draw read 0.90 of the limit. On
 20.24-2608 1.5 capped a run near 1.4 kW too. A limit of 1.0 to 1.5 does

@@ -30,7 +30,7 @@ the inverter's figure ([registers.md](registers.md#4122)).
 | Hot water, a PV charge, past the start program     | 68.4–72.1  | 2.1–2.5   | [2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005](verification/2026-12-14-a-pv-hot-water-charge-starts-at-once-holds-a-fixed-speed-and-ends-short-of-pv005.md), [2026-12-15-a-pv-hot-water-charge-ends-ten-minutes-after-74-falls-below-0-25](verification/2026-12-15-a-pv-hot-water-charge-ends-ten-minutes-after-74-falls-below-0-25.md) |
 | Heating, unrestricted                              | 101–120    | 2.5–3.5   | [2026-10-16-draw](verification/2026-10-16-draw.md), [2026-11-09-heating-run-as-on-1574](verification/2026-11-09-heating-run-as-on-1574.md)                                                                                                                                                                                                                                             |
 | Top, in a PV run                                   | 120        | about 4   | [2026-11-06-pv-surplus-own-draw](verification/2026-11-06-pv-surplus-own-draw.md)                                                                                                                                                                                                                                                                                                       |
-| Top, in a PV run, `IV002` at 80 %                  | 96.0       | 2.1–2.7   | [2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md)                                                                                                                                                                                                                         |
+| Top, in a PV run, `IV002` at 80 %                  | 96.0       | 2.1–3.3   | [2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop](verification/2026-12-10-a-74-no-one-renews-starts-a-charge-an-hour-after-each-stop.md), [2026-12-23-1-3-kw-gives-a-coefficient-of-3-7-to-3-9-against-2-4-to-2-6-at-the-top-of-the-draw](verification/2026-12-23-1-3-kw-gives-a-coefficient-of-3-7-to-3-9-against-2-4-to-2-6-at-the-top-of-the-draw.md)         |
 
 Colder air or a warmer flow draws more at the same speed; the floor was
 measured at one point. The heating cap, `IV002`, set
@@ -64,6 +64,12 @@ it was 3.99 at 1.0 kW, the flow at 35.1 °C, between 3.28 and 3.09 at 2.0
 kW, the flow at 32.7 and 38.4 °C; `eta` 0.38, and 0.29 and 0.33. So 1.0 kW
 beats 2.0 with the draw set too, by 22 to 29 %
 ([2026-12-22-a-run-capped-at-1-0-ends-again-at-37-9-c-and-1-0-kw-gives-4-0-against-3-1-to-3-3-at-2-0](verification/2026-12-22-a-run-capped-at-1-0-ends-again-at-37-9-c-and-1-0-kw-gives-4-0-against-3-1-to-3-3-at-2-0.md)).
+Set the same way, with the air at 5.0 °C, it was 3.89 and 3.66 at 1.3 kW, the
+flow at 32.9 and 37.3 °C, and 2.62 and 2.44 at the top, `IV002` at 80 %, 2.9
+and 3.1 kW, the flow at 36.0 and 40.4 °C; `eta` 0.36 and 0.38, and 0.26 and
+0.28. So 1.3 kW beats the top by about 45 %, and what the top adds over 1.3
+kW, 2.8 kW of heat for 1.6 of draw, comes at a coefficient of 1.7
+([2026-12-23-1-3-kw-gives-a-coefficient-of-3-7-to-3-9-against-2-4-to-2-6-at-the-top-of-the-draw](verification/2026-12-23-1-3-kw-gives-a-coefficient-of-3-7-to-3-9-against-2-4-to-2-6-at-the-top-of-the-draw.md)).
 With the draw chosen by the controller again, the air at 4.0 to 7.6 °C and
 the flow cooler, at 29 to 32 °C, it was highest at 0.81 to 0.86 kW, 4.40 to
 4.48, and 4.1 at the floor's 0.65 to 0.68 kW and 3.5 at 1.8 to 1.9 kW; at one
